@@ -1,0 +1,1 @@
+SELECT p.pid,t.tid,s.ts,s.dur,s.cpu FROM sched_slice s JOIN thread t USING(utid) JOIN process p USING(upid) WHERE p.pid IN (7305,8426,9328,9840,10287,10674,11130,11746,12503,13355) AND (t.is_main_thread=1 OR t.name IN ('mqt_v_js','mqt_js','RenderThread')) ORDER BY t.tid,s.ts;

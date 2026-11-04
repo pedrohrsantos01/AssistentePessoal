@@ -1,0 +1,14 @@
+{
+  "passed": true,
+  "sameGestureAndFrameValidated": true,
+  "modeAndIndependentPeerValidated": true,
+  "inputsSha256": {
+    "native-frames.json": "a095b6da912e2cf9aef46b71ea5c021e0b42f5410b0888901a8ecb52a8809233",
+    "javascript-milestones.json": "e05525dac53a4108184b2e4a5fa52f34be3092c49d2764805e687595aacd7734",
+    "javascript-profiles.json": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+    "performance-summary.json": "84a7dd776bae19d6b2055f813746ee31e7873885fe5284e3c5acdbd1097009c0",
+    "toggle-attribution.json": "e30fb65c0431b7425974be79d9c8dddb35ea7fbf705976540638d06583642592",
+    "observation-mode.json": "68477353408bedafedf7b1c3e96f6e344f7d001e0fd2cd09ceca947accfbb3bd",
+    "remote-result.json": "bf0cf3151bc808428e857153a4500399594b5b8b34277d3d81ed73c37d33eb77"
+  }
+}

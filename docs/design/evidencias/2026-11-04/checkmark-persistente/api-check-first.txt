@@ -1,0 +1,420 @@
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.14.4/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+
+> Task :operationsTest
+test_external_loss_thresholds_deduplication_restart_escalation_resolution_and_mail_retry (test_operations.Alerts.test_external_loss_thresholds_deduplication_restart_escalation_resolution_and_mail_retry) ... ok
+test_missed_local_schedule_runs_once_and_failed_dump_preserves_valid_base (test_operations.BackupCycle.test_missed_local_schedule_runs_once_and_failed_dump_preserves_valid_base) ... ok
+test_logical_backup_from_another_cluster_is_not_published_and_own_dump_survives_base_failure (test_operations.BackupIdentity.test_logical_backup_from_another_cluster_is_not_published_and_own_dump_survives_base_failure) ... ok
+test_missing_cycle_and_smtp_require_two_checks_and_execution_failure_is_immediate (test_operations.DetectorWatchdogAlerts.test_missing_cycle_and_smtp_require_two_checks_and_execution_failure_is_immediate) ... ok
+test_failed_drill_does_not_satisfy_monthly_or_new_major_gate (test_operations.Drills.test_failed_drill_does_not_satisfy_monthly_or_new_major_gate) ... ok
+test_frozen_inventory_rejects_mutation_and_live_receiver_before_restore (test_operations.FrozenChain.test_frozen_inventory_rejects_mutation_and_live_receiver_before_restore) ... ok
+test_invalid_primary_metadata_never_resolves_a_known_storage_incident (test_operations.PrimaryTelemetry.test_invalid_primary_metadata_never_resolves_a_known_storage_incident) ... ok
+test_primary_host_loss_alerts_after_two_collections_without_receiver_dependency (test_operations.PrimaryTelemetry.test_primary_host_loss_alerts_after_two_collections_without_receiver_dependency) ... ok
+test_primary_storage_and_slot_transitions_preserve_unknown_incidents (test_operations.PrimaryTelemetry.test_primary_storage_and_slot_transitions_preserve_unknown_incidents) ... ok
+test_malformed_and_stale_probe_cannot_resolve_alerts_or_reset_failure_counter (test_operations.ProbeContracts.test_malformed_and_stale_probe_cannot_resolve_alerts_or_reset_failure_counter) ... ok
+test_timed_out_external_process_is_not_reported_as_success (test_operations.ProcessBoundary.test_timed_out_external_process_is_not_reported_as_success) ... ok
+test_thirty_day_anchor_keeps_required_wal_and_failed_new_base_cannot_trim_it (test_operations.Retention.test_thirty_day_anchor_keeps_required_wal_and_failed_new_base_cannot_trim_it) ... ok
+test_missing_agenda_requires_two_probes_but_job_failure_is_immediate_and_retained (test_operations.ScheduleAlerts.test_missing_agenda_requires_two_probes_but_job_failure_is_immediate_and_retained) ... ok
+
+----------------------------------------------------------------------
+Ran 13 tests in 3.920s
+
+OK
+
+> Task :compileJava
+> Task :processResources
+> Task :classes
+> Task :compileTestJava
+> Task :processTestResources NO-SOURCE
+> Task :testClasses
+> Task :test
+
+ContainerPackagingTests > packagedApiIncludesItsContractAndMigrationsAndDefaultsToQuarantineAndWalProtection() PASSED
+
+ModularityTests > modulesRespectTheirPublicInterfaces() PASSED
+
+OperationalSchedulingTests > finiteJobsRunThroughNativeTimersAndExposeFailureAndAbsence() PASSED
+
+PrimaryTelemetryTests > primaryStorageRetentionAndAvailabilityAreObservedPrivately() FAILED
+    org.opentest4j.AssertionFailedError: [Primary proof: test_changed_synchronism_is_reported_without_repairing_configuration (test_primary_linux.PrimaryTests.test_changed_synchronism_is_reported_without_repairing_configuration) ... ok
+    test_native_monitor_collects_primary_even_when_receiver_transport_is_unavailable (test_primary_linux.PrimaryTests.test_native_monitor_collects_primary_even_when_receiver_transport_is_unavailable) ... ERROR
+    test_primary_collects_real_cluster_storage_and_slot_without_domain_access (test_primary_linux.PrimaryTests.test_primary_collects_real_cluster_storage_and_slot_without_domain_access) ... ERROR
+    test_primary_refuses_wrong_cluster_mount_or_permissions_and_sql_failure_is_unknown (test_primary_linux.PrimaryTests.test_primary_refuses_wrong_cluster_mount_or_permissions_and_sql_failure_is_unknown) ... ERROR
+    test_real_filesystem_pressure_reaches_cli_and_delivers_tls_alerts (test_primary_linux.PrimaryTests.test_real_filesystem_pressure_reaches_cli_and_delivers_tls_alerts) ... ERROR
+    test_retention_grows_without_a_consumer_and_lost_or_absent_slot_is_not_healthy (test_primary_linux.PrimaryTests.test_retention_grows_without_a_consumer_and_lost_or_absent_slot_is_not_healthy) ... ERROR
+
+    ======================================================================
+    ERROR: test_native_monitor_collects_primary_even_when_receiver_transport_is_unavailable (test_primary_linux.PrimaryTests.test_native_monitor_collects_primary_even_when_receiver_transport_is_unavailable)
+    ----------------------------------------------------------------------
+    Traceback (most recent call last):
+      File "/opt/fixture/test_primary_linux.py", line 128, in test_native_monitor_collects_primary_even_when_receiver_transport_is_unavailable
+        run("systemctl","start","ritmo-monitor.service")
+        ~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      File "/opt/fixture/test_primary_linux.py", line 19, in run
+        return subprocess.run(args,check=True,capture_output=True,timeout=20)
+               ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      File "/usr/lib/python3.13/subprocess.py", line 556, in run
+        stdout, stderr = process.communicate(input, timeout=timeout)
+                         ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^
+      File "/usr/lib/python3.13/subprocess.py", line 1222, in communicate
+        stdout, stderr = self._communicate(input, endtime, timeout)
+                         ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^
+      File "/usr/lib/python3.13/subprocess.py", line 2129, in _communicate
+        self._check_timeout(endtime, orig_timeout, stdout, stderr)
+        ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      File "/usr/lib/python3.13/subprocess.py", line 1269, in _check_timeout
+        raise TimeoutExpired(
+        ...<2 lines>...
+                stderr=b''.join(stderr_seq) if stderr_seq else None)
+    subprocess.TimeoutExpired: Command '('systemctl', 'start', 'ritmo-monitor.service')' timed out after 20 seconds
+
+    ======================================================================
+    ERROR: test_primary_collects_real_cluster_storage_and_slot_without_domain_access (test_primary_linux.PrimaryTests.test_primary_collects_real_cluster_storage_and_slot_without_domain_access)
+    ----------------------------------------------------------------------
+    Traceback (most recent call last):
+      File "/opt/fixture/test_primary_linux.py", line 93, in test_primary_collects_real_cluster_storage_and_slot_without_domain_access
+        report=fetch(self.root/"primary-client.json")
+      File "/opt/ritmo/probe_transport.py", line 138, in fetch
+        return metadata(json.loads(bounded_process(args, timeout, isolated=False).decode("utf-8")), kind)
+                                   ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      File "/opt/ritmo/probe_transport.py", line 105, in bounded_process
+        if child.wait(timeout=max(0.001, deadline - time.monotonic())) != 0: raise RuntimeError("probe_process_failed")
+                                                                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    RuntimeError: probe_process_failed
+
+    ======================================================================
+    ERROR: test_primary_refuses_wrong_cluster_mount_or_permissions_and_sql_failure_is_unknown (test_primary_linux.PrimaryTests.test_primary_refuses_wrong_cluster_mount_or_permissions_and_sql_failure_is_unknown)
+    ----------------------------------------------------------------------
+    Traceback (most recent call last):
+      File "/opt/fixture/test_primary_linux.py", line 216, in test_primary_refuses_wrong_cluster_mount_or_permissions_and_sql_failure_is_unknown
+        run("runuser","-u","postgres","--",BIN+"/initdb","-D",str(foreign),"-A","trust")
+        ~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      File "/opt/fixture/test_primary_linux.py", line 19, in run
+        return subprocess.run(args,check=True,capture_output=True,timeout=20)
+               ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      File "/usr/lib/python3.13/subprocess.py", line 556, in run
+        stdout, stderr = process.communicate(input, timeout=timeout)
+                         ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^
+      File "/usr/lib/python3.13/subprocess.py", line 1222, in communicate
+        stdout, stderr = self._communicate(input, endtime, timeout)
+                         ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^
+      File "/usr/lib/python3.13/subprocess.py", line 2129, in _communicate
+        self._check_timeout(endtime, orig_timeout, stdout, stderr)
+        ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      File "/usr/lib/python3.13/subprocess.py", line 1269, in _check_timeout
+        raise TimeoutExpired(
+        ...<2 lines>...
+                stderr=b''.join(stderr_seq) if stderr_seq else None)
+    subprocess.TimeoutExpired: Command '('runuser', '-u', 'postgres', '--', '/usr/lib/postgresql/18/bin/initdb', '-D', '/srv/ritmo-foreign', '-A', 'trust')' timed out after 20 seconds
+
+    ======================================================================
+    ERROR: test_real_filesystem_pressure_reaches_cli_and_delivers_tls_alerts (test_primary_linux.PrimaryTests.test_real_filesystem_pressure_reaches_cli_and_delivers_tls_alerts)
+    ----------------------------------------------------------------------
+    Traceback (most recent call last):
+      File "/opt/fixture/test_primary_linux.py", line 163, in test_real_filesystem_pressure_reaches_cli_and_delivers_tls_alerts
+        pressure(95);self.assertEqual({(e["code"],e["level"]) for e in collect()},
+                                                                       ~~~~~~~^^
+      File "/opt/fixture/test_primary_linux.py", line 151, in collect
+        result=run(*command);time.sleep(interval+.05);return json.loads(result.stdout)
+      File "/opt/fixture/test_primary_linux.py", line 19, in run
+        return subprocess.run(args,check=True,capture_output=True,timeout=20)
+               ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      File "/usr/lib/python3.13/subprocess.py", line 556, in run
+        stdout, stderr = process.communicate(input, timeout=timeout)
+                         ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^
+      File "/usr/lib/python3.13/subprocess.py", line 1222, in communicate
+        stdout, stderr = self._communicate(input, endtime, timeout)
+                         ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^
+      File "/usr/lib/python3.13/subprocess.py", line 2129, in _communicate
+        self._check_timeout(endtime, orig_timeout, stdout, stderr)
+        ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      File "/usr/lib/python3.13/subprocess.py", line 1269, in _check_timeout
+        raise TimeoutExpired(
+        ...<2 lines>...
+                stderr=b''.join(stderr_seq) if stderr_seq else None)
+    subprocess.TimeoutExpired: Command '('/usr/bin/python3', '/opt/ritmo/operations.py', 'monitor', '--source', 'primary', '--state', '/srv/ritmo-monitor/primary-state.json', '--probe-command', '/opt/ritmo/fetch-primary', '--smtp-config', '/etc/ritmo/smtp.json', '--interval', '10')' timed out after 20 seconds
+
+    ======================================================================
+    ERROR: test_retention_grows_without_a_consumer_and_lost_or_absent_slot_is_not_healthy (test_primary_linux.PrimaryTests.test_retention_grows_without_a_consumer_and_lost_or_absent_slot_is_not_healthy)
+    ----------------------------------------------------------------------
+    Traceback (most recent call last):
+      File "/opt/fixture/test_primary_linux.py", line 181, in test_retention_grows_without_a_consumer_and_lost_or_absent_slot_is_not_healthy
+        after=fetch(self.root/"primary-client.json")
+      File "/opt/ritmo/probe_transport.py", line 138, in fetch
+        return metadata(json.loads(bounded_process(args, timeout, isolated=False).decode("utf-8")), kind)
+                                   ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      File "/opt/ritmo/probe_transport.py", line 100, in bounded_process
+        if not selector.select(left): raise RuntimeError("probe_timeout")
+                                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    RuntimeError: probe_timeout
+
+    ----------------------------------------------------------------------
+    Ran 6 tests in 240.280s
+
+    FAILED (errors=5)
+    ] 
+    expected: 0
+     but was: 1
+        at app//dev.ritmo.PrimaryTelemetryTests.primaryStorageRetentionAndAvailabilityAreObservedPrivately(PrimaryTelemetryTests.java:34)
+
+ProbeTransportTests > privateAuthenticatedTransportAndReciprocalDetection() PASSED
+
+ProxyTlsTests > tlsEdgeSanitizesOriginsPreservesQuotasErrorsAndPrivateBackend() PASSED
+
+RateLimitTests > anonymousEndpointsHaveIndependentApprovedQuotas() PASSED
+
+RateLimitTests > encodedRoutesCannotBypassEndpointOrApiQuotas() PASSED
+
+RateLimitTests > apiIpBudgetProtectsEvenInvalidProtocolRequests() PASSED
+
+RateLimitTests > memoryPressureRejectsNewAccountsWithoutEvictingExistingDebt() PASSED
+
+RateLimitTests > loginBudgetCannotBeResetByChangingEmailDeviceOrForwardedIp() PASSED
+
+RateLimitTests > passwordRecoveryQuotaDoesNotRevealWhetherTheEmailExists() PASSED
+
+RateLimitTests > mobileSQLiteIntentionsSurviveARealHttpRateLimitAndReopen() PASSED
+
+RateLimitTests > rejectedRefreshAndRevokeDoNotConsumeOrRevokeCredentials() PASSED
+
+RateLimitTests > accountQuotaIsSharedByRoutesAndDevicesButIsolatedFromAnotherAccount() PASSED
+
+RateLimitTests > webAccountLimitSharesNativeDebtAndDoesNotRenewOrCommitOn429() PASSED
+
+RateLimitTests > concurrentLoginRequestsCannotOverdrawAndRefillRoundsUp() PASSED
+
+RateLimitTests > webAliasesShareNativeLoginAndPreparationBudgets() PASSED
+
+RateLimitTests > aFiftyOperationPushConsumesOnlyOneRequestToken() PASSED
+
+2026-11-04T13:08:39.704-03:00  INFO 64044 --- [ritmo-api] [ionShutdownHook] o.s.boot.tomcat.GracefulShutdown         : Commencing graceful shutdown. Waiting for active requests to complete
+2026-11-04T13:08:39.706-03:00  INFO 64044 --- [ritmo-api] [tomcat-shutdown] o.s.boot.tomcat.GracefulShutdown         : Graceful shutdown complete
+2026-11-04T13:08:39.709-03:00  INFO 64044 --- [ritmo-api] [ionShutdownHook] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Shutdown initiated...
+2026-11-04T13:08:39.711-03:00  INFO 64044 --- [ritmo-api] [ionShutdownHook] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Shutdown completed.
+
+> Task :test
+
+ReceiverSupervisionTests > inhibitionSurvivesExplicitStartAndRebootAndExcludesResumeThroughoutRealFreeze() PASSED
+
+ReceiverSupervisionTests > nativeReceiverReconnectsAndRestartsWithoutDiscardingItsPartialWal() PASSED
+
+ReceiverSupervisionTests > unknownOrImpostorProcessIsRefusedAndFatalStorageDoesNotRestartAutomatically() PASSED
+
+RestoreTests > anArchiveRestoresAccountsHabitsXpReceiptsAndIsolationIntoACleanServer() PASSED
+
+RestoreTests > quarantinedApiNeverPublishesARecoveredSnapshot() PASSED
+
+RestoreTests > recoveryPreparationRevokesAllFamiliesAndResetLinksWithoutChangingPasswords() PASSED
+
+RestoreTests > mobileKeepsPostCutConfirmationsWhileHistoricalCopyIsQuarantinedAndResumesOnlyAfterIntegralRecovery() PASSED
+
+RestoreTests > restoredApiReconcilesOfflineSqliteWorkAndPreservesDeletedIds() PASSED
+
+RetentionLifecycleTests > anInvalidEnableFlagStopsStartupInsteadOfSilentlyDisablingMaintenance() PASSED
+
+RetentionLifecycleTests > unfinishedDailyWorkSurvivesRuntimeRestartAndTwoExecutorsAndQuarantinePausesIt() PASSED
+
+RetentionLifecycleTests > upgradingAPopulatedV4DatabaseKeepsTheFeedAndItsReceipts() PASSED
+
+RuntimeTests > foreignAccountReferencesAreRejectedByApiAndCompositeForeignKeys() PASSED
+
+RuntimeTests > failedRevocationRollsBackPasswordAndTokenConsumptionSoTheResetCanBeRetried() PASSED
+
+RuntimeTests > historicalReceiptProofIsEnrichedWithoutRewritingHistoryOrLeakingAccounts() PASSED
+
+RuntimeTests > aRevocationCapabilityOnlyRevokesItsOwnSessionAndIsRepeatable() PASSED
+
+RuntimeTests > smtpFailureKeepsThePublicResponseUniformAndLeavesPasswordAndSessionUsable() PASSED
+
+RuntimeTests > aResetIsValidBeforeOneHourAndInvalidAtTheExactExpiration() PASSED
+
+RuntimeTests > runtimeRolesCannotChangeCompatibilityAndMissingConfigurationIsUnavailable() PASSED
+
+RuntimeTests > androidProductSessionRecoveryPreservesAccountIsolation() SKIPPED
+
+RuntimeTests > dependenciesAreOrderedWithinTheBatchAndChangedReplaysDoNotRedefineTheGraph() PASSED
+
+RuntimeTests > retriesCannotReplaceAnAcceptedIntentAndRejectedParentsDoNotDeferForever() PASSED
+
+RuntimeTests > resetRequestsAreUniformAndNormalizeTheEmailWithoutProviderAliases() PASSED
+
+RuntimeTests > creatingAndMarkingARealHabitGrantsTenXp() PASSED
+
+RuntimeTests > mobileRecoversRejectedChainsThroughTheRealHttpApi() PASSED
+
+RuntimeTests > mobilePreservesConflictingIdentityThroughTheRealHttpApi() PASSED
+
+RuntimeTests > aRequiredXpFailureRollsBackTheFactReceiptAndFeedAndCanBeRetried() PASSED
+
+RuntimeTests > concurrentConfirmationsConsumeTheResetExactlyOnce() PASSED
+
+RuntimeTests > mobileDeletionsConvergeThroughTheRealHttpApi() PASSED
+
+RuntimeTests > anAccountCanBeRegisteredThroughTheRealApi() PASSED
+
+RuntimeTests > invalidPasswordsDoNotConsumeTheLinkAndUnicodeLimitsCountCodePoints() PASSED
+
+RuntimeTests > androidProductPasswordRecoveryPreservesPendingWork() SKIPPED
+
+RuntimeTests > successfulResetInvalidatesOtherLinksButNewRequestsDoNot() PASSED
+
+RuntimeTests > recoveryRequestSendsAnHttpsLinkOnlyByEmailAndDoesNotChangeThePassword() PASSED
+
+RuntimeTests > androidRuntimeSynchronizesThroughNativeStorageAndHttp() SKIPPED
+
+RuntimeTests > androidProductSynchronizationShowsRecoverableAndUncertainIntent() SKIPPED
+
+RuntimeTests > automaticSyncConvergesAfterLostAckAndFlushesOfflineRevocation() PASSED
+
+RuntimeTests > issuedAccessTokensCarryTheAccountPlanAndTimezoneForFifteenMinutes() PASSED
+
+RuntimeTests > obsoleteMobileBuildPreservesWorkAndRecoversThroughTheRealHttpApi() PASSED
+
+RuntimeTests > mobileRepositoriesSynchronizeThroughTheRealHttpApi() PASSED
+
+RuntimeTests > androidProductAppearancePersistsAcrossSessions() SKIPPED
+
+RuntimeTests > expiredSnapshotsRefuseBothPagesAndReceiptClassification() PASSED
+
+RuntimeTests > concurrentRefreshRequestsProduceExactlyOneReplacement() PASSED
+
+RuntimeTests > aDeletionXpFailureRollsBackTombstoneGrantReceiptAndFeed() PASSED
+
+RuntimeTests > aResetLinkChangesThePasswordOnceAndRevokesOnlyThatAccountsSessions() PASSED
+
+RuntimeTests > cyclicDependenciesAreRejectedWithRecoverableReferencesInsteadOfDeferredForever() PASSED
+
+RuntimeTests > mobileRecoveryKeepsPendingWorkThroughReauthenticationAndSync() PASSED
+
+RuntimeTests > aNewClientReceivesAnAccountScopedSnapshot() PASSED
+
+RuntimeTests > androidProductJourneyWorksOfflineAndSynchronizesAfterRestart() SKIPPED
+
+RuntimeTests > androidReaderNavigatesLargeTextFormsSheetsAndErrors() SKIPPED
+
+RuntimeTests > paginatedSnapshotsRecoverThroughTheRealHttpApi() PASSED
+
+RuntimeTests > mobileLogicalDaysRemainStableThroughTheRealHttpApi() PASSED
+
+RuntimeTests > anExpiredDeletionFeedKeepsItsIdAndOriginalReceiptsThroughSnapshot() PASSED
+
+RuntimeTests > refreshIsSingleUseAndTheOriginalCapabilityRevokesTheRotatedFamily() PASSED
+
+RuntimeTests > databaseRolesEnforceReadWriteAndPreAuthenticationIsolation() PASSED
+
+RuntimeTests > overlappingCyclesClassifyEveryMemberOfTheCycle() PASSED
+
+RuntimeTests > minimumVersionIsReadFromConfigurationAndComparedNumericallyBeforeAuthentication() PASSED
+
+RuntimeTests > androidRuntimePreservesExceptionsAndAccountIsolationThroughNativeAdapters() SKIPPED
+
+2026-11-04T13:12:48.514-03:00  INFO 2896 --- [ritmo-api] [ionShutdownHook] o.s.boot.tomcat.GracefulShutdown         : Commencing graceful shutdown. Waiting for active requests to complete
+2026-11-04T13:12:48.516-03:00  INFO 2896 --- [ritmo-api] [tomcat-shutdown] o.s.boot.tomcat.GracefulShutdown         : Graceful shutdown complete
+2026-11-04T13:12:48.521-03:00  INFO 2896 --- [ritmo-api] [ionShutdownHook] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Shutdown initiated...
+2026-11-04T13:12:48.524-03:00  INFO 2896 --- [ritmo-api] [ionShutdownHook] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Shutdown completed.
+
+> Task :test
+
+SyncRetentionTests > theNinetyDayBoundaryUsesElapsedTimeEvenAcrossDatabaseDaylightSaving() PASSED
+
+SyncRetentionTests > reopenedSqliteRecoversAcrossTheRealDailyCleanerAndAnExpiredCopy() PASSED
+
+SyncRetentionTests > invalidBatchLimitsFailBeforeChangingRetentionState() PASSED
+
+SyncRetentionTests > aDatabaseFailureRollsBackRemovalAndFloorAndTheNextAttemptCanFinish() PASSED
+
+SyncRetentionTests > aPageAndReceiptsRevalidateExpiryAfterWaitingForTheAccountLock() PASSED
+
+SyncRetentionTests > dailyExpurgoRequiresResyncForARenewedCursorButRetainsTheCurrentSuffix() PASSED
+
+SyncRetentionTests > maintenanceCannotCrossAccountsAndDoesNotGrantIdentityOrPublicAnInvokerPrivilege() PASSED
+
+SyncRetentionTests > anUnexpiredRevisionStopsThePrefixEvenIfLaterTimestampsAreOlder() PASSED
+
+SyncRetentionTests > dailyExpurgoRemovesExpiredCopiesAndAllowsANewSnapshot() PASSED
+
+SyncRetentionTests > failureInOneAccountLeavesItDueAndTheDailyExecutorStillCleansAnotherAccount() PASSED
+
+SyncRetentionTests > aValidPagedSnapshotReservesItsSuffixWhileThePrefixIsRemovedInLimitedBatches() PASSED
+
+2026-11-04T13:13:21.225-03:00  INFO 86348 --- [ritmo-api] [ionShutdownHook] o.s.boot.tomcat.GracefulShutdown         : Commencing graceful shutdown. Waiting for active requests to complete
+2026-11-04T13:13:21.226-03:00  INFO 86348 --- [ritmo-api] [tomcat-shutdown] o.s.boot.tomcat.GracefulShutdown         : Graceful shutdown complete
+2026-11-04T13:13:21.382-03:00  INFO 86348 --- [ritmo-api] [ionShutdownHook] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Shutdown initiated...
+2026-11-04T13:13:21.385-03:00  INFO 86348 --- [ritmo-api] [ionShutdownHook] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Shutdown completed.
+
+> Task :test
+
+TrustedProxyTests > equivalentIpv6AndMappedIpv4ShareBudgets() PASSED
+
+TrustedProxyTests > trustedProxyKeepsIndependentClientBudgets() PASSED
+
+TrustedProxyTests > ambiguousOrInvalidHeadersFallBackToTheSameSocketPeer() PASSED
+
+2026-11-04T13:13:35.570-03:00  INFO 20132 --- [ritmo-api] [ionShutdownHook] o.s.boot.tomcat.GracefulShutdown         : Commencing graceful shutdown. Waiting for active requests to complete
+2026-11-04T13:13:35.573-03:00  INFO 20132 --- [ritmo-api] [tomcat-shutdown] o.s.boot.tomcat.GracefulShutdown         : Graceful shutdown complete
+2026-11-04T13:13:35.578-03:00  INFO 20132 --- [ritmo-api] [ionShutdownHook] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Shutdown initiated...
+2026-11-04T13:13:35.582-03:00  INFO 20132 --- [ritmo-api] [ionShutdownHook] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Shutdown completed.
+
+> Task :test
+
+WalRecoveryTests > independentPhysicalBaseAndPartialWalRestorePostBaseConfirmationsAfterPrimaryLoss() PASSED
+
+WalRecoveryTests > canceledOrTimedOutSynchronousCommitAndItsReceiptStayUnavailableUntilRemoteFlush() PASSED
+
+WalRecoveryTests > receiverWithoutStorageCannotAuthorizeApiConfirmations() PASSED
+
+WalRecoveryTests > identityCommitTransportTimeoutDoesNotPublishCredentials() PASSED
+
+WalRecoveryTests > protectedApiDoesNotAcceptWritesWithoutAnIndependentSynchronousReceiver() PASSED
+
+WebSessionTests > csrfOriginJsonCompatibilityAuthorizationAndLargeCookieFailWithoutReserving() PASSED
+
+WebSessionTests > fourContextsAndOriginalPasswordRecoveryDoNotCreateAFifthSession() PASSED
+
+WebSessionTests > visibleBrowserProvesIndexedDbOwnershipAndCommits() SKIPPED
+
+WebSessionTests > passwordResetAndLoginSerializeInBothOverlappingOrders() PASSED
+
+WebSessionTests > visibleBrowserProvesManualIphoneControls() SKIPPED
+
+WebSessionTests > webSyncAdaptersPreserveSnapshotPullAndReceiptIsolation() PASSED
+
+WebSessionTests > visibleHttpsBrowserProvesActualCookiePathsAndLateResponses() SKIPPED
+
+WebSessionTests > resetBeforeLoginRejectsOldPasswordAndLoginBeforeResetRevokesTheIssuedContext() PASSED
+
+WebSessionTests > concurrentChallengesCannotReserveAFifthContext() PASSED
+
+WebSessionTests > expectedAccountAndLateOwnerClaimsCannotAuthorizeWrongIntent() PASSED
+
+WebSessionTests > prepareAndLoginNeverReissueSecretsAndLostBodyCanBeInspected() PASSED
+
+WebSessionTests > authorizationLocksAndDomainCommitUseSameTransactionWithRlsAndNoPrivateGrants() PASSED
+
+WebSessionTests > reservationTicketReplayExpiredUnknownAndCloseBeforePasswordAreSafe() PASSED
+
+WebSessionTests > pushRollbackAndAccountIsolationKeepNativeReceiptsUnchanged() PASSED
+
+WebSessionTests > restorePreparationAlsoInvalidatesWebAndQuarantineRejectsAllWebRoutes() PASSED
+
+WebSessionTests > nativeOnboardingAndWebCommandsCannotInvertTheAccountLockOrder() PASSED
+
+WebSessionTests > exactIdleAbsoluteDeadlinesAndHashCleanupPreserveMinimumProof() PASSED
+
+WebSessionTests > databaseAuthorizationEnforcesIdleAndAbsoluteExpiryBeforeCommand() PASSED
+
+113 tests completed, 1 failed, 11 skipped
+
+> Task :test FAILED
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':test'.
+> There were failing tests. See the report at: file:///C:/workspace/ProjetosFreela/ProjetoAssistentePessoal/api/build/reports/tests/test/index.html
+
+* Try:
+> Run with --scan to get full insights.
+
+BUILD FAILED in 17m 1s
+5 actionable tasks: 5 executed

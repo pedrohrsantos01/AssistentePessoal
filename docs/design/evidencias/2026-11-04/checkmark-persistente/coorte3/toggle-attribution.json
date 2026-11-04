@@ -1,0 +1,442 @@
+[
+  {
+    "sample": 1,
+    "sequence": 1,
+    "checked": true,
+    "totalMs": 80.67070000001695,
+    "handlerAtMs": 211249.6486,
+    "reactAtMs": 211293.7766,
+    "eventToDispatchMs": 1.9588000000221655,
+    "dispatchProbeMs": 0.31659999999101274,
+    "dispatchToHandlerMs": 3.041799999977229,
+    "handlerToCommitMs": 12.967000000004191,
+    "commitToReturnMs": 11.192100000014761,
+    "returnToReactMs": 19.968900000007125,
+    "reactToFrameMs": 31.54209999999148,
+    "refreshCount": 1,
+    "refreshes": [
+      {
+        "durationMs": 10.831199999985984
+      }
+    ],
+    "clockBracketMaxMs": 0.046600000001490116
+  },
+  {
+    "sample": 1,
+    "sequence": 2,
+    "checked": false,
+    "totalMs": 73.85590000002412,
+    "handlerAtMs": 219100.9114,
+    "reactAtMs": 219142.0001,
+    "eventToDispatchMs": 0.9783000000170432,
+    "dispatchProbeMs": 0.3416999999899417,
+    "dispatchToHandlerMs": 12.565100000007078,
+    "handlerToCommitMs": 11.584699999977602,
+    "commitToReturnMs": 11.19440000000759,
+    "returnToReactMs": 18.309600000007777,
+    "reactToFrameMs": 19.22380000000703,
+    "refreshCount": 1,
+    "refreshes": [
+      {
+        "durationMs": 10.783499999990454
+      }
+    ],
+    "clockBracketMaxMs": 0.03970000002300367
+  },
+  {
+    "sample": 2,
+    "sequence": 1,
+    "checked": true,
+    "totalMs": 69.3640000000014,
+    "handlerAtMs": 233351.8096,
+    "reactAtMs": 233393.844,
+    "eventToDispatchMs": 1.685300000011921,
+    "dispatchProbeMs": 0.4262999999918975,
+    "dispatchToHandlerMs": 2.928299999999581,
+    "handlerToCommitMs": 12.36799999998766,
+    "commitToReturnMs": 8.971300000004703,
+    "returnToReactMs": 20.695100000011735,
+    "reactToFrameMs": 22.715999999985797,
+    "refreshCount": 1,
+    "refreshes": [
+      {
+        "durationMs": 8.67750000001979
+      }
+    ],
+    "clockBracketMaxMs": 0.03419999999459833
+  },
+  {
+    "sample": 2,
+    "sequence": 2,
+    "checked": false,
+    "totalMs": 76.08790000001318,
+    "handlerAtMs": 241300.2855,
+    "reactAtMs": 241342.2222,
+    "eventToDispatchMs": 1.1957000000111293,
+    "dispatchProbeMs": 0.20929999998770654,
+    "dispatchToHandlerMs": 16.203799999988405,
+    "handlerToCommitMs": 12.574800000002142,
+    "commitToReturnMs": 10.840599999995902,
+    "returnToReactMs": 18.52129999999306,
+    "reactToFrameMs": 16.751700000022538,
+    "refreshCount": 1,
+    "refreshes": [
+      {
+        "durationMs": 10.281500000011874
+      }
+    ],
+    "clockBracketMaxMs": 0.2637999999860767
+  },
+  {
+    "sample": 3,
+    "sequence": 1,
+    "checked": true,
+    "totalMs": 80.09830000001239,
+    "handlerAtMs": 255400.0779,
+    "reactAtMs": 255440.5839,
+    "eventToDispatchMs": 1.5474000000103842,
+    "dispatchProbeMs": 0.3040999999793712,
+    "dispatchToHandlerMs": 10.772499999991851,
+    "handlerToCommitMs": 12.419599999993807,
+    "commitToReturnMs": 10.01490000000922,
+    "returnToReactMs": 18.07149999999092,
+    "reactToFrameMs": 27.272400000016205,
+    "refreshCount": 1,
+    "refreshes": [
+      {
+        "durationMs": 9.599199999996927
+      }
+    ],
+    "clockBracketMaxMs": 0.03440000000409782
+  },
+  {
+    "sample": 3,
+    "sequence": 2,
+    "checked": false,
+    "totalMs": 73.5107999999891,
+    "handlerAtMs": 257617.3176,
+    "reactAtMs": 257657.454,
+    "eventToDispatchMs": 1.1834000000089873,
+    "dispatchProbeMs": 0.21820000000298023,
+    "dispatchToHandlerMs": 11.615200000000186,
+    "handlerToCommitMs": 11.426999999996042,
+    "commitToReturnMs": 9.749500000005355,
+    "returnToReactMs": 18.9598999999871,
+    "reactToFrameMs": 20.575799999991432,
+    "refreshCount": 1,
+    "refreshes": [
+      {
+        "durationMs": 9.449599999992643
+      }
+    ],
+    "clockBracketMaxMs": 0.09909999999217689
+  },
+  {
+    "sample": 4,
+    "sequence": 1,
+    "checked": true,
+    "totalMs": 79.95159999997122,
+    "handlerAtMs": 264867.0659,
+    "reactAtMs": 264912.2538,
+    "eventToDispatchMs": 1.6503999999840744,
+    "dispatchProbeMs": 0.2731999999959953,
+    "dispatchToHandlerMs": 7.200499999977183,
+    "handlerToCommitMs": 14.431299999996554,
+    "commitToReturnMs": 10.659600000013597,
+    "returnToReactMs": 20.097000000008848,
+    "reactToFrameMs": 25.912799999990966,
+    "refreshCount": 1,
+    "refreshes": [
+      {
+        "durationMs": 10.223600000026636
+      }
+    ],
+    "clockBracketMaxMs": 0.03940000000875443
+  },
+  {
+    "sample": 4,
+    "sequence": 2,
+    "checked": false,
+    "totalMs": 75.23680000001332,
+    "handlerAtMs": 268950.2886,
+    "reactAtMs": 268993.8551,
+    "eventToDispatchMs": 1.5474999999860302,
+    "dispatchProbeMs": 0.2974000000394881,
+    "dispatchToHandlerMs": 13.942100000043865,
+    "handlerToCommitMs": 10.68849999998929,
+    "commitToReturnMs": 13.120899999979883,
+    "returnToReactMs": 19.757099999987986,
+    "reactToFrameMs": 16.180700000026263,
+    "refreshCount": 1,
+    "refreshes": [
+      {
+        "durationMs": 12.758800000010524
+      }
+    ],
+    "clockBracketMaxMs": 0.05520000000251457
+  },
+  {
+    "sample": 5,
+    "sequence": 1,
+    "checked": true,
+    "totalMs": 82.92190000001574,
+    "handlerAtMs": 274500.1452,
+    "reactAtMs": 274545.1345,
+    "eventToDispatchMs": 1.602500000037253,
+    "dispatchProbeMs": 0.23739999998360872,
+    "dispatchToHandlerMs": 15.20370000001276,
+    "handlerToCommitMs": 13.990599999960978,
+    "commitToReturnMs": 12.57860000000801,
+    "returnToReactMs": 18.42009999998845,
+    "reactToFrameMs": 21.12640000000829,
+    "refreshCount": 1,
+    "refreshes": [
+      {
+        "durationMs": 12.195800000044983
+      }
+    ],
+    "clockBracketMaxMs": 0.046399999991990626
+  },
+  {
+    "sample": 5,
+    "sequence": 2,
+    "checked": false,
+    "totalMs": 66.1987000000081,
+    "handlerAtMs": 277667.3485,
+    "reactAtMs": 277714.9976,
+    "eventToDispatchMs": 1.2335000000311993,
+    "dispatchProbeMs": 0.20779999997466803,
+    "dispatchToHandlerMs": 5.722999999998137,
+    "handlerToCommitMs": 15.943999999959487,
+    "commitToReturnMs": 14.398099999991246,
+    "returnToReactMs": 17.307000000029802,
+    "reactToFrameMs": 11.59309999999823,
+    "refreshCount": 1,
+    "refreshes": [
+      {
+        "durationMs": 13.986000000033528
+      }
+    ],
+    "clockBracketMaxMs": 0.092899999988731
+  },
+  {
+    "sample": 6,
+    "sequence": 1,
+    "checked": true,
+    "totalMs": 74.32520000002114,
+    "handlerAtMs": 283151.583,
+    "reactAtMs": 283195.9071,
+    "eventToDispatchMs": 1.073900000017602,
+    "dispatchProbeMs": 0.30239999998593703,
+    "dispatchToHandlerMs": 3.687099999981001,
+    "handlerToCommitMs": 15.01620000001276,
+    "commitToReturnMs": 10.066200000001118,
+    "returnToReactMs": 19.241700000013225,
+    "reactToFrameMs": 25.240099999995437,
+    "refreshCount": 1,
+    "refreshes": [
+      {
+        "durationMs": 9.564899999997579
+      }
+    ],
+    "clockBracketMaxMs": 0.03740000003017485
+  },
+  {
+    "sample": 6,
+    "sequence": 2,
+    "checked": false,
+    "totalMs": 80.97469999996247,
+    "handlerAtMs": 287150.9368,
+    "reactAtMs": 287210.0242,
+    "eventToDispatchMs": 1.2322999999742024,
+    "dispatchProbeMs": 0.24800000002142042,
+    "dispatchToHandlerMs": 3.7065000000293367,
+    "handlerToCommitMs": 22.725099999981467,
+    "commitToReturnMs": 11.81429999996908,
+    "returnToReactMs": 24.54800000000978,
+    "reactToFrameMs": 16.948499999998603,
+    "refreshCount": 1,
+    "refreshes": [
+      {
+        "durationMs": 11.405399999988731
+      }
+    ],
+    "clockBracketMaxMs": 0.03980000002775341
+  },
+  {
+    "sample": 7,
+    "sequence": 1,
+    "checked": true,
+    "totalMs": 86.2899000000325,
+    "handlerAtMs": 294834.3685,
+    "reactAtMs": 294879.6173,
+    "eventToDispatchMs": 1.772400000016205,
+    "dispatchProbeMs": 0.4482999999891035,
+    "dispatchToHandlerMs": 14.802099999971688,
+    "handlerToCommitMs": 12.079700000002049,
+    "commitToReturnMs": 14.222100000013597,
+    "returnToReactMs": 18.946999999985565,
+    "reactToFrameMs": 24.4666000000434,
+    "refreshCount": 1,
+    "refreshes": [
+      {
+        "durationMs": 13.629100000020117
+      }
+    ],
+    "clockBracketMaxMs": 0.21480000001611188
+  },
+  {
+    "sample": 7,
+    "sequence": 2,
+    "checked": false,
+    "totalMs": 75.15189999999711,
+    "handlerAtMs": 301683.7441,
+    "reactAtMs": 301725.2642,
+    "eventToDispatchMs": 1.1233999999822117,
+    "dispatchProbeMs": 0.22140000003855675,
+    "dispatchToHandlerMs": 14.365700000023935,
+    "handlerToCommitMs": 14.756799999973737,
+    "commitToReturnMs": 11.252800000016578,
+    "returnToReactMs": 15.510499999974854,
+    "reactToFrameMs": 18.142700000025798,
+    "refreshCount": 1,
+    "refreshes": [
+      {
+        "durationMs": 10.723100000002887
+      }
+    ],
+    "clockBracketMaxMs": 0.12160000001313165
+  },
+  {
+    "sample": 8,
+    "sequence": 1,
+    "checked": true,
+    "totalMs": 87.38360000000102,
+    "handlerAtMs": 315668.7694,
+    "reactAtMs": 315717.9695,
+    "eventToDispatchMs": 2.56349999998929,
+    "dispatchProbeMs": 0.23060000000987202,
+    "dispatchToHandlerMs": 2.316899999976158,
+    "handlerToCommitMs": 15.952800000028219,
+    "commitToReturnMs": 11.245100000000093,
+    "returnToReactMs": 22.00219999998808,
+    "reactToFrameMs": 33.303100000019185,
+    "refreshCount": 1,
+    "refreshes": [
+      {
+        "durationMs": 10.692900000023656
+      }
+    ],
+    "clockBracketMaxMs": 0.04250000003958121
+  },
+  {
+    "sample": 8,
+    "sequence": 2,
+    "checked": false,
+    "totalMs": 100.95530000003055,
+    "handlerAtMs": 322138.4603,
+    "reactAtMs": 322200.4515,
+    "eventToDispatchMs": 2.6278000000165775,
+    "dispatchProbeMs": 0.21330000000307336,
+    "dispatchToHandlerMs": 8.53149999998277,
+    "handlerToCommitMs": 23.24869999999646,
+    "commitToReturnMs": 14.517100000055507,
+    "returnToReactMs": 24.225399999995716,
+    "reactToFrameMs": 27.804799999983516,
+    "refreshCount": 1,
+    "refreshes": [
+      {
+        "durationMs": 14.025099999969825
+      }
+    ],
+    "clockBracketMaxMs": 0.04920000000856817
+  },
+  {
+    "sample": 9,
+    "sequence": 1,
+    "checked": true,
+    "totalMs": 104.07810000004247,
+    "handlerAtMs": 335984.6878,
+    "reactAtMs": 336044.6806,
+    "eventToDispatchMs": 4.198200000042561,
+    "dispatchProbeMs": 0.6279999999678694,
+    "dispatchToHandlerMs": 12.726599999994505,
+    "handlerToCommitMs": 19.36349999997765,
+    "commitToReturnMs": 17.7160000000149,
+    "returnToReactMs": 22.913300000014715,
+    "reactToFrameMs": 27.160499999998137,
+    "refreshCount": 1,
+    "refreshes": [
+      {
+        "durationMs": 17.068499999993946
+      }
+    ],
+    "clockBracketMaxMs": 0.24520000000484288
+  },
+  {
+    "sample": 9,
+    "sequence": 2,
+    "checked": false,
+    "totalMs": 78.00709999998799,
+    "handlerAtMs": 349517.0954,
+    "reactAtMs": 349561.7136,
+    "eventToDispatchMs": 1.5994000000064261,
+    "dispatchProbeMs": 0.570899999991525,
+    "dispatchToHandlerMs": 16.740999999979977,
+    "handlerToCommitMs": 11.815500000026077,
+    "commitToReturnMs": 12.796199999982491,
+    "returnToReactMs": 20.006500000017695,
+    "reactToFrameMs": 15.04849999997532,
+    "refreshCount": 1,
+    "refreshes": [
+      {
+        "durationMs": 12.331000000005588
+      }
+    ],
+    "clockBracketMaxMs": 0.26249999995343387
+  },
+  {
+    "sample": 10,
+    "sequence": 1,
+    "checked": true,
+    "totalMs": 77.48050000000512,
+    "handlerAtMs": 356666.4777,
+    "reactAtMs": 356715.7237,
+    "eventToDispatchMs": 1.317700000014156,
+    "dispatchProbeMs": 0.24589999997988343,
+    "dispatchToHandlerMs": 5.34499999997206,
+    "handlerToCommitMs": 13.723999999987427,
+    "commitToReturnMs": 13.137500000011642,
+    "returnToReactMs": 22.384499999985565,
+    "reactToFrameMs": 21.571800000034273,
+    "refreshCount": 1,
+    "refreshes": [
+      {
+        "durationMs": 12.793300000019372
+      }
+    ],
+    "clockBracketMaxMs": 0.03320000000530854
+  },
+  {
+    "sample": 10,
+    "sequence": 2,
+    "checked": false,
+    "totalMs": 90.09509999997681,
+    "handlerAtMs": 359849.7943,
+    "reactAtMs": 359904.51,
+    "eventToDispatchMs": 1.4011000000173226,
+    "dispatchProbeMs": 0.22450000001117587,
+    "dispatchToHandlerMs": 10.936199999996461,
+    "handlerToCommitMs": 17.822400000004563,
+    "commitToReturnMs": 16.58259999996517,
+    "returnToReactMs": 20.31070000003092,
+    "reactToFrameMs": 23.042099999962375,
+    "refreshCount": 1,
+    "refreshes": [
+      {
+        "durationMs": 16.176399999996647
+      }
+    ],
+    "clockBracketMaxMs": 0.028999999980442226
+  }
+]

@@ -1,0 +1,92 @@
+[
+  {
+    "kind": "startup",
+    "frameVsyncNs": 199380883326,
+    "frameIntendedNs": 199380883326,
+    "drawVsyncNs": 199380883326,
+    "drawNs": 199447097500,
+    "scanNs": 3770000,
+    "frameTotalNs": 153502474,
+    "frameEndNs": 199534385800,
+    "dropped": 0,
+    "checked": false,
+    "launchNs": 197650062700,
+    "launchClock": "device_intent_request",
+    "originPid": 7289,
+    "schema": 4,
+    "sample": 1,
+    "pid": 7305
+  },
+  {
+    "kind": "gesture_ignored",
+    "reason": "multiple_pointers",
+    "eventNs": 203214006000,
+    "schema": 4,
+    "sample": 1,
+    "pid": 7305
+  },
+  {
+    "kind": "gesture_ignored",
+    "reason": "multiple_pointers",
+    "eventNs": 207570580000,
+    "schema": 4,
+    "sample": 1,
+    "pid": 7305
+  },
+  {
+    "kind": "toggle",
+    "frameVsyncNs": 211297549516,
+    "frameIntendedNs": 211297549516,
+    "drawVsyncNs": 211297549516,
+    "drawNs": 211306812500,
+    "scanNs": 154500,
+    "frameTotalNs": 27769184,
+    "frameEndNs": 211325318700,
+    "dropped": 0,
+    "checked": true,
+    "downNs": 211178492000,
+    "inputNs": 211244648000,
+    "dispatchNs": 211246606800,
+    "dispatchProbeEndNs": 211246923400,
+    "sequence": 1,
+    "schema": 4,
+    "sample": 1,
+    "pid": 7305
+  },
+  {
+    "kind": "gesture_ignored",
+    "reason": "multiple_pointers",
+    "eventNs": 213746508000,
+    "schema": 4,
+    "sample": 1,
+    "pid": 7305
+  },
+  {
+    "kind": "gesture_ignored",
+    "reason": "multiple_pointers",
+    "eventNs": 215603471000,
+    "schema": 4,
+    "sample": 1,
+    "pid": 7305
+  },
+  {
+    "kind": "toggle",
+    "frameVsyncNs": 219147549202,
+    "frameIntendedNs": 219147549202,
+    "drawVsyncNs": 219147549202,
+    "drawNs": 219152961400,
+    "scanNs": 647500,
+    "frameTotalNs": 13674698,
+    "frameEndNs": 219161223900,
+    "dropped": 0,
+    "checked": false,
+    "downNs": 219015292000,
+    "inputNs": 219087368000,
+    "dispatchNs": 219088346300,
+    "dispatchProbeEndNs": 219088688000,
+    "sequence": 2,
+    "schema": 4,
+    "sample": 1,
+    "pid": 7305
+  }
+]

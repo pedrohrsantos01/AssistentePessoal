@@ -1,0 +1,7 @@
+{
+  "pid": "7230",
+  "path": "/data/misc/perfetto-traces/ritmo-92616365-7b90-4c38-a6be-3d548f5b40b5.pftrace",
+  "clock": "MONOTONIC",
+  "cpuSource": "sched_switch",
+  "requiresSeparateValidation": true
+}

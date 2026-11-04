@@ -1,0 +1,8 @@
+{
+  "passed": true,
+  "typecheck": 0,
+  "lint": 0,
+  "domainTests": 213,
+  "componentTests": 51,
+  "totalTests": 264
+}

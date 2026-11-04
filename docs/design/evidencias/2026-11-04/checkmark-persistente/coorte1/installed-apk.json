@@ -1,0 +1,9 @@
+{
+  "passed": true,
+  "apkSha256": "7d08754fd77563e7614e2e7bdb50f069242dc06517157eb67211375335f01f15",
+  "avd": "Ritmo_ReadOnly",
+  "performanceMode": "lightweight",
+  "package": "dev.ritmo.readonlytest",
+  "installedSha256": "7d08754fd77563e7614e2e7bdb50f069242dc06517157eb67211375335f01f15",
+  "serial": "emulator-5560"
+}

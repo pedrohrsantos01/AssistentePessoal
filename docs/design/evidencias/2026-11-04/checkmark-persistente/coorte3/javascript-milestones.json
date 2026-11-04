@@ -1,0 +1,2542 @@
+[
+  {
+    "sample": 1,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "app.module",
+    "at": 199133.8934,
+    "nativeBeforeMs": 199133.8062,
+    "nativeAfterMs": 199133.9029
+  },
+  {
+    "sample": 1,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "preferences.ready",
+    "at": 199141.7239,
+    "nativeBeforeMs": 199141.7097,
+    "nativeAfterMs": 199141.7343
+  },
+  {
+    "sample": 1,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "fonts.ready",
+    "at": 199198.2604,
+    "nativeBeforeMs": 199198.2473,
+    "nativeAfterMs": 199198.2702
+  },
+  {
+    "sample": 1,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "store.committed",
+    "at": 199254.6965,
+    "nativeBeforeMs": 199254.687,
+    "nativeAfterMs": 199254.7057
+  },
+  {
+    "sample": 1,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.started",
+    "at": 199263.7201,
+    "nativeBeforeMs": 199263.7001,
+    "nativeAfterMs": 199263.7316
+  },
+  {
+    "sample": 1,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.published",
+    "at": 199321.2763,
+    "nativeBeforeMs": 199321.2615,
+    "nativeAfterMs": 199321.2943
+  },
+  {
+    "sample": 1,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.finished",
+    "at": 199321.4407,
+    "nativeBeforeMs": 199321.4282,
+    "nativeAfterMs": 199321.4855
+  },
+  {
+    "sample": 1,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "runtime.ready",
+    "at": 199321.5835,
+    "nativeBeforeMs": 199321.5647,
+    "nativeAfterMs": 199321.5938
+  },
+  {
+    "sample": 1,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.started",
+    "at": 199321.8968,
+    "nativeBeforeMs": 199321.8836,
+    "nativeAfterMs": 199321.9072
+  },
+  {
+    "sample": 1,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.published",
+    "at": 199337.5633,
+    "nativeBeforeMs": 199337.554,
+    "nativeAfterMs": 199337.5724
+  },
+  {
+    "sample": 1,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.finished",
+    "at": 199337.7169,
+    "nativeBeforeMs": 199337.7034,
+    "nativeAfterMs": 199337.7277
+  },
+  {
+    "sample": 1,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "toggle.react",
+    "at": 199396.5102,
+    "nativeBeforeMs": 199396.4713,
+    "nativeAfterMs": 199396.5225
+  },
+  {
+    "sample": 1,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "toggle.handler",
+    "at": 211249.6486,
+    "nativeBeforeMs": 211249.6373,
+    "nativeAfterMs": 211249.659,
+    "inputTimestampMs": 211244
+  },
+  {
+    "sample": 1,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "store.committed",
+    "at": 211262.6156,
+    "nativeBeforeMs": 211262.6004,
+    "nativeAfterMs": 211262.6257
+  },
+  {
+    "sample": 1,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.started",
+    "at": 211262.7832,
+    "nativeBeforeMs": 211262.769,
+    "nativeAfterMs": 211262.7942
+  },
+  {
+    "sample": 1,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.published",
+    "at": 211273.4502,
+    "nativeBeforeMs": 211273.4164,
+    "nativeAfterMs": 211273.463
+  },
+  {
+    "sample": 1,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.finished",
+    "at": 211273.6144,
+    "nativeBeforeMs": 211273.6038,
+    "nativeAfterMs": 211273.6259
+  },
+  {
+    "sample": 1,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "local.persisted",
+    "at": 211273.6884,
+    "nativeBeforeMs": 211273.6783,
+    "nativeAfterMs": 211273.6979
+  },
+  {
+    "sample": 1,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "local.returned",
+    "at": 211273.8077,
+    "nativeBeforeMs": 211273.7962,
+    "nativeAfterMs": 211273.8178
+  },
+  {
+    "sample": 1,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "toggle.react",
+    "at": 211293.7766,
+    "nativeBeforeMs": 211293.7656,
+    "nativeAfterMs": 211293.787
+  },
+  {
+    "sample": 1,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "toggle.handler",
+    "at": 219100.9114,
+    "nativeBeforeMs": 219100.897,
+    "nativeAfterMs": 219100.9217,
+    "inputTimestampMs": 219087
+  },
+  {
+    "sample": 1,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "store.committed",
+    "at": 219112.4961,
+    "nativeBeforeMs": 219112.4827,
+    "nativeAfterMs": 219112.5061
+  },
+  {
+    "sample": 1,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.started",
+    "at": 219112.6905,
+    "nativeBeforeMs": 219112.6742,
+    "nativeAfterMs": 219112.7028
+  },
+  {
+    "sample": 1,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.published",
+    "at": 219123.29,
+    "nativeBeforeMs": 219123.2783,
+    "nativeAfterMs": 219123.2996
+  },
+  {
+    "sample": 1,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.finished",
+    "at": 219123.474,
+    "nativeBeforeMs": 219123.4507,
+    "nativeAfterMs": 219123.4904
+  },
+  {
+    "sample": 1,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "local.persisted",
+    "at": 219123.5747,
+    "nativeBeforeMs": 219123.5626,
+    "nativeAfterMs": 219123.5847
+  },
+  {
+    "sample": 1,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "local.returned",
+    "at": 219123.6905,
+    "nativeBeforeMs": 219123.6815,
+    "nativeAfterMs": 219123.7015
+  },
+  {
+    "sample": 1,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "toggle.react",
+    "at": 219142.0001,
+    "nativeBeforeMs": 219141.9887,
+    "nativeAfterMs": 219142.0096
+  },
+  {
+    "sample": 2,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "app.module",
+    "at": 228096.2324,
+    "nativeBeforeMs": 228096.2188,
+    "nativeAfterMs": 228096.2431
+  },
+  {
+    "sample": 2,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "preferences.ready",
+    "at": 228105.3029,
+    "nativeBeforeMs": 228105.2676,
+    "nativeAfterMs": 228105.3212
+  },
+  {
+    "sample": 2,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "fonts.ready",
+    "at": 228168.9184,
+    "nativeBeforeMs": 228168.902,
+    "nativeAfterMs": 228168.9334
+  },
+  {
+    "sample": 2,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "store.committed",
+    "at": 228208.1945,
+    "nativeBeforeMs": 228208.1812,
+    "nativeAfterMs": 228208.2044
+  },
+  {
+    "sample": 2,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.started",
+    "at": 228213.2141,
+    "nativeBeforeMs": 228213.2004,
+    "nativeAfterMs": 228213.2296
+  },
+  {
+    "sample": 2,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.published",
+    "at": 228251.0461,
+    "nativeBeforeMs": 228251.0347,
+    "nativeAfterMs": 228251.0558
+  },
+  {
+    "sample": 2,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.finished",
+    "at": 228251.196,
+    "nativeBeforeMs": 228251.1858,
+    "nativeAfterMs": 228251.2058
+  },
+  {
+    "sample": 2,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "runtime.ready",
+    "at": 228251.2633,
+    "nativeBeforeMs": 228251.2536,
+    "nativeAfterMs": 228251.2728
+  },
+  {
+    "sample": 2,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.started",
+    "at": 228251.4611,
+    "nativeBeforeMs": 228251.4483,
+    "nativeAfterMs": 228251.4711
+  },
+  {
+    "sample": 2,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.published",
+    "at": 228263.8294,
+    "nativeBeforeMs": 228263.8175,
+    "nativeAfterMs": 228263.839
+  },
+  {
+    "sample": 2,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.finished",
+    "at": 228264.0597,
+    "nativeBeforeMs": 228264.0191,
+    "nativeAfterMs": 228264.0932
+  },
+  {
+    "sample": 2,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "toggle.react",
+    "at": 228303.5184,
+    "nativeBeforeMs": 228303.5062,
+    "nativeAfterMs": 228303.5291
+  },
+  {
+    "sample": 2,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "toggle.handler",
+    "at": 233351.8096,
+    "nativeBeforeMs": 233351.8006,
+    "nativeAfterMs": 233351.8199,
+    "inputTimestampMs": 233347
+  },
+  {
+    "sample": 2,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "store.committed",
+    "at": 233364.1776,
+    "nativeBeforeMs": 233364.1643,
+    "nativeAfterMs": 233364.1872
+  },
+  {
+    "sample": 2,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.started",
+    "at": 233364.3208,
+    "nativeBeforeMs": 233364.3097,
+    "nativeAfterMs": 233364.331
+  },
+  {
+    "sample": 2,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.published",
+    "at": 233372.8178,
+    "nativeBeforeMs": 233372.8065,
+    "nativeAfterMs": 233372.8272
+  },
+  {
+    "sample": 2,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.finished",
+    "at": 233372.9983,
+    "nativeBeforeMs": 233372.9755,
+    "nativeAfterMs": 233373.0086
+  },
+  {
+    "sample": 2,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "local.persisted",
+    "at": 233373.0717,
+    "nativeBeforeMs": 233373.0615,
+    "nativeAfterMs": 233373.081
+  },
+  {
+    "sample": 2,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "local.returned",
+    "at": 233373.1489,
+    "nativeBeforeMs": 233373.1399,
+    "nativeAfterMs": 233373.1613
+  },
+  {
+    "sample": 2,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "toggle.react",
+    "at": 233393.844,
+    "nativeBeforeMs": 233393.8235,
+    "nativeAfterMs": 233393.8577
+  },
+  {
+    "sample": 2,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "toggle.handler",
+    "at": 241300.2855,
+    "nativeBeforeMs": 241300.2745,
+    "nativeAfterMs": 241300.3039,
+    "inputTimestampMs": 241282
+  },
+  {
+    "sample": 2,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "store.committed",
+    "at": 241312.8603,
+    "nativeBeforeMs": 241312.8032,
+    "nativeAfterMs": 241312.8752
+  },
+  {
+    "sample": 2,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.started",
+    "at": 241313.1108,
+    "nativeBeforeMs": 241313.0758,
+    "nativeAfterMs": 241313.2156
+  },
+  {
+    "sample": 2,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.published",
+    "at": 241322.9999,
+    "nativeBeforeMs": 241322.9669,
+    "nativeAfterMs": 241323.2307
+  },
+  {
+    "sample": 2,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.finished",
+    "at": 241323.3923,
+    "nativeBeforeMs": 241323.3769,
+    "nativeAfterMs": 241323.4027
+  },
+  {
+    "sample": 2,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "local.persisted",
+    "at": 241323.5828,
+    "nativeBeforeMs": 241323.5722,
+    "nativeAfterMs": 241323.5934
+  },
+  {
+    "sample": 2,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "local.returned",
+    "at": 241323.7009,
+    "nativeBeforeMs": 241323.6918,
+    "nativeAfterMs": 241323.7114
+  },
+  {
+    "sample": 2,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "toggle.react",
+    "at": 241342.2222,
+    "nativeBeforeMs": 241342.2102,
+    "nativeAfterMs": 241342.2318
+  },
+  {
+    "sample": 3,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "app.module",
+    "at": 249271.3512,
+    "nativeBeforeMs": 249271.3375,
+    "nativeAfterMs": 249271.3625
+  },
+  {
+    "sample": 3,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "preferences.ready",
+    "at": 249278.9275,
+    "nativeBeforeMs": 249278.9157,
+    "nativeAfterMs": 249278.9372
+  },
+  {
+    "sample": 3,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "fonts.ready",
+    "at": 249330.1957,
+    "nativeBeforeMs": 249330.1859,
+    "nativeAfterMs": 249330.2063
+  },
+  {
+    "sample": 3,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "store.committed",
+    "at": 249375.9389,
+    "nativeBeforeMs": 249375.9223,
+    "nativeAfterMs": 249375.9493
+  },
+  {
+    "sample": 3,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.started",
+    "at": 249379.3861,
+    "nativeBeforeMs": 249379.3746,
+    "nativeAfterMs": 249379.3959
+  },
+  {
+    "sample": 3,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.published",
+    "at": 249413.7518,
+    "nativeBeforeMs": 249413.7409,
+    "nativeAfterMs": 249413.7676
+  },
+  {
+    "sample": 3,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.finished",
+    "at": 249413.9516,
+    "nativeBeforeMs": 249413.936,
+    "nativeAfterMs": 249413.971
+  },
+  {
+    "sample": 3,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "runtime.ready",
+    "at": 249414.1125,
+    "nativeBeforeMs": 249414.0857,
+    "nativeAfterMs": 249414.1224
+  },
+  {
+    "sample": 3,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.started",
+    "at": 249414.3647,
+    "nativeBeforeMs": 249414.3545,
+    "nativeAfterMs": 249414.3743
+  },
+  {
+    "sample": 3,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.published",
+    "at": 249427.3085,
+    "nativeBeforeMs": 249427.2968,
+    "nativeAfterMs": 249427.3245
+  },
+  {
+    "sample": 3,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.finished",
+    "at": 249427.5626,
+    "nativeBeforeMs": 249427.5468,
+    "nativeAfterMs": 249427.5787
+  },
+  {
+    "sample": 3,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "toggle.react",
+    "at": 249472.7274,
+    "nativeBeforeMs": 249472.7123,
+    "nativeAfterMs": 249472.7529
+  },
+  {
+    "sample": 3,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "toggle.handler",
+    "at": 255400.0779,
+    "nativeBeforeMs": 255400.0641,
+    "nativeAfterMs": 255400.0888,
+    "inputTimestampMs": 255387
+  },
+  {
+    "sample": 3,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "store.committed",
+    "at": 255412.4975,
+    "nativeBeforeMs": 255412.4845,
+    "nativeAfterMs": 255412.5072
+  },
+  {
+    "sample": 3,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.started",
+    "at": 255412.6443,
+    "nativeBeforeMs": 255412.6319,
+    "nativeAfterMs": 255412.6554
+  },
+  {
+    "sample": 3,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.published",
+    "at": 255422.0327,
+    "nativeBeforeMs": 255422.0193,
+    "nativeAfterMs": 255422.0431
+  },
+  {
+    "sample": 3,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.finished",
+    "at": 255422.2435,
+    "nativeBeforeMs": 255422.233,
+    "nativeAfterMs": 255422.253
+  },
+  {
+    "sample": 3,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "local.persisted",
+    "at": 255422.3642,
+    "nativeBeforeMs": 255422.3538,
+    "nativeAfterMs": 255422.3742
+  },
+  {
+    "sample": 3,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "local.returned",
+    "at": 255422.5124,
+    "nativeBeforeMs": 255422.4916,
+    "nativeAfterMs": 255422.526
+  },
+  {
+    "sample": 3,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "toggle.react",
+    "at": 255440.5839,
+    "nativeBeforeMs": 255440.5721,
+    "nativeAfterMs": 255440.5934
+  },
+  {
+    "sample": 3,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "toggle.handler",
+    "at": 257617.3176,
+    "nativeBeforeMs": 257617.3067,
+    "nativeAfterMs": 257617.327,
+    "inputTimestampMs": 257604
+  },
+  {
+    "sample": 3,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "store.committed",
+    "at": 257628.7446,
+    "nativeBeforeMs": 257628.7282,
+    "nativeAfterMs": 257628.7564
+  },
+  {
+    "sample": 3,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.started",
+    "at": 257628.8769,
+    "nativeBeforeMs": 257628.8631,
+    "nativeAfterMs": 257628.8884
+  },
+  {
+    "sample": 3,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.published",
+    "at": 257638.1819,
+    "nativeBeforeMs": 257638.1701,
+    "nativeAfterMs": 257638.1916
+  },
+  {
+    "sample": 3,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.finished",
+    "at": 257638.3265,
+    "nativeBeforeMs": 257638.3158,
+    "nativeAfterMs": 257638.3362
+  },
+  {
+    "sample": 3,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "local.persisted",
+    "at": 257638.3949,
+    "nativeBeforeMs": 257638.3849,
+    "nativeAfterMs": 257638.4045
+  },
+  {
+    "sample": 3,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "local.returned",
+    "at": 257638.4941,
+    "nativeBeforeMs": 257638.477,
+    "nativeAfterMs": 257638.5048
+  },
+  {
+    "sample": 3,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "toggle.react",
+    "at": 257657.454,
+    "nativeBeforeMs": 257657.4402,
+    "nativeAfterMs": 257657.5393
+  },
+  {
+    "sample": 4,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "app.module",
+    "at": 260841.1879,
+    "nativeBeforeMs": 260841.1715,
+    "nativeAfterMs": 260841.2004
+  },
+  {
+    "sample": 4,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "preferences.ready",
+    "at": 260847.1402,
+    "nativeBeforeMs": 260847.1236,
+    "nativeAfterMs": 260847.1516
+  },
+  {
+    "sample": 4,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "fonts.ready",
+    "at": 260914.3599,
+    "nativeBeforeMs": 260914.3427,
+    "nativeAfterMs": 260914.3739
+  },
+  {
+    "sample": 4,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "store.committed",
+    "at": 260966.5435,
+    "nativeBeforeMs": 260966.5201,
+    "nativeAfterMs": 260966.5585
+  },
+  {
+    "sample": 4,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.started",
+    "at": 260971.2601,
+    "nativeBeforeMs": 260971.2432,
+    "nativeAfterMs": 260971.2743
+  },
+  {
+    "sample": 4,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.published",
+    "at": 261014.3162,
+    "nativeBeforeMs": 261014.3048,
+    "nativeAfterMs": 261014.3259
+  },
+  {
+    "sample": 4,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.finished",
+    "at": 261014.4696,
+    "nativeBeforeMs": 261014.4515,
+    "nativeAfterMs": 261014.4813
+  },
+  {
+    "sample": 4,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "runtime.ready",
+    "at": 261014.536,
+    "nativeBeforeMs": 261014.5255,
+    "nativeAfterMs": 261014.5559
+  },
+  {
+    "sample": 4,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.started",
+    "at": 261014.8112,
+    "nativeBeforeMs": 261014.7982,
+    "nativeAfterMs": 261014.8466
+  },
+  {
+    "sample": 4,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.published",
+    "at": 261027.1186,
+    "nativeBeforeMs": 261027.1057,
+    "nativeAfterMs": 261027.1285
+  },
+  {
+    "sample": 4,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.finished",
+    "at": 261027.2627,
+    "nativeBeforeMs": 261027.251,
+    "nativeAfterMs": 261027.2733
+  },
+  {
+    "sample": 4,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "toggle.react",
+    "at": 261063.5377,
+    "nativeBeforeMs": 261063.5268,
+    "nativeAfterMs": 261063.5521
+  },
+  {
+    "sample": 4,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "toggle.handler",
+    "at": 264867.0659,
+    "nativeBeforeMs": 264867.0549,
+    "nativeAfterMs": 264867.0754,
+    "inputTimestampMs": 264858
+  },
+  {
+    "sample": 4,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "store.committed",
+    "at": 264881.4972,
+    "nativeBeforeMs": 264881.4862,
+    "nativeAfterMs": 264881.5132
+  },
+  {
+    "sample": 4,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.started",
+    "at": 264881.654,
+    "nativeBeforeMs": 264881.64,
+    "nativeAfterMs": 264881.6659
+  },
+  {
+    "sample": 4,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.published",
+    "at": 264891.6779,
+    "nativeBeforeMs": 264891.6625,
+    "nativeAfterMs": 264891.6909
+  },
+  {
+    "sample": 4,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.finished",
+    "at": 264891.8776,
+    "nativeBeforeMs": 264891.8628,
+    "nativeAfterMs": 264891.891
+  },
+  {
+    "sample": 4,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "local.persisted",
+    "at": 264891.9861,
+    "nativeBeforeMs": 264891.9573,
+    "nativeAfterMs": 264891.9967
+  },
+  {
+    "sample": 4,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "local.returned",
+    "at": 264892.1568,
+    "nativeBeforeMs": 264892.1475,
+    "nativeAfterMs": 264892.171
+  },
+  {
+    "sample": 4,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "toggle.react",
+    "at": 264912.2538,
+    "nativeBeforeMs": 264912.2421,
+    "nativeAfterMs": 264912.2633
+  },
+  {
+    "sample": 4,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "toggle.handler",
+    "at": 268950.2886,
+    "nativeBeforeMs": 268950.2768,
+    "nativeAfterMs": 268950.2988,
+    "inputTimestampMs": 268934
+  },
+  {
+    "sample": 4,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "store.committed",
+    "at": 268960.9771,
+    "nativeBeforeMs": 268960.9578,
+    "nativeAfterMs": 268961.013
+  },
+  {
+    "sample": 4,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.started",
+    "at": 268961.1545,
+    "nativeBeforeMs": 268961.1408,
+    "nativeAfterMs": 268961.165
+  },
+  {
+    "sample": 4,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.published",
+    "at": 268973.7494,
+    "nativeBeforeMs": 268973.7382,
+    "nativeAfterMs": 268973.759
+  },
+  {
+    "sample": 4,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.finished",
+    "at": 268973.9133,
+    "nativeBeforeMs": 268973.9023,
+    "nativeAfterMs": 268973.9233
+  },
+  {
+    "sample": 4,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "local.persisted",
+    "at": 268973.9858,
+    "nativeBeforeMs": 268973.9759,
+    "nativeAfterMs": 268973.9952
+  },
+  {
+    "sample": 4,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "local.returned",
+    "at": 268974.098,
+    "nativeBeforeMs": 268974.0886,
+    "nativeAfterMs": 268974.1086
+  },
+  {
+    "sample": 4,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "toggle.react",
+    "at": 268993.8551,
+    "nativeBeforeMs": 268993.8435,
+    "nativeAfterMs": 268993.8647
+  },
+  {
+    "sample": 5,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "app.module",
+    "at": 272105.9696,
+    "nativeBeforeMs": 272105.9475,
+    "nativeAfterMs": 272105.9858
+  },
+  {
+    "sample": 5,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "preferences.ready",
+    "at": 272114.5069,
+    "nativeBeforeMs": 272114.4895,
+    "nativeAfterMs": 272114.5182
+  },
+  {
+    "sample": 5,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "fonts.ready",
+    "at": 272130.6905,
+    "nativeBeforeMs": 272130.6803,
+    "nativeAfterMs": 272130.7011
+  },
+  {
+    "sample": 5,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "store.committed",
+    "at": 272192.8267,
+    "nativeBeforeMs": 272192.7815,
+    "nativeAfterMs": 272192.8452
+  },
+  {
+    "sample": 5,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.started",
+    "at": 272197.2021,
+    "nativeBeforeMs": 272197.189,
+    "nativeAfterMs": 272197.2241
+  },
+  {
+    "sample": 5,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.published",
+    "at": 272237.2413,
+    "nativeBeforeMs": 272237.2285,
+    "nativeAfterMs": 272237.2508
+  },
+  {
+    "sample": 5,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.finished",
+    "at": 272237.4135,
+    "nativeBeforeMs": 272237.4032,
+    "nativeAfterMs": 272237.4324
+  },
+  {
+    "sample": 5,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "runtime.ready",
+    "at": 272237.5902,
+    "nativeBeforeMs": 272237.5779,
+    "nativeAfterMs": 272237.6003
+  },
+  {
+    "sample": 5,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.started",
+    "at": 272237.8486,
+    "nativeBeforeMs": 272237.8381,
+    "nativeAfterMs": 272237.8582
+  },
+  {
+    "sample": 5,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.published",
+    "at": 272248.0396,
+    "nativeBeforeMs": 272248.0261,
+    "nativeAfterMs": 272248.0503
+  },
+  {
+    "sample": 5,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.finished",
+    "at": 272248.4391,
+    "nativeBeforeMs": 272248.4202,
+    "nativeAfterMs": 272248.4492
+  },
+  {
+    "sample": 5,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "toggle.react",
+    "at": 272289.4687,
+    "nativeBeforeMs": 272289.448,
+    "nativeAfterMs": 272289.8303
+  },
+  {
+    "sample": 5,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "toggle.handler",
+    "at": 274500.1452,
+    "nativeBeforeMs": 274500.1338,
+    "nativeAfterMs": 274500.1554,
+    "inputTimestampMs": 274483
+  },
+  {
+    "sample": 5,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "store.committed",
+    "at": 274514.1358,
+    "nativeBeforeMs": 274514.1218,
+    "nativeAfterMs": 274514.1458
+  },
+  {
+    "sample": 5,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.started",
+    "at": 274514.2888,
+    "nativeBeforeMs": 274514.2777,
+    "nativeAfterMs": 274514.299
+  },
+  {
+    "sample": 5,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.published",
+    "at": 274526.2755,
+    "nativeBeforeMs": 274526.2619,
+    "nativeAfterMs": 274526.2871
+  },
+  {
+    "sample": 5,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.finished",
+    "at": 274526.4846,
+    "nativeBeforeMs": 274526.4515,
+    "nativeAfterMs": 274526.4979
+  },
+  {
+    "sample": 5,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "local.persisted",
+    "at": 274526.5749,
+    "nativeBeforeMs": 274526.5621,
+    "nativeAfterMs": 274526.5867
+  },
+  {
+    "sample": 5,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "local.returned",
+    "at": 274526.7144,
+    "nativeBeforeMs": 274526.6925,
+    "nativeAfterMs": 274526.7281
+  },
+  {
+    "sample": 5,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "toggle.react",
+    "at": 274545.1345,
+    "nativeBeforeMs": 274545.1223,
+    "nativeAfterMs": 274545.1441
+  },
+  {
+    "sample": 5,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "toggle.handler",
+    "at": 277667.3485,
+    "nativeBeforeMs": 277667.3337,
+    "nativeAfterMs": 277667.3636,
+    "inputTimestampMs": 277660
+  },
+  {
+    "sample": 5,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "store.committed",
+    "at": 277683.2925,
+    "nativeBeforeMs": 277683.2156,
+    "nativeAfterMs": 277683.3085
+  },
+  {
+    "sample": 5,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.started",
+    "at": 277683.5388,
+    "nativeBeforeMs": 277683.5292,
+    "nativeAfterMs": 277683.5561
+  },
+  {
+    "sample": 5,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.published",
+    "at": 277697.3077,
+    "nativeBeforeMs": 277697.295,
+    "nativeAfterMs": 277697.3176
+  },
+  {
+    "sample": 5,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.finished",
+    "at": 277697.5248,
+    "nativeBeforeMs": 277697.4983,
+    "nativeAfterMs": 277697.5434
+  },
+  {
+    "sample": 5,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "local.persisted",
+    "at": 277697.6148,
+    "nativeBeforeMs": 277697.6043,
+    "nativeAfterMs": 277697.625
+  },
+  {
+    "sample": 5,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "local.returned",
+    "at": 277697.6906,
+    "nativeBeforeMs": 277697.6796,
+    "nativeAfterMs": 277697.7006
+  },
+  {
+    "sample": 5,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "toggle.react",
+    "at": 277714.9976,
+    "nativeBeforeMs": 277714.9853,
+    "nativeAfterMs": 277715.0102
+  },
+  {
+    "sample": 6,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "app.module",
+    "at": 280878.6883,
+    "nativeBeforeMs": 280878.518,
+    "nativeAfterMs": 280878.7033
+  },
+  {
+    "sample": 6,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "preferences.ready",
+    "at": 280889.664,
+    "nativeBeforeMs": 280889.6294,
+    "nativeAfterMs": 280889.7163
+  },
+  {
+    "sample": 6,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "fonts.ready",
+    "at": 280933.9729,
+    "nativeBeforeMs": 280933.9425,
+    "nativeAfterMs": 280933.9874
+  },
+  {
+    "sample": 6,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "store.committed",
+    "at": 280977.6715,
+    "nativeBeforeMs": 280977.659,
+    "nativeAfterMs": 280977.6814
+  },
+  {
+    "sample": 6,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.started",
+    "at": 280983.1048,
+    "nativeBeforeMs": 280983.0861,
+    "nativeAfterMs": 280983.1167
+  },
+  {
+    "sample": 6,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.published",
+    "at": 281025.9593,
+    "nativeBeforeMs": 281025.9458,
+    "nativeAfterMs": 281025.9731
+  },
+  {
+    "sample": 6,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.finished",
+    "at": 281026.1772,
+    "nativeBeforeMs": 281026.1657,
+    "nativeAfterMs": 281026.1875
+  },
+  {
+    "sample": 6,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "runtime.ready",
+    "at": 281026.2384,
+    "nativeBeforeMs": 281026.226,
+    "nativeAfterMs": 281026.2487
+  },
+  {
+    "sample": 6,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.started",
+    "at": 281026.5364,
+    "nativeBeforeMs": 281026.526,
+    "nativeAfterMs": 281026.546
+  },
+  {
+    "sample": 6,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.published",
+    "at": 281036.7879,
+    "nativeBeforeMs": 281036.7717,
+    "nativeAfterMs": 281036.7984
+  },
+  {
+    "sample": 6,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.finished",
+    "at": 281037.2649,
+    "nativeBeforeMs": 281037.2416,
+    "nativeAfterMs": 281037.2829
+  },
+  {
+    "sample": 6,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "toggle.react",
+    "at": 281084.8509,
+    "nativeBeforeMs": 281084.8406,
+    "nativeAfterMs": 281084.8652
+  },
+  {
+    "sample": 6,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "toggle.handler",
+    "at": 283151.583,
+    "nativeBeforeMs": 283151.5715,
+    "nativeAfterMs": 283151.5927,
+    "inputTimestampMs": 283146
+  },
+  {
+    "sample": 6,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "store.committed",
+    "at": 283166.5992,
+    "nativeBeforeMs": 283166.5871,
+    "nativeAfterMs": 283166.6092
+  },
+  {
+    "sample": 6,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.started",
+    "at": 283166.7771,
+    "nativeBeforeMs": 283166.7622,
+    "nativeAfterMs": 283166.7892
+  },
+  {
+    "sample": 6,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.published",
+    "at": 283176.1759,
+    "nativeBeforeMs": 283176.1646,
+    "nativeAfterMs": 283176.1853
+  },
+  {
+    "sample": 6,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.finished",
+    "at": 283176.342,
+    "nativeBeforeMs": 283176.3289,
+    "nativeAfterMs": 283176.3541
+  },
+  {
+    "sample": 6,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "local.persisted",
+    "at": 283176.4102,
+    "nativeBeforeMs": 283176.3977,
+    "nativeAfterMs": 283176.4204
+  },
+  {
+    "sample": 6,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "local.returned",
+    "at": 283176.6654,
+    "nativeBeforeMs": 283176.6418,
+    "nativeAfterMs": 283176.6792
+  },
+  {
+    "sample": 6,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "toggle.react",
+    "at": 283195.9071,
+    "nativeBeforeMs": 283195.8948,
+    "nativeAfterMs": 283195.9169
+  },
+  {
+    "sample": 6,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "toggle.handler",
+    "at": 287150.9368,
+    "nativeBeforeMs": 287150.926,
+    "nativeAfterMs": 287150.9515,
+    "inputTimestampMs": 287145
+  },
+  {
+    "sample": 6,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "store.committed",
+    "at": 287173.6619,
+    "nativeBeforeMs": 287173.6458,
+    "nativeAfterMs": 287173.6724
+  },
+  {
+    "sample": 6,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.started",
+    "at": 287173.8473,
+    "nativeBeforeMs": 287173.8314,
+    "nativeAfterMs": 287173.8589
+  },
+  {
+    "sample": 6,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.published",
+    "at": 287185.0276,
+    "nativeBeforeMs": 287185.0073,
+    "nativeAfterMs": 287185.0403
+  },
+  {
+    "sample": 6,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.finished",
+    "at": 287185.2527,
+    "nativeBeforeMs": 287185.2335,
+    "nativeAfterMs": 287185.2695
+  },
+  {
+    "sample": 6,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "local.persisted",
+    "at": 287185.3271,
+    "nativeBeforeMs": 287185.3121,
+    "nativeAfterMs": 287185.3383
+  },
+  {
+    "sample": 6,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "local.returned",
+    "at": 287185.4762,
+    "nativeBeforeMs": 287185.4521,
+    "nativeAfterMs": 287185.4919
+  },
+  {
+    "sample": 6,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "toggle.react",
+    "at": 287210.0242,
+    "nativeBeforeMs": 287210.0121,
+    "nativeAfterMs": 287210.034
+  },
+  {
+    "sample": 7,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "app.module",
+    "at": 291443.4256,
+    "nativeBeforeMs": 291443.4116,
+    "nativeAfterMs": 291443.437
+  },
+  {
+    "sample": 7,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "preferences.ready",
+    "at": 291451.3284,
+    "nativeBeforeMs": 291451.3152,
+    "nativeAfterMs": 291451.3402
+  },
+  {
+    "sample": 7,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "fonts.ready",
+    "at": 291474.3209,
+    "nativeBeforeMs": 291474.3108,
+    "nativeAfterMs": 291474.3325
+  },
+  {
+    "sample": 7,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "store.committed",
+    "at": 291559.0623,
+    "nativeBeforeMs": 291559.0474,
+    "nativeAfterMs": 291559.0728
+  },
+  {
+    "sample": 7,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.started",
+    "at": 291563.1631,
+    "nativeBeforeMs": 291563.1504,
+    "nativeAfterMs": 291563.1734
+  },
+  {
+    "sample": 7,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.published",
+    "at": 291601.9076,
+    "nativeBeforeMs": 291601.8976,
+    "nativeAfterMs": 291601.9248
+  },
+  {
+    "sample": 7,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.finished",
+    "at": 291602.1232,
+    "nativeBeforeMs": 291602.1111,
+    "nativeAfterMs": 291602.1334
+  },
+  {
+    "sample": 7,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "runtime.ready",
+    "at": 291602.199,
+    "nativeBeforeMs": 291602.1886,
+    "nativeAfterMs": 291602.2465
+  },
+  {
+    "sample": 7,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.started",
+    "at": 291602.5026,
+    "nativeBeforeMs": 291602.4919,
+    "nativeAfterMs": 291602.5124
+  },
+  {
+    "sample": 7,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.published",
+    "at": 291619.1543,
+    "nativeBeforeMs": 291619.1425,
+    "nativeAfterMs": 291619.164
+  },
+  {
+    "sample": 7,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.finished",
+    "at": 291619.3021,
+    "nativeBeforeMs": 291619.2869,
+    "nativeAfterMs": 291619.3133
+  },
+  {
+    "sample": 7,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "toggle.react",
+    "at": 291661.282,
+    "nativeBeforeMs": 291661.2687,
+    "nativeAfterMs": 291661.2919
+  },
+  {
+    "sample": 7,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "toggle.handler",
+    "at": 294834.3685,
+    "nativeBeforeMs": 294834.354,
+    "nativeAfterMs": 294834.4213,
+    "inputTimestampMs": 294817
+  },
+  {
+    "sample": 7,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "store.committed",
+    "at": 294846.4482,
+    "nativeBeforeMs": 294846.435,
+    "nativeAfterMs": 294846.4607
+  },
+  {
+    "sample": 7,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.started",
+    "at": 294846.5945,
+    "nativeBeforeMs": 294846.5835,
+    "nativeAfterMs": 294846.6047
+  },
+  {
+    "sample": 7,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.published",
+    "at": 294860.0517,
+    "nativeBeforeMs": 294860.0399,
+    "nativeAfterMs": 294860.0615
+  },
+  {
+    "sample": 7,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.finished",
+    "at": 294860.2236,
+    "nativeBeforeMs": 294860.2114,
+    "nativeAfterMs": 294860.234
+  },
+  {
+    "sample": 7,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "local.persisted",
+    "at": 294860.3461,
+    "nativeBeforeMs": 294860.3368,
+    "nativeAfterMs": 294860.3572
+  },
+  {
+    "sample": 7,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "local.returned",
+    "at": 294860.6703,
+    "nativeBeforeMs": 294860.467,
+    "nativeAfterMs": 294860.6818
+  },
+  {
+    "sample": 7,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "toggle.react",
+    "at": 294879.6173,
+    "nativeBeforeMs": 294879.6047,
+    "nativeAfterMs": 294879.6304
+  },
+  {
+    "sample": 7,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "toggle.handler",
+    "at": 301683.7441,
+    "nativeBeforeMs": 301683.7006,
+    "nativeAfterMs": 301683.7679,
+    "inputTimestampMs": 301668
+  },
+  {
+    "sample": 7,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "store.committed",
+    "at": 301698.5009,
+    "nativeBeforeMs": 301698.4842,
+    "nativeAfterMs": 301698.5139
+  },
+  {
+    "sample": 7,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.started",
+    "at": 301698.6813,
+    "nativeBeforeMs": 301698.6707,
+    "nativeAfterMs": 301698.6913
+  },
+  {
+    "sample": 7,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.published",
+    "at": 301709.2012,
+    "nativeBeforeMs": 301709.1853,
+    "nativeAfterMs": 301709.2163
+  },
+  {
+    "sample": 7,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.finished",
+    "at": 301709.4044,
+    "nativeBeforeMs": 301709.3898,
+    "nativeAfterMs": 301709.4164
+  },
+  {
+    "sample": 7,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "local.persisted",
+    "at": 301709.5441,
+    "nativeBeforeMs": 301709.5277,
+    "nativeAfterMs": 301709.5596
+  },
+  {
+    "sample": 7,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "local.returned",
+    "at": 301709.7537,
+    "nativeBeforeMs": 301709.7044,
+    "nativeAfterMs": 301709.826
+  },
+  {
+    "sample": 7,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "toggle.react",
+    "at": 301725.2642,
+    "nativeBeforeMs": 301725.253,
+    "nativeAfterMs": 301725.2737
+  },
+  {
+    "sample": 8,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "app.module",
+    "at": 306638.5987,
+    "nativeBeforeMs": 306638.5837,
+    "nativeAfterMs": 306638.6087
+  },
+  {
+    "sample": 8,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "preferences.ready",
+    "at": 306645.17,
+    "nativeBeforeMs": 306645.1574,
+    "nativeAfterMs": 306645.1807
+  },
+  {
+    "sample": 8,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "fonts.ready",
+    "at": 306693.7912,
+    "nativeBeforeMs": 306693.7785,
+    "nativeAfterMs": 306693.8014
+  },
+  {
+    "sample": 8,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "store.committed",
+    "at": 306736.8535,
+    "nativeBeforeMs": 306736.8352,
+    "nativeAfterMs": 306736.8654
+  },
+  {
+    "sample": 8,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.started",
+    "at": 306740.667,
+    "nativeBeforeMs": 306740.6551,
+    "nativeAfterMs": 306740.6779
+  },
+  {
+    "sample": 8,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.published",
+    "at": 306779.5376,
+    "nativeBeforeMs": 306779.5224,
+    "nativeAfterMs": 306779.5479
+  },
+  {
+    "sample": 8,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.finished",
+    "at": 306779.7076,
+    "nativeBeforeMs": 306779.6879,
+    "nativeAfterMs": 306779.718
+  },
+  {
+    "sample": 8,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "runtime.ready",
+    "at": 306779.779,
+    "nativeBeforeMs": 306779.7669,
+    "nativeAfterMs": 306779.8155
+  },
+  {
+    "sample": 8,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.started",
+    "at": 306780.038,
+    "nativeBeforeMs": 306780.0279,
+    "nativeAfterMs": 306780.0477
+  },
+  {
+    "sample": 8,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.published",
+    "at": 306790.7914,
+    "nativeBeforeMs": 306790.7803,
+    "nativeAfterMs": 306790.8008
+  },
+  {
+    "sample": 8,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.finished",
+    "at": 306790.9288,
+    "nativeBeforeMs": 306790.9178,
+    "nativeAfterMs": 306790.9393
+  },
+  {
+    "sample": 8,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "toggle.react",
+    "at": 306833.1775,
+    "nativeBeforeMs": 306833.1659,
+    "nativeAfterMs": 306833.1886
+  },
+  {
+    "sample": 8,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "toggle.handler",
+    "at": 315668.7694,
+    "nativeBeforeMs": 315668.7502,
+    "nativeAfterMs": 315668.781,
+    "inputTimestampMs": 315663
+  },
+  {
+    "sample": 8,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "store.committed",
+    "at": 315684.7222,
+    "nativeBeforeMs": 315684.7088,
+    "nativeAfterMs": 315684.7322
+  },
+  {
+    "sample": 8,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.started",
+    "at": 315684.8708,
+    "nativeBeforeMs": 315684.8597,
+    "nativeAfterMs": 315684.8813
+  },
+  {
+    "sample": 8,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.published",
+    "at": 315695.3535,
+    "nativeBeforeMs": 315695.3429,
+    "nativeAfterMs": 315695.3713
+  },
+  {
+    "sample": 8,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.finished",
+    "at": 315695.5637,
+    "nativeBeforeMs": 315695.5506,
+    "nativeAfterMs": 315695.5751
+  },
+  {
+    "sample": 8,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "local.persisted",
+    "at": 315695.7826,
+    "nativeBeforeMs": 315695.7678,
+    "nativeAfterMs": 315695.7931
+  },
+  {
+    "sample": 8,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "local.returned",
+    "at": 315695.9673,
+    "nativeBeforeMs": 315695.9418,
+    "nativeAfterMs": 315695.9843
+  },
+  {
+    "sample": 8,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "toggle.react",
+    "at": 315717.9695,
+    "nativeBeforeMs": 315717.9537,
+    "nativeAfterMs": 315717.9794
+  },
+  {
+    "sample": 8,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "toggle.handler",
+    "at": 322138.4603,
+    "nativeBeforeMs": 322138.4514,
+    "nativeAfterMs": 322138.4868,
+    "inputTimestampMs": 322127
+  },
+  {
+    "sample": 8,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "store.committed",
+    "at": 322161.709,
+    "nativeBeforeMs": 322161.6997,
+    "nativeAfterMs": 322161.7185
+  },
+  {
+    "sample": 8,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.started",
+    "at": 322161.9085,
+    "nativeBeforeMs": 322161.896,
+    "nativeAfterMs": 322161.9193
+  },
+  {
+    "sample": 8,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.published",
+    "at": 322175.7046,
+    "nativeBeforeMs": 322175.6772,
+    "nativeAfterMs": 322175.723
+  },
+  {
+    "sample": 8,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.finished",
+    "at": 322175.9336,
+    "nativeBeforeMs": 322175.9179,
+    "nativeAfterMs": 322175.9504
+  },
+  {
+    "sample": 8,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "local.persisted",
+    "at": 322176.0491,
+    "nativeBeforeMs": 322176.0229,
+    "nativeAfterMs": 322176.0721
+  },
+  {
+    "sample": 8,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "local.returned",
+    "at": 322176.2261,
+    "nativeBeforeMs": 322176.2042,
+    "nativeAfterMs": 322176.2369
+  },
+  {
+    "sample": 8,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "toggle.react",
+    "at": 322200.4515,
+    "nativeBeforeMs": 322200.4397,
+    "nativeAfterMs": 322200.4613
+  },
+  {
+    "sample": 9,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "app.module",
+    "at": 326850.9893,
+    "nativeBeforeMs": 326850.9683,
+    "nativeAfterMs": 326851.0047
+  },
+  {
+    "sample": 9,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "preferences.ready",
+    "at": 326857.6041,
+    "nativeBeforeMs": 326857.5854,
+    "nativeAfterMs": 326857.616
+  },
+  {
+    "sample": 9,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "fonts.ready",
+    "at": 326917.3329,
+    "nativeBeforeMs": 326917.3194,
+    "nativeAfterMs": 326917.3444
+  },
+  {
+    "sample": 9,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "store.committed",
+    "at": 326966.9668,
+    "nativeBeforeMs": 326966.9411,
+    "nativeAfterMs": 326967.0351
+  },
+  {
+    "sample": 9,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.started",
+    "at": 326971.45,
+    "nativeBeforeMs": 326971.4255,
+    "nativeAfterMs": 326971.4686
+  },
+  {
+    "sample": 9,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.published",
+    "at": 327015.9085,
+    "nativeBeforeMs": 327015.8937,
+    "nativeAfterMs": 327015.9315
+  },
+  {
+    "sample": 9,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.finished",
+    "at": 327016.1119,
+    "nativeBeforeMs": 327016.0972,
+    "nativeAfterMs": 327016.1259
+  },
+  {
+    "sample": 9,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "runtime.ready",
+    "at": 327016.192,
+    "nativeBeforeMs": 327016.1741,
+    "nativeAfterMs": 327016.2065
+  },
+  {
+    "sample": 9,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.started",
+    "at": 327016.4757,
+    "nativeBeforeMs": 327016.4589,
+    "nativeAfterMs": 327016.4862
+  },
+  {
+    "sample": 9,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.published",
+    "at": 327028.673,
+    "nativeBeforeMs": 327028.6519,
+    "nativeAfterMs": 327028.6897
+  },
+  {
+    "sample": 9,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.finished",
+    "at": 327028.9115,
+    "nativeBeforeMs": 327028.8933,
+    "nativeAfterMs": 327028.9297
+  },
+  {
+    "sample": 9,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "toggle.react",
+    "at": 327071.1858,
+    "nativeBeforeMs": 327071.1708,
+    "nativeAfterMs": 327071.196
+  },
+  {
+    "sample": 9,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "toggle.handler",
+    "at": 335984.6878,
+    "nativeBeforeMs": 335984.6712,
+    "nativeAfterMs": 335984.7043,
+    "inputTimestampMs": 335967
+  },
+  {
+    "sample": 9,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "store.committed",
+    "at": 336004.0513,
+    "nativeBeforeMs": 336004.0328,
+    "nativeAfterMs": 336004.0659
+  },
+  {
+    "sample": 9,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.started",
+    "at": 336004.2804,
+    "nativeBeforeMs": 336004.2586,
+    "nativeAfterMs": 336004.2976
+  },
+  {
+    "sample": 9,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.published",
+    "at": 336020.912,
+    "nativeBeforeMs": 336020.8951,
+    "nativeAfterMs": 336020.9258
+  },
+  {
+    "sample": 9,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.finished",
+    "at": 336021.3489,
+    "nativeBeforeMs": 336021.3366,
+    "nativeAfterMs": 336021.3589
+  },
+  {
+    "sample": 9,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "local.persisted",
+    "at": 336021.6294,
+    "nativeBeforeMs": 336021.6186,
+    "nativeAfterMs": 336021.6391
+  },
+  {
+    "sample": 9,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "local.returned",
+    "at": 336021.7673,
+    "nativeBeforeMs": 336021.7563,
+    "nativeAfterMs": 336021.7802
+  },
+  {
+    "sample": 9,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "toggle.react",
+    "at": 336044.6806,
+    "nativeBeforeMs": 336044.4567,
+    "nativeAfterMs": 336044.7019
+  },
+  {
+    "sample": 9,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "toggle.handler",
+    "at": 349517.0954,
+    "nativeBeforeMs": 349517.0788,
+    "nativeAfterMs": 349517.1068,
+    "inputTimestampMs": 349498
+  },
+  {
+    "sample": 9,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "store.committed",
+    "at": 349528.9109,
+    "nativeBeforeMs": 349528.8974,
+    "nativeAfterMs": 349528.9206
+  },
+  {
+    "sample": 9,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.started",
+    "at": 349529.0797,
+    "nativeBeforeMs": 349529.0684,
+    "nativeAfterMs": 349529.0903
+  },
+  {
+    "sample": 9,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.published",
+    "at": 349540.9664,
+    "nativeBeforeMs": 349540.9515,
+    "nativeAfterMs": 349541.214
+  },
+  {
+    "sample": 9,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.finished",
+    "at": 349541.4107,
+    "nativeBeforeMs": 349541.3996,
+    "nativeAfterMs": 349541.4233
+  },
+  {
+    "sample": 9,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "local.persisted",
+    "at": 349541.5242,
+    "nativeBeforeMs": 349541.5129,
+    "nativeAfterMs": 349541.5363
+  },
+  {
+    "sample": 9,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "local.returned",
+    "at": 349541.7071,
+    "nativeBeforeMs": 349541.6981,
+    "nativeAfterMs": 349541.7172
+  },
+  {
+    "sample": 9,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "toggle.react",
+    "at": 349561.7136,
+    "nativeBeforeMs": 349561.6944,
+    "nativeAfterMs": 349561.7264
+  },
+  {
+    "sample": 10,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "app.module",
+    "at": 352764.8018,
+    "nativeBeforeMs": 352764.7869,
+    "nativeAfterMs": 352764.8124
+  },
+  {
+    "sample": 10,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "preferences.ready",
+    "at": 352774.5212,
+    "nativeBeforeMs": 352774.5055,
+    "nativeAfterMs": 352774.541
+  },
+  {
+    "sample": 10,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "fonts.ready",
+    "at": 352821.7481,
+    "nativeBeforeMs": 352821.7312,
+    "nativeAfterMs": 352821.7635
+  },
+  {
+    "sample": 10,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "store.committed",
+    "at": 352864.0215,
+    "nativeBeforeMs": 352863.9972,
+    "nativeAfterMs": 352864.0388
+  },
+  {
+    "sample": 10,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.started",
+    "at": 352868.7171,
+    "nativeBeforeMs": 352868.6989,
+    "nativeAfterMs": 352868.7328
+  },
+  {
+    "sample": 10,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.published",
+    "at": 352911.5076,
+    "nativeBeforeMs": 352911.495,
+    "nativeAfterMs": 352911.5172
+  },
+  {
+    "sample": 10,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.finished",
+    "at": 352911.6637,
+    "nativeBeforeMs": 352911.6483,
+    "nativeAfterMs": 352911.6746
+  },
+  {
+    "sample": 10,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "runtime.ready",
+    "at": 352911.7266,
+    "nativeBeforeMs": 352911.7159,
+    "nativeAfterMs": 352911.7366
+  },
+  {
+    "sample": 10,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.started",
+    "at": 352911.9786,
+    "nativeBeforeMs": 352911.9628,
+    "nativeAfterMs": 352911.9891
+  },
+  {
+    "sample": 10,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.published",
+    "at": 352924.1362,
+    "nativeBeforeMs": 352924.1207,
+    "nativeAfterMs": 352924.1471
+  },
+  {
+    "sample": 10,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.finished",
+    "at": 352924.2836,
+    "nativeBeforeMs": 352924.2716,
+    "nativeAfterMs": 352924.2947
+  },
+  {
+    "sample": 10,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "toggle.react",
+    "at": 352961.9544,
+    "nativeBeforeMs": 352961.9392,
+    "nativeAfterMs": 352961.9702
+  },
+  {
+    "sample": 10,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "toggle.handler",
+    "at": 356666.4777,
+    "nativeBeforeMs": 356666.4643,
+    "nativeAfterMs": 356666.4892,
+    "inputTimestampMs": 356659
+  },
+  {
+    "sample": 10,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "store.committed",
+    "at": 356680.2017,
+    "nativeBeforeMs": 356680.1898,
+    "nativeAfterMs": 356680.2114
+  },
+  {
+    "sample": 10,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.started",
+    "at": 356680.3445,
+    "nativeBeforeMs": 356680.3337,
+    "nativeAfterMs": 356680.3547
+  },
+  {
+    "sample": 10,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.published",
+    "at": 356692.9394,
+    "nativeBeforeMs": 356692.9249,
+    "nativeAfterMs": 356692.9517
+  },
+  {
+    "sample": 10,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.finished",
+    "at": 356693.1378,
+    "nativeBeforeMs": 356693.1284,
+    "nativeAfterMs": 356693.1496
+  },
+  {
+    "sample": 10,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "local.persisted",
+    "at": 356693.2632,
+    "nativeBeforeMs": 356693.2459,
+    "nativeAfterMs": 356693.2742
+  },
+  {
+    "sample": 10,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "local.returned",
+    "at": 356693.3392,
+    "nativeBeforeMs": 356693.3263,
+    "nativeAfterMs": 356693.35
+  },
+  {
+    "sample": 10,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "toggle.react",
+    "at": 356715.7237,
+    "nativeBeforeMs": 356715.7031,
+    "nativeAfterMs": 356715.7363
+  },
+  {
+    "sample": 10,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "toggle.handler",
+    "at": 359849.7943,
+    "nativeBeforeMs": 359849.7782,
+    "nativeAfterMs": 359849.8055,
+    "inputTimestampMs": 359837
+  },
+  {
+    "sample": 10,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "store.committed",
+    "at": 359867.6167,
+    "nativeBeforeMs": 359867.6033,
+    "nativeAfterMs": 359867.6265
+  },
+  {
+    "sample": 10,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.started",
+    "at": 359867.8347,
+    "nativeBeforeMs": 359867.8204,
+    "nativeAfterMs": 359867.8494
+  },
+  {
+    "sample": 10,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.published",
+    "at": 359883.8366,
+    "nativeBeforeMs": 359883.8225,
+    "nativeAfterMs": 359883.8467
+  },
+  {
+    "sample": 10,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "refresh.finished",
+    "at": 359884.0111,
+    "nativeBeforeMs": 359884.0012,
+    "nativeAfterMs": 359884.023
+  },
+  {
+    "sample": 10,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "local.persisted",
+    "at": 359884.1236,
+    "nativeBeforeMs": 359884.1134,
+    "nativeAfterMs": 359884.1346
+  },
+  {
+    "sample": 10,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "local.returned",
+    "at": 359884.1993,
+    "nativeBeforeMs": 359884.1888,
+    "nativeAfterMs": 359884.2109
+  },
+  {
+    "sample": 10,
+    "schema": 2,
+    "mode": "lightweight",
+    "phase": "toggle.react",
+    "at": 359904.51,
+    "nativeBeforeMs": 359904.4977,
+    "nativeAfterMs": 359904.5198
+  }
+]

@@ -1,0 +1,452 @@
+"pid","tid","name","is_main_thread"
+7305,7305,"mo.readonlytest",1
+7305,7307,"Signal Catcher",0
+7305,7308,"perfetto_hprof_",0
+7305,7309,"Jit thread pool",0
+7305,7310,"HeapTaskDaemon",0
+7305,7311,"ReferenceQueueD",0
+7305,7312,"FinalizerDaemon",0
+7305,7313,"FinalizerWatchd",0
+7305,7314,"binder:7305_1",0
+7305,7315,"binder:7305_2",0
+7305,7318,"binder:7305_3",0
+7305,7322,"Profile Saver",0
+7305,7323,"RenderThread",0
+7305,7324,"mo.readonlytest",0
+7305,7325,"RenderThread",0
+7305,7326,"[NULL]",0
+7305,7326,"HybridData Dest",0
+7305,7327,"SharedPreferenc",0
+7305,7328,"pool-2-thread-1",0
+7305,7329,"mqt_v_js",0
+7305,7330,"mqt_v_native",0
+7305,7331,"hades",0
+7305,7332,"SurfaceSyncGrou",0
+7305,7333,"Expo JNI deallo",0
+7305,7334,"ncFunctionQueue",0
+7305,7336,"DefaultDispatch",0
+7305,7337,"DefaultDispatch",0
+7305,7340,"HWC release",0
+7305,7341,"RenderThread",0
+7305,7342,"[NULL]",0
+7305,7342,"hwuiTask0",0
+7305,7343,"hwuiTask1",0
+7305,7344,"GPU completion",0
+7305,7345,"binder:7305_4",0
+7305,7346,"ConnectivityThr",0
+7305,7349,"EmojiCompatInit",0
+7305,7352,"hades",0
+7305,7353,"Expo JNI deallo",0
+7305,7354,"binder:7305_4",0
+7305,7355,"DefaultDispatch",0
+7305,7356,"DefaultDispatch",0
+7305,7361,"FrescoLightWeig",0
+7305,7362,"FrescoIoBoundEx",0
+7305,7363,"FrescoDecodeExe",0
+7305,7364,"FrescoIoBoundEx",0
+7305,7365,"FrescoDecodeExe",0
+7305,7366,"FrescoBackgroun",0
+7305,7508,"pool-4-thread-1",0
+8426,8426,"mo.readonlytest",1
+8426,8427,"Signal Catcher",0
+8426,8428,"perfetto_hprof_",0
+8426,8429,"Jit thread pool",0
+8426,8430,"HeapTaskDaemon",0
+8426,8431,"ReferenceQueueD",0
+8426,8432,"FinalizerDaemon",0
+8426,8433,"FinalizerWatchd",0
+8426,8434,"binder:8426_1",0
+8426,8436,"binder:8426_2",0
+8426,8437,"binder:8426_3",0
+8426,8443,"Profile Saver",0
+8426,8447,"RenderThread",0
+8426,8448,"RenderThread",0
+8426,8449,"mo.readonlytest",0
+8426,8450,"HybridData Dest",0
+8426,8451,"SharedPreferenc",0
+8426,8452,"pool-2-thread-1",0
+8426,8453,"mqt_v_js",0
+8426,8454,"mqt_v_native",0
+8426,8455,"hades",0
+8426,8456,"Expo JNI deallo",0
+8426,8457,"ncFunctionQueue",0
+8426,8458,"DefaultDispatch",0
+8426,8459,"DefaultDispatch",0
+8426,8460,"SurfaceSyncGrou",0
+8426,8461,"ConnectivityThr",0
+8426,8462,"HWC release",0
+8426,8463,"RenderThread",0
+8426,8464,"hwuiTask0",0
+8426,8465,"hwuiTask1",0
+8426,8466,"GPU completion",0
+8426,8467,"binder:8426_4",0
+8426,8472,"hades",0
+8426,8473,"Expo JNI deallo",0
+8426,8474,"binder:8426_4",0
+8426,8475,"EmojiCompatInit",0
+8426,8480,"FrescoLightWeig",0
+8426,8481,"FrescoIoBoundEx",0
+8426,8482,"FrescoIoBoundEx",0
+8426,8483,"FrescoDecodeExe",0
+8426,8484,"FrescoDecodeExe",0
+8426,8485,"FrescoBackgroun",0
+8426,8650,"pool-4-thread-1",0
+9328,9328,"mo.readonlytest",1
+9328,9329,"Signal Catcher",0
+9328,9330,"perfetto_hprof_",0
+9328,9331,"Jit thread pool",0
+9328,9332,"HeapTaskDaemon",0
+9328,9333,"ReferenceQueueD",0
+9328,9334,"FinalizerDaemon",0
+9328,9336,"FinalizerWatchd",0
+9328,9337,"binder:9328_1",0
+9328,9338,"binder:9328_2",0
+9328,9339,"binder:9328_3",0
+9328,9342,"Profile Saver",0
+9328,9343,"RenderThread",0
+9328,9344,"mo.readonlytest",0
+9328,9345,"RenderThread",0
+9328,9348,"HybridData Dest",0
+9328,9350,"SharedPreferenc",0
+9328,9351,"pool-2-thread-1",0
+9328,9352,"mqt_v_js",0
+9328,9353,"mqt_v_native",0
+9328,9354,"hades",0
+9328,9355,"Expo JNI deallo",0
+9328,9356,"ncFunctionQueue",0
+9328,9357,"DefaultDispatch",0
+9328,9358,"DefaultDispatch",0
+9328,9359,"SurfaceSyncGrou",0
+9328,9361,"ConnectivityThr",0
+9328,9362,"HWC release",0
+9328,9363,"RenderThread",0
+9328,9364,"hwuiTask0",0
+9328,9365,"hwuiTask1",0
+9328,9366,"GPU completion",0
+9328,9368,"hades",0
+9328,9372,"Expo JNI deallo",0
+9328,9373,"binder:9328_3",0
+9328,9374,"DefaultDispatch",0
+9328,9375,"EmojiCompatInit",0
+9328,9378,"FrescoLightWeig",0
+9328,9380,"FrescoIoBoundEx",0
+9328,9381,"FrescoIoBoundEx",0
+9328,9383,"FrescoDecodeExe",0
+9328,9384,"FrescoDecodeExe",0
+9328,9385,"FrescoBackgroun",0
+9328,9446,"binder:9328_4",0
+9328,9614,"pool-4-thread-1",0
+9840,9840,"mo.readonlytest",1
+9840,9841,"Signal Catcher",0
+9840,9842,"perfetto_hprof_",0
+9840,9843,"Jit thread pool",0
+9840,9844,"HeapTaskDaemon",0
+9840,9847,"ReferenceQueueD",0
+9840,9848,"FinalizerDaemon",0
+9840,9849,"FinalizerWatchd",0
+9840,9850,"binder:9840_1",0
+9840,9851,"binder:9840_2",0
+9840,9852,"binder:9840_3",0
+9840,9853,"Profile Saver",0
+9840,9854,"RenderThread",0
+9840,9855,"mo.readonlytest",0
+9840,9856,"RenderThread",0
+9840,9857,"HybridData Dest",0
+9840,9858,"SharedPreferenc",0
+9840,9859,"pool-2-thread-1",0
+9840,9860,"mqt_v_js",0
+9840,9861,"mqt_v_native",0
+9840,9862,"hades",0
+9840,9863,"Expo JNI deallo",0
+9840,9864,"ncFunctionQueue",0
+9840,9865,"DefaultDispatch",0
+9840,9866,"DefaultDispatch",0
+9840,9867,"SurfaceSyncGrou",0
+9840,9870,"HWC release",0
+9840,9871,"RenderThread",0
+9840,9872,"ConnectivityThr",0
+9840,9873,"hwuiTask0",0
+9840,9874,"hwuiTask1",0
+9840,9875,"GPU completion",0
+9840,9876,"binder:9840_4",0
+9840,9881,"hades",0
+9840,9882,"Expo JNI deallo",0
+9840,9883,"binder:9840_4",0
+9840,9884,"DefaultDispatch",0
+9840,9885,"EmojiCompatInit",0
+9840,9890,"binder:9840_5",0
+9840,9891,"FrescoLightWeig",0
+9840,9892,"FrescoIoBoundEx",0
+9840,9893,"FrescoIoBoundEx",0
+9840,9894,"FrescoDecodeExe",0
+9840,9895,"FrescoDecodeExe",0
+9840,9896,"FrescoBackgroun",0
+9840,10098,"pool-4-thread-1",0
+10287,10287,"mo.readonlytest",1
+10287,10288,"Signal Catcher",0
+10287,10289,"perfetto_hprof_",0
+10287,10291,"Jit thread pool",0
+10287,10292,"HeapTaskDaemon",0
+10287,10293,"ReferenceQueueD",0
+10287,10294,"FinalizerDaemon",0
+10287,10295,"FinalizerWatchd",0
+10287,10296,"binder:10287_1",0
+10287,10297,"binder:10287_2",0
+10287,10299,"Profile Saver",0
+10287,10301,"RenderThread",0
+10287,10302,"mo.readonlytest",0
+10287,10304,"RenderThread",0
+10287,10307,"HybridData Dest",0
+10287,10308,"SharedPreferenc",0
+10287,10309,"pool-2-thread-1",0
+10287,10310,"mqt_v_js",0
+10287,10311,"mqt_v_native",0
+10287,10312,"hades",0
+10287,10313,"Expo JNI deallo",0
+10287,10314,"ncFunctionQueue",0
+10287,10315,"DefaultDispatch",0
+10287,10316,"DefaultDispatch",0
+10287,10317,"SurfaceSyncGrou",0
+10287,10318,"HWC release",0
+10287,10319,"RenderThread",0
+10287,10320,"ConnectivityThr",0
+10287,10321,"hwuiTask0",0
+10287,10322,"hwuiTask1",0
+10287,10323,"GPU completion",0
+10287,10325,"binder:10287_3",0
+10287,10326,"hades",0
+10287,10330,"Expo JNI deallo",0
+10287,10331,"binder:10287_1",0
+10287,10333,"EmojiCompatInit",0
+10287,10334,"FrescoLightWeig",0
+10287,10335,"FrescoIoBoundEx",0
+10287,10336,"FrescoIoBoundEx",0
+10287,10337,"FrescoDecodeExe",0
+10287,10338,"FrescoDecodeExe",0
+10287,10339,"FrescoBackgroun",0
+10287,10489,"binder:10287_4",0
+10287,10541,"pool-4-thread-1",0
+10674,10674,"mo.readonlytest",1
+10674,10677,"Signal Catcher",0
+10674,10678,"perfetto_hprof_",0
+10674,10679,"Jit thread pool",0
+10674,10680,"HeapTaskDaemon",0
+10674,10681,"ReferenceQueueD",0
+10674,10682,"FinalizerDaemon",0
+10674,10683,"FinalizerWatchd",0
+10674,10684,"binder:10674_1",0
+10674,10685,"binder:10674_2",0
+10674,10688,"binder:10674_3",0
+10674,10689,"Profile Saver",0
+10674,10694,"RenderThread",0
+10674,10695,"mo.readonlytest",0
+10674,10696,"RenderThread",0
+10674,10697,"HybridData Dest",0
+10674,10698,"SharedPreferenc",0
+10674,10699,"pool-2-thread-1",0
+10674,10700,"mqt_v_js",0
+10674,10701,"mqt_v_native",0
+10674,10702,"hades",0
+10674,10703,"Expo JNI deallo",0
+10674,10704,"ncFunctionQueue",0
+10674,10705,"DefaultDispatch",0
+10674,10706,"DefaultDispatch",0
+10674,10707,"SurfaceSyncGrou",0
+10674,10708,"ConnectivityThr",0
+10674,10709,"HWC release",0
+10674,10710,"RenderThread",0
+10674,10711,"hwuiTask0",0
+10674,10712,"hwuiTask1",0
+10674,10713,"GPU completion",0
+10674,10716,"hades",0
+10674,10718,"Expo JNI deallo",0
+10674,10719,"binder:10674_3",0
+10674,10720,"EmojiCompatInit",0
+10674,10721,"binder:10674_4",0
+10674,10725,"FrescoLightWeig",0
+10674,10726,"FrescoIoBoundEx",0
+10674,10727,"FrescoIoBoundEx",0
+10674,10728,"FrescoDecodeExe",0
+10674,10729,"FrescoDecodeExe",0
+10674,10730,"FrescoBackgroun",0
+10674,10942,"pool-4-thread-1",0
+10674,11035,"binder:10674_5",0
+11130,11130,"mo.readonlytest",1
+11130,11132,"Signal Catcher",0
+11130,11133,"perfetto_hprof_",0
+11130,11134,"Jit thread pool",0
+11130,11135,"HeapTaskDaemon",0
+11130,11136,"ReferenceQueueD",0
+11130,11137,"FinalizerDaemon",0
+11130,11138,"FinalizerWatchd",0
+11130,11139,"binder:11130_1",0
+11130,11140,"binder:11130_2",0
+11130,11141,"binder:11130_3",0
+11130,11143,"Profile Saver",0
+11130,11146,"RenderThread",0
+11130,11147,"mo.readonlytest",0
+11130,11148,"RenderThread",0
+11130,11149,"HybridData Dest",0
+11130,11150,"SharedPreferenc",0
+11130,11151,"pool-2-thread-1",0
+11130,11152,"mqt_v_js",0
+11130,11153,"mqt_v_native",0
+11130,11156,"hades",0
+11130,11157,"Expo JNI deallo",0
+11130,11158,"ncFunctionQueue",0
+11130,11160,"DefaultDispatch",0
+11130,11161,"DefaultDispatch",0
+11130,11162,"SurfaceSyncGrou",0
+11130,11163,"HWC release",0
+11130,11164,"RenderThread",0
+11130,11165,"hwuiTask0",0
+11130,11166,"hwuiTask1",0
+11130,11167,"GPU completion",0
+11130,11168,"ConnectivityThr",0
+11130,11170,"hades",0
+11130,11174,"Expo JNI deallo",0
+11130,11175,"binder:11130_3",0
+11130,11176,"EmojiCompatInit",0
+11130,11181,"FrescoLightWeig",0
+11130,11182,"FrescoIoBoundEx",0
+11130,11183,"FrescoIoBoundEx",0
+11130,11184,"FrescoDecodeExe",0
+11130,11185,"FrescoDecodeExe",0
+11130,11186,"FrescoBackgroun",0
+11130,11248,"binder:11130_4",0
+11130,11363,"pool-4-thread-1",0
+11746,11746,"mo.readonlytest",1
+11746,11748,"Signal Catcher",0
+11746,11749,"perfetto_hprof_",0
+11746,11750,"Jit thread pool",0
+11746,11751,"HeapTaskDaemon",0
+11746,11752,"ReferenceQueueD",0
+11746,11753,"FinalizerDaemon",0
+11746,11754,"FinalizerWatchd",0
+11746,11755,"binder:11746_1",0
+11746,11756,"binder:11746_2",0
+11746,11759,"binder:11746_3",0
+11746,11760,"Profile Saver",0
+11746,11763,"RenderThread",0
+11746,11764,"mo.readonlytest",0
+11746,11765,"RenderThread",0
+11746,11767,"HybridData Dest",0
+11746,11768,"SharedPreferenc",0
+11746,11769,"pool-2-thread-1",0
+11746,11770,"mqt_v_js",0
+11746,11771,"mqt_v_native",0
+11746,11772,"hades",0
+11746,11773,"Expo JNI deallo",0
+11746,11774,"ncFunctionQueue",0
+11746,11775,"DefaultDispatch",0
+11746,11776,"DefaultDispatch",0
+11746,11777,"SurfaceSyncGrou",0
+11746,11778,"HWC release",0
+11746,11779,"RenderThread",0
+11746,11780,"hwuiTask0",0
+11746,11781,"hwuiTask1",0
+11746,11782,"GPU completion",0
+11746,11783,"ConnectivityThr",0
+11746,11787,"hades",0
+11746,11789,"Expo JNI deallo",0
+11746,11790,"binder:11746_1",0
+11746,11791,"DefaultDispatch",0
+11746,11793,"EmojiCompatInit",0
+11746,11796,"FrescoLightWeig",0
+11746,11797,"FrescoIoBoundEx",0
+11746,11799,"FrescoIoBoundEx",0
+11746,11800,"FrescoDecodeExe",0
+11746,11801,"FrescoDecodeExe",0
+11746,11802,"FrescoBackgroun",0
+11746,11803,"binder:11746_4",0
+11746,11980,"pool-4-thread-1",0
+12503,12503,"mo.readonlytest",1
+12503,12504,"Signal Catcher",0
+12503,12505,"perfetto_hprof_",0
+12503,12506,"Jit thread pool",0
+12503,12507,"HeapTaskDaemon",0
+12503,12508,"ReferenceQueueD",0
+12503,12509,"FinalizerDaemon",0
+12503,12510,"FinalizerWatchd",0
+12503,12511,"binder:12503_1",0
+12503,12512,"binder:12503_2",0
+12503,12513,"binder:12503_3",0
+12503,12514,"Profile Saver",0
+12503,12517,"RenderThread",0
+12503,12518,"mo.readonlytest",0
+12503,12519,"RenderThread",0
+12503,12520,"HybridData Dest",0
+12503,12521,"SharedPreferenc",0
+12503,12522,"pool-2-thread-1",0
+12503,12523,"mqt_v_js",0
+12503,12524,"mqt_v_native",0
+12503,12527,"hades",0
+12503,12529,"Expo JNI deallo",0
+12503,12530,"ncFunctionQueue",0
+12503,12531,"DefaultDispatch",0
+12503,12532,"DefaultDispatch",0
+12503,12533,"SurfaceSyncGrou",0
+12503,12534,"HWC release",0
+12503,12535,"RenderThread",0
+12503,12536,"hwuiTask0",0
+12503,12537,"hwuiTask1",0
+12503,12538,"ConnectivityThr",0
+12503,12539,"GPU completion",0
+12503,12541,"hades",0
+12503,12542,"Expo JNI deallo",0
+12503,12545,"binder:12503_4",0
+12503,12546,"binder:12503_2",0
+12503,12548,"EmojiCompatInit",0
+12503,12550,"FrescoLightWeig",0
+12503,12551,"FrescoIoBoundEx",0
+12503,12552,"FrescoIoBoundEx",0
+12503,12553,"FrescoDecodeExe",0
+12503,12554,"FrescoDecodeExe",0
+12503,12555,"FrescoBackgroun",0
+12503,12702,"pool-4-thread-1",0
+13355,13355,"mo.readonlytest",1
+13355,13357,"Signal Catcher",0
+13355,13358,"perfetto_hprof_",0
+13355,13359,"Jit thread pool",0
+13355,13360,"HeapTaskDaemon",0
+13355,13361,"ReferenceQueueD",0
+13355,13362,"FinalizerDaemon",0
+13355,13363,"FinalizerWatchd",0
+13355,13364,"binder:13355_1",0
+13355,13365,"binder:13355_2",0
+13355,13368,"binder:13355_3",0
+13355,13369,"Profile Saver",0
+13355,13370,"RenderThread",0
+13355,13371,"mo.readonlytest",0
+13355,13372,"RenderThread",0
+13355,13373,"HybridData Dest",0
+13355,13374,"SharedPreferenc",0
+13355,13375,"pool-2-thread-1",0
+13355,13376,"mqt_v_js",0
+13355,13377,"mqt_v_native",0
+13355,13378,"hades",0
+13355,13379,"Expo JNI deallo",0
+13355,13380,"ncFunctionQueue",0
+13355,13381,"DefaultDispatch",0
+13355,13382,"DefaultDispatch",0
+13355,13383,"SurfaceSyncGrou",0
+13355,13387,"HWC release",0
+13355,13386,"ConnectivityThr",0
+13355,13388,"RenderThread",0
+13355,13389,"hwuiTask0",0
+13355,13390,"hwuiTask1",0
+13355,13391,"GPU completion",0
+13355,13396,"hades",0
+13355,13397,"Expo JNI deallo",0
+13355,13398,"binder:13355_3",0
+13355,13399,"EmojiCompatInit",0
+13355,13400,"DefaultDispatch",0
+13355,13401,"DefaultDispatch",0
+13355,13406,"binder:13355_4",0
+13355,13407,"FrescoLightWeig",0
+13355,13408,"FrescoIoBoundEx",0
+13355,13409,"FrescoIoBoundEx",0
+13355,13410,"FrescoDecodeExe",0
+13355,13411,"FrescoDecodeExe",0
+13355,13412,"FrescoBackgroun",0
+13355,13630,"pool-4-thread-1",0

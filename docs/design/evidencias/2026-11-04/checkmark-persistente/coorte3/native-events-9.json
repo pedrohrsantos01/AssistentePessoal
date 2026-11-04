@@ -1,0 +1,132 @@
+[
+  {
+    "kind": "startup",
+    "frameVsyncNs": 327064211552,
+    "frameIntendedNs": 327064211552,
+    "drawVsyncNs": 327064211552,
+    "drawNs": 327123745300,
+    "scanNs": 3949500,
+    "frameTotalNs": 135392848,
+    "frameEndNs": 327199604400,
+    "dropped": 0,
+    "checked": false,
+    "launchNs": 326022508100,
+    "launchClock": "device_intent_request",
+    "originPid": 12487,
+    "schema": 4,
+    "sample": 9,
+    "pid": 12503
+  },
+  {
+    "kind": "gesture_ignored",
+    "reason": "multiple_pointers",
+    "eventNs": 329755015000,
+    "schema": 4,
+    "sample": 9,
+    "pid": 12503
+  },
+  {
+    "kind": "gesture_ignored",
+    "reason": "multiple_pointers",
+    "eventNs": 331786599000,
+    "schema": 4,
+    "sample": 9,
+    "pid": 12503
+  },
+  {
+    "kind": "gesture_ignored",
+    "reason": "multiple_pointers",
+    "eventNs": 334461343000,
+    "schema": 4,
+    "sample": 9,
+    "pid": 12503
+  },
+  {
+    "kind": "toggle",
+    "frameVsyncNs": 336047544526,
+    "frameIntendedNs": 336047544526,
+    "drawVsyncNs": 336047544526,
+    "drawNs": 336054929100,
+    "scanNs": 214600,
+    "frameTotalNs": 24296574,
+    "frameEndNs": 336071841100,
+    "dropped": 0,
+    "checked": true,
+    "downNs": 335897435000,
+    "inputNs": 335967763000,
+    "dispatchNs": 335971961200,
+    "dispatchProbeEndNs": 335972589200,
+    "sequence": 1,
+    "schema": 4,
+    "sample": 9,
+    "pid": 12503
+  },
+  {
+    "kind": "gesture_ignored",
+    "reason": "multiple_pointers",
+    "eventNs": 338115901000,
+    "schema": 4,
+    "sample": 9,
+    "pid": 12503
+  },
+  {
+    "kind": "gesture_ignored",
+    "reason": "multiple_pointers",
+    "eventNs": 340019485000,
+    "schema": 4,
+    "sample": 9,
+    "pid": 12503
+  },
+  {
+    "kind": "gesture_ignored",
+    "reason": "multiple_pointers",
+    "eventNs": 342482200000,
+    "schema": 4,
+    "sample": 9,
+    "pid": 12503
+  },
+  {
+    "kind": "gesture_ignored",
+    "reason": "multiple_pointers",
+    "eventNs": 344296907000,
+    "schema": 4,
+    "sample": 9,
+    "pid": 12503
+  },
+  {
+    "kind": "gesture_ignored",
+    "reason": "multiple_pointers",
+    "eventNs": 346121737000,
+    "schema": 4,
+    "sample": 9,
+    "pid": 12503
+  },
+  {
+    "kind": "gesture_ignored",
+    "reason": "multiple_pointers",
+    "eventNs": 348006491000,
+    "schema": 4,
+    "sample": 9,
+    "pid": 12503
+  },
+  {
+    "kind": "toggle",
+    "frameVsyncNs": 349564210652,
+    "frameIntendedNs": 349564210652,
+    "drawVsyncNs": 349564210652,
+    "drawNs": 349568448400,
+    "scanNs": 211000,
+    "frameTotalNs": 12551448,
+    "frameEndNs": 349576762100,
+    "dropped": 0,
+    "checked": false,
+    "downNs": 349422242000,
+    "inputNs": 349498755000,
+    "dispatchNs": 349500354400,
+    "dispatchProbeEndNs": 349500925300,
+    "sequence": 2,
+    "schema": 4,
+    "sample": 9,
+    "pid": 12503
+  }
+]

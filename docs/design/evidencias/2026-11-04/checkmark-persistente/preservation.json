@@ -1,0 +1,116 @@
+{
+  "at": "2026-11-04T14:02:25.5271963-03:00",
+  "baselineAt": "2026-11-04T11:29:28.2300241-03:00",
+  "adbServerAtBaseline": true,
+  "adbServerPreserved": true,
+  "containers": [
+    {
+      "identity": "61fa20ce7362 supabase_db_imobi-launch-8eadb4e4bd",
+      "preserved": true
+    },
+    {
+      "identity": "95680f15644b supabase_rest_imobi-launch-8eadb4e4bd",
+      "preserved": true
+    },
+    {
+      "identity": "7a36391cd5b6 supabase_inbucket_imobi-launch-8eadb4e4bd",
+      "preserved": true
+    },
+    {
+      "identity": "49daa9341276 supabase_auth_imobi-launch-8eadb4e4bd",
+      "preserved": true
+    },
+    {
+      "identity": "ec25cbd81b37 supabase_kong_imobi-launch-8eadb4e4bd",
+      "preserved": true
+    },
+    {
+      "identity": "510fbf2c52ce supabase_db_care-platform",
+      "preserved": true
+    },
+    {
+      "identity": "3ba213b363c7 phsdev-os-postgres-1",
+      "preserved": true
+    },
+    {
+      "identity": "51db77b3b8a6 ai-memory",
+      "preserved": true
+    },
+    {
+      "identity": "5c25f6748f46 supabase_studio_care-platform",
+      "preserved": true
+    },
+    {
+      "identity": "19696df4eac2 supabase_pg_meta_care-platform",
+      "preserved": true
+    },
+    {
+      "identity": "e468c5f3f791 supabase_storage_care-platform",
+      "preserved": true
+    },
+    {
+      "identity": "e542ac1b904e supabase_rest_care-platform",
+      "preserved": true
+    },
+    {
+      "identity": "863ba7993479 supabase_realtime_care-platform",
+      "preserved": true
+    },
+    {
+      "identity": "1b703962165f supabase_inbucket_care-platform",
+      "preserved": true
+    },
+    {
+      "identity": "32dee7013106 supabase_auth_care-platform",
+      "preserved": true
+    },
+    {
+      "identity": "e34c4ef9566f supabase_kong_care-platform",
+      "preserved": true
+    }
+  ],
+  "personalAvdSelectedMetadata": [
+    {
+      "path": "config.ini",
+      "unchanged": true
+    },
+    {
+      "path": "hardware-qemu.ini",
+      "unchanged": true
+    },
+    {
+      "path": "userdata-qemu.img.qcow2",
+      "unchanged": true
+    },
+    {
+      "path": "config.ini",
+      "unchanged": true
+    },
+    {
+      "path": "hardware-qemu.ini",
+      "unchanged": true
+    },
+    {
+      "path": "userdata-qemu.img.qcow2",
+      "unchanged": true
+    },
+    {
+      "path": "Pixel_9_Pro_Push.ini",
+      "unchanged": true
+    },
+    {
+      "path": "Pixel_9.ini",
+      "unchanged": true
+    }
+  ],
+  "ownEmulatorProcessesGone": true,
+  "emulatorProcessesLive": [],
+  "normalApkPreserved": true,
+  "baselineApkPreserved": true,
+  "candidateApkPreserved": true,
+  "normalNativeConfigPreserved": true,
+  "settingsRestored": true,
+  "originalInstallationPreserved": true,
+  "temporaryPackageAbsent": true,
+  "passed": true
+}

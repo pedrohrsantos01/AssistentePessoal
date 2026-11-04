@@ -1,0 +1,35 @@
+{
+  "measurementValid": true,
+  "method": "Device-side Intent launch request / physical ACTION_UP to correlated native frame rendered and issued; process absence/new PID and exact launcher/native clock verified; not physical display photons",
+  "startup": {
+    "count": 10,
+    "minMs": 1068.8406,
+    "p50Ms": 1145.4556,
+    "p95Ms": 1884.3231,
+    "maxMs": 1884.3231,
+    "targetMs": 2000,
+    "withinTarget": 10,
+    "allWithinTarget": true
+  },
+  "localCards": {
+    "count": 10,
+    "minMs": 1068.8406,
+    "p50Ms": 1145.4556,
+    "p95Ms": 1884.3231,
+    "maxMs": 1884.3231,
+    "targetMs": 300,
+    "withinTarget": 0,
+    "allWithinTarget": false
+  },
+  "feedback": {
+    "count": 20,
+    "minMs": 66.1987,
+    "p50Ms": 78.0071,
+    "p95Ms": 100.9553,
+    "maxMs": 104.0781,
+    "targetMs": 100,
+    "withinTarget": 18,
+    "allWithinTarget": false
+  },
+  "physicalDeviceAccepted": false
+}
