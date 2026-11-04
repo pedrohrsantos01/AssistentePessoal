@@ -187,10 +187,12 @@ Sincronização bidirecional com Notion criaria **três** fontes de verdade disp
 **ADR-013 — Agenda entra na Fase 1.**
 O Briefing promete responder "o que eu tenho hoje" e nenhum módulo alimentava isso: tarefa com prazo não é compromisso. Agenda é, além disso, o módulo de melhor relação valor/esforço do pacote — importa sozinha, exige zero registro manual e alimenta a home desde o primeiro dia.
 
-**ADR-014 — Revisão do primeiro marco em quatro semanas. (Revisado em 24/09/2026, R2-Q10.)**
+**ADR-014 — Revisão do primeiro marco em quatro semanas. (Revisado em 24/09/2026, R2-Q10; revisão concluída em 04/11/2026, Q78=A.)**
 Contar quatro semanas a partir da data registrada de início da implementação e avaliar as evidências de aceite do primeiro marco (§4), os impedimentos e suas causas. Pedro decide, com base nessa revisão, entre manter o caminho, reduzir o próximo recorte ou mudar a infraestrutura. A falta do marco, por si só, não demonstra que o backend próprio causou o atraso.
 
 Esta revisão substitui a decisão de 14/09/2026 que determinava migração automática para BaaS se o Briefing não estivesse rodando após quatro semanas. Uma eventual migração exige avaliação própria de custo, contratos afetados e plano de transição; não se presume duração de poucos dias. O ADR-004 permanece vigente.
+
+**Resultado da revisão (04/11/2026, Q78=A):** mantida a arquitetura atual (Java 21 + Spring Modulith + PostgreSQL 18 + React Native Android + PWA React/Vite/Dexie no iPhone 16e conforme Q65 e ADR-020), preservando o adiamento do build/Universal Links nativos iOS para `aceite-m1/05`. Pedro confirmou já possuir conta de desenvolvedor Android (Google Play) para distribuição do app Android. O primeiro marco funcional segue até o fechamento dos gates restantes de aparelho e operação externa.
 
 **ADR-005 — A chave da API de IA nunca fica no dispositivo.**
 Toda chamada a LLM e a STT passa pelo módulo `ai-orchestrator` no backend, autenticado por JWT, que aplica quota e registra auditoria. O segredo vive no Coolify, nunca no bundle do app.
@@ -225,7 +227,7 @@ O vocabulário canônico está em [CONTEXT.md](CONTEXT.md). As definições de d
 
 ## 10. Perguntas em aberto
 
-- [ ] **Q1** — Nome definitivo do produto e domínio.
+- [x] **Q1** — Nome definitivo do produto e domínio: **Ritmo** sob `phsdev.cloud`, com origem pública `https://ritmo.phsdev.cloud` (confirmada em 24/10/2026), subdomínio de envio Resend `mail.ritmo.phsdev.cloud`, remetente `Ritmo <nao-responda@mail.ritmo.phsdev.cloud>` e `applicationId` Android `dev.ritmo.app` (confirmados em 04/11/2026, Q76=A). Apontamento DNS, verificação no Resend e publicação continuam sujeitos aos seus gates operacionais.
 - [ ] **Q2** — Provedor de STT: Whisper via API, Deepgram, ou API nativa do sistema (`expo-speech-recognition`)? A nativa é grátis e offline mas pior com ruído. Decidir na primeira spike. (Ver `specs/05-assistente-ia.md` §3)
 - [x] **Q3** — Proteção de ofensivas aprovada em R5-Q22: dois dias lógicos por conta/mês civil, automáticos, sem acúmulo; uma unidade pode preservar várias ofensivas avaliadas por dia e a global, sem incrementar contagem nem dar XP. Não cobre metas semanais nem recaída explícita. R6-Q24 permite devolver a unidade ao mês original quando nenhuma série ainda depender dela; contratos em REQ-GAM-011/011a.
 - [ ] **Q4** — Hábito e tarefa recorrente se sobrepõem conceitualmente para o usuário? Proposta atual em `specs/02-habitos.md` §1. Validar em uso real na semana 2.
@@ -233,4 +235,4 @@ O vocabulário canônico está em [CONTEXT.md](CONTEXT.md). As definições de d
 - [ ] **Q6** — Resultado da spike REQ-HAB-008b: a ação rápida da notificação consegue registrar sem abrir o app no iOS? Se não, a UI muda.
 - [ ] **Q7** — Times e campeonatos acompanhados, para a escolha do provedor esportivo.
 - [ ] **Q8** — Google Calendar: quais calendários entram no Briefing? Todos, ou uma seleção? Proposta em `specs/12-agenda.md` §3.
-- [ ] **Q9** — Registrar o início da implementação e realizar a revisão de quatro semanas do ADR-014 com evidências do primeiro marco. Início registrado em 25/09/2026; revisão em 23/10/2026 ainda pendente.
+- [x] **Q9** — Registrar o início da implementação e realizar a revisão de quatro semanas do ADR-014 com evidências do primeiro marco. Início registrado em 25/09/2026; revisão concluída em 04/11/2026 (Q78=A): mantida a arquitetura atual (Spring Modulith + PostgreSQL 18 + React Native Android + PWA no iPhone 16e conforme Q65), com rota nativa iOS adiada para entrega posterior e conta de desenvolvedor Android já disponível.

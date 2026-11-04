@@ -27,3 +27,5 @@ Concluída: não — parâmetros públicos e protótipo faltam; contratos HTTP/p
 08/10/2026 — Lacuna decomposta em recorte verificável; não autoriza implementar decisões abertas.
 
 21/10/2026 — Q65 não dispensa a prova Android desta tarefa. No iPhone, recuperação por página HTTPS será validada na trilha PWA; Universal Links iOS ficam posteriores. A restrição antiga contra aprovar iPhone por inferência permanece: é necessária prova real Safari/Tela de Início, não apenas publicar uma página.
+
+04/11/2026 — Q76=A e Q78=A: Pedro confirmou a origem `https://ritmo.phsdev.cloud`, o subdomínio de envio `mail.ritmo.phsdev.cloud`, o remetente `Ritmo <nao-responda@mail.ritmo.phsdev.cloud>` e o `applicationId` final `dev.ritmo.app` com keystore dedicado de release (e informou já possuir conta de desenvolvedor Android/Google Play). O preparo local dos intent filters de Android App Links e do gerador/validador de `/.well-known/assetlinks.json` pode avançar com essas identidades; o aceite ponta a ponta continua dependente do DNS/TLS público, do Resend verificado (`02-preparar-dominio-e-resend.md`) e do fingerprint SHA-256 do keystore de release instalado no aparelho/emulador.

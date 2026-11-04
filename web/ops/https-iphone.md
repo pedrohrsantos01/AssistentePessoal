@@ -25,12 +25,12 @@ Preencher sem segredos e sem dados do titular:
 |---|---|
 | Domínio registrado / gestor DNS autoritativo | phsdev.cloud ativo, escolhido por Pedro; Hostinger, NS cosmos.dns-parking.com / nova.dns-parking.com confirmados publicamente. [Registro](../../docs/analises/2026-10-24-dominio-pwa-phsdev-cloud.md) |
 | Origem HTTPS exata do ensaio, sem barra final | https://ritmo.phsdev.cloud, confirmada por Pedro; frontend e API no mesmo host/esquema/porta. Endereço definido, ainda não publicado |
-| Destino de DNS / rede / nomes reais de serviços | Pendente; guardar inventário operacional privado |
-| Coolify / Traefik efetivamente instalados | Painel informado: https://coolify.continuumcare.app.br; tela de login observada. Projetos/servidor/versões/proxy ainda não inspecionados |
+| Destino de DNS / rede / nomes reais de serviços | VPS `KVM 2` da Hostinger verificada em leitura; grupo de firewall `cf-origin-lock` mantido intacto com zona DNS no Cloudflare (proxy *orange cloud* / WAF / DDoS para `ritmo.phsdev.cloud` e DNS-only *gray cloud* para Resend), dispensando exposição da porta `TCP 80` para `any`. [Inventário 04/11/2026](../../docs/analises/2026-11-04-inventario-coolify-e-hostinger.md) |
+| Coolify / Traefik efetivamente instalados | Painel `https://coolify.continuumcare.app.br` inspecionado em leitura (`04/11/2026`): Coolify `4.6.0`, servidor `localhost` saudável, proxy `TRAEFIK` em `running` (`redirect_enabled: true`), três projetos existentes (`continuum-care`, `Hermes-agent`, `phsdev-os`). Projeto `ritmo` ainda será criado manualmente por Pedro |
 | Imagem/build da API e do artefato técnico | A registrar por digest/hash no ensaio externo |
 | Caminho de entrada / id, scope e start_url do manifest técnico | `/ensaio/`; SW `/ensaio/sw.js`, PNG192/512 e fontes locais no build isolado. Não são manifest/identidade do produto |
 | iPhone / iOS | iPhone 16e /26.6.2 declarados na Q66; confirmar na execução, sem inferir WebKit |
-| Domínio de envio Resend / status / remetente | Pendente na mesma tarefa humana; não bloqueia a inspeção local dos fragmentos |
+| Domínio de envio Resend / status / remetente | `mail.ritmo.phsdev.cloud` e `Ritmo <nao-responda@mail.ritmo.phsdev.cloud>` escolhidos em Q76=A (04/11/2026); verificação DNS/Resend pendente na tarefa humana `aceite-m1/02` |
 | Responsável / janela de execução / encerramento do ensaio | A preencher antes de ativar o ambiente |
 
 Segredos ficam no Bitwarden/canal privado de runtime. Não pedir valores pelo chat, nem copiá-los para bundle, build-args, logs ou ficha pública.

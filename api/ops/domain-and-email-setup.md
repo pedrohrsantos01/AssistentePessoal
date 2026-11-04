@@ -29,8 +29,9 @@ Endereço da PWA confirmado por Pedro; os parâmetros de envio continuam abertos
 |---|---|---|
 | Domínio registrado | `phsdev.cloud` | Registro ativo confirmado; reutilizar |
 | PWA, API e origem de recuperação (Q67) | `https://ritmo.phsdev.cloud` | Origem confirmada; configurar somente após conferir destino/proxy/TLS |
-| Domínio de envio Resend | Pendente | Escolher no Resend e verificar os registros exatos |
-| Remetente de serviço | Pendente | Confirmar endereço autorizado no domínio de envio |
+| Domínio de envio Resend (Q76) | `mail.ritmo.phsdev.cloud` | Adicionar no Resend e publicar na zona DNS (Cloudflare, DNS-only *gray cloud*) os registros SPF/DKIM/MX do subdomínio |
+| Remetente de serviço (Q76) | `Ritmo <nao-responda@mail.ritmo.phsdev.cloud>` | Confirmar após o status `Verified` de `mail.ritmo.phsdev.cloud` no Resend |
+| Identidade final Android (Q76/Q78) | `dev.ritmo.app` | Conta Google Play já existente; associar fingerprint SHA-256 do keystore de release em `/.well-known/assetlinks.json` |
 
 Subdomínio de envio é recomendação de isolamento do e-mail transacional, ainda a confirmar. Recuperação mantém o contrato `https://<origem-confirmada>/password-reset#token=<segredo>`; abrir o link não consome o token. A origem pública deve ser HTTPS, sem caminho, query, fragmento ou barra final. [Contrato local](email-recovery.md).
 
