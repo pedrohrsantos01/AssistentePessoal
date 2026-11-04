@@ -18,8 +18,9 @@ const origin=process.env.EXPO_PUBLIC_RITMO_JOURNEY_TEST==='1'?'http://127.0.0.1:
 export default function App() {
  const [fonts,fontError]=useFonts(bundledFonts),[journey,setJourney]=useState<Journey|null>(null),[failed,setFailed]=useState(false),[attempt,setAttempt]=useState(0);
  useEffect(()=>{
-  if(!fonts&&!fontError) return;
   if(fonts)performanceMark('fonts.ready');
+ },[fonts]);
+ useEffect(()=>{
   let cancelled=false,owner:Journey|undefined;
   if(!origin||(!/^https:\/\//.test(origin)&&process.env.EXPO_PUBLIC_RITMO_JOURNEY_TEST!=='1')) {setFailed(true);return;}
   const opening=process.env.EXPO_PUBLIC_RITMO_JOURNEY_TEST==='1'
@@ -29,10 +30,10 @@ export default function App() {
    owner=new Journey(runtime,nativeId);performanceMark('runtime.ready');setJourney(owner);
   }).catch(()=>{if(!cancelled) setFailed(true);});
   return ()=>{cancelled=true;owner?.dispose();};
- },[fonts,fontError,attempt]);
+ },[attempt]);
  useEffect(()=>{if(!journey)return;const receive=()=>{const intent=consumePasswordResetIntent();if(intent)journey.passwordRecovery.open(intent);};const unsubscribe=subscribePasswordResetIntent(receive);receive();return unsubscribe;},[journey]);
  useEffect(()=>{const subscription=AppState.addEventListener('change',state=>{if(state==='active') journey?.refresh();});return ()=>subscription.remove();},[journey]);
  if(failed||fontError) return <Page><Type size="title" header>{pt.startFailure}</Type><Banner message={pt.genericError} error/><Button label={pt.retry} onPress={()=>{setFailed(false);setAttempt(attempt+1);}}/></Page>;
- if(!journey) return <Loading message={pt.loading}/>;
+ if(!journey||(!fonts&&!fontError)) return <Loading message={pt.loading}/>;
  return <JourneyView journey={journey}/>;
 }

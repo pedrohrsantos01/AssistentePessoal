@@ -168,7 +168,7 @@ export class Journey {
  }
  move(habitId:string,direction:-1|1) {
   return this.local(store=>{
-   const habits=store.presentation(this.snapshot.day!).managementHabits,index=habits.findIndex(habit=>habit.habitId===habitId),target=index+direction;
+   const habits=[...store.presentation(this.snapshot.day!).managementHabits],index=habits.findIndex(habit=>habit.habitId===habitId),target=index+direction;
    if(index<0) throw new Error('habit_unavailable');
    if(target<0||target>=habits.length) return;
    [habits[index],habits[target]]=[habits[target]!,habits[index]!];

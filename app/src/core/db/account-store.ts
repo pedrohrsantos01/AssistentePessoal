@@ -17,6 +17,22 @@ export type IdentityEvidence={reason:'missing_proof'|'content_mismatch'|'operati
   originalOperationId?:string;originalOperationHash?:string;originalReceipt?:Receipt;conflictReceipt?:Receipt};
 type RecoveryError={identity?:IdentityEvidence;code:string;fields:{path:string;code:string}[];dependencyIds:string[];resolution?:RecoveryResolution};
 export type RecoveryItem={operation:Operation;source:'server'|'local';error:Omit<RecoveryError,'resolution'>;resolution:RecoveryResolution|null};
+export type DecoratedHabit = ReturnType<typeof project>['habits'][number] & {
+  iconKey?: string | null;
+  colorToken?: string | null;
+  sortOrder?: number;
+  limitReached: boolean;
+};
+export type AccountPresentation = Omit<ReturnType<typeof project>, 'habits'> & {
+  pendingCount: number;
+  rejectedCount: number;
+  profile: Extract<Entity,{kind:'profile'}>['value'];
+  step: 'time_context' | 'first_habit' | 'complete';
+  todayXp: number;
+  habits: DecoratedHabit[];
+  managementHabits: DecoratedHabit[];
+  blockedCount: number;
+};
 export class AccountStore {
   constructor(private db:LocalDatabase,readonly accountId:string,readonly deviceId:string,private shutdown:()=>void,private guard:(write?:boolean)=>void=()=>{}) {
     this.guard();
@@ -36,16 +52,18 @@ export class AccountStore {
   }
   private listeners=new Set<()=>void>();
   private activeTransaction:LocalDatabase|null=null;
+  private mutationRevision=0;
+  private cachedPresentation:{day:string;revision:number;value:AccountPresentation}|null=null;
   subscribe(listener:()=>void) {this.guard();this.listeners.add(listener);return ()=>{this.listeners.delete(listener);};}
   private transaction<T>(work:(tx:LocalDatabase)=>T):T {
     // Internal commands join the outer transaction. Expo must never start a second BEGIN.
     if(this.activeTransaction) return work(this.activeTransaction);
     let committed=false;
     try {const result=performanceSpan('store.transaction',()=>this.db.transaction(tx=>{this.activeTransaction=tx;return work(tx);}));committed=true;performanceMark('store.committed');return result;}
-    finally {this.activeTransaction=null;if(committed) for(const listener of this.listeners) {
+    finally {this.activeTransaction=null;if(committed) {this.mutationRevision++;this.cachedPresentation=null;for(const listener of this.listeners) {
       // Presentation failures cannot turn a committed intent into an apparent storage failure.
       try {listener();} catch { /* The failing presentation owns its error boundary. */ }
-    }}
+    }}}
   }
   enqueueBatch(intents:{command:Command;operationId:string;occurredAt:string}[]):Operation[] {
     this.guard(true);
@@ -92,8 +110,12 @@ export class AccountStore {
     const ids=canonical?.kind==='habitDay'?canonical.value.knownUndoIds:[];
     return [...new Set([...ids,...this.pending().filter(op=>op.command.type==='habit.unmark'&&op.command.habitId===habitId&&op.command.dayKey===dayKey).map(op=>op.operationId)])];
   }
-  presentation(day:string) {
-    this.guard();const base=this.base(),pending=this.pending(),view=this.view(day);
+  presentation(day:string): AccountPresentation {
+    this.guard();
+    if(this.cachedPresentation&&this.cachedPresentation.day===day&&this.cachedPresentation.revision===this.mutationRevision) {
+      return this.cachedPresentation.value;
+    }
+    const base=this.base(),pending=this.pending(),view=this.view(day);
     const metadata=new Map(base.flatMap(entity=>entity.kind==='habit'?[[entity.value.habitId,{iconKey:entity.value.iconKey,colorToken:entity.value.colorToken,sortOrder:entity.value.sortOrder}] as const]:[]));
     for(const {command} of pending) {
       if(command.type==='habit.create') metadata.set(command.habitId,{iconKey:command.iconKey,colorToken:command.colorToken,sortOrder:command.sortOrder});
@@ -108,9 +130,11 @@ export class AccountStore {
       entity.kind==='xpDecision'&&base.some(dayEntity=>dayEntity.kind==='habitDay'&&dayEntity.value.habitDayId===entity.value.habitDayId&&dayEntity.value.dayKey===day));
     const todayPending=pending.filter(op=>!('dayKey' in op.command)||op.command.dayKey===day);
     const decorate=(habits:ReturnType<typeof project>['habits'])=>habits.map(habit=>({...habit,...metadata.get(habit.habitId),limitReached:base.some(entity=>entity.kind==='xpDecision'&&entity.value.outcome==='limit_reached'&&base.some(d=>d.kind==='habitDay'&&d.value.habitDayId===entity.value.habitDayId&&d.value.habitId===habit.habitId&&d.value.dayKey===day))}));
-    return {...view,profile:this.profile(),step:this.onboardingStep(),todayXp:project(today,todayPending,day).totalXp,
+    const value={...view,profile:this.profile(),step:this.onboardingStep(),todayXp:project(today,todayPending,day).totalXp,
       habits:decorate(view.habits),managementHabits:decorate(project(base,pending,day,true).habits),
       blockedCount:this.recovery().filter(item=>!item.resolution).length};
+    this.cachedPresentation={day,revision:this.mutationRevision,value};
+    return value;
   }
   private base(db=this.db):Entity[] {
     return db.all<Payload>(sql`select payload from canonical_entities where account_id=${this.accountId}`).map(r=>JSON.parse(r.payload) as Entity);
@@ -351,7 +375,7 @@ export class AccountStore {
     return {failures:Math.max(0,...rows.map(row=>row.attempts)),nextAttemptAt:dates.length?Math.min(...dates):null,failedCount:rows.filter(row=>row.status==='blocked_local').length};
   }
   retryFailed(now=Date.now()) {
-    this.guard(true);
+    this.guard(true);this.mutationRevision++;this.cachedPresentation=null;
     this.db.run(sql`update sync_mutations set status='pending',attempts=0,next_attempt_at=null,error=null where account_id=${this.accountId}
       and status='blocked_local' and json_extract(error,'$.code')='retry_exhausted'
       and (next_attempt_at is null or next_attempt_at<=${new Date(now).toISOString()})`);

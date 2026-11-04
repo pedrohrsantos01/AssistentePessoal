@@ -61,3 +61,30 @@ test('a failed projection write rolls back the offline intent and its allocated 
     assert.equal(store.view('2026-09-25').pendingCount,1);
   } finally {fault.close();store.close();rmSync(directory,{recursive:true,force:true});}
 });
+
+test('presentation is cached across unchanged reads and invalidated when a transaction commits',()=>{
+  const directory=mkdtempSync(join(tmpdir(),'ritmo-cache-'));
+  const path=join(directory,'account.db');
+  const account='01996300-0000-7000-8000-000000000001';
+  const device='01996300-0000-7000-8000-000000000002';
+  const habit='01996300-0000-7000-8000-000000000003';
+  const store=openTestStore(path,account,device);
+  try {
+    store.seedProfile({accountId:account,displayName:'Pessoa',timeContext:{timezone:'America/Sao_Paulo',dayStartHour:4},plan:'free',onboardedAt:null,analyticsConsentAt:null,revision:'1'});
+    const first=store.presentation('2026-09-25');
+    const second=store.presentation('2026-09-25');
+    assert.equal(first,second);
+    const otherDay=store.presentation('2026-09-26');
+    assert.notEqual(first,otherDay);
+    store.enqueue({type:'habit.create',habitId:habit,title:'Caminhar',habitType:'binary',scheduleKind:'daily',startDayKey:'2026-09-25',timeContext:{timezone:'America/Sao_Paulo',dayStartHour:4},iconKey:null,colorToken:null,sortOrder:0},'01996300-0000-7000-8000-000000000004','2026-09-25T13:00:00Z');
+    const afterMutation=store.presentation('2026-09-25');
+    assert.notEqual(first,afterMutation);
+    assert.equal(afterMutation.habits.length,1);
+    const cachedAfterMutation=store.presentation('2026-09-25');
+    assert.equal(afterMutation,cachedAfterMutation);
+  } finally {
+    store.close();
+    rmSync(directory,{recursive:true,force:true});
+  }
+});
+
