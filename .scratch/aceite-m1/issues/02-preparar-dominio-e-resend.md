@@ -7,7 +7,7 @@ Origem: Q54 e [guia solicitado por Pedro](../../../api/ops/domain-and-email-setu
 
 ## Critérios de aceite
 
-- Reutilizar phsdev.cloud, escolhido por Pedro em24/10/2026 e com registro ativo confirmado; não comprar outro nome para cumprir este item. Usar a origem confirmada https://ritmo.phsdev.cloud.
+- Reutilizar phsdev.com, escolhido por Pedro em 05/11/2026 e com registro ativo e nameservers Cloudflare confirmados; não comprar outro nome para cumprir este item. Usar a origem confirmada https://ritmo.phsdev.com.
 - Confirmar registro ativo, provedor de DNS autoritativo e continuidade do e-mail existente.
 - Conferir no Resend os registros exatos do domínio/subdomínio de envio escolhido e obter verificação de envio.
 - Retornar parâmetros públicos: domínio, gestor DNS, domínio de envio/status e remetente de serviço proposto. Segredos permanecem no canal privado/cofre.
@@ -15,7 +15,7 @@ Origem: Q54 e [guia solicitado por Pedro](../../../api/ops/domain-and-email-setu
 
 ## Resultado
 
-Concluída: não — domínio phsdev.cloud escolhido e registro ativo confirmado; origem https://ritmo.phsdev.cloud confirmada; apontamento, continuidade do e-mail e Resend ainda pendentes. Nenhuma conta/DNS alterado pelo agente.
+Concluída: não — domínio phsdev.com escolhido com zona Cloudflare ativa confirmada; origem https://ritmo.phsdev.com confirmada; apontamento A (ritmo) com proxy Cloudflare e registros Resend (mail.ritmo) em aberto. Nenhuma conta/DNS alterado pelo agente.
 
 ## Comments
 
@@ -32,3 +32,5 @@ Concluída: não — domínio phsdev.cloud escolhido e registro ativo confirmado
 04/11/2026 — Q76=A: Pedro escolheu o subdomínio dedicado `mail.ritmo.phsdev.cloud` para envio no Resend e o remetente público `Ritmo <nao-responda@mail.ritmo.phsdev.cloud>`, preservando o `MX` existente na raiz `phsdev.cloud`. Falta adicionar `mail.ritmo.phsdev.cloud` no painel do Resend, publicar os registros DNS correspondentes na zona da Hostinger e confirmar o status de verificação (`Verified`) antes do ensaio de envio externo. Concluída: não permanece.
 
 04/11/2026 — Consulta autenticada somente-leitura (`GET`) às APIs da Hostinger e do Coolify registrada em [inventário Coolify e Hostinger](../../../docs/analises/2026-11-04-inventario-coolify-e-hostinger.md): Coolify `4.6.0` ativo com proxy `TRAEFIK` em execução (`redirect_enabled: true`) e três projetos existentes (`continuum-care`, `Hermes-agent`, `phsdev-os`); zona `phsdev.cloud` permanece apenas com `@ MX 10 phsdev.cloud.`. Pedro decidiu manter o firewall da Hostinger intacto (sem expor a porta TCP 80 para `any`) e gerenciar a zona DNS de `phsdev.cloud` no Cloudflare, ativando proxy (*orange cloud* / WAF, notificações e mitigação DDoS) para `ritmo.phsdev.cloud` e mantendo os registros do Resend (`mail.ritmo.phsdev.cloud`, DKIM e SPF) estritamente como DNS-only (*gray cloud*). O origin lock da VPS fica protegido pelas regras `cf-origin-lock` já ativas. Concluída: não permanece.
+
+05/11/2026 — Pedro solicitou utilizar o domínio `phsdev.com` em vez de `phsdev.cloud`, mantendo o Ritmo em subdomínio. Consulta à API da Hostinger e resolução DNS no Windows confirmaram: `phsdev.com` já está ativo, com nameservers `curt.ns.cloudflare.com` e `ullis.ns.cloudflare.com`, já delegado e ativo na Cloudflare. Não há necessidade de alterar nameservers. A origem é atualizada para `https://ritmo.phsdev.com` e o subdomínio de envio para `mail.ritmo.phsdev.com`. Relatório registrado em [dominio phsdev.com](../../../docs/analises/2026-11-05-dominio-phsdev-com.md). Concluída: não permanece.
