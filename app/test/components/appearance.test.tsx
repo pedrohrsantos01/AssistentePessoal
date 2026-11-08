@@ -16,6 +16,7 @@ test('selectors change shared theme, preserve mode when changing skin and return
  let system:'light'|'dark'='light';const scheme=jest.spyOn(Native,'useColorScheme').mockImplementation(()=>system);const tree=()=><SafeAreaProvider initialMetrics={frame}><ThemeProvider preferences={preferences}><AppearanceSection/><Probe/></ThemeProvider></SafeAreaProvider>;
  try{const view=await render(tree());
  expect(screen.getByLabelText('theme-probe')).toHaveTextContent('holo:light');expect(screen.getByRole('switch',{name:pt.followSystem}).props.accessibilityState).toMatchObject({checked:true});
+ expect(screen.getByText(pt.appearanceActive)).toBeOnTheScreen();expect(screen.queryByText(pt.symbols.chevron)).toBeNull();
  await fireEvent.press(screen.getByRole('radio',{name:pt.appearanceNames.neo}));expect(screen.getByLabelText('theme-probe')).toHaveTextContent('neo:light');expect(StyleSheet.flatten(screen.getByLabelText('theme-probe').props.style).fontFamily).toBe('SpaceGrotesk_400Regular');
  await fireEvent.press(screen.getByRole('switch',{name:pt.darkMode}));expect(screen.getByLabelText('theme-probe')).toHaveTextContent('neo:dark');expect(screen.getByRole('switch',{name:pt.followSystem}).props.accessibilityState).toMatchObject({checked:false});
  system='light';await view.rerender(tree());expect(screen.getByLabelText('theme-probe')).toHaveTextContent('neo:dark');
