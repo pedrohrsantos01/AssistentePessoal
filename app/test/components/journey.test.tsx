@@ -77,6 +77,7 @@ test('logout fences the rendered account immediately; login B never renders A da
 test('privacy is a full accessible action before registration and its sheet closes',async()=>{
  const announcement=jest.spyOn(AccessibilityInfo,'announceForAccessibility'),f=fixture();try {
   await mount(f);await fireEvent.press(screen.getByRole('button',{name:pt.register}));
+  await fireEvent.changeText(screen.getByLabelText(pt.password),'password');expect(screen.getByText(pt.passwordWeak)).toBeOnTheScreen();
   await fireEvent.press(screen.getByRole('button',{name:pt.registrationNoticeLabel}));expect(screen.getAllByRole('header',{name:pt.privacyTitle})).toHaveLength(1);expect(announcement).not.toHaveBeenCalledWith(pt.privacyTitle);
   await fireEvent.press(screen.getByRole('button',{name:pt.close}));expect(screen.queryByRole('header',{name:pt.privacyTitle})).toBeNull();expect(screen.getByLabelText(pt.name)).toBeOnTheScreen();
  } finally {announcement.mockRestore();f.close();}
@@ -125,7 +126,7 @@ test('failing local rendering and async loading stay inside their own Briefing c
 test('management edits only changed fields; failed save preserves the draft and delete cancellation never writes',async()=>{
  const f=fixture();let fault:SQLite.Database|undefined;try {
   await f.session.login('a@example.test','password');f.journey.confirmTime({timezone:'UTC',dayStartHour:4});f.journey.create('Ler','reading','blue',true);const id=f.journey.state().local!.habits[0]!.habitId;f.journey.toggle(id,false);await mount(f);
-  await fireEvent.press(screen.getByRole('tab',{name:pt.habits}));await fireEvent.press(screen.getByRole('button',{name:pt.editLabel('Ler')}));
+  await fireEvent.press(screen.getByRole('tab',{name:pt.habits}));await fireEvent.press(screen.getByRole('button',{name:pt.editLabel('Ler')}));expect(screen.getByText(pt.editExplanation)).toBeOnTheScreen();
   await fireEvent.changeText(screen.getByLabelText(pt.habitName),'Ler mais');
   fault=new SQLite(f.path());fault.exec("CREATE TRIGGER fail_edit BEFORE INSERT ON projected_views BEGIN SELECT RAISE(ABORT,'fixture'); END");
   await fireEvent.press(screen.getByRole('button',{name:pt.saveHabit}));expect(screen.getByLabelText(pt.habitName)).toHaveDisplayValue('Ler mais');expect(screen.getByText(pt.localFailure)).toBeOnTheScreen();expect(f.journey.state().local?.habits[0]?.title).toBe('Ler');
@@ -136,7 +137,7 @@ test('management edits only changed fields; failed save preserves the draft and 
 test('delete failure retains confirmation and data; retry deletes durably and returns useful management empty state',async()=>{
  const f=fixture();let fault:SQLite.Database|undefined;try {
   await f.session.login('a@example.test','password');f.journey.confirmTime({timezone:'UTC',dayStartHour:4});f.journey.create('Ler','reading','blue',true);f.journey.toggle(f.journey.state().local!.habits[0]!.habitId,false);await mount(f);
-  await fireEvent.press(screen.getByRole('tab',{name:pt.habits}));await fireEvent.press(screen.getByRole('button',{name:pt.editLabel('Ler')}));await fireEvent.press(screen.getByRole('button',{name:pt.deleteHabit}));
+  await fireEvent.press(screen.getByRole('tab',{name:pt.habits}));await fireEvent.press(screen.getByRole('button',{name:pt.editLabel('Ler')}));expect(screen.getByText(pt.editExplanation)).toBeOnTheScreen();await fireEvent.press(screen.getByRole('button',{name:pt.deleteHabit}));
   fault=new SQLite(f.path());fault.exec("CREATE TRIGGER fail_delete BEFORE INSERT ON projected_views BEGIN SELECT RAISE(ABORT,'fixture'); END");
   await fireEvent.press(screen.getByRole('button',{name:pt.deleteHabit}));expect(screen.getByRole('header',{name:pt.deleteTitle})).toBeOnTheScreen();expect(screen.getByText(pt.localFailure)).toBeOnTheScreen();expect(f.journey.state().local?.totalXp).toBe(10);
   fault.exec('DROP TRIGGER fail_delete');await fireEvent.press(screen.getByRole('button',{name:pt.deleteHabit}));expect(screen.getByRole('header',{name:pt.emptyManagement})).toBeOnTheScreen();expect(f.journey.state().local?.totalXp).toBe(0);
