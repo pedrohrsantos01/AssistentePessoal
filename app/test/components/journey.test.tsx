@@ -48,8 +48,9 @@ test('the native components go through onboarding, skip, create and mark/undo us
   expect(screen.getByRole('header',{name:pt.firstHabit})).toBeOnTheScreen();await fireEvent.press(screen.getByRole('button',{name:pt.skip}));
   expect(screen.getByRole('header',{name:pt.emptyTitle})).toBeOnTheScreen();await fireEvent.press(screen.getByRole('button',{name:pt.firstHabitCreate}));
   await fireEvent.changeText(screen.getByLabelText(pt.habitName),'Ler um capítulo');await fireEvent.press(screen.getByRole('radio',{name:pt.icons.reading}));await fireEvent.press(screen.getByRole('radio',{name:pt.colors.blue}));await fireEvent.press(screen.getByRole('button',{name:pt.createHabit}));
-  await fireEvent.press(screen.getByRole('checkbox',{name:pt.habitLabel('Ler um capítulo',false)}));
-  expect(screen.getByRole('checkbox',{checked:true})).toBeOnTheScreen();expect(f.journey.state().local?.totalXp).toBe(10);
+  const row=screen.getByRole('checkbox',{name:pt.habitLabel('Ler um capítulo',false)});expect(row.queryAll(node=>StyleSheet.flatten(node.props.style)?.borderColor===tokens('dark').habitColors.blue).length).toBeGreaterThan(0);
+  await fireEvent.press(row);
+  const doneRow=screen.getByRole('checkbox',{checked:true});expect(doneRow).toBeOnTheScreen();expect(doneRow.queryAll(node=>StyleSheet.flatten(node.props.style)?.backgroundColor===tokens('dark').habitColors.blue).length).toBeGreaterThan(0);expect(f.journey.state().local?.totalXp).toBe(10);
   await fireEvent.press(screen.getByRole('checkbox',{checked:true}));expect(f.journey.state().local?.totalXp).toBe(0);
   await fireEvent.press(screen.getByRole('checkbox',{checked:false}));expect(f.journey.state().local?.totalXp).toBe(10);
   expect(screen.getByText(pt.totalXp(10))).toBeOnTheScreen();const creations=f.session.account().operations().filter(op=>op.command.type==='habit.create');expect(creations).toHaveLength(1);expect(creations[0]?.command).toMatchObject({iconKey:'reading',colorToken:'blue'});

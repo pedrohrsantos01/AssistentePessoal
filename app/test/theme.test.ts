@@ -7,7 +7,7 @@ for(const skin of ['holo','cockpit','neo'] as Skin[]) for(const mode of ['dark',
  const t=tokens(mode,skin);
  for(const background of [t.bg.base,t.bg.elevated,t.bg.input,t.decoration.scan]) for(const foreground of [t.text.primary,t.text.secondary,t.text.link,t.accent.text]) assert.ok(contrast(foreground,background)>=4.5,foreground+' on '+background);
  for(const background of [t.bg.accentSoft,t.bg.warning,t.bg.error]) assert.ok(contrast(t.text.primary,background)>=4.5);
- for(const color of Object.values(t.habitColors)) {assert.ok(contrast(t.text.onAccent,color)>=4.5);assert.ok(contrast(color,t.bg.elevated)>=3);}
+ for(const color of Object.values(t.habitColors)) {assert.ok(contrast(t.text.onAccent,color)>=4.5);assert.ok(contrast(color,t.bg.elevated)>=3);assert.ok(contrast(t.text.primary,t.habitSoft(color))>=4.5);}
  assert.ok(contrast(t.text.onAccent,t.accent.fill)>=4.5);assert.ok(contrast(t.toast.text,t.toast.bg)>=4.5);assert.ok(contrast(t.toast.link,t.toast.bg)>=4.5);
  // Fields and transparent controls must contrast with both adjacent surfaces.
  for(const background of [t.bg.base,t.bg.elevated,t.bg.input,t.bg.inputElevated]) {

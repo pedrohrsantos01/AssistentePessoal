@@ -104,6 +104,8 @@ export function tokens(mode:ColorMode,skin:Skin='holo') {
  const p=palettes[skin][mode],dark=mode==='dark';
  // A transparent control can border base, surface, or input; this boundary contrasts with all three.
  const controlBoundary=blend(p.text,dark?p.surf:p.bg,0.48);
+ const habitColors={accent:p.accent,magenta:dark?'#FF7DB3':'#AD2261',blue:dark?'#79B8FF':'#1F5FA8',amber:p.warn,violet:dark?'#B69CFF':'#5B3FC4',green:dark?'#7CE38B':'#2B6E37'};
+ const habitColor=(token:string|null|undefined)=>token&&Object.hasOwn(habitColors,token)?habitColors[token as keyof typeof habitColors]:p.accent;
  return {skin,mode,space,metrics,motion,typeSize,line,radius:radii[skin],
   fonts:{body:skin==='neo'?fontNames.space:fontNames.chakra,mono:fontNames.mono},
   bg:{welcomeAccentSoft:blend(p.accent,p.bg,0.13),base:p.bg,elevated:p.surf,tab:dark?p.bg:blend(p.surf,p.bg,0.97),overlay:dark?'rgba(0,0,0,0.62)':'rgba(10,20,25,0.42)',transparent:'transparent',input:dark?blend('#FFFFFF',p.bg,0.03):'#F7F9FA',inputElevated:dark?blend('#FFFFFF',p.surf,0.03):'#F7F9FA',accentSoft:blend(p.accent,p.surf,0.13),warning:blend(p.warn,p.surf,dark?0.12:0.1),error:blend(p.err,p.surf,dark?0.12:0.07),track:blend(dark?'#FFFFFF':'#000000',p.surf,dark?0.08:0.07)},
@@ -112,7 +114,7 @@ export function tokens(mode:ColorMode,skin:Skin='holo') {
   border:{decorative:p.bord,interactive:controlBoundary,switchTrack:blend(p.text,dark?p.surf:p.bg,0.52),input:controlBoundary,inputElevated:controlBoundary},
   status:{warning:p.warn,error:p.err},switchOffKnob:dark?'#DCEAF0':p.dim,
   decoration:{cardShadow:skin==='neo'?[{offsetX:0,offsetY:12,blurRadius:30,spreadDistance:-18,color:dark?'rgba(255,95,162,0.4)':'rgba(194,41,109,0.28)'}]:!dark?[{offsetX:0,offsetY:1,blurRadius:2,color:'rgba(0,0,0,0.05)'}]:[],scan:blend(p.accent,p.surf,dark?0.035:0.05),scanOpacity:dark?0.035:0.05},
-  habitColors:{accent:p.accent,blue:dark?'#79B8FF':'#1F5FA8',amber:p.warn,violet:dark?'#B69CFF':'#5B3FC4',green:dark?'#7CE38B':'#2B6E37'},
+  habitColors,habitColor,
   habitSoft:(color:string)=>blend(color,p.surf,dark?0.2:0.14),swatchCheck:dark?'#06080B':'#FFFFFF',
   toast:{bg:dark?'#F2F4F5':'#12181C',text:dark?'#0B1115':'#F2F4F5',link:dark?(skin==='neo'?'#AD2261':'#06687C'):(skin==='neo'?'#FF8DBD':skin==='cockpit'?'#6FE8FF':'#7FF7E0')},
  };
