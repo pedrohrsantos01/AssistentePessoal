@@ -30,5 +30,6 @@ test.each([{fontScale:1,sheet:false},{fontScale:2,sheet:false},{fontScale:1,shee
   expect(screen.getByLabelText(pt.password)).toHaveDisplayValue('preserved draft');expect(screen.getByRole('button',{name:pt.hasAccount})).toBeOnTheScreen();
   await act(async()=>{listeners.get('keyboardDidHide')!({duration:0,easing:'keyboard',endCoordinates:{screenX:0,screenY:900,width:390,height:0}});});
   expect(viewportHeight()).toBeUndefined();expect(screen.getByLabelText(pt.password)).toHaveDisplayValue('preserved draft');
+  expect(screen.getByTestId('page-keyboard-viewport').queryAll(node=>StyleSheet.flatten(node.props.style)?.maxWidth===tokens('light').metrics.contentMaxWidth).length).toBeGreaterThan(0);
  } finally {subscription.mockRestore();metrics.mockRestore();dimensions.mockRestore();dimensionSubscription.mockRestore();platform.restore();}
 });
