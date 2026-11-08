@@ -53,7 +53,7 @@ test('the native components go through onboarding, skip, create and mark/undo us
   const doneRow=screen.getByRole('checkbox',{checked:true});expect(doneRow).toBeOnTheScreen();expect(doneRow.queryAll(node=>StyleSheet.flatten(node.props.style)?.backgroundColor===tokens('dark').habitColors.blue).length).toBeGreaterThan(0);expect(f.journey.state().local?.totalXp).toBe(10);
   await fireEvent.press(screen.getByRole('checkbox',{checked:true}));expect(f.journey.state().local?.totalXp).toBe(0);
   await fireEvent.press(screen.getByRole('checkbox',{checked:false}));expect(f.journey.state().local?.totalXp).toBe(10);
-  expect(screen.getByText(pt.totalXp(10))).toBeOnTheScreen();const creations=f.session.account().operations().filter(op=>op.command.type==='habit.create');expect(creations).toHaveLength(1);expect(creations[0]?.command).toMatchObject({iconKey:'reading',colorToken:'blue'});
+  expect(screen.getByText(pt.totalXp(10))).toBeOnTheScreen();expect(screen.getByText(pt.tabSymbols.briefing)).toBeOnTheScreen();expect(pt.tabSymbols.briefing).toContain('\uFE0E');const creations=f.session.account().operations().filter(op=>op.command.type==='habit.create');expect(creations).toHaveLength(1);expect(creations[0]?.command).toMatchObject({iconKey:'reading',colorToken:'blue'});
  } finally {f.close();}
 });
 test('a durable write failure keeps the form and step and never renders a successful habit',async()=>{
