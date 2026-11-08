@@ -36,6 +36,8 @@ test('Sheet focuses its single title on show, then returns to the opener without
  await fireEvent.press(screen.getByRole('button',{name:pt.privacy}));expect(screen.getAllByRole('header',{name:pt.privacyTitle})).toHaveLength(1);expect(f.focused).toHaveLength(0);
  await show();await act(()=>f.acknowledge());expect(f.focused).toHaveLength(1);
  await fireEvent.press(screen.getByRole('button',{name:pt.close}));await act(()=>{f.frame();f.acknowledge();});expect(f.focused).toHaveLength(2);expect(f.focused[1]).not.toBe(f.focused[0]);expect(screen.getByLabelText(pt.name)).toHaveDisplayValue('preservado');
+ await fireEvent.press(screen.getByRole('button',{name:pt.privacy}));expect(screen.getAllByRole('header',{name:pt.privacyTitle})).toHaveLength(1);
+ await fireEvent.press(screen.getByTestId('sheet-handle',{includeHiddenElements:true}));expect(screen.queryByRole('header',{name:pt.privacyTitle})).toBeNull();
 });
 
 test('the scope change rejects a queued title and return even if the control remains mounted',async()=>{
