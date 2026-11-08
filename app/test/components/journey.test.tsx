@@ -286,10 +286,11 @@ test('sync review corrects a proven rejection and never offers discard for uncer
  const f=openingFixture();const x=await f;try {
   await act(async()=>{await x.owner.session.login('a@example.test','password');x.journey.skip();x.journey.create('Recusado','reading','blue',false);});
   const store=x.owner.session.account(),parent=store.operations().find(op=>op.command.type==='habit.create')!;
-  await act(async()=>{store.applyAck([{receipt:{operationId:parent.operationId,operationHash:operationHash(parent),status:'rejected',error:{code:'title_unavailable',fields:[],dependencyIds:[]}},replayed:false}]);});
+  await act(async()=>{store.applyAck([{receipt:{operationId:parent.operationId,operationHash:operationHash(parent),status:'rejected',error:{code:'title_unavailable',fields:[{path:'/command/title',code:'duplicate'}],dependencyIds:[]}},replayed:false}]);});
   await mount(x);await fireEvent.press(screen.getByRole('button',{name:/^Sincronização: /}));await fireEvent.press(screen.getByRole('button',{name:pt.reviewChanges}));
   await fireEvent.press(screen.getByRole('button',{name:pt.reviewOperation('Criar hábito · Recusado')}));
   expect(screen.getByText(pt.rejectionReasons.title_unavailable)).toBeOnTheScreen();
+  expect(screen.getByText(pt.fieldProblem('/command/title'))).toBeOnTheScreen();expect(screen.getByText(pt.correctionDateHint)).toBeOnTheScreen();expect(screen.getByText(pt.correctionHourHint)).toBeOnTheScreen();
   await fireEvent.changeText(screen.getByLabelText(pt.habitName),'Corrigido');
   await fireEvent.press(screen.getByRole('button',{name:pt.correctOperation}));
   expect(x.journey.state().local?.habits[0]?.title).toBe('Corrigido');

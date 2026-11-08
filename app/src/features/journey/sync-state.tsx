@@ -59,9 +59,9 @@ function RecoverySheet({journey,state,item,close}:{journey:Journey;state:Journey
   {item.error.identity&&<Type size="label" tone="warning">{pt.uncertainReason[item.error.identity.reason]}</Type>}
   {!available&&<Banner message={pt.operationUnavailable}/ >}
   {!locked&&available&&<><Type size="label" tone="secondary">{pt.recoveryHelp}</Type>
-   {(original.type==='habit.create'||original.type==='habit.patchMetadata'&&original.patch.title!==undefined)&&<Input label={pt.habitName} value={title} onChangeText={setTitle} editable={state.writable}/ >}
-   {('dayKey' in original||original.type==='habit.create')&&<Input label={original.type==='habit.create'?pt.correctionStart:pt.correctionDay} value={day} onChangeText={setDay} editable={state.writable}/ >}
-   {'timeContext' in original&&<><Input label={pt.timezone} value={zone} onChangeText={setZone} editable={state.writable}/ ><Input label={pt.dayStart} value={hour} onChangeText={setHour} keyboardType="number-pad" editable={state.writable}/ ></>}
+   {(original.type==='habit.create'||original.type==='habit.patchMetadata'&&original.patch.title!==undefined)&&<Input label={pt.habitName} caption={pt.habitCount(Array.from(title).length)} value={title} onChangeText={setTitle} editable={state.writable}/ >}
+   {('dayKey' in original||original.type==='habit.create')&&<Input label={original.type==='habit.create'?pt.correctionStart:pt.correctionDay} caption={pt.correctionDateHint} value={day} onChangeText={setDay} editable={state.writable}/ >}
+   {'timeContext' in original&&<><Input label={pt.timezone} value={zone} onChangeText={setZone} editable={state.writable}/ ><Input label={pt.dayStart} caption={pt.correctionHourHint} value={hour} onChangeText={setHour} keyboardType="number-pad" editable={state.writable}/ ></>}
    {(original.type==='habit.create'||original.type==='habit.patchMetadata'&&original.patch.sortOrder!==undefined)&&<Input label={pt.correctionOrder} value={order} onChangeText={setOrder} keyboardType="number-pad" editable={state.writable}/ >}
    {item.error.fields.map(field=><Type key={field.path} size="label" tone="warning">{pt.fieldProblem(field.path)}</Type>)}
   </>}
