@@ -347,13 +347,16 @@ test('a failed correction preserves typed fields and unresolved intent; repeated
 test('first habit suggestions stay simple, retain a draft when revisiting time, and keep all day-start hours available',async()=>{
  const f=fixture();try {
   await f.session.login('a@example.test','password');await mount(f);
-  await fireEvent.press(screen.getByRole('button',{name:pt.otherHours}));await fireEvent.press(screen.getByRole('radio',{name:pt.hour(23)}));await fireEvent.changeText(screen.getByLabelText(pt.timezone),'America/Sao_Paulo');await fireEvent.press(screen.getByRole('button',{name:pt.continue}));
-  expect(screen.queryByRole('radio')).toBeNull();expect(screen.queryByText(pt.icon)).toBeNull();
+  await fireEvent.press(screen.getByRole('button',{name:pt.otherHours}));await fireEvent.press(screen.getByRole('radio',{name:pt.hour(23)}));await fireEvent.press(screen.getByRole('button',{name:pt.timezonePreset('São Paulo','America/Sao_Paulo')}));await fireEvent.press(screen.getByRole('button',{name:pt.continue}));
+  expect(screen.queryByRole('radio')).toBeNull();expect(screen.queryByText(pt.icon)).toBeNull();expect(screen.getByText(pt.habitCount(0))).toBeOnTheScreen();
   await fireEvent.press(screen.getByRole('button',{name:pt.suggestionLabel('Ler 20 páginas','📖')}));await fireEvent.press(screen.getByRole('button',{name:pt.back}));
   expect(screen.getByLabelText(pt.timezone)).toHaveDisplayValue('America/Sao_Paulo');expect(screen.getByRole('radio',{name:pt.hour(23),checked:true})).toBeOnTheScreen();
   await fireEvent.press(screen.getByRole('button',{name:pt.continue}));expect(screen.getByLabelText(pt.habitName)).toHaveDisplayValue('Ler 20 páginas');
   const longTitle='L'.repeat(120);await fireEvent.changeText(screen.getByLabelText(pt.habitName),longTitle);await fireEvent.press(screen.getByRole('button',{name:pt.firstHabitAction}));
   expect(f.journey.state().local?.habits[0]).toMatchObject({title:longTitle,iconKey:'reading',colorToken:'accent'});
+  await fireEvent.press(screen.getByRole('tab',{name:pt.settings}));await fireEvent.press(screen.getByRole('button',{name:pt.editTimeContext}));
+  expect(screen.getByLabelText(pt.timezone)).toHaveDisplayValue('America/Sao_Paulo');await fireEvent.press(screen.getByRole('button',{name:pt.timezonePreset('Manaus','America/Manaus')}));await fireEvent.press(screen.getByRole('radio',{name:pt.hour(5)}));await fireEvent.press(screen.getByRole('button',{name:pt.saveHabit}));
+  expect(f.journey.state().local?.step).toBe('complete');expect(f.journey.state().local?.profile.timeContext).toEqual({timezone:'America/Manaus',dayStartHour:5});
  } finally {f.close();}
 });
 test('the current catalogue creates source metadata while title-only editing preserves legacy icon and color',async()=>{

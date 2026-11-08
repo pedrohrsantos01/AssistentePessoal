@@ -92,8 +92,9 @@ export class AccountStore {
   saveTimeContext(timeContext:import('../sync/protocol.ts').TimeContext,id:string,at:string) {
     this.guard(true);
     this.transaction(tx=>{
-      this.enqueue({type:'profile.setOnboarding',timeContext,completed:false,analyticsConsent:false},id,at);
-      tx.run(sql`update sync_state set onboarding_step='first_habit' where account_id=${this.accountId}`);
+      const completed=Boolean(this.profile().onboardedAt);
+      this.enqueue({type:'profile.setOnboarding',timeContext,completed,analyticsConsent:false},id,at);
+      if(!completed) tx.run(sql`update sync_state set onboarding_step='first_habit' where account_id=${this.accountId}`);
     });
   }
   finishOnboarding(habit:import('../sync/protocol.ts').CreateHabit|null,habitOperationId:string,profileOperationId:string,at:string) {
