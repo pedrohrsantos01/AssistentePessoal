@@ -23,14 +23,14 @@ Preencher sem segredos e sem dados do titular:
 
 | Parâmetro | Estado nesta preparação |
 |---|---|
-| Domínio registrado / gestor DNS autoritativo | phsdev.cloud ativo, escolhido por Pedro; Hostinger, NS cosmos.dns-parking.com / nova.dns-parking.com confirmados publicamente. [Registro](../../docs/analises/2026-10-24-dominio-pwa-phsdev-cloud.md) |
-| Origem HTTPS exata do ensaio, sem barra final | https://ritmo.phsdev.cloud, confirmada por Pedro; frontend e API no mesmo host/esquema/porta. Endereço definido, ainda não publicado |
-| Destino de DNS / rede / nomes reais de serviços | VPS `KVM 2` da Hostinger verificada em leitura; grupo de firewall `cf-origin-lock` mantido intacto com zona DNS no Cloudflare (proxy *orange cloud* / WAF / DDoS para `ritmo.phsdev.cloud` e DNS-only *gray cloud* para Resend), dispensando exposição da porta `TCP 80` para `any`. [Inventário 04/11/2026](../../docs/analises/2026-11-04-inventario-coolify-e-hostinger.md) |
+| Domínio registrado / gestor DNS autoritativo | phsdev.com ativo, escolhido por Pedro em 05/11/2026 em substituição a phsdev.cloud; registrado na Hostinger, DNS autoritativo na Cloudflare (`curt.ns.cloudflare.com` / `ullis.ns.cloudflare.com`). [Registro](../../docs/analises/2026-11-05-dominio-phsdev-com.md) |
+| Origem HTTPS exata do ensaio, sem barra final | https://ritmo.phsdev.com, confirmada por Pedro em 05/11/2026; frontend e API no mesmo host/esquema/porta. Endereço definido, ainda não publicado |
+| Destino de DNS / rede / nomes reais de serviços | VPS `KVM 2` da Hostinger verificada em leitura; grupo de firewall `cf-origin-lock` mantido intacto com zona DNS no Cloudflare (proxy *orange cloud* / WAF / DDoS para `ritmo.phsdev.com` e DNS-only *gray cloud* para Resend), dispensando exposição da porta `TCP 80` para `any`. [Inventário 04/11/2026](../../docs/analises/2026-11-04-inventario-coolify-e-hostinger.md) |
 | Coolify / Traefik efetivamente instalados | Painel `https://coolify.continuumcare.app.br` inspecionado em leitura (`04/11/2026`): Coolify `4.6.0`, servidor `localhost` saudável, proxy `TRAEFIK` em `running` (`redirect_enabled: true`), três projetos existentes (`continuum-care`, `Hermes-agent`, `phsdev-os`). Projeto `ritmo` ainda será criado manualmente por Pedro |
 | Imagem/build da API e do artefato técnico | A registrar por digest/hash no ensaio externo |
 | Caminho de entrada / id, scope e start_url do manifest técnico | `/ensaio/`; SW `/ensaio/sw.js`, PNG192/512 e fontes locais no build isolado. Não são manifest/identidade do produto |
 | iPhone / iOS | iPhone 16e /26.6.2 declarados na Q66; confirmar na execução, sem inferir WebKit |
-| Domínio de envio Resend / status / remetente | `mail.ritmo.phsdev.cloud` e `Ritmo <nao-responda@mail.ritmo.phsdev.cloud>` escolhidos em Q76=A (04/11/2026); verificação DNS/Resend pendente na tarefa humana `aceite-m1/02` |
+| Domínio de envio Resend / status / remetente | `mail.ritmo.phsdev.com` e `Ritmo <nao-responda@mail.ritmo.phsdev.com>` (Q76=A de 04/11/2026, transposta para phsdev.com em 05/11/2026); verificação DNS/Resend pendente na tarefa humana `aceite-m1/02` |
 | Responsável / janela de execução / encerramento do ensaio | A preencher antes de ativar o ambiente |
 
 Segredos ficam no Bitwarden/canal privado de runtime. Não pedir valores pelo chat, nem copiá-los para bundle, build-args, logs ou ficha pública.
@@ -112,7 +112,7 @@ Fontes primárias consultadas em 23/10/2026: [Nginx location/try_files](https://
 
 ## 8. Comandos efetivos do cliente12
 
-Em24/10/2026 Pedro escolheu phsdev.cloud e confirmou https://ritmo.phsdev.cloud como origem de PWA/API. [Escolha e DNS observado](../../docs/analises/2026-10-24-dominio-pwa-phsdev-cloud.md). Destino/roteamento/TLS ainda não foram configurados; o domínio raiz e seu MX serão preservados.
+Em 05/11/2026 Pedro trocou phsdev.cloud por phsdev.com e confirmou https://ritmo.phsdev.com como origem de PWA/API. [Escolha e DNS observado](../../docs/analises/2026-11-05-dominio-phsdev-com.md). Destino/roteamento/TLS ainda não foram configurados; o domínio raiz e seu MX serão preservados.
 
 Preparar o artefato com `pnpm --dir web build:iphone`. No servidor estático futuro, o conteúdo de **web/dist-iphone/** deve ficar no subdiretório **ensaio/** do document root, conservando URLs `/ensaio/…`; a API continua diretamente na borda em `/api/…`. Não montar esse conteúdo como raiz sem mapear o prefixo, nem misturá-lo com web/dist. Conferir tipo de manifest, headers e rotas no ingress real. Em uma origem exclusivamente técnica, a rota `/` pode redirecionar a `/ensaio/`; isso requer configuração/revisão do ambiente antes do ensaio, não está publicado pelo build. Os casos físicos abrem a URL completa `/ensaio/`.
 

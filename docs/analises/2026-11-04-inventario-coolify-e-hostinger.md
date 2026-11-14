@@ -1,5 +1,7 @@
 # Coolify e Hostinger — inventário autenticado somente-leitura para `02c`
 
+> **Superado em 05/11/2026:** o domínio do Ritmo passou a ser phsdev.com (zona Cloudflare). Este relatório fica como histórico; valores vigentes em [2026-11-05-dominio-phsdev-com.md](2026-11-05-dominio-phsdev-com.md).
+
 04/11/2026. Consulta autenticada em modo estritamente somente-leitura (`GET`) às APIs da Hostinger e do Coolify (`https://coolify.continuumcare.app.br`), autorizada por Pedro para levantar o estado atual da infraestrutura antes da publicação manual do ambiente sintético do ensaio `02c` (`https://ritmo.phsdev.cloud`) e da configuração do subdomínio de envio `mail.ritmo.phsdev.cloud` (`Q76`). Nenhum recurso, registro DNS, regra de firewall, projeto ou container foi criado ou alterado. Nenhum IP, credencial, token, contato privado ou identificador interno sensível foi copiado para este relatório.
 
 ## Estado observado no Coolify

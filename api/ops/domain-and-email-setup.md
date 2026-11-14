@@ -1,12 +1,12 @@
 # Domínio, DNS e Resend — roteiro manual para Pedro
 
-Data: 08/10/2026; atualizado em24/10/2026. Origem: Q54 da [entrevista](../../.scratch/fundacao/entrevista.md) e [tarefa 02](../../.scratch/aceite-m1/issues/02-preparar-dominio-e-resend.md). Pedro escolheu phsdev.cloud e confirmou https://ritmo.phsdev.cloud para PWA/API; registro ativo e NS verificados no [relatório](../../docs/analises/2026-10-24-dominio-pwa-phsdev-cloud.md). Apontamento/TLS/Resend continuam pendentes. Q55=B mantém a rota iOS adiada.
+Data: 08/10/2026; atualizado em 14/11/2026. Origem: Q54 da [entrevista](../../.scratch/fundacao/entrevista.md) e [tarefa 02](../../.scratch/aceite-m1/issues/02-preparar-dominio-e-resend.md). Em 05/11/2026 Pedro trocou phsdev.cloud por phsdev.com, com origem https://ritmo.phsdev.com para PWA/API; registro ativo e delegação à Cloudflare verificados no [relatório](../../docs/analises/2026-11-05-dominio-phsdev-com.md). A escolha anterior de 24/10 fica apenas como [histórico](../../docs/analises/2026-10-24-dominio-pwa-phsdev-cloud.md). Apontamento/TLS/Resend continuam pendentes. Q55=B mantém a rota iOS adiada.
 
 Use este roteiro para reutilizar o domínio e preparar envio de e-mail. Hostinger foi confirmada por consulta autenticada; configurações de caixas de e-mail e de envio no Resend ainda precisam de conferência. Domínio da PWA não define automaticamente domínio de envio ou remetente.
 
 ## 1. Reutilizar o domínio existente
 
-**Para o Ritmo, reutilize phsdev.cloud: não registrar ou comprar novamente.** Os passos abaixo ficam como referência apenas para uma eventual escolha futura de outro domínio.
+**Para o Ritmo, reutilize phsdev.com: não registrar ou comprar novamente.** Os passos abaixo ficam como referência apenas para uma eventual escolha futura de outro domínio.
 
 1. Abra sua conta Hostinger e procure **Claim Domain / Reivindicar domínio** no painel inicial ou em **Domains / Domínios → Get a new domain**.
 2. Pesquise o nome escolhido. Confira disponibilidade, extensão elegível, valor inicial, renovação e data antes de finalizar.
@@ -17,7 +17,7 @@ Se não houver benefício ou a opção aparecer paga, decida o custo antes de re
 
 ## 2. Identificar onde editar DNS
 
-Em **Domínios → gerenciar domínio → DNS / Nameservers**, confira nameservers e registros. Edite a zona do provedor que é autoritativo para o domínio; uma zona inativa não altera a resolução pública. Mantenha o DNS existente se ele atender à configuração; Cloudflare R2 não exige transferir o DNS para Cloudflare. O editor pode permitir preparar registros antes de uma troca de nameservers, mas isso não torna essa zona autoritativa. [Editor DNS Hostinger](https://www.hostinger.com/support/how-to-use-hostingers-dns-zone-editor/).
+Para phsdev.com, o DNS autoritativo é a Cloudflare (`curt.ns.cloudflare.com` / `ullis.ns.cloudflare.com`): edite a zona no painel da Cloudflare, não no editor DNS da Hostinger. Para outro domínio, em **Domínios → gerenciar domínio → DNS / Nameservers**, confira nameservers e registros. Edite a zona do provedor que é autoritativo para o domínio; uma zona inativa não altera a resolução pública. Mantenha o DNS existente se ele atender à configuração; Cloudflare R2 não exige transferir o DNS para Cloudflare. O editor pode permitir preparar registros antes de uma troca de nameservers, mas isso não torna essa zona autoritativa. [Editor DNS Hostinger](https://www.hostinger.com/support/how-to-use-hostingers-dns-zone-editor/).
 
 Antes de editar, preserve os registros que atendem às suas caixas de e-mail. Não troque nameservers nem use reset da zona só para adicionar o Ritmo.
 
@@ -27,10 +27,10 @@ Endereço da PWA confirmado por Pedro; os parâmetros de envio continuam abertos
 
 | Função | Valor/estado | Ação agora |
 |---|---|---|
-| Domínio registrado | `phsdev.cloud` | Registro ativo confirmado; reutilizar |
-| PWA, API e origem de recuperação (Q67) | `https://ritmo.phsdev.cloud` | Origem confirmada; configurar somente após conferir destino/proxy/TLS |
-| Domínio de envio Resend (Q76) | `mail.ritmo.phsdev.cloud` | Adicionar no Resend e publicar na zona DNS (Cloudflare, DNS-only *gray cloud*) os registros SPF/DKIM/MX do subdomínio |
-| Remetente de serviço (Q76) | `Ritmo <nao-responda@mail.ritmo.phsdev.cloud>` | Confirmar após o status `Verified` de `mail.ritmo.phsdev.cloud` no Resend |
+| Domínio registrado | `phsdev.com` | Registro ativo e zona Cloudflare confirmados; reutilizar |
+| PWA, API e origem de recuperação (Q67) | `https://ritmo.phsdev.com` | Origem confirmada; registro `A` com proxy Cloudflare, configurar somente após conferir destino/proxy/TLS |
+| Domínio de envio Resend (Q76) | `mail.ritmo.phsdev.com` | Adicionar no Resend e publicar na zona DNS (Cloudflare, DNS-only *gray cloud*) os registros SPF/DKIM/MX do subdomínio |
+| Remetente de serviço (Q76) | `Ritmo <nao-responda@mail.ritmo.phsdev.com>` | Confirmar após o status `Verified` de `mail.ritmo.phsdev.com` no Resend |
 | Identidade final Android (Q76/Q78) | `dev.ritmo.app` | Conta Google Play já existente; associar fingerprint SHA-256 do keystore de release em `/.well-known/assetlinks.json` |
 
 Subdomínio de envio é recomendação de isolamento do e-mail transacional, ainda a confirmar. Recuperação mantém o contrato `https://<origem-confirmada>/password-reset#token=<segredo>`; abrir o link não consome o token. A origem pública deve ser HTTPS, sem caminho, query, fragmento ou barra final. [Contrato local](email-recovery.md).

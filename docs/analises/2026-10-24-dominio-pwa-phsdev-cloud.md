@@ -1,5 +1,7 @@
 # Domínio escolhido para a PWA — phsdev.cloud
 
+> **Superado em 05/11/2026:** o domínio do Ritmo passou a ser phsdev.com (zona Cloudflare). Este relatório fica como histórico; valores vigentes em [2026-11-05-dominio-phsdev-com.md](2026-11-05-dominio-phsdev-com.md).
+
 24/10/2026. Pedro escolheu **phsdev.cloud** para testar e usar a versão PWA do Ritmo. Pedro também confirmou o subdomínio: **https://ritmo.phsdev.cloud**, com a API em /api na mesma origem. A escolha do endereço está fechada. Não houve publicação ou alteração de DNS.
 
 ## Estado verificado
