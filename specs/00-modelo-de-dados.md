@@ -4,11 +4,13 @@ Este é o contrato de schema **da Fase 1**. **Nenhuma tabela ou coluna da Fase 1
 
 **Estado da revisão — 25/09/2026:** §§1–10 preservam o inventário anterior da Fase 1, ainda incompleto. Os invariantes aprovados em §11 são vinculantes; §12 propõe a representação do primeiro marco e explicita as substituições necessárias. Não gerar migrations diretamente do inventário antigo. Quantidades, recorrência e proteção de ofensivas ainda exigem desenho próprio em seus incrementos. Não há aplicação nem migrations nesta etapa documental.
 
+**Decisões de 15/11/2026 (Q94–Q176):** a modelagem dos incrementos da Fase 1 posteriores ao M1 (tarefas, hábitos ampliados, gamificação, agenda, briefing e assistente) foi fechada por Pedro e está em §13. Onde §§2–7 divergem de §13, prevalece §13. Cada incremento aplica sua parte com Flyway/Drizzle próprias, sem alterar V1–V6.
+
 SQLite e Postgres têm **representações diferentes ligadas por contratos explícitos** (§12). Credenciais são exclusivas do servidor/SecureStore; intenções pendentes pertencem ao aparelho; fatos canônicos são replicados por projeções permitidas. UUID e instantes usam tipos nativos no Postgres e texto no SQLite; diferenças não se limitam aos tipos.
 
 Migrations do backend são Flyway, em `/api/src/main/resources/db/migration/`. Migrations locais do app são Drizzle. As duas evoluem **no mesmo commit** quando uma mudança afeta os dois armazenamentos; uma tabela privada do servidor não exige uma cópia local.
 
-As tabelas do módulo Agenda estão em `specs/12-agenda.md` §7; as dos módulos de Fase 2A, nos specs 09 e 10.
+As tabelas do módulo Agenda estão em §13.4 deste arquivo (Q143, 15/11/2026); `specs/12-agenda.md` §7 descreve seu papel funcional. As dos módulos de Fase 2A, nos specs 09 e 10.
 
 ---
 
@@ -39,9 +41,12 @@ Toda tabela de domínio tem:
 | `day_start_hour` | int | default `4`. Ver glossário do PRD |
 | `plan` | text | `free` \| `pro`. Sempre `free` no v1 (ADR-006) |
 | `onboarded_at` | timestamptz null | |
-| `streaks_enabled` | boolean | default `true`. Usuário pode desligar ofensiva inteira |
-| `ai_consent_at` | timestamptz null | consentimento para envio de conteúdo ao provedor de LLM |
-| `analytics_consent_at` | timestamptz null | opt-in de telemetria de produto (REQ-NFR-003) |
+| `streaks_enabled` | boolean | default `true`. Usuário pode desligar ofensiva inteira; sincronizado, em Ajustes (Q125, 15/11/2026) |
+| `streak_reminder_time` | time null | default nulo = lembrete de ofensiva desligado; hora local do perfil (Q125, 15/11/2026) |
+| `briefing_layout` | jsonb | lista ordenada `{card, hidden}`; LWW; card novo entra no fim visível (Q146, 15/11/2026) |
+| `briefing_time` | time null | default `07:00`; nulo = briefing matinal desligado (Q148, 15/11/2026) |
+| `ai_consent_at` | timestamptz null | consentimento para envio de conteúdo ao provedor de LLM; pedido no primeiro toque do FAB, revogável em Ajustes (Q157, 15/11/2026) |
+| `analytics_consent_at` | timestamptz null | opt-in de telemetria de produto (REQ-NFR-003); PostHog Cloud UE, revogar apaga a pessoa via API (Q167, 15/11/2026) |
 | `password_hash` | text | bcrypt/argon2. Nunca sai da camada de identity |
 
 ---
@@ -54,14 +59,14 @@ Toda tabela de domínio tem:
 | `title` | text | |
 | `icon` / `color` | text | |
 | `type` | text | `binary` \| `quantitative` \| `negative` |
-| `target_amount` | numeric null | só para `quantitative` (ex.: 2 de água) |
-| `unit` | text null | ex. `L`, `páginas`, `min` |
-| `schedule_kind` | text | `daily` \| `weekdays` \| `times_per_week` \| `interval` |
+| `target_amount` | numeric(12,3) null | só para `quantitative` (ex.: 2 de água); a partir de Q129 a meta vigente pertence a `habit_rules` (§13.2) |
+| `unit` | text null | ex. `L`, `páginas`, `min`; texto livre com até 20 caracteres (Q128, 15/11/2026). Tipo e unidade fixos após o primeiro registro (Q130) |
+| `schedule_kind` | text | `daily` \| `weekdays` \| `times_per_week` \| `interval`. Agenda e meta vigentes são versionadas em `habit_rules` (Q129, §13.2); estas colunas descrevem o conteúdo de uma versão |
 | `weekdays` | int[] | `[1..7]`, ISO (1=segunda). Só para `weekdays` |
 | `times_per_week` | int null | só para `times_per_week` |
 | `interval_days` | int null | só para `interval` (ex.: a cada 3 dias) |
-| `reminder_times` | text[] | `["07:30","21:00"]`, hora local |
-| `archived_at` | timestamptz null | hábito pausado, some do Briefing mas mantém histórico |
+| `reminder_times` | text[] | `["07:30","21:00"]`, hora local; opcional, até 3, vazio por padrão, LWW; não dispara se cumprido no dia lógico (Q112, 15/11/2026) |
+| `archived_at` | timestamptz null | hábito arquivado, some do Briefing mas mantém histórico; reativar inicia nova série preservando o recorde; título único só entre ativos (Q134, 15/11/2026) |
 | `sort_order` | int | |
 
 ### `habit_logs`
@@ -69,7 +74,7 @@ Toda tabela de domínio tem:
 |---|---|---|
 | `habit_id` | uuid | |
 | `day_key` | text | `YYYY-MM-DD` no fuso do usuário |
-| `status` | text | `done` \| `skipped` \| `partial` |
+| `status` | text | `done` \| `skipped` \| `partial`; hábito negativo acrescenta `resisted` (10 XP) \| `relapse`, exclusivos no dia, vale a última ação (Q133, 15/11/2026) |
 | `amount` | numeric null | total diário do hábito quantitativo, derivado das contribuições vigentes; não substitui a representação dos lançamentos individuais |
 | `logged_at` | timestamptz | quando de fato registrou (pode ser retroativo) |
 | `source` | text | `manual` \| `assistant_text` \| `assistant_voice` \| `notification` |
@@ -78,9 +83,9 @@ Toda tabela de domínio tem:
 Ela impede múltiplas linhas ativas para o mesmo hábito/dia, mas não garante sozinha a idempotência de XP nem preserva lançamentos de aparelhos diferentes. Desmarcar e remarcar não pode criar outra identidade lógica de cumprimento. O contrato de §11 deve orientar a revisão dessa representação.
 
 ### `habit_streaks` (cache derivado, nunca fonte da verdade)
-`habit_id` (PK), `current_streak` int, `longest_streak` int, `last_done_day_key` text, `freezes_used_this_month` int, `computed_at`.
+`habit_id` (PK), `current_streak` int, `longest_streak` int, `last_done_day_key` text, `computed_at`.
 
-**Revisão exigida por R5-Q22 e R6-Q24:** `freezes_used_this_month` por hábito não representa a cota aprovada. Proteções pertencem à conta e ao dia lógico protegido; a cota é mensal e uma unidade pode cobrir várias séries. Correção que elimina toda necessidade de proteção devolve a unidade ao mês original (REQ-GAM-011a). A estrutura física fica para o incremento de ofensivas; o comportamento retroativo já foi decidido.
+**Decidido em Q135 (15/11/2026):** `longest_streak` (recorde) é materializado no servidor e chega ao app pelo pull (§13.2); a ofensiva atual continua calculada localmente numa janela de 400 dias. **Decidido em Q123 (15/11/2026):** `freezes_used_this_month` sai do modelo; proteções pertencem à conta e ao dia lógico protegido e ficam em `streak_protections` (§13.3), calculadas pelo servidor. Correção que elimina toda necessidade de proteção devolve a unidade ao mês original (REQ-GAM-011a).
 
 > Recalculável a partir dos fatos de hábitos, regras vigentes e proteções canônicas; somente `habit_logs` não basta para as decisões aprovadas. Deve existir um comando `recomputeStreaks(userId)` usado em teste e em recuperação.
 
@@ -95,16 +100,20 @@ Ela impede múltiplas linhas ativas para o mesmo hábito/dia, mas não garante s
 | `notes` | text null | |
 | `status` | text | `todo` \| `doing` \| `done` \| `canceled` |
 | `priority` | text | `none` \| `low` \| `medium` \| `high` |
-| `due_at` | timestamptz null | instante do prazo com hora; não representa sozinho a data civil de um prazo sem hora |
-| `due_is_all_day` | boolean | `true` = só data civil importa, sem horário; sua representação separada ainda deve ser incorporada ao schema conforme R4-Q18 |
-| `parent_task_id` | uuid null | subtarefa (1 nível apenas no v1) |
-| `recurrence_rule` | text null | RRULE (RFC 5545), subconjunto suportado em `specs/03-tarefas.md` §4 |
-| `recurrence_parent_id` | uuid null | aponta para a tarefa-modelo da série |
-| `completed_at` | timestamptz null | |
+| `due_date` | date null | prazo só com data civil (R4-Q18); preservado ao mudar de fuso (Q94, 15/11/2026) |
+| `due_at` | timestamptz null | instante do prazo com hora. `CHECK (num_nonnulls(due_date, due_at) <= 1)`: no máximo um dos dois (Q94) |
+| `parent_id` | uuid null | subtarefa: um nível, sem prazo, sem série e sem XP; não notifica (Q108, Q113, 15/11/2026) |
+| `series_id` | uuid null | ocorrência de `task_series` (§13.1); substitui `recurrence_rule`/`recurrence_parent_id` (Q101, 15/11/2026) |
+| `series_position` | int null | posição prevista na série; `UNIQUE (user_id, series_id, series_position)`; COUNT compara com a posição (Q101) |
+| `generated_untouched` | boolean | default `false`; `true` na sucessora gerada, limpo definitivamente por qualquer mutação do usuário (Q102, 15/11/2026) |
+| `reminder_enabled` | boolean | default `true`; toggle "Lembrete" na edição; tarefa com prazo notifica por padrão (Q113, 15/11/2026) |
+| `completed_at` | timestamptz null | relógio do cliente; servidor recusa valor no futuro (Q96, 15/11/2026) |
 | `sort_order` | int | |
 
+`due_is_all_day` deixa de ser coluna: é derivado de `due_date is not null` (Q94). `recurrence_parent_id` e `recurrence_rule` em `tasks` foram substituídos por `task_series` (Q101).
+
 ### `task_tags` e `tags`
-`tags`: `name`, `color`. `task_tags`: `task_id`, `tag_id` (PK composta).
+`tags`: `name`, `color`; entidade própria sincronizada (Q108, 15/11/2026). `task_tags`: `task_id`, `tag_id` (PK composta com `user_id`); no protocolo é um campo da tarefa, o conjunto de IDs, com LWW do campo inteiro (Q108). Detalhes em §13.1.
 
 ---
 
@@ -117,7 +126,7 @@ Ela impede múltiplas linhas ativas para o mesmo hábito/dia, mas não garante s
 | `source_type` | text | `habit_log` \| `task_completion` \| `streak_milestone` \| `achievement` |
 | `source_id` | uuid | referência à origem canônica; deve identificar o mesmo fato lógico após reconciliação e desfazer/refazer, sem depender de IDs locais concorrentes |
 | `day_key` | text | dia lógico em que o XP contou |
-| `module` | text | `habits` \| `tasks` — usado no teto diário por módulo |
+| `module` | text | `habits` \| `tasks` \| `achievements` — usado no teto diário por módulo. Marcos de ofensiva e conquistas usam `achievements` e não consomem teto (Q121, 15/11/2026) |
 
 **Constraint crítica de idempotência:** `unique (user_id, source_type, source_id)`.
 Reprocessar o mesmo fato não pode gerar XP em dobro; a constraint exige que o mapeamento da origem canônica já esteja resolvido. Desfazer um registro **não** apaga a concessão. Refazer restaura o valor e o dia originais sem consumir novamente o teto (REQ-GAM-003a). A representação do histórico dessas transições ainda precisa ser definida; o campo de estado abaixo não é sozinho uma trilha de histórico.
@@ -127,8 +136,8 @@ Reprocessar o mesmo fato não pode gerar XP em dobro; a constraint exige que o m
 XP válido = `sum(amount) where reverted_at is null`.
 
 ### `achievements` (catálogo, seed estático) e `user_achievements`
-`achievements`: `code` (único, ex. `streak_7`), `title`, `description`, `icon`, `xp_reward`, `criteria` (jsonb).
-`user_achievements`: `achievement_id`, `unlocked_at`, `day_key`. `unique (user_id, achievement_id)`.
+`achievements`: `code` (único, ex. `streak_7`), `title`, `description`, `icon`, `xp_reward`, `criteria` (jsonb). Catálogo inicial em Q122 (§13.3).
+`user_achievements`: `code`, `unlocked_at`, `day_key`. `unique (user_id, code)` (Q124, 15/11/2026); concedida pelo servidor, nunca revogada. Detalhes em §13.3.
 
 ### `user_progress` (cache derivado)
 `user_id` (PK), `total_xp`, `level`, `xp_into_level`, `xp_to_next_level`, `global_streak_days`, `computed_at`.
@@ -147,14 +156,17 @@ XP válido = `sum(amount) where reverted_at is null`.
 | `tool_args` | jsonb | argumentos exatos |
 | `status` | text | `proposed` \| `confirmed` \| `executed` \| `rejected` \| `reverted` |
 | `entity_type` / `entity_id` | text / uuid null | o que foi criado ou alterado |
-| `before_snapshot` | jsonb null | estado anterior, para desfazer |
+| `before_snapshot` | jsonb null | **removido por Q155 (15/11/2026):** desfazer é o comando de domínio inverso enfileirado pelo app, não restauração de snapshot |
 | `error` | text null | |
 | `model` | text | modelo usado |
 | `tokens_in` / `tokens_out` | int | para controle de custo |
 | `latency_ms` | int | |
 
 ### `ai_usage_quota`
-`user_id`, `period_day_key`, `requests_count`, `tokens_total`, `stt_seconds`.
+`user_id`, `period_day_key`, `requests_count`, `tokens_total`. `stt_seconds` sai do modelo: STT é nativo no Android e não passa pelo backend (Q152, 15/11/2026). Limite de 50 requisições/dia com o provedor do servidor (Q156); detalhes em §13.5.
+
+### `ai_provider_credentials`
+Chave própria (BYOK) do assistente, cifrada; ver §13.5 (Q160, 15/11/2026).
 
 ---
 
@@ -172,11 +184,17 @@ XP válido = `sum(amount) where reverted_at is null`.
 
 ```
 users 1──n habits 1──n habit_logs
-users 1──n tasks  1──n tasks (subtarefa / recorrência)
-users 1──n xp_events ──> (habit_logs | tasks | achievements)
+users 1──n habits 1──n habit_rules / habit_contributions
+users 1──n task_series 1──n tasks
+users 1──n tasks  1──n tasks (subtarefa, parent_id)
+users 1──n tags   n──n tasks (task_tags)
+users 1──n xp_events ──> (habit_logs | tasks | streak_milestone | user_achievements)
 users 1──1 user_progress
-users 1──n user_achievements n──1 achievements
+users 1──n user_achievements n──1 achievements (code)
+users 1──n streak_protections
+users 1──n calendar_accounts 1──n calendars 1──n calendar_events
 users 1──n assistant_actions
+users 1──0..1 ai_provider_credentials
 ```
 
 ## 9. Índices obrigatórios
@@ -240,7 +258,7 @@ Todas as linhas privadas de domínio têm `user_id`, isolamento e índices por c
 
 | Tabela proposta | Campos essenciais | Chave e garantia |
 |---|---|---|
-| `users` | `id`, `email`, `password_hash`, `display_name`, `timezone`, `day_start_hour`, `plan`, `onboarded_at`, `analytics_consent_at`, `created_at`, `updated_at`, `deleted_at`, `revision` | PK `id`; unicidade de e-mail conforme normalização a fixar no schema de Identity. Hash nunca sai de Identity. Primeiro marco mantém `plan=free` |
+| `users` | `id`, `email`, `password_hash`, `display_name`, `timezone`, `day_start_hour`, `plan`, `onboarded_at`, `analytics_consent_at`, `created_at`, `updated_at`, `deleted_at`, `revision` | PK `id`; unicidade de e-mail conforme normalização a fixar no schema de Identity. Hash nunca sai de Identity. Primeiro marco mantém `plan=free`. Incrementos da Fase 1 acrescentam `streaks_enabled`, `streak_reminder_time`, `briefing_layout`, `briefing_time` e `ai_consent_at` (Q125, Q146, Q148, Q157 — §13.6) |
 | `identity_sessions` | `id`, `device_id`, `revoke_secret_hash`, `expires_at`, `revoked_at`, `created_at` | Sessão/família de refresh; segredo limitado de revogação não autentica nem permite leitura |
 | `identity_refresh_tokens` | `id`, `session_id`, `token_hash`, `expires_at`, `used_at`, `revoked_at`, `replacement_id` | Hash único; consumir/rotacionar atomicamente, preservar evidência de uso; nunca persistir token em claro |
 | `identity_password_resets` | `id`, `token_hash`, `expires_at`, `used_at` | Token de uso único; validade de uma hora; confirmar invalida outros links abertos da conta e revoga sessões antigas |
@@ -301,7 +319,7 @@ Concretização do staging em 28/09/2026: `snapshot_staging` recebe cada página
 4. Fixtures compartilhadas entre domínio Java/TypeScript e migrations locais de recuperação. A proposta não prova que implementações nas duas linguagens concordam.
 5. Revisar política de XP quando o saldo não comporta o prêmio nominal (§5 do contrato) antes de implementar casos que a tornem observável.
 
-Ficam fora do schema do M1: contribuições quantitativas, versões de agenda/meta, proteções de ofensivas, séries de tarefas, Agenda, IA e notificações. As decisões de produto já aceitas para esses incrementos continuam em §11 e nos respectivos specs; não são requisitos esquecidos nem módulos autorizados a surgir incompletos.
+Ficam fora do schema do M1: contribuições quantitativas, versões de agenda/meta, proteções de ofensivas, séries de tarefas, Agenda, IA e notificações. Desde 15/11/2026 (Q94–Q176) eles pertencem aos incrementos da Fase 1 posteriores ao M1, com representação em §13; cada incremento traz sua migration Flyway/Drizzle e atualiza §13 no mesmo commit. Não são requisitos esquecidos nem módulos autorizados a surgir incompletos ou antes da fatia correspondente.
 
 ### 12.5 Concretização da baseline m1.1
 
@@ -440,3 +458,101 @@ Produto inicia bancos V1 próprios; prova usa outro nome. Evolução física exi
 22/10/2026 — Aplicação do servidor no recorte09: V6 concretiza instalações/contextos e `identity_authorize_web_context(uuid,bytea,uuid,bigint,uuid,boolean)`. A função SECURITY DEFINER tem search_path fixo em pg_catalog, nomes qualificados, EXECUTE revogado de PUBLIC e concedido só a ritmo_domain. Retém locks de usuário/contexto até o commit do comando; primeira chamada valida, segunda renova após a quota. Policy exclusiva do dono da migration permite FORCE RLS sem SUPERUSER/BYPASSRLS, sem SELECT adicional ao runtime. Cadastro trava a reserva antes de inserir a conta nova; login/autorizações de conta existente travam usuário antes do contexto. Limpeza em lotes de500 não elimina registros mínimos. O [relatório09](../docs/analises/2026-10-22-prova-sessao-web.md) delimita evidência/pendências; IndexedDB continua no recorte10.
 
 23/10/2026 — O recorte10 aplica o adapter assíncrono V1 em `web/src/local`, com os nove stores principais e preferências em outro banco, sem migrar a prova01 ou adicionar SQL/Flyway. Validação preserva registros ilegíveis e confere chave/kind/revisão/partição; transporte tolera metadados opcionais e persiste somente os campos conhecidos em V1. `Mutation.result` e evidências de identidade aceitam os recibos de rejeição já existentes, corrigindo o schema local; envelopes e semântica m1.1 não mudam. Posse/conta/geração/build são revalidados no commit; swap inclui a classificação de todas as intenções vigentes em H. [Provas e limites](../docs/analises/2026-10-23-prova-coordenacao-web.md). Adapter técnico não aceita jornada de produto ou Safari.
+
+
+## 13. Incrementos da Fase 1 após o M1 — decisões de 15/11/2026
+
+Origem: rodadas de decisão G1–G96 aprovadas por Pedro em 15/11/2026, registradas como Q81–Q176 na [entrevista](../.scratch/fundacao/entrevista.md). Esta seção fixa o modelo dos incrementos da Fase 1 posteriores ao M1; não autoriza criá-los antes da fatia correspondente (CLAUDE.md §1). Valem as convenções de §1 e §12.1: `user_id` em toda tabela de domínio, `ENABLE ROW LEVEL SECURITY` + `FORCE` com policies `USING`/`WITH CHECK` sobre `app.user_id`, FKs compostas com `user_id`, enums em `text` com `check`, `revision` atribuída na aceitação e tombstone por `deleted_at` somente em entidades mutáveis (§12.1; fatos e transições seguem retenção própria). Contrato de sync correspondente: [spec/06 §8](06-sincronizacao.md#8-contrato-aditivo-da-fase-1--15112026).
+
+### 13.1 Tarefas
+
+| Tabela | Campos essenciais | Chave e garantia |
+|---|---|---|
+| `tasks` | `id`, `title`, `notes`, `status` (`todo/doing/done/canceled`), `priority` (`none/low/medium/high`), `due_date date`, `due_at timestamptz`, `parent_id`, `series_id`, `series_position`, `generated_untouched`, `reminder_enabled`, `completed_at`, `sort_order`, `created_at`, `updated_at`, `deleted_at`, `revision` | PK `(user_id,id)`. `CHECK (num_nonnulls(due_date,due_at) <= 1)` (Q94); `due_is_all_day` derivado. `UNIQUE (user_id,series_id,series_position)` sem filtro de exclusão, para posição consumida não ser reaproveitada (Q101). Subtarefa: `parent_id` aponta tarefa sem `parent_id` (um nível), e `CHECK` impede prazo/série em subtarefa (Q108). `created_at`/`completed_at` vêm do cliente; o servidor recusa instantes no futuro (Q96) |
+| `task_series` | `id`, `rrule`, `anchor_date date`, `until_date date null`, `count int null`, `ended_at timestamptz null`, `created_at`, `updated_at`, `deleted_at`, `revision` | PK `(user_id,id)`; no máximo um entre `until_date` e `count`. COUNT compara com `series_position`, inclusive posições puladas (REQ-TAR-005a). Recorrência sem prazo ancora em hoje, só data (Q105). "Esta e as próximas" encerra a série antiga antes da posição atual e cria nova série a partir da ocorrência, com a regra editada e o COUNT restante (Q103). "Excluir a série" grava `ended_at` e preserva as ocorrências concluídas (Q106) |
+| `tags` | `id`, `name`, `color`, `created_at`, `updated_at`, `deleted_at`, `revision` | PK `(user_id,id)`; entidade própria (Q108) |
+| `task_tags` | `task_id`, `tag_id` | PK `(user_id,task_id,tag_id)`; FKs compostas. No protocolo é o campo-conjunto `tagIds` da tarefa, LWW do conjunto inteiro (Q108). Exclusão de etiqueta remove suas associações na mesma transação (exclusão vence) |
+
+Regras de geração (Q102, Q104): concluir uma ocorrência gera a sucessora na mesma transação, com `generated_untouched = true`, herdando título, notas, prioridade, etiquetas, hora do prazo e subtarefas reabertas; mudanças "só esta" não propagam. Qualquer mutação do usuário na sucessora limpa a marca definitivamente. Desfazer a conclusão anterior só é aceito se o servidor ainda vê a marca (REQ-TAR-005b). "Pular esta" consome a posição sem XP e gera a próxima (Q106).
+
+XP de tarefa (Q95): `xp_events.source_type = task_completion`, `module = tasks`. Excluir ou cancelar tarefa concluída reverte o XP se dentro de 24 h de `completed_at`; depois disso preserva. `canceled` nunca concede XP. Subtarefas não geram XP.
+
+[DECISÃO PENDENTE] Representação da ocorrência pulada (Q106): status `canceled`, tombstone com posição preservada ou marca própria. A escolha afeta o pull e a contagem de concluídas.
+
+[DECISÃO PENDENTE] Efeito de `task.delete` da tarefa-pai sobre subtarefas abertas (exclusão em cascata ou bloqueio).
+
+### 13.2 Hábitos ampliados
+
+| Tabela | Campos essenciais | Chave e garantia |
+|---|---|---|
+| `habits` (acréscimos) | `type` (`binary/quantitative/negative`), `unit text null` (`char_length <= 20`), `reminder_times text[]` (default `{}`, `cardinality <= 3`), `archived_at timestamptz null` | Título único somente entre ativos não arquivados (Q134). Tipo e unidade fixos após o primeiro registro: mudança recusada (REQ-SYN-017) se já houver registro na aceitação; o app oferece arquivar e criar outro (Q130). Lembretes LWW (Q112) |
+| `habit_rules` | `id`, `habit_id`, `schedule_kind`, `weekdays`, `times_per_week`, `interval_days`, `target_amount numeric(12,3) null`, `proposed_at` (cliente), `accepted_at` (servidor), `effective_day_key`, `revision` | PK `(user_id,id)`; FK composta para `habits`. Versão de agenda/meta (Q129, ADR-018). `effective_day_key` é calculado pelo servidor na aceitação (próximo dia lógico; transição de agenda semanal na próxima segunda-feira lógica) e é imutável. Regra vigente num dia = versão aceita de maior `effective_day_key` ≤ dia. Uma proposta pendente por hábito: a proposta não enviada fica só na fila local e é substituída pela seguinte. A criação do hábito gera a primeira versão com vigência em `start_day_key`. `interval` conta a partir do `effective_day_key` da regra, fixo no calendário (Q131) |
+| `habit_contributions` | `id` (UUID v7 do cliente), `habit_id`, `day_key`, `amount numeric(12,3)` (> 0), `occurred_at`, `reverted_at null`, `revision` | PK `(user_id,id)`; fato append-only cujo único estado mutável é `reverted_at` (Q127). Total do dia = soma das contribuições não revertidas; `done` é derivado da meta vigente no dia. XP ao cruzar a meta; cair abaixo reverte; recruzar restaura (REQ-GAM-003a). Reenvio não soma de novo; reverter retira só a contribuição identificada |
+| `habit_streaks` (recorde) | `habit_id`, `longest_streak`, `revision` | PK `(user_id,habit_id)`; materializado pelo servidor e enviado pelo pull (Q135). Reativar hábito arquivado inicia nova série preservando o recorde (Q134). Ofensiva atual continua local, janela de 400 dias |
+
+Hábito negativo (Q133): o registro do dia tem estado `resisted` (10 XP) ou `relapse`, exclusivos; vale a última ação aceita. Ausência de registro não é nenhum dos dois. Recaída zera a ofensiva sem reverter XP. A identidade lógica continua `(user_id,habit_id,day_key)` de §12.1; a migration do incremento estende a representação de §12.2 sem criar outra identidade de cumprimento.
+
+`times_per_week` (Q132): extras após a cota não geram XP e nunca contam como folga. Fuso (Q137): "Manter" no banner preserva o fuso do perfil e só afeta registros futuros; `effective_day_key` já gravado não muda.
+
+[DECISÃO PENDENTE] Onde fica a marca "Manter fuso" de Q137 (por conta sincronizada ou por instalação) e qual fuso ela registra.
+
+### 13.3 Gamificação
+
+| Tabela | Campos essenciais | Chave e garantia |
+|---|---|---|
+| `xp_events` (ampliação) | `module` passa a aceitar `habits/tasks/achievements` | Marcos de ofensiva e conquistas usam `achievements` e não consomem teto (Q121); `xp_daily_budgets` continua só para `habits` e `tasks` |
+| `streak_protections` | `id`, `day_key`, `created_at`, `released_at null`, `revision` | PK `(user_id,id)`; `UNIQUE (user_id,day_key)` (Q123). Calculada exclusivamente pelo servidor: dois dias protegidos por conta por mês civil do `day_key`, sem acúmulo (REQ-GAM-011). Correção retroativa que elimina toda dependência grava `released_at` e devolve a unidade ao mês original (REQ-GAM-011a). Nunca recebe comando do cliente; o app só projeta proteção provisória offline |
+| `user_achievements` | `id`, `code`, `unlocked_at`, `day_key`, `xp_event_id null`, `revision` | PK `(user_id,id)`; `UNIQUE (user_id,code)` (Q124). Concedida pelo servidor após reavaliação, com XP idempotente; nunca revogada. Avaliação local celebra na hora; sem confirmação a conquista fica "pendente" sem XP, somente na projeção local |
+
+Marcos de ofensiva (Q119, Q120): 7/30/100/365 dias por hábito; para `times_per_week`, 4/13/52 semanas com 50/200/500 XP. Pagos uma vez por hábito na vida: `source_type = streak_milestone`, identidade lógica `(user_id,habit_id,marco)`; o mapeamento físico para `source_id` é fixado na migration do incremento, sem permitir segunda concessão após arquivar/reativar. Marcos da ofensiva global são conquistas.
+
+Catálogo inicial (Q122), `code` estável no seed: primeira semana (50); ofensiva global 7/30/100 (50/200/500); 100 hábitos registrados (100); 100 tarefas (100); 500 tarefas (300); dia perfeito (30); 30 dias lógicos com registro explícito (200). Conquista de voz entra na fatia 10. Nível (Q118): nível 1 = 0 XP; `100·n^1,5` arredondado à dezena mais próxima é o XP acumulado para chegar ao nível n; continua derivado em `user_progress`, nunca sincronizado.
+
+Preferências do perfil (Q125): `users.streaks_enabled` (default `true`) e `users.streak_reminder_time` (default nulo = desligado), sincronizadas por patch de perfil.
+
+[DECISÃO PENDENTE] Onde fica o instante da última abertura usado no card "Bom te ver de volta" (≥ 7 dias, Q126): por instalação ou por conta.
+
+### 13.4 Agenda
+
+Substitui a tabela de `specs/12-agenda.md` §7 como fonte do schema (Q143). Todas com `user_id`, RLS e FKs compostas. Tokens e segredos nunca vão ao app, ao feed ou a snapshots.
+
+| Tabela | Campos essenciais | Chave e garantia |
+|---|---|---|
+| `calendar_accounts` | `id`, `provider` (`google`), `external_account_id`, `refresh_token_ciphertext bytea`, `scopes text[]`, `status` (`active/disconnected/error`), `sync_token`, `watch_channel_id`, `watch_channel_token_hash bytea`, `watch_expires_at`, `created_at`, `updated_at`, `deleted_at` | PK `(user_id,id)`; `UNIQUE (user_id,provider,external_account_id)`. Refresh token em AES-256-GCM com chave `RITMO_CALENDAR_TOKEN_KEY` e prefixo de key id para rotação preguiçosa (Q142). Segredo do canal guardado só como hash, validado contra `X-Goog-Channel-Token` (Q141). Privada do servidor: nunca entra no pull |
+| `calendars` | `id`, `account_id`, `external_id`, `name`, `color`, `is_primary`, `is_selected`, `revision` | PK `(user_id,id)`; `UNIQUE (user_id,account_id,external_id)`. Ao conectar, só o primário fica selecionado (Q138). `is_selected` muda pelo comando `calendar.select`, LWW |
+| `calendar_events` | `id`, `calendar_id`, `external_id`, `title`, `description`, `location`, `starts_at`, `ends_at`, `is_all_day`, `timezone`, `status` (`confirmed/tentative/cancelled`), `recurring_event_id`, `revision` | PK `(user_id,id)`; `UNIQUE (user_id,calendar_id,external_id)`. Cache do Google, não fonte da verdade (REQ-AGD-017). Pull só na janela −30/+90 dias; no SQLite é cache somente leitura (Q143). "Hoje" e horários de eventos usam o fuso do aparelho (Q144) |
+
+Fluxo de conexão (Q140): `state` assinado e vinculado à sessão; não exige tabela própria. Exclusão de conta revoga o token Google (Q169).
+
+[DECISÃO PENDENTE] Eventos `origin = local`, `sync_status` e comando `event.create`/tool `create_event` (escopo de escrita; item 7 de Agenda no inventário de lacunas): não decididos em 15/11/2026; as colunas ficam fora até a decisão.
+
+[DECISÃO PENDENTE] Como o app conhece o estado da conexão Google (`status` de `calendar_accounts`) sem receber tokens: kind de pull sem segredos ou endpoint online.
+
+### 13.5 Assistente
+
+| Tabela | Campos essenciais | Chave e garantia |
+|---|---|---|
+| `assistant_actions` | campos de §6 sem `before_snapshot`, mais `provider` (configuração efetiva, Q158) | PK `(user_id,id)`. Gravada pelo servidor no `/interpret`; o desfecho chega por `assistantAction.report` (Q155). Trilha privada: **nunca** entra no pull nem em snapshot. `status` mantém os valores de §6 |
+| `ai_usage_quota` | `period_day_key`, `requests_count`, `tokens_total` | PK `(user_id,period_day_key)`. 50 requisições/dia com o provedor do servidor (Q156); com chave própria não conta para esse limite, mas o rate limit de abuso Bucket4j continua (Q161). Privada do servidor |
+| `ai_provider_credentials` | `provider` (`openrouter/openai/anthropic/deepseek`), `model`, `key_ciphertext bytea`, `key_last4`, `created_at`, `updated_at` | PK `user_id`: uma configuração própria por conta (Q160). Chave enviada uma vez ao backend, cifrada em AES-GCM no padrão de Q142, nunca volta ao app (só os últimos 4). Sem linha, vale o provedor padrão do servidor. Exclusão de conta apaga a chave imediatamente (Q169). Privada do servidor: nunca entra no pull, feed, snapshot ou exportação |
+
+Consentimento (Q157, Q164): `users.ai_consent_at`; o consentimento mostra o provedor efetivo e é refeito ao trocar de provedor.
+
+[DECISÃO PENDENTE] Representação do provedor consentido (ex.: coluna junto de `ai_consent_at`) necessária para exigir novo consentimento ao trocar de provedor (Q164).
+
+[DECISÃO PENDENTE] Dia de referência de `ai_usage_quota.period_day_key` para o limite de 50/dia: dia lógico do perfil ou dia UTC.
+
+[DECISÃO PENDENTE] Chave de cifragem da BYOK: reutilizar `RITMO_CALENDAR_TOKEN_KEY` ou chave própria no mesmo padrão (Q160 diz "padrão G62").
+
+### 13.6 Perfil e briefing
+
+`users` ganha `streak_reminder_time time null` (Q125), `briefing_layout jsonb` (lista ordenada `{card, hidden}`, LWW, card novo entra no fim visível, Q146) e `briefing_time time null` (default `07:00`, nulo = desligado; ligado por padrão quando a permissão já existe, Q148). `streaks_enabled` e `ai_consent_at` passam a constar em §12.2. Todos com default, conforme REQ-SYN-014, e expostos no perfil público do pull, exceto credenciais. O texto da manchete matinal é calculado no aparelho a cada abertura/sync e não é persistido no servidor.
+
+### 13.7 Representações somente locais (cliente)
+
+Não sincronizadas, sem tabela no Postgres; seguem as regras de migration local de spec/06 §5:
+
+- **Mapa de notificações agendadas** por instalação: identificador do agendamento do sistema ↔ entidade de origem (hábito/tarefa/briefing/ofensiva) e horário previsto. Serve para cancelar/reagendar sem duplicar e para o orçamento de 64 agendamentos (40 hábitos/24 tarefas com empréstimo de sobra, Q110). Reconstruível a partir das entidades; perder o mapa não perde dado.
+- **Aviso de permissão negada**: flag por instalação, mostrada uma vez, nunca sincronizada (Q115); o item permanente fica em Ajustes.
+- **Conquistas pendentes**: celebração local sem XP até a confirmação do servidor (Q124), na projeção, não na base canônica.
+- **Proteções provisórias**: projeção offline até o pull de `streakProtection` (Q123).

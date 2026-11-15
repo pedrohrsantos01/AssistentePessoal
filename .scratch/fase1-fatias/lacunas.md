@@ -1,0 +1,235 @@
+# Fase 1 — inventário de lacunas de decisão (15/11/2026)
+
+Origem: Q80 (M1 só Android, PWA pausada) e pedido de Pedro para fechar as decisões em rodadas de grill antes de orquestrar a implementação. Levantamento feito por leitura dos specs e do código; nenhuma decisão aqui está tomada. Cada item vira pergunta de grill e, respondido, Q<n> na entrevista e atualização do spec canônico.
+
+## Processo — rodada 1 respondida por Pedro em 15/11/2026 (todas = sim)
+
+- G1. Ordem: Tarefas (6→7) → Notificações (8, spike primeiro) → Gamificação (4) → Hábitos ampliados → Agenda (2.5) → Briefing completo → Assistente texto (9) → voz (10) → Acabamento/LGPD (10.9).
+- G2. Publicar no teste interno da Play Store assim que a API estiver em produção, com o M1 atual; cada fatia vira build novo.
+- G3. Manter gate ADR-019 (VPS secundária + WAL + backup restaurado) antes de dados reais; provisionar em paralelo; teste interno com conta sintética até lá.
+- G4. Por fatia: branch, agentes, checks completos, revisão independente, jornada Android visível, merge em main pelo agente com relatório; Pedro valida no aparelho ao fim da fatia.
+- G5. Uma fatia por vez, paralelismo interno.
+- G6. 3–5 subagentes por fatia; Workflow maior só com pergunta prévia.
+- G7. Lacuna surgida na implementação pausa só a parte afetada e volta a Pedro em formato BLOQUEIO.
+
+## Publicação Android (Play Store, teste interno)
+
+Fatos: sem `eas.json`; release assinado com debug keystore; build APK x86_64 local; sem `versionCode` no config Expo; sem ícone/adaptive/splash; sem intent filter `https` + `autoVerify`; sem `assetlinks.json`; `EXPO_PUBLIC_RITMO_API_ORIGIN` de produção indefinido; sem URL pública de política/termos; Sentry/PostHog ausentes; permissões padrão (SYSTEM_ALERT_WINDOW, storage) e `networkSecurityConfig` herdado do harness.
+
+Decisões: EAS Build vs gradle local; Play App Signing/keystore; estratégia de versionCode; identidade visual do ícone; hospedagem de política/termos; Sentry/PostHog antes do teste interno ou não.
+
+## Tarefas (spec/03)
+
+1. Representação do prazo só com data civil (`due_is_all_day`) — 03:74, 00:97-98.
+2. Modelo de série recorrente: sucessora intocada, contagem COUNT, unicidade — 03:62, 00:217, 00:304.
+3. "Esta e as próximas" divide a série? conflito `recurrence_parent_id` × uma ocorrência aberta — 03:49, 00:102.
+4. XP ao excluir/cancelar tarefa; janela de 24 h conta de qual relógio — 03:24, 03:38, 00:95.
+5. Regra dos 10 s (REQ-GAM-006): relógio cliente ou servidor; `budget_cost` 2× vs CHECK V1 — 04:41, V1:64.
+6. Comandos/tipos de sync para task/tag/subtask/series; `sync_deleted_ids` só aceita habit — 13:185-186, V1:112.
+7. Status `doing` na lista e na troca rápida.
+8. Desfazer 5 s na exclusão: atraso de enfileiramento ou compensação — 03:24.
+9. Telas sem definição visual (lista, edição, concluídas, lote) — 11:26.
+10. PRD Q4: sobreposição hábito × tarefa recorrente.
+
+## Hábitos ampliados (spec/02)
+
+1. Lançamentos quantitativos e reversões (005) — 02:82, 00:73, 00:215.
+2. Proposta/aceitação/vigência de agenda e meta (007a/b, ADR-018) — 02:122.
+3. Origem da contagem do `interval` — 02:39, 00:61.
+4. Exibição de `times_per_week` e dia de folga — 02:43, 02:54.
+5. Hábito negativo: três estados e "recaída" — 02:154-161, 00:72.
+6. Arquivar/reativar (`archived_at`, tela) — 02:100, 02:185.
+7. Heatmap e janela de 400 dias vs recorde materializado — 11:81, 02:188.
+8. Troca de fuso: texto/tela e regras agendadas — 02:150.
+9. Ação rápida da notificação para quantitativo.
+
+## Gamificação (spec/04)
+
+1. XP do nível 1 e arredondamento — 04:66-74.
+2. Marcos de ofensiva: por hábito/global, repetição, teto, unidade semanal — 04:22.
+3. Dados e sync das proteções (congelamento) — 00:83, 04:92, 06:91.
+4. Histórico de transições "em revisão"; saldo insuficiente — 00:113, 00:125.
+5. Conquista/marco no teto e `module` (CHECK só `habits`) — 00:117-120.
+6. Catálogo de conquistas, `xp_reward`, critérios — 04:23, 04:112.
+7. Sync de `user_achievements` e avaliação retroativa (REQ-GAM-016).
+8. `streaks_enabled` e horário do lembrete de ofensiva em `users` — 04:98, 04:120.
+9. Telas de celebração e retorno acolhedor — 04:78, 04:122, 11:95.
+
+## Notificações locais
+
+1. PRD Q6 / spike REQ-HAB-008b (agora só Android por Q80).
+2. Orçamento 40/24: sobra compartilhada? prioridade entre tarefas — 02:132.
+3. Agrupamento: texto, ação, toque — 02:136.
+4. Persistência local dos agendamentos — 00:304.
+5. Valor da ação rápida no quantitativo.
+6. Aviso de permissão negada "uma vez": por instalação ou conta — 02:130.
+7. Hora padrão; silêncio noturno vale para hábitos/tarefas? — 03:71, 04:126.
+
+## Agenda (spec/12)
+
+1. PRD Q8: calendários incluídos — 12:29.
+2. Projeto Google Cloud, consentimento, modo Testing (refresh 7 dias/100 testadores) vs verificação; redirect URI/deep link — 12:17-19.
+3. Webhook `watch`: rota, `X-Goog-Channel-Token`, dependência de proxy/TLS — 12:23.
+4. Cifragem do refresh token: algoritmo, chave, rotação — 12:17, 07:84.
+5. Tabelas de agenda fora do spec/00; eventos `origin=local` — 12:59-63.
+6. Tipos de sync de agenda e `event.create`; seleção de calendário sincroniza? — 06, 13:83.
+7. Escopo de escrita para `create_event`: gatilho e estados — 12:19, 12:47-49.
+8. Fuso do card "hoje": dispositivo vs perfil — 12:41, 08:59.
+9. ADR-013 sem arquivo próprio em docs/adr (só PRD:189).
+
+## Briefing completo (spec/08)
+
+1. Ordem/ocultação dos cards: por conta (sync) ou por instalação — 08:39.
+2. Fechamento do dia: regra quando incompleto; 21h civil ou lógica; configurável — 08:55.
+3. Briefing matinal: onde guardar horário; conflito com silêncio noturno — 08:75-77.
+4. Texto da manchete calculado antes do agendamento — 08:75.
+5. Gatilhos de reconstrução na virada (dia lógico, meia-noite civil, fuso da agenda) — 04:55, 08:59.
+
+## Assistente (spec/05)
+
+1. Provedor/modelo LLM, escalonamento, `max_tokens`, opt-out de treino — 05:27, 05:101-103.
+2. PRD Q2: STT (nativo Android vs API; áudio pelo backend contradiz nativo) — 05:66.
+3. Inconsistências: "edge function"/Supabase/Zod vs Spring AI; "sete" vs oito tools; JWT — PLANO:132, 05:35, 05:103.
+4. Tools sem módulo de destino; schema de `query_data` — 05:37-46.
+5. `assistant_actions`/`ai_usage_quota`: convenções e sync; `ai_consent_at` ausente em users §12.2 — 00:140-158, 00:43.
+6. Teto mensal em dinheiro, alerta, dashboard, feature flag remota — 05:107-109, 07:156.
+7. Undo de 10 s com `before_snapshot` × ADR-017 — 05:54.
+8. Consentimento de IA no onboarding (teto de 5 telas) — 05:76, 01:65.
+
+## Acabamento/LGPD (spec/07)
+
+1. Sentry: SaaS/self-host, região, PII, toggle — 07:72, 07:131.
+2. PostHog: local do opt-in, cloud US/EU/self-host, revogação — 07:73.
+3. Exportação: formato, canal, prazo, abrangência — 01:79.
+4. Job de exclusão: anonimização, agendador, backups/PITR, revogação Google, Sentry/PostHog — 01:81, 07:56, 07:120.
+5. Política de privacidade/subprocessadores depende de assistente/Sentry/PostHog — 07:122.
+6. Exportação local automática a cada 7 dias: formato/rotação — 07:44.
+
+## Já implementado (M1)
+
+Hábito binário diário (criar, marcar, desmarcar, editar metadados, excluir com reversão de XP); XP básico com idempotência, teto adaptativo de habits, reversão/restauração; dia lógico e virada com app aberto. V1 trava `type='binary'` e `schedule_kind='daily'`; SQLite local usa tabelas genéricas (`canonical_entities`, `projected_views`).
+
+## Rodada 2 — respondida por Pedro em 15/11/2026 (todas = sim)
+
+- G8. EAS Build: perfis `preview` (APK) e `production` (AAB); `eas submit` para teste interno.
+- G9. Play App Signing; chave de upload gerada/guardada pelo EAS; SHA-256 do app signing key no `assetlinks.json`.
+- G10. `versionCode` com autoIncrement remoto do EAS; `version` semântico manual (0.2.0 = M1 publicado; minor por fatia).
+- G11. Agente cria ícone/adaptive/splash pela identidade spec/11 e traz para aprovação (ou usa arte fornecida por Pedro).
+- G12. Política/termos estáticos em `https://ritmo.phsdev.com/privacidade` e `/termos`, no Nginx do deploy; texto cobre o M1, revisado a cada fatia com subprocessador novo; agente redige, Pedro aprova.
+- G13. Primeiro teste interno sem Sentry/PostHog; ficam na 10.9; crashes via Android vitals.
+- G14. `tasks.due_date date` XOR `tasks.due_at timestamptz` (CHECK no máximo um); `due_is_all_day` derivado.
+- G15. Excluir/cancelar tarefa concluída: reverte XP em até 24 h de `completed_at`, preserva depois; `canceled` nunca concede XP.
+- G16. Janelas de 24 h e 10 s usam `created_at`/`completed_at` do cliente; servidor recusa valores no futuro.
+- G17. Troca rápida na lista só aberta ↔ concluída; `doing`/`canceled` só na edição; `doing` mostra indicador no grupo de prazo.
+- G18. Exclusão fica local por 5 s antes de entrar na fila; desfazer cancela sem envio.
+- G19. Telas de Tarefas compostas com componentes Ritmo-App existentes; aprovação por screenshot do emulador antes do merge.
+- G20. PRD Q4: hábito e tarefa recorrente coexistem sem aviso na v1; reavaliar no uso real.
+
+## Rodada 3 — respondida por Pedro em 15/11/2026 (todas = sim)
+
+- G21. `task_series` (rrule, âncora, until/count, ended_at); ocorrências em `tasks` com `series_id` + `series_position`; `UNIQUE (series_id, series_position)`; COUNT compara com a posição; substitui `recurrence_parent_id`.
+- G22. Sucessora com `generated_untouched = true`, limpo definitivamente por qualquer mutação do usuário; desfazer da anterior só se o servidor ainda vê a marca.
+- G23. "Esta e as próximas" divide a série: antiga encerra antes da posição atual; nova começa na ocorrência com regra editada e COUNT restante. "Só esta" muda só a ocorrência aberta.
+- G24. Sucessora herda título, notas, prioridade, etiquetas, hora do prazo e subtarefas reabertas; mudanças "só esta" não propagam.
+- G25. Recorrência sem prazo ancora em hoje (só data), editável no formulário.
+- G26. Exclusão em recorrente: "Pular esta" (consome posição sem XP, gera próxima) ou "Excluir a série" (encerra, informa concluídas preservadas).
+- G27. Sync aditivo sem /v2: `task.create/patch/complete/uncomplete/delete`, `task.skipOccurrence`, `series.split/end`, `tag.create/patch/delete`; pull `task`, `taskSeries`, `tag`; `sync_deleted_ids` aceita task/tag; padrão dos hábitos (idempotência, revisão, LWW por campo, exclusão vence).
+- G28. Subtarefas = `tasks` com `parent_id` (um nível, sem prazo/XP); etiquetas entidade própria; `task_tags` como conjunto de IDs no patch da tarefa (LWW do campo).
+
+## Rodada 4 — respondida por Pedro em 15/11/2026 (todas = sim)
+
+- G29. PRD Q6 redefinida para Android: spike REQ-HAB-008b no aparelho físico em release; se falhar, ação abre o app e registra na abertura; iOS reabre com a rota nativa.
+- G30. Teto global 64 mantido; 40 hábitos / 24 tarefas com empréstimo de sobra; tarefas por proximidade, desempate por prioridade.
+- G31. Agrupada ("3 hábitos pendentes hoje") sem ação rápida; toque abre Briefing.
+- G32. `reminder_times` opcional no hábito, até 3, vazio por padrão, sincronizado (LWW); não dispara se cumprido no dia lógico.
+- G33. Tarefa com prazo notifica por padrão (09:00 só data; horário se com hora), com toggle "Lembrete" na edição; subtarefas não notificam.
+- G34. Alarme inexato, sem SCHEDULE_EXACT_ALARM; REQ-TAR-006 passa a "no horário, com tolerância de alguns minutos".
+- G35. Aviso de permissão negada uma vez por instalação (local, não sincronizado) + item permanente em Ajustes; permissão pedida ao configurar o primeiro lembrete.
+- G36. Silêncio 22:00–07:00 só para lembretes de gamificação.
+- G37. Lembrete de hábito quantitativo abre o app no registro do valor, sem ação rápida.
+
+## Rodada 5 — respondida por Pedro em 15/11/2026 (todas = sim)
+
+- G38. Nível 1 = 0 XP; `100·n^1,5` = XP acumulado para chegar ao nível n, arredondado à dezena mais próxima.
+- G39. Marcos 7/30/100/365 por hábito, pagos uma vez por hábito na vida; marcos da ofensiva global viram conquistas.
+- G40. Hábitos `times_per_week`: marcos 4/13/52 semanas, XP 50/200/500.
+- G41. Marcos e conquistas não consomem teto; módulo próprio `achievements` (CHECK ampliado).
+- G42. Catálogo inicial: primeira semana (50); ofensiva global 7/30/100 (50/200/500); 100 hábitos registrados (100); 100 tarefas (100); 500 tarefas (300); dia perfeito (30); 30 dias usando o app = 30 dias lógicos com registro explícito (200). Voz na fatia 10.
+- G43. Proteções calculadas pelo servidor em `streak_protections` (UNIQUE user, day_key); pull `streakProtection`; projeção provisória offline.
+- G44. Conquista avaliada localmente e celebrada na hora; servidor reavalia e concede XP idempotente (UNIQUE user, code); nunca revogada; sem confirmação fica "pendente" sem XP.
+- G45. `users.streaks_enabled` (default true) e `users.streak_reminder_time` (default nulo = desligado), sincronizados, em Ajustes.
+- G46. Celebração: banner ≤ 1,5 s, toque dispensa, fila. Retorno após ≥ 7 dias sem abrir: card "Bom te ver de volta" no Briefing sem contagem de dias perdidos.
+
+## Rodada 6 — respondida por Pedro em 15/11/2026 (todas = sim)
+
+- G47. `habit_contributions` (id cliente, hábito, day_key, amount, reverted_at); total = soma vigente; `done` derivado da meta do dia; XP ao cruzar a meta; cair abaixo reverte; recruzar restaura (GAM-003a).
+- G48. `amount numeric(12,3)`, vírgula ou ponto; unidade texto livre ≤ 20; sheet com campo numérico e atalho do último valor.
+- G49. `habit_rules` versionada (agenda, meta, proposed_at, accepted_at, effective_day_key calculado pelo servidor); uma proposta pendente por hábito; effective_day_key imutável.
+- G50. Mudança de tipo/unidade recusada (REQ-SYN-017) se já existe registro na aceitação; app oferece arquivar e criar outro.
+- G51. `interval` ancorado no effective_day_key da regra; fixo no calendário.
+- G52. `times_per_week` aparece todo dia até cumprir a cota; depois recolhido "meta da semana cumprida", extras sem XP; nunca é folga.
+- G53. Negativo: status `resisted` (10 XP) e `relapse`; exclusivos no dia, vale a última ação; recaída zera ofensiva sem reverter XP.
+- G54. `archived_at`; seção "Arquivados" na Gestão; reativar inicia nova série preservando recorde; título único só entre ativos.
+- G55. Tela de detalhe: heatmap 12 meses, taxa sobre dias devidos, ofensiva atual e recorde; recorde materializado no servidor (`habit_streaks.longest_streak`) via pull; atual local em janela de 400 dias.
+- G56. Retroativo pelo heatmap do detalhe (últimos 7 dias); card do Briefing só hoje.
+- G57. Fuso: banner no Briefing ao voltar ao foreground ("Atualizar"/"Manter"); "Manter" silencia até nova mudança; só registros futuros; effective_day_key preservado.
+
+## Rodada 7 — respondida por Pedro em 15/11/2026 (todas = sim)
+
+- G58. PRD Q8: só calendário primário marcado ao conectar; demais (aniversários, feriados, assinaturas) desmarcados.
+- G59. Google Cloud: consentimento External publicado "In production" sem verificação (aviso de app não verificado, ≤ 100 usuários, refresh token sem expiração); Pedro cria projeto/credenciais com roteiro do agente; verificação oficial só ao virar produto.
+- G60. Conexão: `expo-web-browser` → `/api/v1/agenda/google/connect` → consentimento → callback `https://ritmo.phsdev.com/api/v1/agenda/google/callback` → `ritmo://agenda/connected`; `state` assinado e vinculado à sessão.
+- G61. Webhook `POST /api/v1/agenda/google/notifications`, valida `X-Goog-Channel-Token` (segredo por canal guardado como hash), rate limit; polling 15 min até HTTPS de produção.
+- G62. Refresh token AES-256-GCM, chave `RITMO_CALENDAR_TOKEN_KEY`, prefixo de key id para rotação preguiçosa.
+- G63. `calendar_accounts`/`calendars`/`calendar_events` no spec/00 com user_id e RLS; pull `calendar`/`calendarEvent` janela −30/+90 dias, cache somente leitura no SQLite; comando `calendar.select`; tokens nunca vão ao app.
+- G64. Eventos e "hoje" da agenda no fuso do aparelho; tarefas no fuso do perfil.
+- G65. Criar `docs/adr/0013-agenda-google-calendar.md` com PRD + G58–G64.
+- G66. `users.briefing_layout` (lista ordenada `{card, hidden}`, LWW, sincronizada); card novo entra no fim visível.
+- G67. Fechamento do dia literal: após 21:00 civil do perfil, só se tudo devido cumprido; some na virada lógica.
+- G68. Briefing matinal: `users.briefing_time` (07:00), ligado por padrão quando a permissão já existe, desligável; texto pré-calculado (evento > tarefas > hábitos), recalculado a cada abertura/sync.
+
+## Rodada 8 — respondida por Pedro em 15/11/2026 (sim, com ajuste)
+
+- G69. Anthropic aceita como provedor, **mas não exclusivo** (ver ajuste).
+- G70. Opus 5.5 esforço `low` como modelo inicial com medição de latência; cascata Haiku possível por configuração.
+- G71. Interface interna de modelo no backend; detalhe de bibliotecas revisto pelo ajuste (rodada 9).
+- G72. STT nativo Android (`expo-speech-recognition`) único na v1; falha cai para texto; sem STT externo até a spike mostrar necessidade.
+- G73. Limpar spec/05: sem edge function/Supabase, oito tools, prompts versionados em `api/src/main/resources/prompts/`, Zod no RN, bearer JWT nativo.
+- G74. `query_data`: intents `habits_status|tasks_due|xp_summary|agenda_day`, range `today|yesterday|week|date`, resposta local por template.
+- G75. Desfazer = comando de domínio inverso; `assistant_actions` gravado no servidor no `/interpret`; desfecho via `assistantAction.report`, sem pull.
+- G76. 50 req/dia no servidor; limite de gasto no console do provedor (US$ 10/mês na Anthropic); custo semanal no relatório; dashboard antes de abrir a terceiros.
+- G77. Consentimento de IA no primeiro toque do FAB; `users.ai_consent_at` no §12.2; revogável em Ajustes.
+
+**Ajuste de Pedro (15/11/2026):** não fechar em um modelo/provedor. Criar padrão adapter de IA para trocar de API sem impacto: Codex, OpenAI, Anthropic, DeepSeek e OpenRouter (principal), inclusive permitindo que a pessoa use a própria chave do OpenRouter para escolher o modelo.
+
+## Rodada 9 — respondida por Pedro em 15/11/2026 (todas = sim)
+
+- G78. `AssistantModelPort` + dois adapters de protocolo: `anthropic-messages` (SDK Java Anthropic) e `openai-compatible` (SDK Java OpenAI, `baseUrl` configurável: OpenAI, DeepSeek, OpenRouter). Provedor = configuração (`protocol`, `baseUrl`, `model`, `apiKeyRef`, parâmetros).
+- G79. "Codex" = modelos da OpenAI escolhidos por configuração (Pedro confirmou: só queria incluir os modelos da OpenAI); sem login de assinatura ChatGPT.
+- G80. BYOK em Ajustes → Assistente: provedor (OpenRouter padrão), chave e modelo; chave enviada uma vez ao backend, cifrada AES-GCM (padrão G62), nunca volta ao app (só últimos 4); sem chave própria usa o provedor padrão do servidor.
+- G81. Com chave própria não vale o limite de 50/dia; mantém rate limit de abuso Bucket4j (ex.: 30/min).
+- G82. Lista de modelos via `GET /models` do provedor, filtrada por suporte a tool calling; modelo que falha no teste de tools é recusado. Padrão do servidor: `anthropic / claude-opus-5-5`, esforço `low`.
+- G83. Contrato normalizado (tool_calls, erros tipados, uso/latência); LLM só propõe; Bean Validation + Zod; um reparo de JSON; timeout 8 s.
+- G84. Consentimento mostra o provedor efetivo e é refeito ao trocar; política lista provedores possíveis; OpenRouter com `data_collection: "deny"` por padrão; DeepSeek com aviso explícito de processamento na China.
+- G85. Testes de contrato com fixtures por protocolo, sem rede no CI; security test sobre o contrato normalizado; teste ao vivo opcional por provedor com chave do cofre.
+
+## Rodada 10 — respondida por Pedro em 15/11/2026 (todas = sim)
+
+- G86. Sentry SaaS região UE (`de.sentry.io`, free 5k/mês) no app e no backend; `sendDefaultPii=false` + `beforeSend` removendo títulos/e-mail/corpos; ligado por padrão (legítimo interesse), desligável em Ajustes.
+- G87. PostHog Cloud UE, opt-in; card não-bloqueante no Briefing a partir do 2º dia + controle em Ajustes; revogar apaga a pessoa via API.
+- G88. Exportação `ritmo-export-v1` (JSON de todas as entidades e histórico; sem cache de eventos Google, só calendários conectados); gerada no servidor, baixada pela sessão e compartilhada pela folha nativa; formato em `docs/export-v1.md`.
+- G89. Exclusão: imediata (confirmação por digitação, login bloqueado, sessões/refresh revogados, token Google revogado, chave BYOK apagada, e-mail em hash, pessoa apagada no PostHog); job diário `@Scheduled` apaga fisicamente em ≤ 30 dias, monitorado pelo detector; backups PITR expiram em 30 dias, declarado na política.
+- G90. Exportação local automática de 7 dias retirada da v1.
+- G91. Com chave própria, política de treino é da conta da pessoa; aviso na tela BYOK e na política.
+- G92. Agente redige `docs/ops/plano-de-incidente.md`; Pedro aprova.
+- G93. Build de produção sem `SYSTEM_ALERT_WINDOW`, permissões de armazenamento e `networkSecurityConfig` do harness (sem cleartext); agente prepara rascunho de Segurança dos dados e classificação de conteúdo para Pedro preencher.
+
+## Rodada 11 — respondida por Pedro em 15/11/2026 (todas = sim)
+
+- G94. API lê `CF-Connecting-IP` só quando o peer é faixa oficial da Cloudflare; `RITMO_TRUSTED_PROXY_PEERS` mantido para o Traefik; teste de spoofing.
+- G95. Exceção explícita para teste interno com conta sintética antes da VPS secundária: `RITMO_REQUIRE_WAL=false`, banco descartável, backup lógico diário no R2, banner "ambiente de teste"; removida e banco recriado antes de qualquer dado real.
+- G96. Arranque: (1) consolidar G1–G95 em specs/ADRs/entrevista/PRD/CLAUDE.md num commit de documentação; (2) em paralelo, trilha Play e Fatia 6 Tarefas; (3) infra externa de Pedro por roteiros, avisando quando virar bloqueio.
+
+## Numeração canônica
+
+Na entrevista (`.scratch/fundacao/entrevista.md`), cada G<n> deste arquivo é registrado como **Q<n+80>** (G1 = Q81 … G96 = Q176).

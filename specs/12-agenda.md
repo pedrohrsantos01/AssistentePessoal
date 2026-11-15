@@ -1,6 +1,6 @@
 # spec/12 — Agenda
 
-**Prioridade:** P0 (Fase 1). Entrou nesta fase pelo ADR-013.
+**Prioridade:** P0 (Fase 1). Entrou nesta fase pelo [ADR-013](../docs/adr/0013-agenda-google-calendar.md), que também registra as decisões de integração de 15/11/2026 (Q138–Q144).
 
 É o módulo que responde "o que eu tenho hoje" no Briefing. Diferente de hábitos e tarefas, ele **não pede nada ao usuário**: importa o que já existe.
 
@@ -16,17 +16,27 @@
 
 **REQ-AGD-001 — OAuth server-side.** O fluxo de consentimento é iniciado pelo app e concluído no backend. O **refresh token nunca chega ao dispositivo** — fica cifrado no Postgres, com a chave nos segredos do Coolify.
 
+**REQ-AGD-001a — Fluxo de conexão (Q140).** O app abre `expo-web-browser` em `/api/v1/agenda/google/connect`; o backend redireciona ao consentimento do Google; o callback chega em `https://ritmo.phsdev.com/api/v1/agenda/google/callback`; o backend conclui a troca do código e devolve o usuário ao app por `ritmo://agenda/connected`. O parâmetro `state` é assinado e vinculado à sessão que iniciou a conexão; callback com `state` inválido, expirado ou de outra sessão é recusado.
+
+**REQ-AGD-001b — Cifragem do refresh token (Q142).** AES-256-GCM com a chave `RITMO_CALENDAR_TOKEN_KEY`. O valor cifrado carrega prefixo de key id, o que permite rotação preguiçosa: tokens antigos são decifrados pela chave do seu id e recifrados com a chave atual no próximo uso. O mesmo padrão cifra a chave própria de IA (spec/05 REQ-IA-019).
+
+**REQ-AGD-001c — Projeto Google Cloud (Q139).** Tela de consentimento do tipo External, publicada "In production" **sem verificação** oficial: o Google mostra o aviso de app não verificado, o uso fica limitado a até 100 usuários e o refresh token não expira pelos 7 dias do modo Testing. Pedro cria o projeto e as credenciais seguindo roteiro preparado pelo agente. A verificação oficial só acontece se o Ritmo virar produto.
+
 **REQ-AGD-002 — Escopos mínimos.** `calendar.readonly` na Fase 1. O escopo de escrita só é solicitado quando a criação de evento pelo assistente for ativada, em consentimento separado. Pedir escopo de escrita antes de precisar é o tipo de coisa que faz o usuário recusar a integração inteira.
+
+[DECISÃO PENDENTE] Gatilho exato do pedido de escopo de escrita (primeira proposta de `create_event`, ativação em Ajustes ou outro) e os estados da conta enquanto o escopo é pedido, recusado ou concedido. Decidir na fatia do assistente, junto de REQ-AGD-012 a 014.
 
 **REQ-AGD-003 — Sincronização incremental.** Usar `syncToken` da API do Google. Nunca varrer o calendário inteiro a cada ciclo. Quando o Google invalida o token (erro 410), fazer uma carga completa e obter token novo.
 
 **REQ-AGD-004 — Push do Google.** Registrar canal de notificação (`watch`) para receber aviso de mudança. O canal expira e precisa ser renovado — agendar renovação com folga de 24h antes do vencimento. Sem canal ativo, cai para `@Scheduled` a cada 15 minutos.
 
+**REQ-AGD-004a — Webhook (Q141).** Rota `POST /api/v1/agenda/google/notifications`. Cada canal tem segredo próprio enviado ao Google como token do canal e guardado no banco **só como hash**; a requisição sem `X-Goog-Channel-Token` válido para o canal é recusada sem efeito. A rota tem rate limit por Bucket4j. Até a API ter HTTPS de produção, o módulo usa apenas o polling de 15 minutos.
+
 **REQ-AGD-005 — Renovação e revogação.** Token expirado é renovado automaticamente. Se o usuário revogar o acesso na conta Google, o módulo entra em estado `disconnected`, o card some do Briefing e aparece um aviso não-bloqueante com botão de reconectar. **Nunca** falha silenciosa.
 
 ## 3. Seleção de calendários
 
-**REQ-AGD-006** — Após conectar, o app lista os calendários da conta e o usuário escolhe quais entram no app. Padrão: apenas o calendário primário marcado. [Q8 do PRD — confirmar se é isso mesmo.]
+**REQ-AGD-006** — Após conectar, o app lista os calendários da conta e o usuário escolhe quais entram no app. Padrão: apenas o calendário primário marcado. Confirmado por Pedro em Q138 (15/11/2026), o que fecha a Q8 do PRD. A seleção é enviada pelo comando de sync `calendar.select` (Q143).
 
 **REQ-AGD-007** — Calendários de aniversário, feriados e assinaturas públicas ficam **desmarcados por padrão**. Eles inflam a agenda e destroem a utilidade do card do Briefing.
 
@@ -34,19 +44,23 @@
 
 **REQ-AGD-008 — Card no Briefing.** Mostra os eventos de hoje ainda não encerrados, no máximo 4, com horário, título e local quando houver. Se o próximo evento começa em menos de 1 hora, ele aparece em destaque com contagem regressiva.
 
-**REQ-AGD-009 — Tela de agenda.** Lista contínua por dia, com rolagem infinita para frente e 30 dias para trás. Sem visão de mês na Fase 1 — visão de mês em tela pequena mostra pouco e custa muito.
+**REQ-AGD-009 — Tela de agenda.** Lista contínua por dia, com rolagem para frente até o fim da janela local (+90 dias, REQ-AGD-017a) e 30 dias para trás. Sem visão de mês na Fase 1 — visão de mês em tela pequena mostra pouco e custa muito.
 
 **REQ-AGD-010 — Evento de dia inteiro** aparece como faixa no topo do dia, nunca misturado na linha do tempo por horário.
 
-**REQ-AGD-011 — Fuso.** Todo evento é exibido no fuso atual do dispositivo. Evento criado em outro fuso mostra o fuso de origem quando diferente.
+**REQ-AGD-011 — Fuso (Q144).** Todo evento é exibido no fuso atual do dispositivo, e o "hoje" da agenda (card do Briefing, tela, `query_data` com `agenda_day`) também é calculado no fuso do dispositivo. Evento criado em outro fuso mostra o fuso de origem quando diferente. Tarefas e hábitos continuam no fuso e no dia lógico do perfil; não misturar os dois relógios.
 
 ## 5. Criação de evento pelo assistente
+
+Esta seção é implementada na fatia do assistente (spec/05), não na fatia de leitura da Agenda. Os detalhes de escopo de escrita e de sync abaixo ficam preservados para ela.
 
 **REQ-AGD-012** — A tool `create_event` (spec/05) exige **confirmação obrigatória**, sempre. Criar compromisso na agenda de alguém sem confirmar é o tipo de erro que destrói confiança no assistente inteiro.
 
 **REQ-AGD-013** — O evento é criado localmente primeiro, sobe para o Google na sincronização, e a resposta do Google traz o ID canônico. Enquanto não subiu, o evento aparece com marca de pendente.
 
 **REQ-AGD-014** — Se a criação falhar no Google (escopo insuficiente, conta desconectada), o evento local é marcado como falho, com ação de tentar de novo. Nunca some sem avisar.
+
+[DECISÃO PENDENTE] Tipo de comando de sync para criação de evento (ex.: `event.create`) e como o evento `origin = local` pendente convive com o cache somente leitura de REQ-AGD-017a. Decidir na fatia do assistente.
 
 ## 6. Relação com Tarefas
 
@@ -56,6 +70,8 @@
 
 ## 7. Modelo de dados
 
+**Fonte canônica (Q143):** as tabelas abaixo são definidas em `specs/00-modelo-de-dados.md`, com `user_id` e RLS como toda tabela de domínio. Esta tabela é resumo; em divergência, vale o spec/00.
+
 | Tabela | Colunas principais |
 |---|---|
 | `calendar_accounts` | `user_id`, `provider` (`google`), `external_account_id`, `refresh_token_encrypted`, `scopes`, `status` (`active`\|`disconnected`\|`error`), `sync_token`, `watch_channel_id`, `watch_expires_at` |
@@ -63,6 +79,8 @@
 | `calendar_events` | `calendar_id`, `external_id`, `title`, `description`, `location`, `starts_at`, `ends_at`, `is_all_day`, `timezone`, `status` (`confirmed`\|`tentative`\|`cancelled`), `recurring_event_id`, `origin` (`google`\|`local`), `sync_status` |
 
 **REQ-AGD-017** — `calendar_events` é **cache**, não fonte da verdade, exceto para eventos com `origin = local` ainda não sincronizados. Perder essa tabela inteira não pode causar perda de dado: basta ressincronizar.
+
+**REQ-AGD-017a — Sync com o app (Q143).** O app recebe por pull os tipos `calendar` e `calendarEvent`, numa janela de −30/+90 dias, e os guarda no SQLite como **cache somente leitura**. A única escrita da fase de leitura é a seleção de calendários, pelo comando `calendar.select`. Tokens do Google, `sync_token` e dados do canal `watch` **nunca** vão ao app.
 
 ## 8. Edge cases mapeados
 

@@ -229,12 +229,14 @@ O vocabulário canônico está em [CONTEXT.md](CONTEXT.md). As definições de d
 
 ## 10. Perguntas em aberto
 
+Rodadas de grill de 15/11/2026 (Q81–Q176) fecharam as lacunas das fatias restantes da Fase 1; registro completo em [`.scratch/fase1-fatias/lacunas.md`](.scratch/fase1-fatias/lacunas.md) e na entrevista.
+
 - [x] **Q1** — Nome definitivo do produto e domínio: **Ritmo** sob `phsdev.com` (substituiu `phsdev.cloud` em 05/11/2026), com origem pública `https://ritmo.phsdev.com`, subdomínio de envio Resend `mail.ritmo.phsdev.com`, remetente `Ritmo <nao-responda@mail.ritmo.phsdev.com>` e `applicationId` Android `dev.ritmo.app` (confirmados em 04/11/2026, Q76=A). Apontamento DNS, verificação no Resend e publicação continuam sujeitos aos seus gates operacionais.
-- [ ] **Q2** — Provedor de STT: Whisper via API, Deepgram, ou API nativa do sistema (`expo-speech-recognition`)? A nativa é grátis e offline mas pior com ruído. Decidir na primeira spike. (Ver `specs/05-assistente-ia.md` §3)
+- [x] **Q2** — Provedor de STT: reconhecimento **nativo do Android** (`expo-speech-recognition`, pt-BR) como único STT na v1; falha cai para texto; sem STT externo até a spike mostrar necessidade (Q152, 15/11/2026). Ver `specs/05-assistente-ia.md` §3
 - [x] **Q3** — Proteção de ofensivas aprovada em R5-Q22: dois dias lógicos por conta/mês civil, automáticos, sem acúmulo; uma unidade pode preservar várias ofensivas avaliadas por dia e a global, sem incrementar contagem nem dar XP. Não cobre metas semanais nem recaída explícita. R6-Q24 permite devolver a unidade ao mês original quando nenhuma série ainda depender dela; contratos em REQ-GAM-011/011a.
-- [ ] **Q4** — Hábito e tarefa recorrente se sobrepõem conceitualmente para o usuário? Proposta atual em `specs/02-habitos.md` §1. Validar em uso real na semana 2.
+- [x] **Q4** — Hábito e tarefa recorrente coexistem sem aviso na v1; reavaliar no uso real (Q100, 15/11/2026)
 - [x] **Q5** — Referência visual recebida em 09/10/2026: Holograma padrão, Cockpit/Neo-tokyo selecionáveis, claro/escuro e fontes/tokens consolidados em [spec/11](specs/11-design-system.md). R6-Q28 atendida quanto à direção; implementação e acessibilidade nativas continuam pendentes. Custódia das preferências e áudio têm definição técnica própria antes de persistir; regras novas do handoff não substituem os specs.
-- [ ] **Q6** — Resultado da spike REQ-HAB-008b: a ação rápida da notificação consegue registrar sem abrir o app no iOS? Se não, a UI muda.
+- [x] **Q6** — Redefinida para Android por Q80/Q109 (15/11/2026): spike REQ-HAB-008b no aparelho físico em release; se a ação rápida não registrar de forma confiável em segundo plano, ela abre o app e registra na abertura. iOS reabre com a rota nativa
 - [ ] **Q7** — Times e campeonatos acompanhados, para a escolha do provedor esportivo.
-- [ ] **Q8** — Google Calendar: quais calendários entram no Briefing? Todos, ou uma seleção? Proposta em `specs/12-agenda.md` §3.
+- [x] **Q8** — Só o calendário primário vem marcado ao conectar; demais (aniversários, feriados, assinaturas) desmarcados (Q138, 15/11/2026). Ver `specs/12-agenda.md` §3
 - [x] **Q9** — Registrar o início da implementação e realizar a revisão de quatro semanas do ADR-014 com evidências do primeiro marco. Início registrado em 25/09/2026; revisão concluída em 04/11/2026 (Q78=A): mantida a arquitetura atual (Spring Modulith + PostgreSQL 18 + React Native Android + PWA no iPhone 16e conforme Q65), com rota nativa iOS adiada para entrega posterior e conta de desenvolvedor Android já disponível.

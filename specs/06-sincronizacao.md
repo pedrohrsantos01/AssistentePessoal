@@ -40,7 +40,7 @@ Salvar uma edição de regra de hábito offline confirma sua persistência como 
 
 **REQ-SYN-003a — Contrato versionado.** Endpoints sob `/api/v1/`. Quebra de contrato exige `/v2` e convivência das duas versões durante a transição — nunca alteração silenciosa (ver REQ-SYN-014).
 
-**REQ-SYN-004** — A convenção vigente usa UUID v7 gerado no cliente para as entidades criadas pelo app. Isso permite identificar um registro, mas não garante sozinho idempotência de ações ou deduplicação entre aparelhos: identidade de envio, identidade de lançamento e identidade de cumprimento/concessão têm papéis distintos (ADR-017). As exceções para entidades de origem exclusiva do servidor e o mapeamento das identidades ainda precisam ser fechados em spec/00; não inferir que cada UUID de log autoriza um novo XP.
+**REQ-SYN-004** — A convenção vigente usa UUID v7 gerado no cliente para as entidades criadas pelo app. Nos incrementos da Fase 1, `streak_protections`, `user_achievements`, recordes de ofensiva, `effective_day_key` de `habit_rules`, calendários e eventos têm origem exclusiva no servidor (spec/00 §13; Q123, Q124, Q129, Q135, Q143). Isso permite identificar um registro, mas não garante sozinho idempotência de ações ou deduplicação entre aparelhos: identidade de envio, identidade de lançamento e identidade de cumprimento/concessão têm papéis distintos (ADR-017). As exceções para entidades de origem exclusiva do servidor e o mapeamento das identidades ainda precisam ser fechados em spec/00; não inferir que cada UUID de log autoriza um novo XP.
 
 **REQ-SYN-005** — Retry com backoff exponencial: 1s, 2s, 4s… até 5 minutos. Após 10 tentativas, marca `failed` e mostra aviso discreto com opção de tentar de novo.
 
@@ -88,7 +88,8 @@ Exceções obrigatórias:
 | Lançamentos quantitativos independentes | Somar cada contribuição uma vez; desfazer retira apenas a contribuição identificada, sem afetar as demais |
 | Reenvio de lançamento ou de seu desfazer | Não acrescenta nem retira quantidade novamente |
 | Concessões de XP do mesmo fato lógico | Uma concessão canônica; refazer após reversão restaura seu valor e dia originais, sem outro consumo do teto |
-| Contadores derivados (`user_progress`, `habit_streaks`) | **Nunca sincronizados.** Sempre recalculados localmente a partir dos fatos |
+| Contadores derivados (`user_progress`, `habit_streaks`) | **Nunca sincronizados.** Sempre recalculados localmente a partir dos fatos. Exceção decidida em Q135 (15/11/2026): o recorde `habit_streaks.longest_streak` é materializado no servidor e chega pelo pull; a ofensiva atual continua local (§8) |
+| Proteções de ofensiva e XP de conquistas | Autoridade do servidor (Q123, Q124, 15/11/2026): o cliente só projeta provisoriamente; nunca envia proteção ou XP calculados (§8) |
 
 **REQ-SYN-011** — Conflitos cobertos pelas regras automáticas e duplicações reconciliadas não geram diálogo no v1. Rejeição definitiva de uma alteração é um resultado distinto: exige o aviso discreto e a preservação previstos em REQ-SYN-017. A regra de silêncio não autoriza ocultar uma rejeição como se fosse salvamento concluído.
 
@@ -137,6 +138,61 @@ Cenários acrescentados em R3: desfazer vs marcação concorrente nas duas orden
 
 Cenários acrescentados em R4-Q15: edição anterior no relógio do aparelho aceita depois vence o mesmo campo concorrente; retry da edição já processada não sobrescreve uma edição posterior; relógios incorretos não mudam o desempate; sequência conhecida e regras específicas de desfazer/exclusão continuam prevalecendo.
 
+## 8. Contrato aditivo da Fase 1 — 15/11/2026
+
+Origem: Q107, Q108, Q123, Q124, Q129, Q143, Q146, Q155 e Q160 (G27, G28, G43, G44, G49, G63, G66, G75, G80), aprovadas por Pedro em 15/11/2026. Modelo de dados em [spec/00 §13](00-modelo-de-dados.md#13-incrementos-da-fase-1-após-o-m1--decisões-de-15112026). Cada comando entra com a fatia do seu módulo, nunca antes (CLAUDE.md §1).
+
+**REQ-SYN-020 — Extensão aditiva sem /v2.** Os comandos e kinds abaixo ampliam `/api/v1/sync/push` e `/api/v1/sync/pull` sem quebrar mensagens m1.1 (REQ-SYN-003a). Seguem o padrão dos hábitos: `operation_id`/`client_sequence` idempotentes, recibo por operação, revisão da conta compartilhada pelos efeitos da transação, LWW por campo pela ordem de aceitação (REQ-SYN-010a) e exclusão vence (§4). Um kind essencial desconhecido continua exigindo atualização (REQ-SYN-014); o cursor nunca avança descartando-o. Schemas executáveis de cada comando/kind acompanham a fatia que os introduz.
+
+### 8.1 Comandos de push
+
+| Comando | Regra |
+|---|---|
+| `task.create` | Cria tarefa, subtarefa (`parentId`, um nível, sem prazo/XP) ou primeira ocorrência de série recorrente com seus dados de série. `dueDate` XOR `dueAt` (Q94); `tagIds` como conjunto; `reminderEnabled` default `true` (Q113). `createdAt` do cliente; servidor recusa futuro (Q96) |
+| `task.patch` | Só os campos alterados; LWW por campo. `tagIds` substitui o conjunto inteiro (Q108). Qualquer patch limpa `generated_untouched` (Q102). "Só esta" altera somente a ocorrência aberta (Q103) |
+| `task.complete` / `task.uncomplete` | `completedAt` do cliente, recusado se futuro (Q96). Conclusão de ocorrência gera a sucessora na mesma transação (Q102, Q104). Desfazer é rejeitado se a sucessora perdeu `generated_untouched` no servidor (REQ-TAR-005b). Tarefa, série e XP reconciliam juntos |
+| `task.delete` | Enfileirado só depois dos 5 s locais de desfazer; desfazer nesse intervalo cancela sem envio (Q98). Reverte XP se dentro de 24 h de `completedAt`, preserva depois (Q95). Grava tombstone e `sync_deleted_ids` (kind `task`) |
+| `task.skipOccurrence` | "Pular esta": consome a posição sem XP e gera a próxima (Q106) |
+| `series.split` | "Esta e as próximas": encerra a série antiga antes da posição atual e cria a nova a partir da ocorrência, com regra editada e COUNT restante (Q103). IDs da nova série vêm do cliente |
+| `series.end` | "Excluir a série": grava `ended_at`; concluídas preservadas (Q106) |
+| `tag.create` / `tag.patch` / `tag.delete` | Entidade própria (Q108). `tag.delete` remove a etiqueta dos conjuntos das tarefas na mesma transação e grava `sync_deleted_ids` (kind `tag`) |
+| `habit.proposeRule` | Proposta de agenda/meta (Q129). Uma proposta pendente por hábito: a ainda não enviada é coalescida na fila. Aceitação devolve a regra canônica e o `effective_day_key` calculado pelo servidor; retry devolve o mesmo resultado (REQ-SYN-019). Mudança de tipo/unidade com registro existente é rejeição definitiva (Q130) |
+| `habit.addContribution` / `habit.revertContribution` | Lançamento quantitativo com ID do cliente e `amount` decimal (Q127, Q128); reverter retira só a contribuição identificada. XP ao cruzar a meta, reversão ao cair abaixo, restauração ao recruzar |
+| `habit.patchMetadata` (ampliado) | Acrescenta `reminderTimes` (até 3, LWW, Q112) e arquivamento/reativação por `archivedAt` (Q134) |
+| Registro de hábito negativo | `resisted`/`relapse` exclusivos no dia; vale a última ação aceita (Q133) |
+| `calendar.select` | Seleciona/desmarca calendário; LWW de `is_selected` (Q143) |
+| `assistantAction.report` | Desfecho da ação gravada pelo servidor no `/interpret` (confirmada, rejeitada, executada, desfeita). Desfazer é o comando de domínio inverso, enfileirado à parte (Q155) |
+| `profile.patch` (ampliado) | Preferências LWW por campo: `streaksEnabled`, `streakReminderTime` (Q125), `briefingLayout` (lista inteira, Q146), `briefingTime` (Q148) |
+
+Os nomes `habit.proposeRule`, `habit.addContribution`/`habit.revertContribution`, o comando de registro negativo e `profile.patch` são designações deste spec; o contrato executável da fatia fixa o nome final sem mudar a semântica.
+
+### 8.2 Kinds de pull
+
+| Kind | Conteúdo |
+|---|---|
+| `task` | Tarefa/subtarefa/ocorrência, com `tagIds`, `seriesId`, `seriesPosition`, `generatedUntouched`, `reminderEnabled` |
+| `taskSeries` | Regra, âncora, `until`/`count`, `endedAt` |
+| `tag` | Nome e cor |
+| `habitRule` | Versão aceita com `effectiveDayKey` |
+| `habitContribution` | Contribuição com `revertedAt` |
+| `habitStreak` | Somente o recorde `longestStreak` (Q135) |
+| `streakProtection` | Dia protegido e `releasedAt`, calculados pelo servidor (Q123) |
+| `achievement` | Conquista concedida (`code`, `unlockedAt`, `dayKey`) com seu XP em `xpGrant` (Q124) |
+| `calendar` | Calendário com `isSelected`; sem tokens |
+| `calendarEvent` | Evento da janela −30/+90 dias; no SQLite é cache somente leitura (Q143) |
+
+`profile` passa a carregar os campos de preferência de spec/00 §13.6. `sync_deleted_ids` passa a aceitar `entity_kind` `task` e `tag`, além de `habit` (Q107); a ampliação do `CHECK` da V1 exige migration nova.
+
+**Nunca entram no pull, no feed ou em snapshot:** `assistant_actions` e `ai_usage_quota` (Q155, Q156); `ai_provider_credentials`, inclusive a chave BYOK, que só volta como últimos 4 dígitos por endpoint próprio (Q160); `calendar_accounts` com refresh token e hash do canal (Q142, Q143). Chave BYOK e tokens OAuth também nunca trafegam em envelopes de push: usam endpoints online próprios.
+
+### 8.3 Autoridade e conflitos
+
+- LWW por campo e exclusão vence valem para `task`, `taskSeries`, `tag`, preferências e `calendar.select` (Q107). Etiqueta excluída sai do conjunto de qualquer tarefa, mesmo que um patch concorrente a acrescente.
+- Proteções de ofensiva são calculadas pelo servidor; o app projeta uma proteção provisória offline e a substitui pelo pull (Q123).
+- Conquistas: avaliadas localmente e celebradas na hora; o servidor reavalia e concede XP idempotente por `UNIQUE (user_id, code)`. Nunca revogadas; sem confirmação ficam "pendentes" sem XP (Q124).
+- Regras de hábito: proposta offline não é vigente até a aceitação (§1, REQ-HAB-007b); `effective_day_key` imutável (Q129).
+
+[DECISÃO PENDENTE] Canal de registro e revogação de `ai_consent_at`/`analytics_consent_at` (comando de sync ou endpoint online) e o relógio usado no instante do consentimento.
 
 ## Evidência nativa Android — 30/09/2026
 

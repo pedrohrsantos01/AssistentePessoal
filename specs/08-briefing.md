@@ -2,6 +2,8 @@
 
 **Prioridade:** P0 na Fase 1, em versão reduzida. É a home do app e a superfície onde todos os módulos futuros aparecem.
 
+**Decisões de 15/11/2026:** Q146–Q148 (G66–G68 do [inventário de lacunas](../.scratch/fase1-fatias/lacunas.md)), Q126 (card de retorno), Q137 (banner de fuso), Q167 (card de consentimento de analytics) e Q116 (silêncio noturno) estão incorporadas abaixo. Campos de `users` em `specs/00-modelo-de-dados.md`.
+
 ---
 
 ## 1. O que é
@@ -38,6 +40,8 @@ No M1, a sessão já entrega a projeção local confirmada. Esses providers rend
 
 **REQ-BRF-004** — O usuário pode ocultar e reordenar cards nas configurações. Ordem manual vence a automática.
 
+Q146 (15/11/2026): a ordem e a ocultação são **por conta**, em `users.briefing_layout` — lista ordenada de `{card, hidden}` sincronizada por LWW do campo. Um card novo (de um módulo que chega depois) entra no fim da parte visível.
+
 ## 3. Cards da Fase 1
 
 **Recorte aprovado para o primeiro marco (R6-Q27):** saudação, hábitos binários diários acionáveis e XP básico. Ofensivas, níveis, proteções, conquistas, Agenda, tarefas e fechamento do dia chegam nos incrementos correspondentes da Fase 1; não exibir controles de capacidades indisponíveis. O estado vazio oferece uma ação útil de criação de hábito.
@@ -52,11 +56,21 @@ A tabela abaixo descreve o Briefing da Fase 1 completa.
 | **Agenda de hoje** | alta se houver evento hoje | até 4 eventos; próximo evento em <1h ganha destaque (spec/12 §4) |
 | **Hábitos de hoje** | alta se houver hábito devido não cumprido | lista marcável direto no card, sem navegar |
 | **Tarefas de hoje** | alta se houver atrasada ou vencendo hoje | até 5 itens, concluíveis direto no card |
-| **Fechamento do dia** | após as 21h, se tudo cumprido | resumo do dia, XP ganho |
+| **Fechamento do dia** | após as 21:00 civis do perfil, só se tudo devido foi cumprido (REQ-BRF-005b) | resumo do dia, XP ganho |
+| **Bom te ver de volta** | ao abrir após ≥ 7 dias sem abrir o app (Q126) | boas-vindas acolhedoras e o que continua lá; **sem** contagem de dias perdidos (REQ-GAM-019) |
+| **Banner de fuso** | ao voltar ao foreground com fuso do aparelho diferente do perfil (Q137) | ações "Atualizar" e "Manter" (REQ-HAB-011) |
+| **Consentimento de analytics** | a partir do 2º dia de uso, enquanto não respondido (Q167) | pedido de opt-in do PostHog, não bloqueante; o controle permanente fica em Ajustes |
 
 **REQ-BRF-005** — Hábito e tarefa são acionáveis **dentro do card**. Se o usuário precisa navegar para marcar, o Briefing falhou.
 
 **REQ-BRF-005a — Viradas independentes.** Aceito em R4-Q18: o card de tarefas usa a data civil no fuso do perfil e atualiza seus grupos à meia-noite; hábitos e XP usam o dia lógico configurado. À 00h30, uma tarefa de ontem já pode estar atrasada enquanto o hábito ainda pertence ao dia lógico anterior. Os cards devem respeitar o calendário do próprio domínio, sem aplicar a virada das 04h a todos os dados.
+
+**REQ-BRF-005b — Fechamento do dia.** Q147 (15/11/2026): regra literal — o card aparece após as **21:00 civis no fuso do perfil**, e **somente** se tudo o que era devido no dia foi cumprido. Dia incompleto não mostra o card. O card some na virada do dia lógico.
+
+**REQ-BRF-005c — Retorno, fuso e consentimento.**
+- Q126: o card "Bom te ver de volta" substitui qualquer tela de retorno; não mostra quantos dias o usuário ficou fora
+- Q137: "Manter" silencia o banner de fuso até uma nova mudança de fuso do aparelho; a troca afeta só registros futuros
+- Q167: o card de consentimento de analytics não aparece no primeiro dia e não impede o uso dos demais cards; revogar em Ajustes apaga a pessoa no PostHog (spec/07)
 
 ## 4. Cards da Fase 2 (planejados, não implementar agora)
 
@@ -74,7 +88,12 @@ A tabela abaixo descreve o Briefing da Fase 1 completa.
 
 **REQ-BRF-006 — Notificação de briefing matinal.** Uma notificação local por dia, em horário escolhido pelo usuário (padrão 07:00), abrindo direto no Briefing. Texto = a manchete do card de maior prioridade, não uma mensagem genérica.
 
-**REQ-BRF-007** — Desligável em um toque. Nunca mais de uma por dia. Respeita o silêncio noturno (REQ-GAM-021).
+Q148 (15/11/2026):
+- O horário fica em `users.briefing_time` (padrão 07:00), sincronizado
+- Ligado por padrão quando a permissão de notificação já existe; desligável
+- O texto é pré-calculado no aparelho com a prioridade evento > tarefas > hábitos, e recalculado a cada abertura do app e a cada sync
+
+**REQ-BRF-007** — Desligável em um toque. Nunca mais de uma por dia. Q116 (15/11/2026): o silêncio noturno (REQ-GAM-021) vale só para lembretes de gamificação e **não** se aplica ao briefing matinal.
 
 ## 6. Desempenho
 
@@ -92,6 +111,9 @@ A tabela abaixo descreve o Briefing da Fase 1 completa.
 4. Usuário abre o app 15 vezes por dia → o conteúdo do card de notícias não pode mudar de ordem a cada abertura; estabilizar por janela de 3 horas
 5. Card de "ao vivo" durante uma partida → sobe para o topo e atualiza sem o usuário precisar puxar; ao fim da partida, vira card de resultado
 6. Mais de 10 cards elegíveis → limite de 7 na tela, com "ver mais"
+7. Às 21:30 com um hábito devido ainda aberto → sem card de fechamento; cumprir o hábito faz o card aparecer (Q147)
+8. Card oculto em um aparelho → some também no outro após sync, pois `briefing_layout` é por conta (Q146)
+9. Estado muda depois do último cálculo do briefing matinal → o texto agendado é recalculado na próxima abertura do app ou sync (Q148)
 
 20/10/2026 — [Desempenho instrumentado](../docs/analises/2026-10-20-desempenho-instrumentado-m1.md). Rodada8/schema2 válida no AVD/API35/3GB:10 processos frios/20 alterações offline. Abertura: p95/máximo1091,88ms,10/10≤2s. Cards: p50 de883,51ms,0/10≤300ms. Feedback: p95 de135,03ms/máximo3014,37ms,0/20≤100ms. Origem de abertura/cards no launcher do próprio Android antes do Intent; PID ausente/novo e relógios correlacionados ao frame, sem incluir comunicação do ADB. Reinício/convergência independente10XP e restauração confirmados; recursos próprios fechados. Tipos/lint e249 testes app; check API85 executados/oito opt-in ignorados,13 operacionais/modularidade, zero falhas. Sete tentativas rejeitadas separadas; metas não relaxadas. Próximo: atribuir/reduzir latência do cumprimento, depois partida dos cards. AVD não aceita aparelho mediano físico/iPhone;06/M1 continuam abertos.
 

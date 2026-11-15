@@ -32,7 +32,10 @@
 - `expo-secure-store` (token), `expo-web-browser` (abrir link); áudio será selecionado no incremento de voz, sem instalar o antigo `expo-av` no primeiro marco
 - Sentry (erro) e PostHog (produto, com opt-in)
 
-### PWA (frontend web próprio; provas técnicas em `/web`, produto ainda pendente)
+### PWA (frontend web próprio; provas técnicas em `/web`) — **pausada por Q80 (15/11/2026)**
+
+M1 fecha só com Android; nada novo em `/web` sem nova decisão de Pedro. Distribuição: Play Store (teste interno) via EAS Build (Q88–Q90). Decisões das fatias restantes da Fase 1: [`.scratch/fase1-fatias/lacunas.md`](.scratch/fase1-fatias/lacunas.md).
+
 - React DOM + TypeScript strict + Vite + React Router, conforme [ADR-020](docs/adr/0020-pwa-com-frontend-web-proprio.md), aceito em 21/10/2026
 - IndexedDB com Dexie para persistência local; Workbox para o service worker/cache de recursos
 - HTML/CSS com tokens, textos e referência Ritmo-App; lógica pura/contratos compartilhados quando desacoplados
@@ -43,7 +46,7 @@
 
 ### Backend (`/api`)
 - **Java 21 + Spring Boot 4.1.1 + Spring Modulith 2.1.1**. Revisão técnica de 25/09/2026: Boot 3.5 encerrou suporte aberto; a arquitetura Java/Spring permanece, sem código legado a migrar
-- **Spring AI** para orquestração de LLM: templates de prompt, tool calling e troca de provedor
+- **Adapter de provedores de IA** ([ADR-023](docs/adr/0023-adapter-de-provedores-de-ia.md), Q158–Q165): interface `AssistantModelPort` com adapters de protocolo `anthropic-messages` (SDK Java oficial da Anthropic) e `openai-compatible` (SDK Java oficial da OpenAI com `baseUrl`: OpenAI, DeepSeek, OpenRouter). Provedor é configuração; BYOK cifrado no servidor. Substitui a menção anterior a Spring AI
 - Spring Security com **JWT stateless** (access + refresh)
 - **PostgreSQL** em container, migrations com **Flyway**
 - **Bucket4j** para rate limiting nos endpoints expostos
@@ -56,7 +59,7 @@
 
 **Escopo operacional confirmado por Pedro em24/10/2026:** o agente consulta o inventário em modo de leitura e ajuda a preparar os roteiros. Pedro executa manualmente a configuração da infraestrutura externa, DNS, Coolify, segredos e deploy. A escolha de domínio ou o pedido de inspeção não delega essas alterações ao agente.
 
-Baseline completa, fontes e comandos futuros: [stack e build do primeiro marco](docs/analises/2026-09-25-stack-e-build-primeiro-marco.md). Expo 57.0.25 / React Native 0.86.3 / React 19.2.3 / TypeScript 6.0.3 / Drizzle 0.45.3 são versões selecionadas para resolver e testar no scaffold; resolvidas nos lockfiles da aplicação em 25–26/09/2026. Spring AI e módulos futuros não entram como dependências vazias do M1.
+Baseline completa, fontes e comandos futuros: [stack e build do primeiro marco](docs/analises/2026-09-25-stack-e-build-primeiro-marco.md). Expo 57.0.25 / React Native 0.86.3 / React 19.2.3 / TypeScript 6.0.3 / Drizzle 0.45.3 são versões selecionadas para resolver e testar no scaffold; resolvidas nos lockfiles da aplicação em 25–26/09/2026. SDKs de IA e módulos futuros não entram como dependências vazias antes de sua fatia.
 
 ## 3. Estrutura de pastas
 

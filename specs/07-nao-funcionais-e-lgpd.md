@@ -41,7 +41,7 @@ Listas sempre virtualizadas (`FlashList`). Nenhuma query síncrona na thread de 
 - Perda de dado do usuário: **zero tolerância**. É o único tipo de bug que justifica hotfix imediato
 - **Backup: é seu agora.** Backup agendado do Postgres pelo Coolify, com retenção de 30 dias e destino fora do próprio VPS
 - **REQ-NFR-004 — Restauração testada.** Restaurar o dump num container limpo e subir a API contra ele é item do **Definition of Done da Fatia 0**, não boa intenção. Backup que ninguém restaurou não é backup. Repetir o teste a cada release maior
-- Adicionalmente, exportação local em JSON a cada 7 dias no armazenamento do dispositivo
+- A exportação local automática em JSON a cada 7 dias foi **retirada da v1** (Q170, 15/11/2026). Portabilidade fica pela exportação sob demanda do servidor (REQ-CTA-012)
 
 ### 2.1 Ensaio de backup/restauração — 30/09/2026
 
@@ -63,16 +63,28 @@ Alertas por e-mail com detector fora da VPS primária: probes 60 s/duas falhas c
 
 A [imagem local da API](../api/ops/container-deployment.md) concretiza a primeira parte de 4B: build na raiz com contrato/migrations, Java 21 fixado, execução sem privilégios e WAL/quarentena ativos por padrão. [Prova por Docker/PG/HTTP e checks completos](../docs/analises/2026-10-02-imagem-de-implantacao-da-api.md). Os pacotes de supervisão e agenda nativas têm provas locais; transporte privado/detector têm [prova local](../docs/analises/2026-10-03-transporte-privado-do-probe.md); proxy/TLS têm [pacote e prova local](../docs/analises/2026-10-03-proxy-tls-e-origem-confiavel.md); todas as provas externas continuam pendentes. Esses incrementos não aceitam REQ-NFR-004 externo nem M1.
 
+### 2.3 Exceção temporária para teste interno com conta sintética — Q175, 15/11/2026
+
+Exceção **explícita, temporária e documentada** ao ADR-019, válida **somente** para o teste interno da Play Store com conta sintética antes da VPS secundária existir (Q82, Q83):
+
+- `RITMO_REQUIRE_WAL=false` apenas nesse ambiente
+- Banco **descartável**, sem nenhum dado real
+- Backup lógico diário no Cloudflare R2
+- Banner "ambiente de teste" visível no app enquanto a exceção vigorar
+
+A exceção é removida e o banco é **recriado** antes de qualquer dado real. Ela não aceita RPO zero, REQ-NFR-004 externo nem M1, e não autoriza desligar a barreira de WAL em nenhum outro ambiente. O gate do ADR-019 continua obrigatório para dados reais (Q83).
+
 ### Evidência operacional complementar — 03/10/2026
 
 A [telemetria privada do primário](../api/ops/primary-telemetry.md) concretiza localmente saúde PG18/configuração síncrona/slot físico e ocupação dos filesystems dados/WAL. C consulta A por SSH restrito com chave/pin próprios e SQL operacional mínimo; não remove/avança slot nem emite WAL. Estados desconhecidos não resolvem alertas. Q42 mantém 60 s/duas coletas e disco 80/90%; retainedBytes não introduz quota/limite novo. O detector acompanha o ciclo mais antigo das coletas receptor/primário. [Prova local e limites](../docs/analises/2026-10-03-telemetria-do-primario.md). Escopo atual do pacote local 4B verificado; capacidade/instalação/alertas/independência/RPO/RTO reais permanecem gates de 4A/4C/4D.
 
 ## 3. Observabilidade
 
-- **Sentry** para crash e erro, com breadcrumb das últimas ações e **sem PII** no payload
-- **PostHog** para produto, com os eventos mínimos: `app_opened`, `onboarding_completed`, `habit_created`, `log_created` (com `source`), `task_completed`, `assistant_invoked`, `assistant_action_confirmed`, `assistant_action_reverted`, `level_up`, `streak_broken`, `sync_failed`
+- **Sentry** para crash e erro (Q166): SaaS na região UE (`de.sentry.io`, plano gratuito de 5 mil eventos/mês), no app e no backend. `sendDefaultPii=false` e `beforeSend` removendo títulos, e-mail e corpos de requisição; breadcrumb das últimas ações sem conteúdo. Ligado por padrão sob legítimo interesse e desligável em Ajustes
+- **PostHog** para produto (Q167): PostHog Cloud UE, somente com opt-in (REQ-NFR-003), com os eventos mínimos: `app_opened`, `onboarding_completed`, `habit_created`, `log_created` (com `source`), `task_completed`, `assistant_invoked`, `assistant_action_confirmed`, `assistant_action_reverted`, `level_up`, `streak_broken`, `sync_failed`
 - Dashboard semanal de custo de IA (REQ-IA-016)
 - Nenhum evento carrega título de tarefa, de hábito ou conteúdo de transcrição
+- **Primeiro teste interno sem Sentry e sem PostHog (Q93).** Os dois entram na fatia de acabamento (10.9). Até lá, crashes são acompanhados pelo Android vitals do Play Console
 
 ## 4. Segurança
 
@@ -81,7 +93,8 @@ A [telemetria privada do primário](../api/ops/primary-telemetry.md) concretiza 
 - Senha com hash forte (argon2id ou bcrypt com custo adequado). Nunca MD5, SHA, nem hash sem sal
 - **Bucket4j** em todo endpoint exposto, com limite por `user_id` e por IP no login (defesa contra força bruta)
 - Bean Validation em **toda** entrada de API. Nunca confiar no cliente
-- Refresh token do Google Calendar cifrado em repouso, chave nos secrets do Coolify
+- Refresh token do Google Calendar cifrado em repouso com AES-256-GCM, chave `RITMO_CALENDAR_TOKEN_KEY` nos secrets do Coolify e prefixo de key id para rotação preguiçosa (spec/12 REQ-AGD-001, Q142)
+- Chave própria de IA (BYOK) cifrada com AES-GCM no mesmo padrão; nunca volta ao app (spec/05 REQ-IA-019, Q160)
 - TLS gerenciado pelo Coolify; HSTS ativo; porta do Postgres **não** exposta à internet
 - Certificate pinning e SQLite local criptografado: fora do v1
 - Dependências auditadas no CI (`pnpm audit` e `./gradlew dependencyCheckAnalyze`), build falha com vulnerabilidade alta
@@ -108,6 +121,10 @@ Implementação inicial local em memória, uma instância de API conforme §9. R
 
 Por padrão, cabeçalhos de IP encaminhado não são confiáveis: a origem é o peer TCP. Identificação por proxy depende de configuração explícita de peers confiáveis no recorte operacional antes da exposição externa. Não aceitar IP arbitrário de `X-Forwarded-For`, `Forwarded` ou campo do corpo. O [contrato local](../api/ops/proxy-tls.md) aceita um único literal XFF somente de peer TCP na allowlist exata, com sanitização obrigatória na borda; cabeçalhos ambíguos voltam ao peer. Encaminhamento genérico é recusado no startup.
 
+**Cloudflare na borda (Q174, 15/11/2026).** A API lê `CF-Connecting-IP` **somente** quando o peer TCP pertence às faixas oficiais publicadas pela Cloudflare; de qualquer outro peer, o cabeçalho é ignorado e vale a regra acima. `RITMO_TRUSTED_PROXY_PEERS` continua existindo para o Traefik. Teste de spoofing obrigatório: `CF-Connecting-IP` forjado vindo de peer fora das faixas não altera a identidade usada pelo rate limit.
+
+[DECISÃO PENDENTE] Como a lista de faixas da Cloudflare é obtida e atualizada (embutida no build, configuração por ambiente ou atualização periódica).
+
 ## 5. LGPD
 
 O app trata **dado pessoal** e, com a Fase 2, passará a tratar **dado sensível de saúde** e financeiro. As obrigações abaixo valem desde o v1.
@@ -116,19 +133,23 @@ O app trata **dado pessoal** e, com a Fase 2, passará a tratar **dado sensível
 |---|---|
 | Base legal | Consentimento (art. 7º, I) para uso do app e consentimento **separado e específico** para envio de conteúdo ao provedor de IA |
 | Finalidade e minimização | Só coletamos o necessário para as funções descritas no PRD. Nada de coleta "por garantia" |
-| Acesso e portabilidade | Exportação em JSON (REQ-CTA-012) |
-| Eliminação | Exclusão de conta no app, com job próprio de exclusão física em até 30 dias (REQ-CTA-011). Com backend próprio, o job é responsabilidade sua: precisa ter teste e monitoramento |
-| Transparência | Política de privacidade em pt-BR, em linguagem simples, acessível dentro do app e antes do cadastro |
-| Subprocessadores | Listar explicitamente: provedor de VPS, Google (Calendar), provedor de LLM, provedor de STT, Sentry, PostHog — com país de processamento |
-| Transferência internacional | Declarada, já que LLM e infraestrutura processam fora do Brasil |
-| Incidente | Plano escrito de resposta e comunicação à ANPD e ao titular |
+| Acesso e portabilidade | Exportação `ritmo-export-v1` em JSON gerada no servidor, formato em `docs/export-v1.md` (REQ-CTA-012, Q168) |
+| Eliminação | Exclusão de conta no app com efeitos imediatos e job diário `@Scheduled` de exclusão física em até 30 dias, monitorado pelo detector; backups PITR expiram em 30 dias, o que a política declara (REQ-CTA-011, Q169). Com backend próprio, o job é responsabilidade sua: precisa ter teste e monitoramento |
+| Transparência | Política de privacidade e termos em pt-BR, em linguagem simples, estáticos em `https://ritmo.phsdev.com/privacidade` e `/termos`, acessíveis dentro do app e antes do cadastro. Texto cobre o que está publicado e é revisado a cada fatia com subprocessador novo; o agente redige e Pedro aprova (Q92) |
+| Subprocessadores | Listar explicitamente, com país de processamento: provedor de VPS e demais fornecedores de infraestrutura efetivamente usados; Google (Calendar); **todos os provedores de IA possíveis** — Anthropic, OpenAI, DeepSeek (China, com aviso explícito) e OpenRouter com os provedores para os quais roteia (spec/05 REQ-IA-021, Q164); Sentry (UE); PostHog (UE). Com chave própria, o provedor é contratado pelo usuário e a política de treino é a da conta dele (Q171) |
+| Transferência internacional | Declarada, já que provedores de IA, Sentry, PostHog e parte da infraestrutura processam fora do Brasil |
+| Incidente | Plano escrito de resposta e comunicação à ANPD e ao titular em `docs/ops/plano-de-incidente.md`; o agente redige e Pedro aprova (Q172) |
 | Menores | O app **não** é destinado a menores de 18 anos no v1; declarado nos termos |
 
-**REQ-NFR-001** — Nenhum dado do usuário é usado para treinar modelo, nosso ou de terceiro. Isso é declarado na política e verificado na configuração do provedor (opt-out de treinamento).
+**REQ-NFR-001** — Nenhum dado do usuário é usado para treinar modelo, nosso ou de terceiro. Isso é declarado na política e verificado na configuração de cada provedor do servidor (opt-out de treinamento; OpenRouter com `data_collection: "deny"`). Com chave própria (BYOK), a política de treino é a da conta do usuário no provedor; isso é avisado na tela BYOK e declarado na política (Q171).
+
+[DECISÃO PENDENTE] Se o reconhecimento de fala nativo do Android (spec/05 REQ-IA-009) envia áudio a serviço do Google no aparelho de referência e, nesse caso, como a política o declara.
 
 **REQ-NFR-002** — Analytics não recebe conteúdo, apenas eventos e metadados.
 
-**REQ-NFR-003 — Consentimento de analytics.** Telemetria de produto (PostHog) exige **opt-in explícito**, apresentado junto do consentimento de IA no onboarding, com recusa possível e sem penalidade. Registrar em `users.analytics_consent_at`. Crash reporting (Sentry) roda sob legítimo interesse por ser essencial à segurança do serviço, é declarado na política e também é desligável nas configurações. Sem consentimento, **nenhum** evento é enviado — nem anonimizado.
+**REQ-NFR-003 — Consentimento de analytics (Q167, 15/11/2026).** Telemetria de produto (PostHog) exige **opt-in explícito**, com recusa possível e sem penalidade. O pedido **não** fica no onboarding: aparece como card não bloqueante no Briefing a partir do 2º dia de uso, e o controle permanente fica em Ajustes. Registrar em `users.analytics_consent_at`. Revogar apaga a pessoa no PostHog pela API. Crash reporting (Sentry) roda sob legítimo interesse por ser essencial à segurança do serviço, é declarado na política, ligado por padrão e desligável em Ajustes (Q166). Sem consentimento, **nenhum** evento de produto é enviado — nem anonimizado.
+
+[DECISÃO PENDENTE] Definição de "2º dia" para o card (dia lógico do perfil ou dia civil) e se o card volta após ser dispensado sem resposta.
 
 ## 6. Acessibilidade
 
@@ -152,7 +173,8 @@ pt-BR apenas no v1, mas **sem string hardcoded**. Datas, números e plurais via 
 - E2E no Maestro para: onboarding completo, criar e marcar hábito, criar e concluir tarefa, registro por voz, ciclo offline → online
 - CI no GitHub Actions: app (typecheck, lint, teste) e API (`./gradlew check`, incluindo `ModularityTests`)
 - Deploy da API pelo Coolify a partir do repositório; migrations Flyway aplicadas no start
-- Distribuição do app via EAS Build; TestFlight e canal interno da Play Store
+- **Distribuição Android (Q82, Q88–Q90, Q173).** EAS Build com perfis `preview` (APK) e `production` (AAB); `eas submit` para a faixa de **teste interno** da Play Store, publicada assim que a API estiver em produção, com um build novo por fatia. Play App Signing com chave de upload gerada e guardada pelo EAS; o SHA-256 da chave de assinatura do app vai no `assetlinks.json`. `versionCode` com autoIncrement remoto do EAS; `version` semântica manual (0.2.0 = M1 publicado; minor por fatia). O build de produção não declara `SYSTEM_ALERT_WINDOW` nem permissões de armazenamento e não usa o `networkSecurityConfig` do harness (sem cleartext). O agente prepara rascunho da seção Segurança dos dados e da classificação de conteúdo; Pedro preenche no Play Console
+- TestFlight fica fora do M1, que é só Android (Q80)
 - Feature flags simples por tabela de config remota, para desligar a IA sem publicar nova versão
 
 ## 9. Escala alvo

@@ -4,6 +4,8 @@
 
 Toda a lógica deste spec vive em `src/features/gamification/domain/` como **funções puras**, sem React e sem I/O, com cobertura de teste de 100% nas regras de ofensiva e XP.
 
+**Decisões de 15/11/2026:** Q118–Q126 (G38–G46 do [inventário de lacunas](../.scratch/fase1-fatias/lacunas.md)), Q95/Q96 (XP de tarefas) e Q116 (silêncio noturno) estão incorporadas abaixo. Schema (`streak_protections`, `user_achievements`, `users.streak_reminder_time`, CHECK de `module`) em `specs/00-modelo-de-dados.md`; tipos de sync em `specs/06-sincronizacao.md`.
+
 ---
 
 ## 1. XP
@@ -19,26 +21,29 @@ Toda a lógica deste spec vive em `src/features/gamification/domain/` como **fun
 | Tarefa concluída — prioridade nenhuma/baixa | 5 | `tasks` |
 | Tarefa concluída — média | 8 | `tasks` |
 | Tarefa concluída — alta | 12 | `tasks` |
-| Marco de ofensiva (7, 30, 100, 365 dias) | 50 / 200 / 500 / 2000 | `habits` |
-| Conquista desbloqueada | definido no catálogo | — |
+| Marco de ofensiva por hábito (7, 30, 100, 365 dias) — uma vez por hábito na vida (Q119) | 50 / 200 / 500 / 2000 | `achievements` |
+| Marco de ofensiva de hábito `times_per_week` (4, 13, 52 semanas) — uma vez por hábito na vida (Q120) | 50 / 200 / 500 | `achievements` |
+| Conquista desbloqueada | `xp_reward` do catálogo (§5) | `achievements` |
+
+Q121 (15/11/2026): marcos e conquistas pertencem ao módulo próprio `achievements` (CHECK de `module` ampliado em spec/00) e **não consomem** o teto diário de REQ-GAM-002. Marcos da ofensiva **global** não são marcos desta tabela: viram conquistas do catálogo (Q119).
 
 ### Regras invioláveis
 
 **REQ-GAM-001 — Idempotência.** Reprocessar, sincronizar duas vezes ou marcar duas vezes **não** pode gerar XP duplicado. Para hábitos, a concessão corresponde ao mesmo cumprimento lógico da conta, hábito e dia, mesmo que os aparelhos criem IDs locais diferentes ou haja desfazer e remarcar. Para tarefas, refazer a mesma conclusão não cria outra concessão. O banco deve impor unicidade sobre a identidade canônica correspondente; a constraint atual `(user_id, source_type, source_id)` só é suficiente se `source_id` representar essa identidade. O mapeamento físico será fechado em spec/00 e no contrato de sync.
 
-**REQ-GAM-002 — Teto diário por módulo, adaptativo.** O teto **não** é um número fixo: é `max(150, 15 × número de hábitos ativos devidos hoje)` para o módulo de hábitos, e **150 XP** para tarefas. Um teto fixo de 100 seria atingido por quem tem 11 hábitos apenas cumprindo a própria rotina, e a mensagem de limite apareceria justamente quando o usuário fez tudo certo — o oposto do objetivo. O teto existe contra exploit, não contra uso legítimo. Ao atingir, a ação continua funcionando normalmente, apenas não gera XP, e a UI mostra discretamente "meta de XP do dia atingida". Isto é a defesa contra o exploit óbvio: criar e concluir 50 tarefas em um minuto.
+**REQ-GAM-002 — Teto diário por módulo, adaptativo.** O teto **não** é um número fixo: é `max(150, 15 × número de hábitos ativos devidos hoje)` para o módulo de hábitos, e **150 XP** para tarefas. O módulo `achievements` não tem teto (Q121). Um teto fixo de 100 seria atingido por quem tem 11 hábitos apenas cumprindo a própria rotina, e a mensagem de limite apareceria justamente quando o usuário fez tudo certo — o oposto do objetivo. O teto existe contra exploit, não contra uso legítimo. Ao atingir, a ação continua funcionando normalmente, apenas não gera XP, e a UI mostra discretamente "meta de XP do dia atingida". Isto é a defesa contra o exploit óbvio: criar e concluir 50 tarefas em um minuto.
 
 **REQ-GAM-002a — Prêmio inteiro.** Q31 (30/09/2026): conceder os 10 XP somente quando couberem integralmente no saldo do teto. Caso contrário, confirmar o cumprimento e registrar `limit_reached`, sem prêmio parcial. A redução de N por exclusão não reabre orçamento nem altera decisões anteriores.
 
 **REQ-GAM-003 — XP não é subtraído, é revertido.** Desfazer uma ação marca `reverted_at` no evento. O total nunca fica negativo e o histórico nunca é apagado.
 
-**REQ-GAM-003a — Restaurar a concessão original.** Aceito em R3-Q14: refazer o mesmo fato após reversão restaura a concessão original, preservando seu valor e `day_key`. Não cria novo prêmio nem consome novamente o teto; desfazer continua sem devolver o orçamento já consumido. Exemplo: cumprimento com 10 XP → desfazer com 0 XP válido → refazer com os mesmos 10 XP. Em tarefas, aplica-se quando a reversão ocorreu dentro das 24 horas de REQ-TAR-004; se o XP não foi revertido, refazer não acrescenta nada. Restauração não autoriza criar XP para uma ação que não recebeu concessão originalmente. O histórico de reversões e restaurações deve ser preservado; limpar `reverted_at` sem manter esse histórico não basta como modelo definitivo.
+**REQ-GAM-003a — Restaurar a concessão original.** Aceito em R3-Q14: refazer o mesmo fato após reversão restaura a concessão original, preservando seu valor e `day_key`. Não cria novo prêmio nem consome novamente o teto; desfazer continua sem devolver o orçamento já consumido. Exemplo: cumprimento com 10 XP → desfazer com 0 XP válido → refazer com os mesmos 10 XP. Em tarefas, aplica-se quando a reversão ocorreu dentro das 24 horas de REQ-TAR-004; se o XP não foi revertido, refazer não acrescenta nada. Q95 (15/11/2026): excluir ou cancelar tarefa concluída reverte o XP em até 24 h de `completed_at` e preserva depois; `canceled` nunca concede XP. Restauração não autoriza criar XP para uma ação que não recebeu concessão originalmente. O histórico de reversões e restaurações deve ser preservado; limpar `reverted_at` sem manter esse histórico não basta como modelo definitivo.
 
 **REQ-GAM-004 — XP retroativo conta no dia de destino.** Registrar ontem consome o teto de ontem. Impede farming em lote.
 
 **REQ-GAM-005 — Subtarefa não gera XP.** Apenas a tarefa-pai.
 
-**REQ-GAM-006 — Tarefa criada e concluída em menos de 10 segundos gera XP normalmente**, mas conta duplamente para o teto diário. Amortiza o "tarefa fantasma" sem punir o usuário que realmente fez algo rápido.
+**REQ-GAM-006 — Tarefa criada e concluída em menos de 10 segundos gera XP normalmente**, mas conta duplamente para o teto diário. Amortiza o "tarefa fantasma" sem punir o usuário que realmente fez algo rápido. Q96 (15/11/2026): os 10 s são medidos entre `created_at` e `completed_at` registrados pelo cliente, como a janela de 24 h de REQ-TAR-004; o servidor recusa esses valores quando estão no futuro.
 
 ## 2. Dia lógico e fuso horário
 
@@ -63,23 +68,24 @@ Evidência técnica em 30/09/2026: função disponível em `app/src/features/gam
 
 ## 3. Níveis
 
-Curva: `xpParaNivel(n) = 100 * n^1.5`, arredondado para múltiplo de 10.
+Curva (Q118, 15/11/2026): o nível 1 começa em **0 XP**. Para n ≥ 2, `xpParaNivel(n) = 100 * n^1.5` é o XP **acumulado** necessário para chegar ao nível n, arredondado à **dezena mais próxima**.
 
 | Nível | XP acumulado |
 |---|---|
+| 1 | 0 |
 | 2 | 280 |
 | 5 | 1.120 |
 | 10 | 3.160 |
 | 20 | 8.940 |
-| 50 | 35.350 |
+| 50 | 35.360 |
 
 **REQ-GAM-007** — Nível é sempre **derivado** de `sum(xp_events)`, nunca armazenado como fonte da verdade. `user_progress` é cache e deve ser recalculável por `recomputeProgress(userId)`.
 
-**REQ-GAM-008** — Subir de nível mostra celebração breve (≤ 1,5 s), dispensável com um toque, e **nunca** bloqueia o fluxo. Nada de modal que exige "continuar".
+**REQ-GAM-008** — Subir de nível mostra celebração breve (≤ 1,5 s), dispensável com um toque, e **nunca** bloqueia o fluxo. Nada de modal que exige "continuar". Q126 (15/11/2026): a celebração é um **banner** de até 1,5 s; o toque o dispensa; várias celebrações entram numa fila e aparecem uma de cada vez. A mesma forma vale para marcos e conquistas.
 
 ## 4. Ofensiva (streak)
 
-**REQ-GAM-009 — Ofensiva por hábito.** Conta apenas **dias devidos**. Hábito de seg/qua/sex não quebra no domingo.
+**REQ-GAM-009 — Ofensiva por hábito.** Conta apenas **dias devidos**. Hábito de seg/qua/sex não quebra no domingo. Marcos por hábito (7/30/100/365 dias; 4/13/52 semanas em `times_per_week`) são pagos uma única vez por hábito na vida (Q119/Q120): perder e refazer a série não paga o mesmo marco de novo.
 
 **REQ-GAM-010 — Ofensiva global.** Sequência de dias lógicos com **pelo menos um** registro explícito (hábito ou tarefa), preservada nas ausências cobertas por REQ-GAM-011. É esta que aparece na home. O avanço automático de um hábito negativo sem recaída não é registro explícito nem incrementa a global (R5-Q21).
 
@@ -90,12 +96,13 @@ Curva: `xpParaNivel(n) = 100 * n^1.5`, arredondado para múltiplo de 10.
 - Agendas `times_per_week` não recebem proteção no v1. Recaída explícita de hábito negativo continua zerando sua ofensiva; proteção não apaga uma recaída
 - Consumo é automático, sem interromper o usuário. A UI informa depois, em linguagem neutra, por exemplo "usamos uma proteção ontem"
 - Clientes precisam convergir para os mesmos dias protegidos e o mesmo saldo da conta; contadores locais por hábito não são fonte da verdade
+- Q123 (15/11/2026): as proteções são **calculadas pelo servidor** e gravadas em `streak_protections` (`UNIQUE (user_id, day_key)`), entregues ao app pelo pull `streakProtection`. Offline, o app mostra uma projeção provisória, substituída pelo estado do servidor na sincronização
 
 **REQ-GAM-011a — Proteção após correção retroativa.** Aceito em R6-Q24: quando registros retroativos eliminarem a necessidade de proteção de todas as ofensivas daquele dia, a unidade deixa de consumir a cota do mês original. Corrigir só um dos hábitos não devolve a unidade se outro hábito ou a global ainda depender dela. A unidade pode proteger outra ausência no mesmo mês, mas nunca é transferida para um mês posterior. O recálculo precisa convergir entre aparelhos sem duplicar saldo. Esta devolução não altera a regra de não devolver teto de XP ao desfazer uma ação.
 
 **REQ-GAM-012 — Registro retroativo restaura ofensiva.** Dentro da janela de 7 dias (REQ-HAB-006), registrar um dia perdido recalcula e pode restaurar a série.
 
-**REQ-GAM-013 — Ofensiva é desligável.** `users.streaks_enabled = false` remove toda a UI de ofensiva do app. XP e conquistas continuam. Esta opção fica visível nas configurações, não escondida.
+**REQ-GAM-013 — Ofensiva é desligável.** `users.streaks_enabled = false` remove toda a UI de ofensiva do app. XP e conquistas continuam. Esta opção fica visível nas configurações, não escondida. Q125 (15/11/2026): `streaks_enabled` (padrão `true`) é sincronizado e fica em Ajustes.
 
 **REQ-GAM-014 — Ofensiva nunca é fonte de culpa.** Ver §6.
 
@@ -109,7 +116,23 @@ Catálogo estático versionado em `src/features/gamification/achievements.ts`, c
 
 **REQ-GAM-016** — Ao adicionar conquista nova numa versão futura, roda-se avaliação retroativa: quem já cumpriu o critério recebe na atualização.
 
-Catálogo inicial sugerido: primeira semana, 7/30/100 dias de ofensiva, 100 hábitos registrados, 500 tarefas concluídas, um dia com todos os hábitos cumpridos, primeira ação por voz, 30 dias usando o app.
+**REQ-GAM-016a — Avaliação e concessão (Q124, 15/11/2026).** A conquista é avaliada localmente e celebrada na hora. O servidor reavalia o critério e concede o XP de forma idempotente (`UNIQUE (user_id, code)`). Até a confirmação do servidor, a conquista aparece como "pendente", sem XP. Conquista confirmada nunca é revogada (REQ-GAM-015). A reavaliação no servidor também cobre a avaliação retroativa de REQ-GAM-016.
+
+**Catálogo inicial (Q122, 15/11/2026):**
+
+| Conquista | Critério | XP |
+|---|---|---|
+| Primeira semana | [DECISÃO PENDENTE] critério exato | 50 |
+| Ofensiva global de 7 dias | 7 dias na ofensiva global (REQ-GAM-010) | 50 |
+| Ofensiva global de 30 dias | 30 dias na ofensiva global | 200 |
+| Ofensiva global de 100 dias | 100 dias na ofensiva global | 500 |
+| 100 hábitos registrados | 100 registros de hábito | 100 |
+| 100 tarefas | 100 tarefas concluídas | 100 |
+| 500 tarefas | 500 tarefas concluídas | 300 |
+| Dia perfeito | um dia com todos os hábitos devidos cumpridos | 30 |
+| 30 dias usando o app | 30 dias lógicos com registro explícito | 200 |
+
+A conquista de primeira ação por voz entra na fatia 10 (voz), não no catálogo inicial.
 
 ## 6. Guardrails de bem-estar — obrigatórios
 
@@ -117,13 +140,13 @@ Gamificação de comportamento pessoal tem risco real de dano. Estas regras são
 
 **REQ-GAM-017 — Proibida copy de culpa.** Nada de "você falhou", "você desistiu", "está perdendo tudo". Ao quebrar uma ofensiva, a mensagem é factual e neutra, com opção imediata de recomeço. Revisar toda string de `src/i18n/pt-BR.ts` contra esta regra.
 
-**REQ-GAM-018 — Proibida notificação de aversão à perda agressiva.** No máximo **uma** lembrança por dia sobre ofensiva em risco, enviada no horário definido pelo usuário, nunca à noite por padrão, e desligável em um toque.
+**REQ-GAM-018 — Proibida notificação de aversão à perda agressiva.** No máximo **uma** lembrança por dia sobre ofensiva em risco, enviada no horário definido pelo usuário, nunca à noite por padrão, e desligável em um toque. Q125 (15/11/2026): o horário fica em `users.streak_reminder_time`, sincronizado e editável em Ajustes; o padrão é nulo, que significa lembrete **desligado**.
 
-**REQ-GAM-019 — Sem punição por ausência.** Voltar depois de 30 dias sumido não gera tela de vergonha, não mostra contagem de dias perdidos, não zera XP. A tela de retorno é acolhedora e mostra o que ainda está lá.
+**REQ-GAM-019 — Sem punição por ausência.** Voltar depois de 30 dias sumido não gera tela de vergonha, não mostra contagem de dias perdidos, não zera XP. A tela de retorno é acolhedora e mostra o que ainda está lá. Q126 (15/11/2026): ao voltar após **7 dias ou mais** sem abrir o app, o Briefing mostra o card "Bom te ver de volta" (spec/08), sem contagem de dias perdidos; não há tela separada.
 
 **REQ-GAM-020 — Limite de hábitos de contagem corporal.** Quando módulos de Fase 2/3 chegarem (treino, alimentação), XP **não** pode ser vinculado a peso, déficit calórico ou restrição. Registrar pode dar XP; atingir número de peso ou caloria, não. Regra permanente.
 
-**REQ-GAM-021 — Silêncio noturno.** Nenhuma notificação de gamificação entre 22:00 e 07:00, salvo se o usuário configurar explicitamente.
+**REQ-GAM-021 — Silêncio noturno.** Nenhuma notificação de gamificação entre 22:00 e 07:00, salvo se o usuário configurar explicitamente. Q116 (15/11/2026): o silêncio vale **só** para lembretes de gamificação; lembretes de hábito, de tarefa e o briefing matinal seguem o horário configurado.
 
 ## 7. Edge cases mapeados
 
@@ -131,10 +154,13 @@ Gamificação de comportamento pessoal tem risco real de dano. Estas regras são
 2. Usuário muda o fuso e "ganha" um dia → `day_key` imutável impede ofensiva inflada
 3. Teto diário atingido e depois uma ação é desfeita → o teto **não** é devolvido no mesmo dia (senão vira brecha)
 4. Relógio adiantado em 3 dias → servidor rejeita `day_key` futura; app avisa que a data do aparelho parece incorreta
-5. Conquista e marco de ofensiva disparando juntos → celebrações são enfileiradas, nunca empilhadas em cima uma da outra
+5. Conquista e marco de ofensiva disparando juntos → celebrações são enfileiradas, nunca empilhadas em cima uma da outra (banner em fila, Q126)
 6. Usuário desliga ofensiva e liga de novo → a série é recalculada do histórico real, sem lacuna
 7. Hábito excluído com XP já concedido → Q30 (30/09/2026) substitui a regra anterior: reverter as concessões ativas do hábito, preservar transições técnicas e orçamento consumido, sem permitir restauração desse ID excluído. Não é penalidade por ausência
 8. Migração de curva de nível numa versão futura → nível é derivado, então o recálculo é automático; nunca migrar XP
+9. Conquista desbloqueada offline e servidor não confirma o critério → continua "pendente", sem XP; não é celebrada de novo (Q124)
+10. Ofensiva de 7 dias perdida e refeita no mesmo hábito → o marco de 7 dias não é pago de novo (Q119)
+11. Teto de hábitos atingido no dia em que um marco é alcançado → o marco paga integralmente, pois `achievements` não consome teto (Q121)
 
 ## 8. Testes obrigatórios
 
@@ -143,5 +169,7 @@ Gamificação de comportamento pessoal tem risco real de dano. Estas regras são
 Incluir as decisões R5: uma proteção por conta/dia cobrindo vários hábitos e a global; cota mensal sem acúmulo; proteção sem aumentar contagem ou conceder XP; ausência de proteção para quota semanal/recaída explícita; hábito negativo sem registro avança apenas sua ofensiva, sem 10 XP diários nem incremento automático da global; marcos de ofensiva preservados; transição de agenda semanal na segunda-feira lógica.
 
 R6-Q24 acrescenta: correção de todas as ausências libera a unidade; correção parcial mantém o consumo; devolução pertence ao mês original, inclusive após virada de mês; retry/recálculo não duplica saldo nem altera o teto de XP.
+
+Q118–Q124 acrescentam: curva de nível com nível 1 = 0 e arredondamento à dezena mais próxima; marco por hábito pago uma vez na vida; marcos semanais de `times_per_week`; marcos/conquistas fora do teto; proteção convergindo para o estado do servidor após projeção offline; conquista pendente sem XP até confirmação.
 
 Os testes de XP devem cobrir: dupla marcação em aparelhos distintos; ciclos de desfazer/refazer sem ganho adicional; restauração do valor e dia originais sem novo consumo do teto; tarefa refeita com e sem reversão anterior. A concessão reconciliada pelo servidor determina o total válido nos aparelhos (ADR-015).

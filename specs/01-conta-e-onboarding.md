@@ -60,7 +60,9 @@ Teto de **5 telas**, conforme REQ-CTA-010. A sequência abaixo corresponde às c
 4. **Agenda** — conectar o Google Calendar, com explicação do que será lido. **Pular é permitido e visível**; o módulo fica inativo até ser conectado (spec/12)
 5. **Permissões** — notificação e microfone, pedidas com explicação de valor antes do diálogo do sistema. Negar não bloqueia nada
 
-**REQ-CTA-007** — Consentimentos de IA (`ai_consent_at`) e de telemetria (`analytics_consent_at`) são apresentados na última tela, **separados entre si** e separados das permissões do sistema, em linguagem simples. Recusar qualquer um não bloqueia o app.
+[DECISÃO PENDENTE] Q115 define que a permissão de notificação é pedida ao configurar o primeiro lembrete; falta decidir se a tela 5 continua pedindo notificação (e microfone) ou se ambas passam a ser pedidas no primeiro uso, o que liberaria a tela.
+
+**REQ-CTA-007 — Consentimentos fora do onboarding (Q157, Q167; 15/11/2026).** Os consentimentos **não** são pedidos no onboarding. O de IA (`ai_consent_at`) aparece no primeiro toque do FAB, mostrando o provedor efetivo, e é refeito ao trocar de provedor (spec/05 REQ-IA-013). O de telemetria (`analytics_consent_at`) aparece como card não bloqueante no Briefing a partir do 2º dia (spec/07 REQ-NFR-003). Ambos são separados entre si e das permissões do sistema, em linguagem simples, e revogáveis em Ajustes. Recusar qualquer um não bloqueia o app.
 
 > O onboarding agora tem 5 telas. Esse é o teto (REQ-CTA-010). Módulo novo não ganha tela de onboarding: ganha configuração posterior.
 
@@ -72,13 +74,26 @@ Teto de **5 telas**, conforme REQ-CTA-010. A sequência abaixo corresponde às c
 
 ## 3. Perfil e configurações
 
-Editar nome, fuso, hora de início do dia, ativar/desativar ofensiva, horário de silêncio, gerenciar permissões, ver uso de IA do dia, exportar dados, excluir conta.
+Editar nome, fuso, hora de início do dia, horário de silêncio, gerenciar permissões, exportar dados, excluir conta, e ainda:
+
+- **Ofensiva (Q125):** ativar/desativar (`users.streaks_enabled`, padrão ligado) e horário do lembrete de ofensiva (`users.streak_reminder_time`, padrão nulo = desligado), ambos sincronizados
+- **Briefing (Q146, Q148):** ordem e ocultação dos cards (`users.briefing_layout`, sincronizado por LWW; card novo entra no fim da parte visível) e briefing matinal (`users.briefing_time`, padrão 07:00; ligado por padrão quando a permissão de notificação já existe; desligável)
+- **Notificações (Q115):** item permanente com o estado da permissão e o caminho para concedê-la; o aviso de permissão negada aparece uma vez por instalação, sem sincronização
+- **Assistente (Q157, Q160):** ver uso de IA do dia; revogar o consentimento de IA; chave própria (BYOK) com escolha de provedor (OpenRouter por padrão), chave e modelo, mostrando só os últimos 4 caracteres da chave e o aviso de que a política de treino passa a ser a da conta do usuário (spec/05 REQ-IA-019)
+- **Privacidade (Q166, Q167):** desligar o Sentry (ligado por padrão) e conceder/revogar telemetria de produto (PostHog)
 
 ## 4. Exclusão e exportação (LGPD)
 
-**REQ-CTA-012 — Exportar.** Gera JSON com todas as entidades do usuário e envia por e-mail ou compartilhamento nativo, em até 24h. Formato documentado. Identificador corrigido em 25/09/2026: a antiga duplicidade de `REQ-CTA-010` confundia exportação com o teto de telas do onboarding, sem mudança de comportamento.
+**REQ-CTA-012 — Exportar (Q168, 15/11/2026).** Gera o arquivo `ritmo-export-v1`: JSON com todas as entidades do usuário e seu histórico. Da agenda, entram só os calendários conectados; o cache de eventos do Google **não** entra. A exportação é gerada no servidor, baixada pela sessão autenticada e entregue pela folha de compartilhamento nativa; não há envio por e-mail. Formato documentado em `docs/export-v1.md`. A exportação local automática a cada 7 dias foi retirada da v1 (Q170). Identificador corrigido em 25/09/2026: a antiga duplicidade de `REQ-CTA-010` confundia exportação com o teto de telas do onboarding, sem mudança de comportamento.
 
-**REQ-CTA-011 — Excluir conta.** Fluxo dentro do app (exigência da App Store), com confirmação por digitação. Anonimização imediata e **job agendado** que apaga fisicamente em até 30 dias — com backend próprio, esse job é seu: precisa existir, ter teste e ser monitorado. Todos os refresh tokens são revogados e o acesso ao Google Calendar é revogado na conta do usuário.
+**REQ-CTA-011 — Excluir conta (Q169, 15/11/2026).** Fluxo dentro do app (exigência das lojas), com confirmação por digitação. Efeitos **imediatos** na confirmação:
+- login bloqueado; todas as sessões e refresh tokens revogados
+- token do Google Calendar revogado na conta Google do usuário
+- chave própria de IA (BYOK) apagada
+- e-mail substituído por hash
+- pessoa apagada no PostHog pela API
+
+Depois, um **job diário** `@Scheduled` apaga fisicamente os dados em até 30 dias. Com backend próprio, esse job é seu: precisa existir, ter teste e ser monitorado pelo detector operacional. Os backups PITR expiram em 30 dias, e a política de privacidade declara esse prazo.
 
 ## 5. Edge cases mapeados
 

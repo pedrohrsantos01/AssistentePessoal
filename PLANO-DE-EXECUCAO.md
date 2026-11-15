@@ -31,7 +31,11 @@ Conta, onboarding, hábito binário diário, XP básico, persistência, sync e B
 
 **Validação da Fase 1:** o aceite deste recorte não inicia automaticamente os 30 dias das métricas completas do PRD.
 
-## Trilha adicional — PWA do M1, planejada em 21/10/2026
+## Ordem vigente das fatias — 15/11/2026 (Q80, Q81–Q176)
+
+PWA pausada (Q80); M1 fecha só com Android. Decisões fechadas em grill: [lacunas e decisões](.scratch/fase1-fatias/lacunas.md). Ordem (Q81): Tarefas (6→7) → Notificações locais (8, spike primeiro) → Gamificação completa (4) → Hábitos ampliados → Agenda (2.5) → Briefing completo (3/10.5) → Assistente texto (9) → voz (10) → Acabamento/LGPD (10.9). Em paralelo: publicação Android no teste interno (Q82, Q88–Q93) e infra externa executada por Pedro. Uma fatia por vez, 3–5 subagentes, branch, checks, revisão independente e jornada Android visível antes do merge (Q84–Q87).
+
+## Trilha adicional — PWA do M1, planejada em 21/10/2026 (pausada por Q80)
 
 Q61–Q65 aprovam alvo, política web e nova combinação de clientes em [spec/14](specs/14-pwa-primeiro-marco.md). React Native continua; o aceite nativo iOS é posterior conforme Q65. Planejamento e prova técnica01 local executados; não houve migração do nativo/publicação. A PWA viabiliza o caminho de uso sem a distribuição nativa iOS adiada em Q55.
 

@@ -2,6 +2,8 @@
 
 **Prioridade:** P0 (Fase 1). É o módulo que valida a engine de gamificação.
 
+**Decisões de 15/11/2026:** Q109–Q112, Q115–Q117 e Q127–Q137 (G29–G32, G35–G37 e G47–G57 do [inventário de lacunas](../.scratch/fase1-fatias/lacunas.md)) estão incorporadas abaixo. O schema correspondente (`habit_contributions`, `habit_rules`, `archived_at`, novos status) é definido em `specs/00-modelo-de-dados.md`; os tipos de sync, em `specs/06-sincronizacao.md`.
+
 ---
 
 ## 1. Diferença conceitual entre Hábito e Tarefa
@@ -20,8 +22,8 @@ Regra de UI: hábito **nunca** aparece na lista de tarefas, e tarefa recorrente 
 ## 2. Tipos de hábito
 
 - `binary` — fiz / não fiz. Ex.: "meditar"
-- `quantitative` — meta numérica no dia. Ex.: "beber 2L de água". `done` quando `amount >= target_amount` vigente naquele dia lógico; `partial` abaixo disso
-- `negative` — sucesso é *não* fazer. Ex.: "não fumar". Marca-se "resisti hoje"; não marcar até o fim do dia **não** quebra a ofensiva automaticamente (ver REQ-HAB-012)
+- `quantitative` — meta numérica no dia. Ex.: "beber 2L de água". `done` quando a soma das contribuições vigentes (`habit_contributions`) atinge a meta vigente naquele dia lógico; `partial` abaixo disso (REQ-HAB-005, Q127)
+- `negative` — sucesso é *não* fazer. Ex.: "não fumar". Marca-se "resisti hoje" (status `resisted`) ou "tive uma recaída" (status `relapse`); não marcar até o fim do dia **não** quebra a ofensiva automaticamente (ver REQ-HAB-012, Q133)
 
 ## 3. Requisitos
 
@@ -34,6 +36,7 @@ Como usuário, quero criar um hábito com título, tipo, agenda e lembretes, par
 - Dado que salvei, então o hábito aparece no card do Briefing se hoje for um **dia devido**
 - Dado que estou offline, quando salvo, então o hábito aparece imediatamente e sincroniza depois
 - Título vazio ou só espaços: botão salvar desabilitado
+- Q112 (15/11/2026): lembretes são opcionais — `reminder_times` começa vazio, aceita até 3 horários e sincroniza por LWW do campo
 
 ### REQ-HAB-002 — Agendas suportadas
 `daily`, `weekdays` (dias específicos), `times_per_week` (N vezes por semana, sem dia fixo), `interval` (a cada N dias).
@@ -41,12 +44,14 @@ Como usuário, quero criar um hábito com título, tipo, agenda e lembretes, par
 **Critérios de aceite**
 - Dado agenda `weekdays` = [1,3,5], quando é domingo, então o hábito **não** aparece no Briefing e **não** quebra ofensiva
 - Dado agenda `times_per_week` = 3 e já registrei 3 vezes na semana, então o hábito aparece como "meta da semana cumprida" e registros extras são aceitos mas **não** dão XP adicional
+- Q132 (15/11/2026): hábito `times_per_week` aparece no Briefing **todo dia** até a cota da semana ser cumprida; depois aparece recolhido como "meta da semana cumprida". Dia sem registro nesse hábito **nunca** é exibido como folga
+- Q131 (15/11/2026): `interval` (a cada N dias) é ancorado no `effective_day_key` da regra vigente (REQ-HAB-007a) e fixo no calendário: registrar fora do dia devido não desloca os próximos dias devidos
 - Semana começa na **segunda-feira**
 
 ### REQ-HAB-003 — Card de hábitos no Briefing
 Não existe uma "tela Hoje" separada: os hábitos devidos hoje aparecem como **card dentro do Briefing** (spec/08), que é a home do app. Existe também uma tela de gestão de hábitos (lista completa, arquivados, histórico), mas ela não é a tela de uso diário.
 
-O card mostra os hábitos devidos hoje, o estado de cada um, a ofensiva e o progresso do dia, e é marcável no próprio card.
+O card mostra os hábitos devidos hoje, o estado de cada um, a ofensiva e o progresso do dia, e é marcável no próprio card. Q136 (15/11/2026): o card registra **só o dia de hoje**; registro retroativo é feito pelo heatmap da tela de detalhe (REQ-HAB-006).
 
 **Critérios de aceite**
 - Marcar um hábito responde visualmente em ≤ 100 ms (otimista), antes de qualquer I/O
@@ -78,14 +83,17 @@ Aceito em R3-Q11, [ADR-017](../docs/adr/0017-reconciliacao-de-registros-e-correc
 - Reenviar o mesmo lançamento não acrescenta quantidade; dois lançamentos intencionais de mesmo valor continuam contando separadamente
 - Desfazer o lançamento de 0,5 L retira apenas essa contribuição, preservando os 0,7 L; reenviar o desfazer não retira quantidade outra vez
 - O estado diário é derivado das contribuições vigentes e da meta aplicável ao dia de destino (REQ-HAB-007a). Não resolver concorrência escolhendo um total e descartando as contribuições do outro aparelho
+- Q127 (15/11/2026): XP é concedido ao cruzar a meta; se o total vigente cair abaixo dela (desfazer um lançamento), a concessão é revertida; recruzar restaura a concessão original (REQ-GAM-003a)
+- Q128 (15/11/2026): o registro é feito numa sheet com campo numérico e atalho para o último valor lançado; aceita vírgula ou ponto como decimal
 
-Semântica aprovada em R3-Q12. A representação dos lançamentos e de suas reversões deve ser incorporada ao modelo de dados antes de implementar; o campo `habit_logs.amount` isolado não atende ao contrato.
+Semântica aprovada em R3-Q12. Representação aprovada em Q127/Q128 (15/11/2026): cada lançamento é uma linha de `habit_contributions` (id gerado no cliente, hábito, `day_key`, `amount`, `reverted_at`); o total do dia é a soma das contribuições vigentes e `done` é derivado da meta do dia. `amount` é `numeric(12,3)`; a unidade é texto livre de até 20 caracteres. O campo `habit_logs.amount` isolado não atende ao contrato.
 
 ### REQ-HAB-006 — Registro retroativo
 Como usuário, quero marcar que cumpri um hábito ontem, porque esqueci de registrar.
 
 **Critérios de aceite**
 - Posso registrar em qualquer dia dos últimos **7 dias**; além disso, o dia fica bloqueado
+- Q136 (15/11/2026): o registro retroativo é feito tocando o dia no heatmap da tela de detalhe do hábito (REQ-HAB-009); o card do Briefing só registra hoje
 - Essa janela limita criar um novo retroativo; um registro feito legitimamente offline não expira por ficar mais de sete dias aguardando envio (REQ-SYN-018)
 - Registro retroativo **recalcula a ofensiva** e pode restaurá-la
 - Registro retroativo dá XP normal, mas conta no teto diário do `day_key` **de destino**, não do dia atual (impede farming de XP marcando 7 dias de uma vez)
@@ -97,7 +105,9 @@ Como usuário, quero marcar que cumpri um hábito ontem, porque esqueci de regis
 - Mudar a **agenda** de hábito existente preserva a avaliação de hoje e dos dias anteriores. A regra geral começa no próximo dia lógico **após aceitação pelo servidor** (R4-Q16 e R6-Q25). Mudanças que entram, saem ou alteram `times_per_week` começam na próxima segunda-feira lógica após essa aceitação (R5-Q23, mantida em Q29)
 - Mudar a **meta quantitativa** de hábito existente vale a partir do próximo dia lógico após aceitação pelo servidor, preservando a meta de hoje e as anteriores (R4-Q17 e R6-Q25). Mesmo uma correção de meta digitada errada respeita essa vigência
 - Depois do primeiro registro, **tipo e unidade ficam fixos** no v1 (R6-Q26). Para mudá-los, arquivar o hábito e criar outro, preservando o histórico anterior; o novo hábito começa outra série. Antes de existir histórico, permitir corrigir a configuração validando os campos relacionados. Alterar só a meta numérica continua permitido
+- Q130 (15/11/2026): mudança de tipo ou unidade é recusada (REQ-SYN-017) se, no momento da aceitação pelo servidor, já existir registro do hábito — inclusive quando o registro veio de outro aparelho. Ao receber a recusa, o app oferece arquivar o hábito e criar outro
 - Arquivar remove do Briefing, cancela lembretes, preserva histórico e congela a ofensiva
+- Q134 (15/11/2026): arquivar grava `archived_at`. A tela de gestão tem a seção "Arquivados", de onde o hábito pode ser reativado. Reativar inicia uma nova série de ofensiva e preserva o recorde. O título único vale apenas entre hábitos ativos
 - Excluir exige confirmação e informa que o histórico será perdido. Q30 (30/09/2026): reverter as concessões de XP desse hábito, sem devolver orçamento consumido. A exclusão é definitiva para esse ID e vence edições/registros atrasados; outro hábito exige ID novo. Fatos e recibos técnicos são preservados conforme spec/00 §12, sem reabrir histórico do hábito na UI. Confirmação nativa implementada no [recorte 02](../docs/analises/2026-10-09-interface-gestao-de-habitos.md), verificada no Android visível; aceite integral/iPhone seguem pendentes
 
 ### REQ-HAB-007a — Vigência e avaliação histórica
@@ -119,28 +129,33 @@ Exemplo: a meta é alterada offline na segunda, mas aceita na quinta → terça 
 
 Q29 confirmou a exceção semanal: mudanças envolvendo `times_per_week` aguardam a próxima segunda-feira lógica **após aceitação pelo servidor**. A data provisoriamente esperada offline não é aplicada retroativamente. Metas quantitativas por dia e agendas não semanais continuam no próximo dia lógico após aceitação.
 
-O modelo deve representar proposta de regra, aceitação e vigência antes da implementação. Alteração da configuração de dia com mudança já agendada e corrida entre editar tipo/unidade sem histórico e um primeiro registro em outro aparelho ainda exigem contrato técnico que preserve as decisões aceitas; não converter unidades nem reescrever o histórico silenciosamente.
+Q129 (15/11/2026): regras de agenda e meta ficam em `habit_rules`, versionada (agenda, meta, `proposed_at`, `accepted_at`, `effective_day_key`). O `effective_day_key` é calculado pelo servidor na aceitação e é **imutável** depois disso; mudanças posteriores no início do dia ou no fuso (Q137) não o recalculam. Existe no máximo **uma proposta pendente por hábito**. A corrida entre editar tipo/unidade sem histórico e um primeiro registro em outro aparelho segue Q130 (REQ-HAB-007). Não converter unidades nem reescrever o histórico silenciosamente.
 
 ### REQ-HAB-008 — Lembretes locais
 **Critérios de aceite**
-- Cada horário em `reminder_times` agenda uma notificação local nos dias devidos
-- Notificação traz ação rápida "marcar como feito" que registra **sem abrir o app** (`source=notification`)
-- Hábito já cumprido hoje **não** dispara lembrete
+- Cada horário em `reminder_times` agenda uma notificação local nos dias devidos. Q112 (15/11/2026): até 3 horários por hábito, vazio por padrão, sincronizado por LWW
+- Notificação traz ação rápida "marcar como feito" que registra **sem abrir o app** (`source=notification`), sujeita à spike REQ-HAB-008b
+- Q117 (15/11/2026): lembrete de hábito **quantitativo** não tem ação rápida; o toque abre o app direto no registro do valor (sheet de REQ-HAB-005)
+- Hábito já cumprido no dia lógico **não** dispara lembrete (Q112)
 - Ao arquivar, excluir ou mudar horário, as notificações são reagendadas
-- Permissão negada: o app continua funcionando e mostra aviso não-bloqueante uma única vez
-- **Orçamento de notificações (REQ-HAB-008a).** O iOS permite apenas **64 notificações locais pendentes por app**, somando hábitos e tarefas. Com 10 hábitos e 2 lembretes cada, 7 dias já seriam 140. Política obrigatória:
-  1. Orçamento global de 64, repartido: **40 para hábitos, 24 para tarefas**
+- Permissão negada: o app continua funcionando e mostra aviso não-bloqueante uma única vez. Q115 (15/11/2026): "uma vez" é **por instalação** (estado local, não sincronizado); além do aviso, Ajustes mantém um item permanente sobre a permissão. A permissão é pedida ao configurar o primeiro lembrete, não na abertura do app
+- Q116 (15/11/2026): o silêncio noturno (REQ-GAM-021) vale só para lembretes de gamificação; lembretes de hábito saem no horário configurado pelo usuário
+- **Orçamento de notificações (REQ-HAB-008a).** O iOS permite apenas **64 notificações locais pendentes por app**, somando hábitos e tarefas. Com 10 hábitos e 2 lembretes cada, 7 dias já seriam 140. Q110 (15/11/2026): o teto global de 64 é mantido também no Android (fase atual só Android, Q80). Política obrigatória:
+  1. Orçamento global de 64, repartido: **40 para hábitos, 24 para tarefas**, com empréstimo da sobra de uma cota para a outra (Q110)
   2. Agendar por proximidade: todos os lembretes de **hoje e amanhã** primeiro, depois os demais dias até esgotar o orçamento
-  3. Dentro do mesmo dia, hábito com ofensiva ativa tem prioridade sobre hábito sem
+  3. Dentro do mesmo dia, hábito com ofensiva ativa tem prioridade sobre hábito sem. Entre tarefas, a prioridade é por proximidade do prazo, com desempate pela prioridade da tarefa (REQ-TAR-010)
   4. Reagendar a cada abertura do app e a cada volta do background
-  5. Se o orçamento estourar mesmo assim, **agrupar**: uma notificação "3 hábitos pendentes hoje" em vez de três
-- **[SPIKE OBRIGATÓRIA — REQ-HAB-008b]** A ação rápida "marcar como feito sem abrir o app" depende de executar código em background ao responder uma notificação, o que é limitado no Expo gerenciado, especialmente no iOS. Antes de prometer isso na UI, validar em aparelho real. Se não funcionar de forma confiável, o comportamento passa a ser: a ação **abre o app** e aplica o registro na abertura, sem perguntar nada
+  5. Se o orçamento estourar mesmo assim, **agrupar**: uma notificação "3 hábitos pendentes hoje" em vez de três. Q111 (15/11/2026): a agrupada **não** tem ação rápida; o toque abre o Briefing
+- **[SPIKE OBRIGATÓRIA — REQ-HAB-008b]** A ação rápida "marcar como feito sem abrir o app" depende de executar código em background ao responder uma notificação, o que é limitado no Expo gerenciado. Q109 (15/11/2026, PRD Q6 redefinida para Android): validar no **aparelho Android físico, em build release**, antes de prometer isso na UI. Se não funcionar de forma confiável, o comportamento passa a ser: a ação **abre o app** e aplica o registro na abertura, sem perguntar nada. Quando o iOS voltar ao escopo, a spike é refeita com a rota nativa dele
 
 ### REQ-HAB-009 — Histórico e estatísticas
+Q135 (15/11/2026): vive na **tela de detalhe** do hábito, aberta pela gestão.
+
 **Critérios de aceite**
-- Calendário de 12 meses no estilo heatmap
+- Calendário de 12 meses no estilo heatmap; os últimos 7 dias são tocáveis para registro retroativo (REQ-HAB-006, Q136)
 - Taxa de cumprimento sobre **dias devidos**, nunca sobre dias corridos
 - Ofensiva atual e recorde
+- Q135: o recorde vem materializado do servidor (`habit_streaks.longest_streak`) via pull; a ofensiva atual é calculada localmente numa janela de 400 dias
 
 ### REQ-HAB-010 — Hábito quantitativo com meta superada
 Registrar 3L numa meta de 2L conta como `done`, nunca como 150% de XP.
@@ -148,6 +163,8 @@ Registrar 3L numa meta de 2L conta como `done`, nunca como 150% de XP.
 ### REQ-HAB-011 — Mudança de fuso horário
 **Critérios de aceite**
 - Dado que viajo e o fuso do dispositivo muda, então o app detecta e pergunta se deve atualizar o fuso do perfil
+- Q137 (15/11/2026): a pergunta é um banner no Briefing, mostrado ao voltar ao foreground, com as ações "Atualizar" e "Manter". "Manter" silencia o banner até uma nova mudança de fuso do aparelho
+- A troca do fuso do perfil afeta só registros futuros; `effective_day_key` de regras já aceitas é preservado (Q137)
 - Dias já registrados **nunca** são reinterpretados: `day_key` é imutável depois de gravado
 - A troca não pode quebrar nem inflar ofensiva
 
@@ -156,6 +173,7 @@ Registrar 3L numa meta de 2L conta como `done`, nunca como 150% de XP.
 - A ofensiva de hábito negativo avança automaticamente à virada do dia lógico se o usuário **não** registrou recaída
 - Existe ação explícita "tive uma recaída", que zera a ofensiva sem nenhuma copy de julgamento
 - Recaída **não** subtrai XP já ganho
+- Q133 (15/11/2026): "resisti hoje" grava status `resisted` (10 XP, spec/04 §1) e "tive uma recaída" grava status `relapse`. Os dois são exclusivos no mesmo hábito/dia: vale a última ação. Recaída depois de `resisted` no mesmo dia zera a ofensiva sem reverter o XP já concedido
 - Os 10 XP de cumprimento diário exigem registro explícito de "resisti hoje", uma vez por hábito/dia, respeitando o teto. A ausência de recaída não cria automaticamente esse prêmio nem um registro para a ofensiva global (R5-Q21)
 - O avanço automático da ofensiva do hábito permanece; os bônus por marcos dessa ofensiva já previstos em spec/04 continuam válidos. Não confundir bônus de marco com os 10 XP diários
 - Recaída explícita não é falta de registro e não pode ser coberta por proteção de ofensiva (REQ-GAM-011)
@@ -182,11 +200,13 @@ Registrar 3L numa meta de 2L conta como `done`, nunca como 150% de XP.
 7. Desmarcar hábito que gerou conquista → conquista **não** é revogada (ver `specs/04-gamificacao.md` §5)
 8. 50 hábitos devidos no mesmo dia → lista virtualizada, sem degradação
 9. Dois dispositivos marcam o mesmo hábito binário offline → convergem para um cumprimento e uma concessão de XP. Para quantitativos, preservar e somar lançamentos independentes; para desfazer/remarcar, aplicar REQ-HAB-004a
-10. Hábito arquivado e depois reativado → ofensiva **não** é retomada; começa nova série, e o recorde antigo é preservado
-11. Dois hábitos com título idêntico → **bloquear na criação** (título único por usuário entre hábitos ativos). Sem isso, o assistente fica permanentemente ambíguo ao ouvir "marquei academia"
+10. Hábito arquivado e depois reativado → ofensiva **não** é retomada; começa nova série, e o recorde antigo é preservado (Q134)
+11. Dois hábitos com título idêntico → **bloquear na criação** (título único por usuário entre hábitos ativos; arquivados não contam, Q134). Sem isso, o assistente fica permanentemente ambíguo ao ouvir "marquei academia"
 12. Pull de sync traz um `habit_log` de um hábito arquivado no outro aparelho → o log é aceito e preservado; arquivamento não invalida histórico
-13. Conta com 2 anos de histórico recalculando ofensiva no cold start → o recálculo tem janela máxima de **400 dias**; o recorde histórico fica materializado em `habit_streaks.longest_streak` e não é recalculado do zero
-14. Fuso do sistema muda com o app aberto (viagem) → o app detecta no retorno ao foreground, não em tempo real, e aplica o REQ-HAB-011
+13. Conta com 2 anos de histórico recalculando ofensiva no cold start → o recálculo tem janela máxima de **400 dias**; o recorde histórico fica materializado no servidor em `habit_streaks.longest_streak`, chega ao app via pull e não é recalculado do zero (Q135)
+14. Fuso do sistema muda com o app aberto (viagem) → o app detecta no retorno ao foreground, não em tempo real, e aplica o REQ-HAB-011 (banner no Briefing, Q137)
+15. Hábito quantitativo com meta cumprida e um lançamento desfeito em outro aparelho → total cai abaixo da meta, status volta a `partial` e o XP é revertido; recruzar a meta restaura a concessão original (Q127)
+16. Hábito negativo com "resisti" e depois "recaída" no mesmo dia → vale `relapse`; ofensiva zerada, XP preservado (Q133)
 
 ## 6. Fora de escopo neste módulo
 
