@@ -254,3 +254,42 @@ Numeração: G97–G112 = Q177–Q192.
 - G110. Onboarding sem pedidos de permissão; notificação no primeiro lembrete, microfone no primeiro uso de voz; tela 5 sai se só servia para isso.
 - G111. Salvar a primeira tarefa com prazo conta como primeiro lembrete; sheet explicativo antes do pedido do sistema.
 - G112. `create_event`: escopo de escrita pedido na primeira confirmação; evento local `pending` via `event.create`; recusa/falha = `failed` com "conceder acesso / tentar de novo"; cache aceita `origin=local` só nesses estados.
+
+## Rodada 13 — lacunas do plano de Tarefas, respondida por Pedro em 15/11/2026 (todas = sim)
+
+Numeração: G113–G129 = Q193–Q209. Lacunas L1–L17 de `.scratch/fatia-06-tarefas/spec.md`, todas com a recomendação aceita.
+
+- G113 (L1). `task_series` guarda campos-modelo (título, notas, prioridade, etiquetas, hora do prazo, subtarefas-modelo); "esta e as próximas" atualiza o modelo; "só esta" só a ocorrência.
+- G114 (L2). `task.complete` leva `successorTaskId` e IDs das subtarefas copiadas, gerados no cliente; posição já gerada por outro aparelho = `reconciled`, sucessora local trocada pela canônica, pendências no ID local viram rejeição recuperável (REQ-SYN-017).
+- G115 (L3). Sucessora retirada via `withdrawn_at`; refazer restaura a mesma linha/ID/posição.
+- G116 (L4). Janela de 24 h ancorada no `completed_at` da conclusão que gerou a concessão.
+- G117 (L5). Custo dobrado (< 10 s) precisa caber inteiro no teto; senão `limit_reached`.
+- G118 (L6). Vencida = data civil < hoje; diária 08:00 de ontem concluída hoje 10:00 gera a de hoje.
+- G119 (L7). Reagendar em lote: só data → hoje; com hora → mesmo horário hoje; em recorrente = "só esta" + intervenção.
+- G120 (L8). Expressão: primeiro `=` até próximo `=` ou fim; só a primeira; `.`/`,` decimais, sem milhar; ÷0 inválida; resultado pt-BR (inteiro sem casas, senão 2 casas).
+- G121 (L9). Notas ≤ 5.000; etiqueta 1–40, única entre ativas pela normalização `title_key`; cor por `colorToken`; ≤ 20 etiquetas/tarefa; ≤ 50 subtarefas/pai.
+- G122 (L10). `canceled` sai da lista principal e aparece em Concluídas com rótulo "Cancelada" por 30 dias.
+- G123 (L11). Diálogo "Concluir todas" / "Só a tarefa" / "Cancelar"; desmarcar pai não reabre subtarefas; concluir todas as subtarefas não conclui o pai.
+- G124 (L12). Busca em todas as não excluídas (inclui concluídas, canceladas, subtarefas com o pai); índice local normalizado, FTS5 se suportado; tabela local registrada em spec/00 §13.7.
+- G125 (L13). Card de tarefas sempre presente com criação rápida; prioridade baixa quando nada vence.
+- G126 (L14). Sem protocolo novo: deploy da fatia sobe `app_compatibility.min_supported_version` (426 para builds antigos).
+- G127 (L15). Arrastar só entre tarefas do mesmo grupo, prioridade e horário; fora disso recusa com háptico leve.
+- G128 (L16). RRULE: `BYDAY` só com `WEEKLY` sem ordinais; `MONTHLY` só por `BYMONTHDAY`; `WKST=MO`; editor Diária/Semanal(dias)/Mensal(dia) + intervalo + fim (nunca/após N/até data).
+- G129 (L17). "Tudo concluído hoje" = nenhuma aberta em Atrasadas e Hoje e ≥ 1 concluída hoje (data civil do perfil).
+
+## Rodada 14 — lacunas do plano de publicação Android, respondida por Pedro em 15/11/2026 (todas = sim)
+
+Numeração: G130–G141 = Q210–Q221. Lacunas L1–L12 de `.scratch/publicacao-android/spec.md`, todas com a recomendação aceita.
+
+- G130 (L1). API usa `CF-Connecting-IP` só quando o peer ∈ `RITMO_TRUSTED_PROXY_PEERS` e o único `X-Forwarded-For` ∈ `RITMO_CLOUDFLARE_RANGES`; senão comportamento atual; Traefik sem `trustedIPs`.
+- G131 (L2). Certificado de origem por ACME Let's Encrypt do Coolify (HTTP-01 via Cloudflare na porta 80 liberada às faixas).
+- G132 (L3). Check semanal no GitHub Actions contra lista versionada no repositório (fonte canônica das faixas). Depende de remoto GitHub, a criar por Pedro.
+- G133 (L4). Banner por flag de build `EXPO_PUBLIC_RITMO_TEST_ENVIRONMENT=1`; faixa fixa não dispensável "Ambiente de teste — os dados podem ser apagados".
+- G134 (L5). Único testador: limpar dados/reinstalar com o build que remove a exceção; rever se houver outros testadores.
+- G135 (L6). `RITMO_RECOVERY_QUARANTINE=false` restrito à exceção Q175, documentado junto.
+- G136 (L7). `preview` com pacote `dev.ritmo.preview`, mesma origem, sem App Links verificados.
+- G137 (L8). `/password-reset` na web = página estática sem JS ("abra no Android com o Ritmo instalado"); fragmento não lido nem consumido.
+- G138 (L9). Política aberta no app via `expo-web-browser`.
+- G139 (L10). Controlador: Pedro pessoa física; contato `privacidade@phsdev.com` (caixa criada por Pedro, MX Hostinger).
+- G140 (L11). Teste interno sem exclusão no app; página `/excluir-conta` com pedido por e-mail atendido manualmente; REQ-CTA-011 obrigatório antes de faixa fechada/aberta.
+- G141 (L12). Backup R2 sintético com retenção de 7 dias e uma restauração de prova no primeiro backup.

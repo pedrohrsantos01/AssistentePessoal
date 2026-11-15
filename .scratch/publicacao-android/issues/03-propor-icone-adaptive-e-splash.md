@@ -1,0 +1,31 @@
+# 03 — Propor ícone, adaptive icon e splash
+
+Status: ready-for-agent
+Blocked by: none
+
+Origem: Q91; tokens de [spec/11](../../../specs/11-design-system.md) e `docs/design/tokens-prototipo-app.json`.
+
+## Escopo
+
+- Proposta base: Holograma escuro (base `#04090F`, destaque `#63F5D8`), marca tipográfica Chakra Petch já licenciada (SIL OFL) ou símbolo geométrico; nenhuma cor/fonte fora dos tokens.
+- Artefatos: ícone 1024², adaptive foreground/background (zona segura 66%), monochrome (ícone temático Android 13+), splash com fundo do token e versão clara/escura.
+- Prancha de aprovação PNG com: launcher em máscaras círculo/squircle, tema claro/escuro, splash, ícone da Play 512².
+- Até 2 variações. Se Pedro fornecer arte, aplicar a arte dele.
+- Após aprovação: ligar em `app.config.ts` (`icon`, `android.adaptiveIcon`, splash via plugin compatível com SDK 57) só no produto.
+
+## Critérios de aceite
+
+- Pedro aprova por escrito em `## Comments` antes de ligar no config.
+- Contraste destaque/base ≥ 3:1 para elementos gráficos.
+- Build de produção mostra ícone/splash no emulador (screenshot na evidência); harnesses intactos.
+- `pnpm typecheck && pnpm lint && pnpm test` verdes; jornada Android visível verde.
+
+## Arquivos
+
+`app/assets/brand/*` (novo), `docs/design/evidencias/<data>/icone-proposta.png`, `app/app.config.ts`, possivelmente `app/package.json` (plugin de splash).
+
+## Resultado
+
+Concluída: não
+
+## Comments

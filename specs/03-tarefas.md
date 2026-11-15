@@ -4,7 +4,7 @@
 
 **Posicionamento honesto:** este é o módulo com a concorrência mais dura do mercado (Todoist, TickTick, Things). Não vamos vencer em funcionalidade. A única vantagem defensável é **entrada por voz em 3 segundos** e a integração com hábitos e XP. Por isso: v1 deliberadamente enxuto. Não implemente filtro avançado, visão kanban, linguagem natural de data no campo de texto, nem colaboração.
 
-**Decisões de 15/11/2026:** Q94–Q108, Q110, Q113 e Q114 (G14–G28, G30, G33 e G34 do [inventário de lacunas](../.scratch/fase1-fatias/lacunas.md)) estão incorporadas abaixo. O schema correspondente (`task_series`, `due_date`, `generated_untouched`, etiquetas) é definido em `specs/00-modelo-de-dados.md`; os tipos de sync, em `specs/06-sincronizacao.md`.
+**Decisões de 15/11/2026:** Q94–Q108, Q110, Q113 e Q114 (G14–G28, G30, G33 e G34 do [inventário de lacunas](../.scratch/fase1-fatias/lacunas.md)) estão incorporadas abaixo, assim como Q193–Q209 (G113–G129, lacunas do plano da fatia de Tarefas). O schema correspondente (`task_series`, `due_date`, `generated_untouched`, etiquetas) é definido em `specs/00-modelo-de-dados.md`; os tipos de sync, em `specs/06-sincronizacao.md`.
 
 **Hábito × tarefa recorrente (PRD Q4):** Q100 (15/11/2026) — hábito e tarefa recorrente sobre o mesmo assunto coexistem **sem aviso** na v1. Reavaliar com o uso real.
 
@@ -18,6 +18,7 @@
 - Título é o único campo obrigatório
 - Criada sem prazo, a tarefa vai para "Sem data"
 - Funciona offline
+- Q205 (15/11/2026): o card "Tarefas de hoje" do Briefing está sempre presente, com o campo de criação rápida, mesmo sem tarefas devidas (spec/08)
 
 ### REQ-TAR-002 — Tela de edição dedicada
 Campos: título, notas, status, prioridade, prazo (data + hora opcional), lembrete (REQ-TAR-010), etiquetas, recorrência, subtarefas.
@@ -27,6 +28,7 @@ Campos: título, notas, status, prioridade, prazo (data + hora opcional), lembre
 - Saída sem salvar com alterações pendentes pede confirmação
 - Excluir pede confirmação e oferece desfazer por 5 segundos. Q98 (15/11/2026): durante esses 5 segundos a exclusão fica só no aparelho e não entra na fila de sync; desfazer cancela sem nenhum envio. Ao fim da janela, a exclusão entra na fila normalmente
 - Excluir ou cancelar uma tarefa concluída segue a regra de XP de REQ-TAR-004 (Q95)
+- Q201 (15/11/2026): notas com no máximo 5.000 pontos de código
 
 ### REQ-TAR-003 — Listagem e agrupamento
 **Critérios de aceite**
@@ -34,8 +36,9 @@ Campos: título, notas, status, prioridade, prazo (data + hora opcional), lembre
 - Os grupos usam a data civil no fuso do perfil e mudam à meia-noite local; não esperam a virada do dia lógico de hábitos/XP (R4-Q18)
 - "Atrasadas" aparece **primeiro** e com destaque, mas sem cor de alarme agressiva
 - Concluídas saem da lista principal e ficam em aba própria dos últimos 30 dias
+- Q202 (15/11/2026): tarefa `canceled` sai da lista principal e aparece na aba Concluídas com o rótulo "Cancelada" pelos mesmos 30 dias
 - Ordenação dentro do grupo: prioridade, depois horário, depois `sort_order` manual
-- Reordenação por arrastar persiste em `sort_order`
+- Reordenação por arrastar persiste em `sort_order`. Q207 (15/11/2026): arrastar só entre tarefas do mesmo grupo, mesma prioridade e mesmo horário; fora disso o arrasto é recusado com háptico leve
 
 ### REQ-TAR-004 — Conclusão
 **Critérios de aceite**
@@ -43,19 +46,24 @@ Campos: título, notas, status, prioridade, prazo (data + hora opcional), lembre
 - Desmarcar em até 24h reverte o XP (`reverted_at`); depois de 24h o XP fica
 - Q95 (15/11/2026): excluir ou cancelar uma tarefa concluída reverte o XP se ocorrer em até 24 h de `completed_at`; depois disso, o XP é preservado. `canceled` **nunca** concede XP
 - Q96 (15/11/2026): a janela de 24 h conta a partir do `completed_at` registrado pelo cliente (a janela de 10 s de REQ-GAM-006 usa `created_at`/`completed_at` do cliente). O servidor recusa `created_at`/`completed_at` no futuro
+- Q196 (15/11/2026): a janela de 24 h é ancorada no `completed_at` da conclusão que gerou a concessão, não no de uma reconclusão posterior. XP preservado após 24 h fica definitivo
 - Concluir novamente após reversão restaura a concessão original, com o mesmo valor e dia e sem novo consumo do teto (REQ-GAM-003a). Se o XP não foi revertido, concluir novamente não acrescenta nada
-- Concluir tarefa-pai com subtarefas abertas pergunta se deve concluir todas
+- Q197 (15/11/2026): o custo dobrado de conclusão em < 10 s (REQ-GAM-006) precisa caber inteiro no teto do módulo; senão a decisão é `limit_reached` (REQ-GAM-002a)
+- Concluir tarefa-pai com subtarefas abertas pergunta se deve concluir todas. Q203 (15/11/2026): opções "Concluir todas" / "Só a tarefa" / "Cancelar"; desmarcar o pai não reabre as subtarefas; concluir todas as subtarefas não conclui o pai
 - Concluir ocorrência de tarefa recorrente gera a próxima (REQ-TAR-005)
 - Exceção para desmarcar ocorrência recorrente: verificar REQ-TAR-005b antes de reabrir a tarefa ou reverter seu XP; a existência de trabalho posterior pode impedir o desfazer
 
 ### REQ-TAR-005 — Recorrência
 Suporte a subconjunto de RRULE: `FREQ=DAILY|WEEKLY|MONTHLY`, `INTERVAL`, `BYDAY`, `BYMONTHDAY`, `COUNT`, `UNTIL`.
 
+Q208 (15/11/2026): `BYDAY` só com `WEEKLY` e sem ordinais (`2TU`, `-1FR` são rejeitados); `MONTHLY` só por `BYMONTHDAY` (ou dia da âncora); `WKST=MO` fixo. O editor oferece Diária / Semanal (dias) / Mensal (dia), intervalo e fim (nunca, após N, até data).
+
 **Modelo da série (Q101, 15/11/2026):** a série é a entidade `task_series` (rrule, âncora, `until`/`count`, `ended_at`). As ocorrências ficam em `tasks` com `series_id` + `series_position`, com `UNIQUE (series_id, series_position)`. `COUNT` é comparado com a posição. Esse modelo substitui `recurrence_parent_id`. Colunas e constraints em `specs/00-modelo-de-dados.md`.
 
 **Critérios de aceite**
 - Recorrência é **por conclusão, não por materialização em massa**: existe **no máximo uma ocorrência aberta** por série. Ao concluir, a próxima elegível é gerada se a regra ainda permitir; série encerrada pode ter zero. Isso evita gerar centenas de linhas e evita a lista entupida de futuro
-- Q104 (15/11/2026): a sucessora herda título, notas, prioridade, etiquetas, hora do prazo e subtarefas (reabertas). Mudanças feitas com "só esta" numa ocorrência não se propagam para as sucessoras
+- Q104 (15/11/2026): a sucessora herda título, notas, prioridade, etiquetas, hora do prazo e subtarefas (reabertas). Mudanças feitas com "só esta" numa ocorrência não se propagam para as sucessoras. Q193 (15/11/2026): a herança vem dos campos-modelo de `task_series` (título, notas, prioridade, etiquetas, hora do prazo, subtarefas-modelo); "esta e as próximas" atualiza o modelo, "só esta" só a ocorrência
+- Q194 (15/11/2026): `task.complete` leva o `successorTaskId` e os IDs das subtarefas copiadas, gerados no cliente, para projetar a sucessora offline. Se outro aparelho já gerou a mesma posição, a conclusão é `reconciled`: a sucessora local é trocada pela canônica e operações pendentes sobre o ID local viram rejeição recuperável (REQ-SYN-017)
 - Q105 (15/11/2026): recorrência criada em tarefa sem prazo ancora em hoje (só data); a âncora é editável no formulário
 - Editar uma ocorrência pergunta: "só esta" ou "esta e as próximas". Q103 (15/11/2026): "só esta" altera apenas a ocorrência aberta. "Esta e as próximas" **divide a série**: a série antiga é encerrada antes da posição atual; uma nova série começa nessa ocorrência com a regra editada e o `COUNT` restante
 - Q106 (15/11/2026): excluir uma ocorrência recorrente oferece duas opções: **"Pular esta"** consome a posição sem XP e gera a próxima; **"Excluir a série"** encerra a série
@@ -75,7 +83,7 @@ Aceito em R5-Q20 como exceção à regra geral de desmarcar:
 - Geração, sincronização e reagendamento automáticos, por si, não são intervenção do usuário. Q102 (15/11/2026): a sucessora nasce com `generated_untouched = true`; qualquer mutação do usuário limpa a marca definitivamente. O desfazer da anterior só é aceito se o servidor ainda vê a marca na sucessora
 - Se o uso da sucessora em outro aparelho só aparecer na reconciliação, aplicar a rejeição recuperável de REQ-SYN-017 e incorporar o estado canônico, sem aparentar que o desfazer foi aceito
 - Quando o desfazer for permitido, manter a regra de XP: em até 24h, reverter; depois de 24h, preservar. Refazer restaura a concessão original quando houver reversão, sem novo consumo do teto
-- Retirar a sucessora como parte deste desfazer é uma transição da série, distinta de excluir explicitamente uma tarefa. Repetir envios ou refazer a conclusão não pode duplicar uma posição da série
+- Retirar a sucessora como parte deste desfazer é uma transição da série, distinta de excluir explicitamente uma tarefa. Q195 (15/11/2026): a retirada grava `tasks.withdrawn_at` (sem tombstone nem `sync_deleted_ids`); refazer restaura a mesma linha, ID e posição, ainda `generated_untouched`. Repetir envios ou refazer a conclusão não pode duplicar uma posição da série
 
 O teste de concorrência deve cobrir desfazer a anterior enquanto outro aparelho edita/conclui a sucessora, com reconciliação do estado e do XP correspondente.
 
@@ -90,7 +98,7 @@ O teste de concorrência deve cobrir desfazer a anterior enquanto outro aparelho
 - À 00h30 de sexta, uma tarefa sem hora com prazo quinta já está atrasada; concluir essa tarefa nesse momento pode contar XP no dia lógico de quinta se a virada for às 04h. Prazo e dia de contabilização são conceitos distintos (R4-Q18)
 
 ### REQ-TAR-007 — Subtarefas
-Um nível apenas. Progresso da pai mostra "2/5". Subtarefa não tem prazo próprio nem gera XP individual (evita farming).
+Um nível apenas, até 50 subtarefas por pai (Q201 (15/11/2026)). Progresso da pai mostra "2/5". Subtarefa não tem prazo próprio nem gera XP individual (evita farming).
 
 Q108 (15/11/2026): subtarefa é uma linha de `tasks` com `parent_id` apontando para a pai (um nível, sem prazo, sem XP e sem lembrete — Q113).
 
@@ -104,9 +112,12 @@ Expressão entre `=` no título é avaliada e o resultado exibido ao lado: "comp
 - Suporta `+ - * / ( )`, vírgula ou ponto como decimal
 - Expressão inválida não quebra nada: mostra o texto como está, sem erro
 - Avaliação é **local e sem `eval`** — parser restrito, porque título de tarefa é entrada do usuário
+- Q200 (15/11/2026): a expressão vai do primeiro `=` até o próximo `=` ou o fim do título; só a primeira é avaliada. `.` e `,` são separadores decimais (um por número), sem separador de milhar. Divisão por zero = inválida. Resultado em pt-BR: inteiro sem casas, não inteiro com 2 casas ("269,70")
 
 ### REQ-TAR-008 — Etiquetas
 Criar, renomear, cor, filtrar por uma etiqueta. Excluir etiqueta remove a associação, nunca as tarefas.
+
+Q201 (15/11/2026): nome com 1–40 caracteres, único entre etiquetas ativas pela normalização `title_key` dos hábitos; cor escolhida entre os tokens da paleta (`colorToken`, spec/11); até 20 etiquetas por tarefa.
 
 Q108 (15/11/2026): etiqueta é entidade própria (`tags`). A associação `task_tags` trafega como o conjunto de IDs de etiquetas no patch da tarefa e é resolvida por LWW desse campo.
 
@@ -118,9 +129,12 @@ Q107 (15/11/2026): extensão **aditiva** do contrato de sync, sem `/v2`, no mesm
 - Tipos de pull: `task`, `taskSeries`, `tag`
 - `sync_deleted_ids` aceita `task` e `tag`, além de `habit`
 - Reenviar o mesmo comando não altera o resultado; edição concorrente de campos distintos é preservada (§3, edge case 9); exclusão vence edição (edge case 10)
+- Q206 (15/11/2026): sem protocolo novo. O deploy da fatia sobe `app_compatibility.min_supported_version`, e builds antigos que não conhecem os kinds novos recebem 426 (atualização obrigatória, REQ-SYN-014)
 
 ### REQ-TAR-009 — Busca
 Busca por título e notas, com resultado em ≤ 200 ms sobre 5.000 tarefas (índice local).
+
+Q204 (15/11/2026): a busca cobre todas as tarefas não excluídas, inclusive concluídas de qualquer idade, canceladas, puladas e subtarefas (exibidas com o pai). O índice local de texto normalizado usa FTS5 se o `expo-sqlite` empacotado suportar; é representação somente local (spec/00 §13.7).
 
 ### REQ-TAR-010 — Lembretes locais
 Mesmas regras gerais do REQ-HAB-008 (orçamento global de 64 pendentes, reagendamento ao abrir o app, ação rápida de concluir pela notificação sujeita à spike REQ-HAB-008b).
@@ -139,8 +153,8 @@ Mesmas regras gerais do REQ-HAB-008 (orçamento global de 64 pendentes, reagenda
 |---|---|
 | Carregando | skeleton de 3 linhas |
 | Vazio total | ilustração + "criar primeira tarefa" |
-| Tudo concluído hoje | mensagem de conclusão do dia — este é o momento de reforço positivo, use-o |
-| Muitas atrasadas (>20) | oferecer ação em lote "reagendar todas para hoje" |
+| Tudo concluído hoje | mensagem de conclusão do dia — este é o momento de reforço positivo, use-o. Q209 (15/11/2026): vale quando não há tarefa aberta em Atrasadas e Hoje e pelo menos uma foi concluída hoje (data civil do perfil); sem conclusão hoje e sem tarefas, vale "Vazio total" ou a lista dos próximos grupos |
+| Muitas atrasadas (>20) | oferecer ação em lote "reagendar todas para hoje". Q199 (15/11/2026): prazo só com data → hoje; prazo com hora → mesmo horário hoje; em ocorrência recorrente conta como "só esta" e intervenção do usuário (limpa `generated_untouched`) |
 
 Q99 (15/11/2026): as telas de Tarefas (lista, edição, concluídas e ação em lote) são compostas com os componentes Ritmo-App existentes (spec/11), sem definição visual nova. A aprovação é por screenshot do emulador antes do merge da fatia.
 
@@ -148,7 +162,7 @@ Q99 (15/11/2026): as telas de Tarefas (lista, edição, concluídas e ação em 
 
 1. Tarefa criada com prazo no passado → aceita, entra direto em "Atrasadas"
 2. Tarefa recorrente concluída **antes** do prazo → a próxima ocorrência é calculada a partir da **data prevista**, não da data de conclusão (senão a série "anda" sozinha)
-3. Tarefa recorrente com prazo passado concluída hoje → próxima calculada da data prevista, com skip das ocorrências vencidas para não gerar cascata; posições puladas consomem `COUNT` (REQ-TAR-005a)
+3. Tarefa recorrente com prazo passado concluída hoje → próxima calculada da data prevista, com skip das ocorrências vencidas para não gerar cascata; posições puladas consomem `COUNT` (REQ-TAR-005a). Q198 (15/11/2026): vencida = data civil anterior a hoje; uma diária às 08:00 de ontem concluída hoje às 10:00 gera a de hoje (mesmo com o horário já passado)
 4. Subtarefa de uma tarefa recorrente → resetam junto com a nova ocorrência (reabertas na sucessora, Q104)
 5. Concluir e desfazer repetidamente → uma única concessão original; quando houver reversão, refazer restaura essa concessão, sem ganho adicional nem novo consumo do teto (REQ-GAM-003a)
 6. 500 tarefas atrasadas → lista virtualizada, ação em lote disponível

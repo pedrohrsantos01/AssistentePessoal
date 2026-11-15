@@ -79,7 +79,7 @@ Editar nome, fuso, hora de início do dia, horário de silêncio, gerenciar perm
 - **Briefing (Q146, Q148):** ordem e ocultação dos cards (`users.briefing_layout`, sincronizado por LWW; card novo entra no fim da parte visível) e briefing matinal (`users.briefing_time`, padrão 07:00; ligado por padrão quando a permissão de notificação já existe; desligável)
 - **Notificações (Q115):** item permanente com o estado da permissão e o caminho para concedê-la; o aviso de permissão negada aparece uma vez por instalação, sem sincronização
 - **Assistente (Q157, Q160):** ver uso de IA do dia; revogar o consentimento de IA; chave própria (BYOK) com escolha de provedor (OpenRouter por padrão), chave e modelo, mostrando só os últimos 4 caracteres da chave e o aviso de que a política de treino passa a ser a da conta do usuário (spec/05 REQ-IA-019)
-- **Privacidade (Q166, Q167):** desligar o Sentry (ligado por padrão) e conceder/revogar telemetria de produto (PostHog)
+- **Privacidade (Q166, Q167):** desligar o Sentry (ligado por padrão) e conceder/revogar telemetria de produto (PostHog). Q218 (15/11/2026): a política de privacidade e os termos (`https://ritmo.phsdev.com/privacidade` e `/termos`) abrem no app via `expo-web-browser`, aqui e antes do cadastro (spec/07 §5)
 
 ## 4. Exclusão e exportação (LGPD)
 
@@ -93,6 +93,8 @@ Editar nome, fuso, hora de início do dia, horário de silêncio, gerenciar perm
 - pessoa apagada no PostHog pela API
 
 Depois, um **job diário** `@Scheduled` apaga fisicamente os dados em até 30 dias. Com backend próprio, esse job é seu: precisa existir, ter teste e ser monitorado pelo detector operacional. Os backups PITR expiram em 30 dias, e a política de privacidade declara esse prazo.
+
+Q220 (15/11/2026): o teste interno da Play é publicado sem este fluxo; nele, a página estática `https://ritmo.phsdev.com/excluir-conta` instrui o pedido de exclusão por e-mail (`privacidade@phsdev.com`, Q219), atendido manualmente. REQ-CTA-011 é obrigatório antes de qualquer faixa fechada ou aberta da Play.
 
 ## 5. Edge cases mapeados
 

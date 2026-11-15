@@ -142,7 +142,7 @@ Cenários acrescentados em R4-Q15: edição anterior no relógio do aparelho ace
 
 Origem: Q107, Q108, Q123, Q124, Q129, Q143, Q146, Q155 e Q160 (G27, G28, G43, G44, G49, G63, G66, G75, G80), aprovadas por Pedro em 15/11/2026. Modelo de dados em [spec/00 §13](00-modelo-de-dados.md#13-incrementos-da-fase-1-após-o-m1--decisões-de-15112026). Cada comando entra com a fatia do seu módulo, nunca antes (CLAUDE.md §1).
 
-**REQ-SYN-020 — Extensão aditiva sem /v2.** Os comandos e kinds abaixo ampliam `/api/v1/sync/push` e `/api/v1/sync/pull` sem quebrar mensagens m1.1 (REQ-SYN-003a). Seguem o padrão dos hábitos: `operation_id`/`client_sequence` idempotentes, recibo por operação, revisão da conta compartilhada pelos efeitos da transação, LWW por campo pela ordem de aceitação (REQ-SYN-010a) e exclusão vence (§4). Um kind essencial desconhecido continua exigindo atualização (REQ-SYN-014); o cursor nunca avança descartando-o. Schemas executáveis de cada comando/kind acompanham a fatia que os introduz.
+**REQ-SYN-020 — Extensão aditiva sem /v2.** Os comandos e kinds abaixo ampliam `/api/v1/sync/push` e `/api/v1/sync/pull` sem quebrar mensagens m1.1 (REQ-SYN-003a). Seguem o padrão dos hábitos: `operation_id`/`client_sequence` idempotentes, recibo por operação, revisão da conta compartilhada pelos efeitos da transação, LWW por campo pela ordem de aceitação (REQ-SYN-010a) e exclusão vence (§4). Um kind essencial desconhecido continua exigindo atualização (REQ-SYN-014); o cursor nunca avança descartando-o. Schemas executáveis de cada comando/kind acompanham a fatia que os introduz. Q206 (15/11/2026): não há protocolo novo; o cabeçalho continua `X-Ritmo-Protocol: m1.1`. O deploy de cada fatia que introduz kinds novos sobe `app_compatibility.min_supported_version`, e builds anteriores recebem `426` (§5.1, REQ-SYN-014) em vez de falhar a validação do pull.
 
 ### 8.1 Comandos de push
 
@@ -150,7 +150,7 @@ Origem: Q107, Q108, Q123, Q124, Q129, Q143, Q146, Q155 e Q160 (G27, G28, G43, G4
 |---|---|
 | `task.create` | Cria tarefa, subtarefa (`parentId`, um nível, sem prazo/XP) ou primeira ocorrência de série recorrente com seus dados de série. `dueDate` XOR `dueAt` (Q94); `tagIds` como conjunto; `reminderEnabled` default `true` (Q113). `createdAt` do cliente; servidor recusa futuro (Q96) |
 | `task.patch` | Só os campos alterados; LWW por campo. `tagIds` substitui o conjunto inteiro (Q108). Qualquer patch limpa `generated_untouched` (Q102). "Só esta" altera somente a ocorrência aberta (Q103) |
-| `task.complete` / `task.uncomplete` | `completedAt` do cliente, recusado se futuro (Q96). Conclusão de ocorrência gera a sucessora na mesma transação (Q102, Q104). Desfazer é rejeitado se a sucessora perdeu `generated_untouched` no servidor (REQ-TAR-005b). Tarefa, série e XP reconciliam juntos |
+| `task.complete` / `task.uncomplete` | `completedAt` do cliente, recusado se futuro (Q96). Conclusão de ocorrência gera a sucessora na mesma transação (Q102, Q104). Desfazer é rejeitado se a sucessora perdeu `generated_untouched` no servidor (REQ-TAR-005b). Tarefa, série e XP reconciliam juntos. Q194 (15/11/2026): `task.complete` de ocorrência leva `successorTaskId` e os IDs das subtarefas copiadas, gerados no cliente (UUID v7); se outro aparelho já gerou aquela posição, o recibo é `reconciled`, a sucessora local é substituída pela canônica e operações pendentes sobre o ID local viram rejeição recuperável (REQ-SYN-017). Q195 (15/11/2026): o desfazer aceito retira a sucessora por `withdrawnAt`, sem tombstone nem `sync_deleted_ids`; refazer a restaura com o mesmo ID e posição |
 | `task.delete` | Enfileirado só depois dos 5 s locais de desfazer; desfazer nesse intervalo cancela sem envio (Q98). Reverte XP se dentro de 24 h de `completedAt`, preserva depois (Q95). Grava tombstone e `sync_deleted_ids` (kind `task`). Na tarefa-pai, exclui as subtarefas em cascata na mesma transação; o desfazer local restaura todas (Q178, 15/11/2026) |
 | `task.skipOccurrence` | "Pular esta": grava `status = skipped` com a posição preservada, sem XP, e gera a próxima (Q106, Q177 (15/11/2026)) |
 | `series.split` | "Esta e as próximas": encerra a série antiga antes da posição atual e cria a nova a partir da ocorrência, com regra editada e COUNT restante (Q103). IDs da nova série vêm do cliente |
@@ -171,8 +171,8 @@ Os nomes `habit.proposeRule`, `habit.addContribution`/`habit.revertContribution`
 
 | Kind | Conteúdo |
 |---|---|
-| `task` | Tarefa/subtarefa/ocorrência, com `tagIds`, `seriesId`, `seriesPosition`, `generatedUntouched`, `reminderEnabled` |
-| `taskSeries` | Regra, âncora, `until`/`count`, `endedAt` |
+| `task` | Tarefa/subtarefa/ocorrência, com `tagIds`, `seriesId`, `seriesPosition`, `generatedUntouched`, `reminderEnabled`, `withdrawnAt` (Q195 (15/11/2026)) |
+| `taskSeries` | Regra, âncora, `until`/`count`, `endedAt` e campos-modelo da sucessora (Q193 (15/11/2026)) |
 | `tag` | Nome e cor |
 | `habitRule` | Versão aceita com `effectiveDayKey` |
 | `habitContribution` | Contribuição com `revertedAt` |

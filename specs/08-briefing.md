@@ -55,7 +55,7 @@ A tabela abaixo descreve o Briefing da Fase 1 completa.
 | **Saudação e data** | sempre no topo | nome, data por extenso, ofensiva global |
 | **Agenda de hoje** | alta se houver evento hoje | até 4 eventos; próximo evento em <1h ganha destaque (spec/12 §4) |
 | **Hábitos de hoje** | alta se houver hábito devido não cumprido | lista marcável direto no card, sem navegar |
-| **Tarefas de hoje** | alta se houver atrasada ou vencendo hoje | até 5 itens, concluíveis direto no card |
+| **Tarefas de hoje** | alta se houver atrasada ou vencendo hoje; baixa quando nada vence (Q205 (15/11/2026)) | até 5 itens, concluíveis direto no card. Q205 (15/11/2026): sempre presente, com o campo de criação rápida, mesmo sem tarefas devidas (REQ-TAR-001) |
 | **Fechamento do dia** | após as 21:00 civis do perfil, só se tudo devido foi cumprido (REQ-BRF-005b) | resumo do dia, XP ganho |
 | **Bom te ver de volta** | ao abrir após ≥ 7 dias lógicos sem registro explícito na conta, derivado dos dados sincronizados, sem campo novo (Q126, Q180 (15/11/2026)) | boas-vindas acolhedoras e o que continua lá; **sem** contagem de dias perdidos (REQ-GAM-019) |
 | **Banner de fuso** | ao voltar ao foreground com fuso do aparelho diferente do perfil (Q137) | ações "Atualizar" e "Manter" (REQ-HAB-011) |
