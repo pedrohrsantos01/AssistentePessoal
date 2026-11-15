@@ -18,13 +18,13 @@
 
 **REQ-AGD-001a — Fluxo de conexão (Q140).** O app abre `expo-web-browser` em `/api/v1/agenda/google/connect`; o backend redireciona ao consentimento do Google; o callback chega em `https://ritmo.phsdev.com/api/v1/agenda/google/callback`; o backend conclui a troca do código e devolve o usuário ao app por `ritmo://agenda/connected`. O parâmetro `state` é assinado e vinculado à sessão que iniciou a conexão; callback com `state` inválido, expirado ou de outra sessão é recusado.
 
-**REQ-AGD-001b — Cifragem do refresh token (Q142).** AES-256-GCM com a chave `RITMO_CALENDAR_TOKEN_KEY`. O valor cifrado carrega prefixo de key id, o que permite rotação preguiçosa: tokens antigos são decifrados pela chave do seu id e recifrados com a chave atual no próximo uso. O mesmo padrão cifra a chave própria de IA (spec/05 REQ-IA-019).
+**REQ-AGD-001b — Cifragem do refresh token (Q142).** AES-256-GCM com a chave `RITMO_CALENDAR_TOKEN_KEY`. O valor cifrado carrega prefixo de key id, o que permite rotação preguiçosa: tokens antigos são decifrados pela chave do seu id e recifrados com a chave atual no próximo uso. O mesmo padrão cifra a chave própria de IA (spec/05 REQ-IA-019), com chave própria `RITMO_AI_CREDENTIAL_KEY` (Q183, 15/11/2026).
 
 **REQ-AGD-001c — Projeto Google Cloud (Q139).** Tela de consentimento do tipo External, publicada "In production" **sem verificação** oficial: o Google mostra o aviso de app não verificado, o uso fica limitado a até 100 usuários e o refresh token não expira pelos 7 dias do modo Testing. Pedro cria o projeto e as credenciais seguindo roteiro preparado pelo agente. A verificação oficial só acontece se o Ritmo virar produto.
 
 **REQ-AGD-002 — Escopos mínimos.** `calendar.readonly` na Fase 1. O escopo de escrita só é solicitado quando a criação de evento pelo assistente for ativada, em consentimento separado. Pedir escopo de escrita antes de precisar é o tipo de coisa que faz o usuário recusar a integração inteira.
 
-[DECISÃO PENDENTE] Gatilho exato do pedido de escopo de escrita (primeira proposta de `create_event`, ativação em Ajustes ou outro) e os estados da conta enquanto o escopo é pedido, recusado ou concedido. Decidir na fatia do assistente, junto de REQ-AGD-012 a 014.
+**REQ-AGD-002a — Pedido do escopo de escrita (Q192, 15/11/2026).** O escopo de escrita é pedido na primeira confirmação de um `create_event`, não em Ajustes nem na conexão. Enquanto o escopo é pedido, o evento local fica `pending`; se for recusado, o evento fica `failed` com as ações "conceder acesso" e "tentar de novo" (REQ-AGD-014); se for concedido, segue para o Google pelo comando `event.create`. A conta continua `active` com `calendar.readonly` em todos esses casos, e os escopos concedidos chegam ao app pelo kind de pull `calendarAccount` (Q181).
 
 **REQ-AGD-003 — Sincronização incremental.** Usar `syncToken` da API do Google. Nunca varrer o calendário inteiro a cada ciclo. Quando o Google invalida o token (erro 410), fazer uma carga completa e obter token novo.
 
@@ -60,7 +60,7 @@ Esta seção é implementada na fatia do assistente (spec/05), não na fatia de 
 
 **REQ-AGD-014** — Se a criação falhar no Google (escopo insuficiente, conta desconectada), o evento local é marcado como falho, com ação de tentar de novo. Nunca some sem avisar.
 
-[DECISÃO PENDENTE] Tipo de comando de sync para criação de evento (ex.: `event.create`) e como o evento `origin = local` pendente convive com o cache somente leitura de REQ-AGD-017a. Decidir na fatia do assistente.
+**REQ-AGD-014a — Comando de sync e cache (Q192, 15/11/2026).** A criação usa o comando de sync `event.create` (spec/06 §8.1). O evento local tem `origin = local` e `sync_status` `pending` ou `failed` (spec/00 §13.4). O cache somente leitura de REQ-AGD-017a aceita `origin = local` só nesses dois estados; criado no Google, o evento passa a ser a linha do cache com o ID canônico. Recusa do escopo ou falha no Google marca `failed`, com "conceder acesso"/"tentar de novo".
 
 ## 6. Relação com Tarefas
 

@@ -45,7 +45,8 @@ Toda tabela de domínio tem:
 | `streak_reminder_time` | time null | default nulo = lembrete de ofensiva desligado; hora local do perfil (Q125, 15/11/2026) |
 | `briefing_layout` | jsonb | lista ordenada `{card, hidden}`; LWW; card novo entra no fim visível (Q146, 15/11/2026) |
 | `briefing_time` | time null | default `07:00`; nulo = briefing matinal desligado (Q148, 15/11/2026) |
-| `ai_consent_at` | timestamptz null | consentimento para envio de conteúdo ao provedor de LLM; pedido no primeiro toque do FAB, revogável em Ajustes (Q157, 15/11/2026) |
+| `ai_consent_at` | timestamptz null | consentimento para envio de conteúdo ao provedor de LLM; pedido no primeiro toque do FAB, revogável em Ajustes (Q157, 15/11/2026). Instante do servidor, via `PUT /api/v1/me/consents` (Q185, 15/11/2026) |
+| `ai_consent_provider` | text null | provedor efetivo consentido, gravado junto de `ai_consent_at`; trocar o provedor efetivo zera os dois (Q184, 15/11/2026) |
 | `analytics_consent_at` | timestamptz null | opt-in de telemetria de produto (REQ-NFR-003); PostHog Cloud UE, revogar apaga a pessoa via API (Q167, 15/11/2026) |
 | `password_hash` | text | bcrypt/argon2. Nunca sai da camada de identity |
 
@@ -98,7 +99,7 @@ Ela impede múltiplas linhas ativas para o mesmo hábito/dia, mas não garante s
 |---|---|---|
 | `title` | text | |
 | `notes` | text null | |
-| `status` | text | `todo` \| `doing` \| `done` \| `canceled` |
+| `status` | text | `todo` \| `doing` \| `done` \| `canceled` \| `skipped` (ocorrência pulada de série, Q177, 15/11/2026) |
 | `priority` | text | `none` \| `low` \| `medium` \| `high` |
 | `due_date` | date null | prazo só com data civil (R4-Q18); preservado ao mudar de fuso (Q94, 15/11/2026) |
 | `due_at` | timestamptz null | instante do prazo com hora. `CHECK (num_nonnulls(due_date, due_at) <= 1)`: no máximo um dos dois (Q94) |
@@ -258,7 +259,7 @@ Todas as linhas privadas de domínio têm `user_id`, isolamento e índices por c
 
 | Tabela proposta | Campos essenciais | Chave e garantia |
 |---|---|---|
-| `users` | `id`, `email`, `password_hash`, `display_name`, `timezone`, `day_start_hour`, `plan`, `onboarded_at`, `analytics_consent_at`, `created_at`, `updated_at`, `deleted_at`, `revision` | PK `id`; unicidade de e-mail conforme normalização a fixar no schema de Identity. Hash nunca sai de Identity. Primeiro marco mantém `plan=free`. Incrementos da Fase 1 acrescentam `streaks_enabled`, `streak_reminder_time`, `briefing_layout`, `briefing_time` e `ai_consent_at` (Q125, Q146, Q148, Q157 — §13.6) |
+| `users` | `id`, `email`, `password_hash`, `display_name`, `timezone`, `day_start_hour`, `plan`, `onboarded_at`, `analytics_consent_at`, `created_at`, `updated_at`, `deleted_at`, `revision` | PK `id`; unicidade de e-mail conforme normalização a fixar no schema de Identity. Hash nunca sai de Identity. Primeiro marco mantém `plan=free`. Incrementos da Fase 1 acrescentam `streaks_enabled`, `streak_reminder_time`, `briefing_layout`, `briefing_time` `ai_consent_at` e `ai_consent_provider` (Q125, Q146, Q148, Q157, Q184 — §13.6) |
 | `identity_sessions` | `id`, `device_id`, `revoke_secret_hash`, `expires_at`, `revoked_at`, `created_at` | Sessão/família de refresh; segredo limitado de revogação não autentica nem permite leitura |
 | `identity_refresh_tokens` | `id`, `session_id`, `token_hash`, `expires_at`, `used_at`, `revoked_at`, `replacement_id` | Hash único; consumir/rotacionar atomicamente, preservar evidência de uso; nunca persistir token em claro |
 | `identity_password_resets` | `id`, `token_hash`, `expires_at`, `used_at` | Token de uso único; validade de uma hora; confirmar invalida outros links abertos da conta e revoga sessões antigas |
@@ -468,7 +469,7 @@ Origem: rodadas de decisão G1–G96 aprovadas por Pedro em 15/11/2026, registra
 
 | Tabela | Campos essenciais | Chave e garantia |
 |---|---|---|
-| `tasks` | `id`, `title`, `notes`, `status` (`todo/doing/done/canceled`), `priority` (`none/low/medium/high`), `due_date date`, `due_at timestamptz`, `parent_id`, `series_id`, `series_position`, `generated_untouched`, `reminder_enabled`, `completed_at`, `sort_order`, `created_at`, `updated_at`, `deleted_at`, `revision` | PK `(user_id,id)`. `CHECK (num_nonnulls(due_date,due_at) <= 1)` (Q94); `due_is_all_day` derivado. `UNIQUE (user_id,series_id,series_position)` sem filtro de exclusão, para posição consumida não ser reaproveitada (Q101). Subtarefa: `parent_id` aponta tarefa sem `parent_id` (um nível), e `CHECK` impede prazo/série em subtarefa (Q108). `created_at`/`completed_at` vêm do cliente; o servidor recusa instantes no futuro (Q96) |
+| `tasks` | `id`, `title`, `notes`, `status` (`todo/doing/done/canceled/skipped`), `priority` (`none/low/medium/high`), `due_date date`, `due_at timestamptz`, `parent_id`, `series_id`, `series_position`, `generated_untouched`, `reminder_enabled`, `completed_at`, `sort_order`, `created_at`, `updated_at`, `deleted_at`, `revision` | PK `(user_id,id)`. `CHECK (num_nonnulls(due_date,due_at) <= 1)` (Q94); `due_is_all_day` derivado. `UNIQUE (user_id,series_id,series_position)` sem filtro de exclusão, para posição consumida não ser reaproveitada (Q101). Subtarefa: `parent_id` aponta tarefa sem `parent_id` (um nível), e `CHECK` impede prazo/série em subtarefa (Q108). `created_at`/`completed_at` vêm do cliente; o servidor recusa instantes no futuro (Q96) |
 | `task_series` | `id`, `rrule`, `anchor_date date`, `until_date date null`, `count int null`, `ended_at timestamptz null`, `created_at`, `updated_at`, `deleted_at`, `revision` | PK `(user_id,id)`; no máximo um entre `until_date` e `count`. COUNT compara com `series_position`, inclusive posições puladas (REQ-TAR-005a). Recorrência sem prazo ancora em hoje, só data (Q105). "Esta e as próximas" encerra a série antiga antes da posição atual e cria nova série a partir da ocorrência, com a regra editada e o COUNT restante (Q103). "Excluir a série" grava `ended_at` e preserva as ocorrências concluídas (Q106) |
 | `tags` | `id`, `name`, `color`, `created_at`, `updated_at`, `deleted_at`, `revision` | PK `(user_id,id)`; entidade própria (Q108) |
 | `task_tags` | `task_id`, `tag_id` | PK `(user_id,task_id,tag_id)`; FKs compostas. No protocolo é o campo-conjunto `tagIds` da tarefa, LWW do conjunto inteiro (Q108). Exclusão de etiqueta remove suas associações na mesma transação (exclusão vence) |
@@ -477,9 +478,9 @@ Regras de geração (Q102, Q104): concluir uma ocorrência gera a sucessora na m
 
 XP de tarefa (Q95): `xp_events.source_type = task_completion`, `module = tasks`. Excluir ou cancelar tarefa concluída reverte o XP se dentro de 24 h de `completed_at`; depois disso preserva. `canceled` nunca concede XP. Subtarefas não geram XP.
 
-[DECISÃO PENDENTE] Representação da ocorrência pulada (Q106): status `canceled`, tombstone com posição preservada ou marca própria. A escolha afeta o pull e a contagem de concluídas.
+Ocorrência pulada (Q106, Q177 (15/11/2026)): `tasks.status = 'skipped'`, com a posição na série preservada. Não conta como concluída, não aparece em "Concluídas" e não concede XP.
 
-[DECISÃO PENDENTE] Efeito de `task.delete` da tarefa-pai sobre subtarefas abertas (exclusão em cascata ou bloqueio).
+Exclusão da tarefa-pai (Q178 (15/11/2026)): `task.delete` da tarefa-pai exclui as subtarefas em cascata, na mesma transação. A confirmação informa "e N subtarefas" e o desfazer de 5 s restaura a tarefa-pai e todas as subtarefas.
 
 ### 13.2 Hábitos ampliados
 
@@ -494,7 +495,7 @@ Hábito negativo (Q133): o registro do dia tem estado `resisted` (10 XP) ou `rel
 
 `times_per_week` (Q132): extras após a cota não geram XP e nunca contam como folga. Fuso (Q137): "Manter" no banner preserva o fuso do perfil e só afeta registros futuros; `effective_day_key` já gravado não muda.
 
-[DECISÃO PENDENTE] Onde fica a marca "Manter fuso" de Q137 (por conta sincronizada ou por instalação) e qual fuso ela registra.
+Marca "Manter fuso" (Q179 (15/11/2026)): fica por instalação, no armazenamento local do aparelho, e guarda o fuso recusado. Não é sincronizada nem cria coluna no servidor. O banner volta quando o aparelho mudar para outro fuso diferente do recusado.
 
 ### 13.3 Gamificação
 
@@ -510,7 +511,7 @@ Catálogo inicial (Q122), `code` estável no seed: primeira semana (50); ofensiv
 
 Preferências do perfil (Q125): `users.streaks_enabled` (default `true`) e `users.streak_reminder_time` (default nulo = desligado), sincronizadas por patch de perfil.
 
-[DECISÃO PENDENTE] Onde fica o instante da última abertura usado no card "Bom te ver de volta" (≥ 7 dias, Q126): por instalação ou por conta.
+Card "Bom te ver de volta" (Q126, Q180 (15/11/2026)): aparece após ≥ 7 dias lógicos sem registro explícito na conta. O critério é derivado dos dados sincronizados, sem campo novo e sem instante de última abertura.
 
 ### 13.4 Agenda
 
@@ -520,13 +521,13 @@ Substitui a tabela de `specs/12-agenda.md` §7 como fonte do schema (Q143). Toda
 |---|---|---|
 | `calendar_accounts` | `id`, `provider` (`google`), `external_account_id`, `refresh_token_ciphertext bytea`, `scopes text[]`, `status` (`active/disconnected/error`), `sync_token`, `watch_channel_id`, `watch_channel_token_hash bytea`, `watch_expires_at`, `created_at`, `updated_at`, `deleted_at` | PK `(user_id,id)`; `UNIQUE (user_id,provider,external_account_id)`. Refresh token em AES-256-GCM com chave `RITMO_CALENDAR_TOKEN_KEY` e prefixo de key id para rotação preguiçosa (Q142). Segredo do canal guardado só como hash, validado contra `X-Goog-Channel-Token` (Q141). Privada do servidor: nunca entra no pull |
 | `calendars` | `id`, `account_id`, `external_id`, `name`, `color`, `is_primary`, `is_selected`, `revision` | PK `(user_id,id)`; `UNIQUE (user_id,account_id,external_id)`. Ao conectar, só o primário fica selecionado (Q138). `is_selected` muda pelo comando `calendar.select`, LWW |
-| `calendar_events` | `id`, `calendar_id`, `external_id`, `title`, `description`, `location`, `starts_at`, `ends_at`, `is_all_day`, `timezone`, `status` (`confirmed/tentative/cancelled`), `recurring_event_id`, `revision` | PK `(user_id,id)`; `UNIQUE (user_id,calendar_id,external_id)`. Cache do Google, não fonte da verdade (REQ-AGD-017). Pull só na janela −30/+90 dias; no SQLite é cache somente leitura (Q143). "Hoje" e horários de eventos usam o fuso do aparelho (Q144) |
+| `calendar_events` | `id`, `calendar_id`, `external_id`, `title`, `description`, `location`, `starts_at`, `ends_at`, `is_all_day`, `timezone`, `status` (`confirmed/tentative/cancelled`), `recurring_event_id`, `origin` (`google/local`), `sync_status` (`pending/failed` null, Q192), `revision` | PK `(user_id,id)`; `UNIQUE (user_id,calendar_id,external_id)`. Cache do Google, não fonte da verdade (REQ-AGD-017). Pull só na janela −30/+90 dias; no SQLite é cache somente leitura (Q143). "Hoje" e horários de eventos usam o fuso do aparelho (Q144) |
 
 Fluxo de conexão (Q140): `state` assinado e vinculado à sessão; não exige tabela própria. Exclusão de conta revoga o token Google (Q169).
 
-[DECISÃO PENDENTE] Eventos `origin = local`, `sync_status` e comando `event.create`/tool `create_event` (escopo de escrita; item 7 de Agenda no inventário de lacunas): não decididos em 15/11/2026; as colunas ficam fora até a decisão.
+Criação de evento pelo assistente (Q192 (15/11/2026)): `calendar_events` ganha `origin` (`google/local`, default `google`) e `sync_status` (`pending/failed`, nulo para `origin = google`). A tool `create_event` gera, após confirmação, um evento local com `origin = local` e `sync_status = pending`, enviado pelo comando de sync `event.create`. O escopo de escrita é pedido na primeira confirmação. Recusa do escopo ou falha no Google marca `sync_status = failed`, com as ações "conceder acesso" e "tentar de novo". O cache somente leitura (REQ-AGD-017a) aceita `origin = local` só nesses dois estados; após a criação no Google, o evento passa a ser a linha do cache com `origin = google`.
 
-[DECISÃO PENDENTE] Como o app conhece o estado da conexão Google (`status` de `calendar_accounts`) sem receber tokens: kind de pull sem segredos ou endpoint online.
+Estado da conexão Google (Q181 (15/11/2026)): kind de pull `calendarAccount`, sem segredos, com `id`, `provider`, `status`, e-mail exibido e `scopes`. Tokens, `sync_token` e dados do canal de watch continuam fora do pull.
 
 ### 13.5 Assistente
 
@@ -538,15 +539,15 @@ Fluxo de conexão (Q140): `state` assinado e vinculado à sessão; não exige ta
 
 Consentimento (Q157, Q164): `users.ai_consent_at`; o consentimento mostra o provedor efetivo e é refeito ao trocar de provedor.
 
-[DECISÃO PENDENTE] Representação do provedor consentido (ex.: coluna junto de `ai_consent_at`) necessária para exigir novo consentimento ao trocar de provedor (Q164).
+Provedor consentido (Q184 (15/11/2026)): `users.ai_consent_provider text null`, gravado junto de `ai_consent_at`. Trocar o provedor efetivo zera os dois campos, o que exige novo consentimento. Registro e revogação seguem `PUT /api/v1/me/consents` (Q185, spec/06 §8).
 
-[DECISÃO PENDENTE] Dia de referência de `ai_usage_quota.period_day_key` para o limite de 50/dia: dia lógico do perfil ou dia UTC.
+Dia de referência da cota (Q182 (15/11/2026)): `ai_usage_quota.period_day_key` usa o dia lógico do perfil (fuso e início de dia de `users`), não o dia UTC.
 
-[DECISÃO PENDENTE] Chave de cifragem da BYOK: reutilizar `RITMO_CALENDAR_TOKEN_KEY` ou chave própria no mesmo padrão (Q160 diz "padrão G62").
+Chave de cifragem da BYOK (Q183 (15/11/2026)): chave própria `RITMO_AI_CREDENTIAL_KEY`, em AES-GCM com prefixo de key id no padrão de Q142. Não reutiliza `RITMO_CALENDAR_TOKEN_KEY`.
 
 ### 13.6 Perfil e briefing
 
-`users` ganha `streak_reminder_time time null` (Q125), `briefing_layout jsonb` (lista ordenada `{card, hidden}`, LWW, card novo entra no fim visível, Q146) e `briefing_time time null` (default `07:00`, nulo = desligado; ligado por padrão quando a permissão já existe, Q148). `streaks_enabled` e `ai_consent_at` passam a constar em §12.2. Todos com default, conforme REQ-SYN-014, e expostos no perfil público do pull, exceto credenciais. O texto da manchete matinal é calculado no aparelho a cada abertura/sync e não é persistido no servidor.
+`users` ganha `streak_reminder_time time null` (Q125), `briefing_layout jsonb` (lista ordenada `{card, hidden}`, LWW, card novo entra no fim visível, Q146) e `briefing_time time null` (default `07:00`, nulo = desligado; ligado por padrão quando a permissão já existe, Q148). `streaks_enabled`, `ai_consent_at` e `ai_consent_provider` (Q184) passam a constar em §12.2. Todos com default, conforme REQ-SYN-014, e expostos no perfil público do pull, exceto credenciais. O texto da manchete matinal é calculado no aparelho a cada abertura/sync e não é persistido no servidor.
 
 ### 13.7 Representações somente locais (cliente)
 

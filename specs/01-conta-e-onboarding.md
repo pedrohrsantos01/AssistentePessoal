@@ -58,19 +58,18 @@ Teto de **5 telas**, conforme REQ-CTA-010. A sequência abaixo corresponde às c
 2. **Fuso e início do dia** — detectado automaticamente, apenas confirmar. Grava `timezone` e `day_start_hour`
 3. **Primeiros hábitos** — escolher de 1 a 3 de uma lista sugerida ou criar o próprio. **Pular é permitido e visível**
 4. **Agenda** — conectar o Google Calendar, com explicação do que será lido. **Pular é permitido e visível**; o módulo fica inativo até ser conectado (spec/12)
-5. **Permissões** — notificação e microfone, pedidas com explicação de valor antes do diálogo do sistema. Negar não bloqueia nada
 
-[DECISÃO PENDENTE] Q115 define que a permissão de notificação é pedida ao configurar o primeiro lembrete; falta decidir se a tela 5 continua pedindo notificação (e microfone) ou se ambas passam a ser pedidas no primeiro uso, o que liberaria a tela.
+**Permissões fora do onboarding (Q115, Q190 (15/11/2026)).** O onboarding não pede nenhuma permissão do sistema. A notificação é pedida ao configurar o primeiro lembrete (inclusive ao salvar a primeira tarefa com prazo, spec/03, Q191) e o microfone no primeiro uso de voz, ambos com explicação de valor antes do diálogo do sistema. Negar não bloqueia nada. A antiga tela 5 (Permissões) existia só para esses pedidos e foi removida.
 
-**REQ-CTA-007 — Consentimentos fora do onboarding (Q157, Q167; 15/11/2026).** Os consentimentos **não** são pedidos no onboarding. O de IA (`ai_consent_at`) aparece no primeiro toque do FAB, mostrando o provedor efetivo, e é refeito ao trocar de provedor (spec/05 REQ-IA-013). O de telemetria (`analytics_consent_at`) aparece como card não bloqueante no Briefing a partir do 2º dia (spec/07 REQ-NFR-003). Ambos são separados entre si e das permissões do sistema, em linguagem simples, e revogáveis em Ajustes. Recusar qualquer um não bloqueia o app.
+**REQ-CTA-007 — Consentimentos fora do onboarding (Q157, Q167; 15/11/2026).** Os consentimentos **não** são pedidos no onboarding. O de IA (`ai_consent_at`) aparece no primeiro toque do FAB, mostrando o provedor efetivo, e é refeito ao trocar de provedor (spec/05 REQ-IA-013). O de telemetria (`analytics_consent_at`) aparece como card não bloqueante no Briefing a partir do 2º dia lógico distinto com o app aberto (spec/07 REQ-NFR-003, Q188). Ambos são separados entre si e das permissões do sistema, em linguagem simples, e revogáveis em Ajustes. Recusar qualquer um não bloqueia o app.
 
-> O onboarding agora tem 5 telas. Esse é o teto (REQ-CTA-010). Módulo novo não ganha tela de onboarding: ganha configuração posterior.
+> O onboarding agora tem 4 telas (Q190 removeu a de permissões). O teto continua 5 (REQ-CTA-010). Módulo novo não ganha tela de onboarding: ganha configuração posterior.
 
 **REQ-CTA-008** — Onboarding é retomável: fechar o app no meio volta no mesmo ponto.
 
 **REQ-CTA-009** — Após o onboarding, o **Briefing** (spec/08) **nunca** está vazio: se o usuário pulou a tela 3, mostra-se card de boas-vindas com ações sugeridas, não uma lista em branco.
 
-**REQ-CTA-010 — Teto de 5 telas no onboarding.** Já atingido. O módulo Notícias (Fase 2A) **não** ganha tela: a seleção de temas de `specs/09-noticias.md` §2 acontece na primeira abertura do módulo, não no onboarding.
+**REQ-CTA-010 — Teto de 5 telas no onboarding.** A sequência atual usa 4 (Q190, 15/11/2026); a folga não é reservada a módulo novo. O módulo Notícias (Fase 2A) **não** ganha tela: a seleção de temas de `specs/09-noticias.md` §2 acontece na primeira abertura do módulo, não no onboarding.
 
 ## 3. Perfil e configurações
 

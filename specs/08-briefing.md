@@ -57,9 +57,9 @@ A tabela abaixo descreve o Briefing da Fase 1 completa.
 | **Hábitos de hoje** | alta se houver hábito devido não cumprido | lista marcável direto no card, sem navegar |
 | **Tarefas de hoje** | alta se houver atrasada ou vencendo hoje | até 5 itens, concluíveis direto no card |
 | **Fechamento do dia** | após as 21:00 civis do perfil, só se tudo devido foi cumprido (REQ-BRF-005b) | resumo do dia, XP ganho |
-| **Bom te ver de volta** | ao abrir após ≥ 7 dias sem abrir o app (Q126) | boas-vindas acolhedoras e o que continua lá; **sem** contagem de dias perdidos (REQ-GAM-019) |
+| **Bom te ver de volta** | ao abrir após ≥ 7 dias lógicos sem registro explícito na conta, derivado dos dados sincronizados, sem campo novo (Q126, Q180 (15/11/2026)) | boas-vindas acolhedoras e o que continua lá; **sem** contagem de dias perdidos (REQ-GAM-019) |
 | **Banner de fuso** | ao voltar ao foreground com fuso do aparelho diferente do perfil (Q137) | ações "Atualizar" e "Manter" (REQ-HAB-011) |
-| **Consentimento de analytics** | a partir do 2º dia de uso, enquanto não respondido (Q167) | pedido de opt-in do PostHog, não bloqueante; o controle permanente fica em Ajustes |
+| **Consentimento de analytics** | a partir do 2º dia lógico distinto com o app aberto, enquanto não respondido; "Agora não" o traz de volta uma única vez após 30 dias, depois só em Ajustes (Q167, Q188 (15/11/2026)) | pedido de opt-in do PostHog, não bloqueante; o controle permanente fica em Ajustes |
 
 **REQ-BRF-005** — Hábito e tarefa são acionáveis **dentro do card**. Se o usuário precisa navegar para marcar, o Briefing falhou.
 
@@ -69,7 +69,7 @@ A tabela abaixo descreve o Briefing da Fase 1 completa.
 
 **REQ-BRF-005c — Retorno, fuso e consentimento.**
 - Q126: o card "Bom te ver de volta" substitui qualquer tela de retorno; não mostra quantos dias o usuário ficou fora
-- Q137: "Manter" silencia o banner de fuso até uma nova mudança de fuso do aparelho; a troca afeta só registros futuros
+- Q137: "Manter" silencia o banner de fuso até uma nova mudança de fuso do aparelho; a troca afeta só registros futuros. A marca é por instalação e guarda o fuso recusado; o banner volta quando o aparelho mudar para outro fuso (Q179, 15/11/2026)
 - Q167: o card de consentimento de analytics não aparece no primeiro dia e não impede o uso dos demais cards; revogar em Ajustes apaga a pessoa no PostHog (spec/07)
 
 ## 4. Cards da Fase 2 (planejados, não implementar agora)

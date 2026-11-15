@@ -123,7 +123,7 @@ Por padrão, cabeçalhos de IP encaminhado não são confiáveis: a origem é o 
 
 **Cloudflare na borda (Q174, 15/11/2026).** A API lê `CF-Connecting-IP` **somente** quando o peer TCP pertence às faixas oficiais publicadas pela Cloudflare; de qualquer outro peer, o cabeçalho é ignorado e vale a regra acima. `RITMO_TRUSTED_PROXY_PEERS` continua existindo para o Traefik. Teste de spoofing obrigatório: `CF-Connecting-IP` forjado vindo de peer fora das faixas não altera a identidade usada pelo rate limit.
 
-[DECISÃO PENDENTE] Como a lista de faixas da Cloudflare é obtida e atualizada (embutida no build, configuração por ambiente ou atualização periódica).
+**Faixas da Cloudflare (Q186, 15/11/2026).** A lista vem da configuração por ambiente `RITMO_CLOUDFLARE_RANGES`, a mesma lista usada pelo `cf-origin-lock`. Um check semanal compara a lista configurada com `cloudflare.com/ips` e alerta divergência, sem atualizar a configuração automaticamente.
 
 ## 5. LGPD
 
@@ -136,20 +136,20 @@ O app trata **dado pessoal** e, com a Fase 2, passará a tratar **dado sensível
 | Acesso e portabilidade | Exportação `ritmo-export-v1` em JSON gerada no servidor, formato em `docs/export-v1.md` (REQ-CTA-012, Q168) |
 | Eliminação | Exclusão de conta no app com efeitos imediatos e job diário `@Scheduled` de exclusão física em até 30 dias, monitorado pelo detector; backups PITR expiram em 30 dias, o que a política declara (REQ-CTA-011, Q169). Com backend próprio, o job é responsabilidade sua: precisa ter teste e monitoramento |
 | Transparência | Política de privacidade e termos em pt-BR, em linguagem simples, estáticos em `https://ritmo.phsdev.com/privacidade` e `/termos`, acessíveis dentro do app e antes do cadastro. Texto cobre o que está publicado e é revisado a cada fatia com subprocessador novo; o agente redige e Pedro aprova (Q92) |
-| Subprocessadores | Listar explicitamente, com país de processamento: provedor de VPS e demais fornecedores de infraestrutura efetivamente usados; Google (Calendar); **todos os provedores de IA possíveis** — Anthropic, OpenAI, DeepSeek (China, com aviso explícito) e OpenRouter com os provedores para os quais roteia (spec/05 REQ-IA-021, Q164); Sentry (UE); PostHog (UE). Com chave própria, o provedor é contratado pelo usuário e a política de treino é a da conta dele (Q171) |
+| Subprocessadores | Listar explicitamente, com país de processamento: provedor de VPS e demais fornecedores de infraestrutura efetivamente usados; Google (Calendar e, quando o aparelho não tem modelo de fala pt-BR, reconhecimento de voz online, Q187); **todos os provedores de IA possíveis** — Anthropic, OpenAI, DeepSeek (China, com aviso explícito) e OpenRouter com os provedores para os quais roteia (spec/05 REQ-IA-021, Q164); Sentry (UE); PostHog (UE). Com chave própria, o provedor é contratado pelo usuário e a política de treino é a da conta dele (Q171) |
 | Transferência internacional | Declarada, já que provedores de IA, Sentry, PostHog e parte da infraestrutura processam fora do Brasil |
 | Incidente | Plano escrito de resposta e comunicação à ANPD e ao titular em `docs/ops/plano-de-incidente.md`; o agente redige e Pedro aprova (Q172) |
 | Menores | O app **não** é destinado a menores de 18 anos no v1; declarado nos termos |
 
 **REQ-NFR-001** — Nenhum dado do usuário é usado para treinar modelo, nosso ou de terceiro. Isso é declarado na política e verificado na configuração de cada provedor do servidor (opt-out de treinamento; OpenRouter com `data_collection: "deny"`). Com chave própria (BYOK), a política de treino é a da conta do usuário no provedor; isso é avisado na tela BYOK e declarado na política (Q171).
 
-[DECISÃO PENDENTE] Se o reconhecimento de fala nativo do Android (spec/05 REQ-IA-009) envia áudio a serviço do Google no aparelho de referência e, nesse caso, como a política o declara.
+**Reconhecimento de fala (Q187, 15/11/2026).** O app usa reconhecimento no aparelho (`requiresOnDeviceRecognition`) quando há modelo pt-BR instalado; nesse caso o áudio não sai do aparelho. Sem esse modelo, usa o reconhecimento online do Google, e a política declara o Google como possível subprocessador de voz (spec/05 REQ-IA-009).
 
 **REQ-NFR-002** — Analytics não recebe conteúdo, apenas eventos e metadados.
 
-**REQ-NFR-003 — Consentimento de analytics (Q167, 15/11/2026).** Telemetria de produto (PostHog) exige **opt-in explícito**, com recusa possível e sem penalidade. O pedido **não** fica no onboarding: aparece como card não bloqueante no Briefing a partir do 2º dia de uso, e o controle permanente fica em Ajustes. Registrar em `users.analytics_consent_at`. Revogar apaga a pessoa no PostHog pela API. Crash reporting (Sentry) roda sob legítimo interesse por ser essencial à segurança do serviço, é declarado na política, ligado por padrão e desligável em Ajustes (Q166). Sem consentimento, **nenhum** evento de produto é enviado — nem anonimizado.
+**REQ-NFR-003 — Consentimento de analytics (Q167, 15/11/2026).** Telemetria de produto (PostHog) exige **opt-in explícito**, com recusa possível e sem penalidade. O pedido **não** fica no onboarding: aparece como card não bloqueante no Briefing a partir do 2º dia lógico distinto com o app aberto, e o controle permanente fica em Ajustes. Registrar em `users.analytics_consent_at`. Revogar apaga a pessoa no PostHog pela API. Crash reporting (Sentry) roda sob legítimo interesse por ser essencial à segurança do serviço, é declarado na política, ligado por padrão e desligável em Ajustes (Q166). Sem consentimento, **nenhum** evento de produto é enviado — nem anonimizado.
 
-[DECISÃO PENDENTE] Definição de "2º dia" para o card (dia lógico do perfil ou dia civil) e se o card volta após ser dispensado sem resposta.
+**Card de analytics (Q188, 15/11/2026).** "2º dia" é o 2º dia lógico distinto do perfil em que o app foi aberto. Dispensar com "Agora não" faz o card voltar uma única vez após 30 dias; depois disso, o consentimento fica só em Ajustes.
 
 ## 6. Acessibilidade
 

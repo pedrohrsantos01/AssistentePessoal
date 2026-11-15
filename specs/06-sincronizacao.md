@@ -151,8 +151,8 @@ Origem: Q107, Q108, Q123, Q124, Q129, Q143, Q146, Q155 e Q160 (G27, G28, G43, G4
 | `task.create` | Cria tarefa, subtarefa (`parentId`, um nível, sem prazo/XP) ou primeira ocorrência de série recorrente com seus dados de série. `dueDate` XOR `dueAt` (Q94); `tagIds` como conjunto; `reminderEnabled` default `true` (Q113). `createdAt` do cliente; servidor recusa futuro (Q96) |
 | `task.patch` | Só os campos alterados; LWW por campo. `tagIds` substitui o conjunto inteiro (Q108). Qualquer patch limpa `generated_untouched` (Q102). "Só esta" altera somente a ocorrência aberta (Q103) |
 | `task.complete` / `task.uncomplete` | `completedAt` do cliente, recusado se futuro (Q96). Conclusão de ocorrência gera a sucessora na mesma transação (Q102, Q104). Desfazer é rejeitado se a sucessora perdeu `generated_untouched` no servidor (REQ-TAR-005b). Tarefa, série e XP reconciliam juntos |
-| `task.delete` | Enfileirado só depois dos 5 s locais de desfazer; desfazer nesse intervalo cancela sem envio (Q98). Reverte XP se dentro de 24 h de `completedAt`, preserva depois (Q95). Grava tombstone e `sync_deleted_ids` (kind `task`) |
-| `task.skipOccurrence` | "Pular esta": consome a posição sem XP e gera a próxima (Q106) |
+| `task.delete` | Enfileirado só depois dos 5 s locais de desfazer; desfazer nesse intervalo cancela sem envio (Q98). Reverte XP se dentro de 24 h de `completedAt`, preserva depois (Q95). Grava tombstone e `sync_deleted_ids` (kind `task`). Na tarefa-pai, exclui as subtarefas em cascata na mesma transação; o desfazer local restaura todas (Q178, 15/11/2026) |
+| `task.skipOccurrence` | "Pular esta": grava `status = skipped` com a posição preservada, sem XP, e gera a próxima (Q106, Q177 (15/11/2026)) |
 | `series.split` | "Esta e as próximas": encerra a série antiga antes da posição atual e cria a nova a partir da ocorrência, com regra editada e COUNT restante (Q103). IDs da nova série vêm do cliente |
 | `series.end` | "Excluir a série": grava `ended_at`; concluídas preservadas (Q106) |
 | `tag.create` / `tag.patch` / `tag.delete` | Entidade própria (Q108). `tag.delete` remove a etiqueta dos conjuntos das tarefas na mesma transação e grava `sync_deleted_ids` (kind `tag`) |
@@ -161,6 +161,7 @@ Origem: Q107, Q108, Q123, Q124, Q129, Q143, Q146, Q155 e Q160 (G27, G28, G43, G4
 | `habit.patchMetadata` (ampliado) | Acrescenta `reminderTimes` (até 3, LWW, Q112) e arquivamento/reativação por `archivedAt` (Q134) |
 | Registro de hábito negativo | `resisted`/`relapse` exclusivos no dia; vale a última ação aceita (Q133) |
 | `calendar.select` | Seleciona/desmarca calendário; LWW de `is_selected` (Q143) |
+| `event.create` | Cria no Google o evento confirmado pela tool `create_event`. O app grava antes o evento local com `origin = local` e `syncStatus = pending`; recusa do escopo de escrita ou falha marca `failed`, com "conceder acesso"/"tentar de novo" (Q192 (15/11/2026)) |
 | `assistantAction.report` | Desfecho da ação gravada pelo servidor no `/interpret` (confirmada, rejeitada, executada, desfeita). Desfazer é o comando de domínio inverso, enfileirado à parte (Q155) |
 | `profile.patch` (ampliado) | Preferências LWW por campo: `streaksEnabled`, `streakReminderTime` (Q125), `briefingLayout` (lista inteira, Q146), `briefingTime` (Q148) |
 
@@ -179,11 +180,12 @@ Os nomes `habit.proposeRule`, `habit.addContribution`/`habit.revertContribution`
 | `streakProtection` | Dia protegido e `releasedAt`, calculados pelo servidor (Q123) |
 | `achievement` | Conquista concedida (`code`, `unlockedAt`, `dayKey`) com seu XP em `xpGrant` (Q124) |
 | `calendar` | Calendário com `isSelected`; sem tokens |
-| `calendarEvent` | Evento da janela −30/+90 dias; no SQLite é cache somente leitura (Q143) |
+| `calendarEvent` | Evento da janela −30/+90 dias; no SQLite é cache somente leitura (Q143), que aceita `origin = local` só nos estados `pending`/`failed` (Q192 (15/11/2026)) |
+| `calendarAccount` | Estado da conexão Google sem segredos: `id`, `provider`, `status`, e-mail exibido e `scopes` (Q181 (15/11/2026)) |
 
 `profile` passa a carregar os campos de preferência de spec/00 §13.6. `sync_deleted_ids` passa a aceitar `entity_kind` `task` e `tag`, além de `habit` (Q107); a ampliação do `CHECK` da V1 exige migration nova.
 
-**Nunca entram no pull, no feed ou em snapshot:** `assistant_actions` e `ai_usage_quota` (Q155, Q156); `ai_provider_credentials`, inclusive a chave BYOK, que só volta como últimos 4 dígitos por endpoint próprio (Q160); `calendar_accounts` com refresh token e hash do canal (Q142, Q143). Chave BYOK e tokens OAuth também nunca trafegam em envelopes de push: usam endpoints online próprios.
+**Nunca entram no pull, no feed ou em snapshot:** `assistant_actions` e `ai_usage_quota` (Q155, Q156); `ai_provider_credentials`, inclusive a chave BYOK, que só volta como últimos 4 dígitos por endpoint próprio (Q160); `calendar_accounts` com refresh token, `sync_token` e hash do canal (Q142, Q143); dessa tabela só a projeção sem segredos do kind `calendarAccount` entra no pull (Q181). Chave BYOK e tokens OAuth também nunca trafegam em envelopes de push: usam endpoints online próprios.
 
 ### 8.3 Autoridade e conflitos
 
@@ -192,7 +194,7 @@ Os nomes `habit.proposeRule`, `habit.addContribution`/`habit.revertContribution`
 - Conquistas: avaliadas localmente e celebradas na hora; o servidor reavalia e concede XP idempotente por `UNIQUE (user_id, code)`. Nunca revogadas; sem confirmação ficam "pendentes" sem XP (Q124).
 - Regras de hábito: proposta offline não é vigente até a aceitação (§1, REQ-HAB-007b); `effective_day_key` imutável (Q129).
 
-[DECISÃO PENDENTE] Canal de registro e revogação de `ai_consent_at`/`analytics_consent_at` (comando de sync ou endpoint online) e o relógio usado no instante do consentimento.
+Consentimentos (Q185 (15/11/2026)): `ai_consent_at`/`ai_consent_provider` e `analytics_consent_at` são registrados e revogados pelo endpoint online `PUT /api/v1/me/consents`, não por comando de sync. O instante gravado é o horário do servidor. A revogação feita offline vale localmente na hora (nada é enviado ao provedor ou ao PostHog) e é registrada no servidor ao voltar a rede.
 
 ## Evidência nativa Android — 30/09/2026
 

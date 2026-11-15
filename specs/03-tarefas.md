@@ -59,6 +59,7 @@ Suporte a subconjunto de RRULE: `FREQ=DAILY|WEEKLY|MONTHLY`, `INTERVAL`, `BYDAY`
 - Q105 (15/11/2026): recorrência criada em tarefa sem prazo ancora em hoje (só data); a âncora é editável no formulário
 - Editar uma ocorrência pergunta: "só esta" ou "esta e as próximas". Q103 (15/11/2026): "só esta" altera apenas a ocorrência aberta. "Esta e as próximas" **divide a série**: a série antiga é encerrada antes da posição atual; uma nova série começa nessa ocorrência com a regra editada e o `COUNT` restante
 - Q106 (15/11/2026): excluir uma ocorrência recorrente oferece duas opções: **"Pular esta"** consome a posição sem XP e gera a próxima; **"Excluir a série"** encerra a série
+- Q177 (15/11/2026): a ocorrência pulada fica com `status = skipped` e a posição preservada; não conta como concluída, não aparece em "Concluídas" e não gera XP
 - Excluir a série exige confirmação explícita e informa quantas ocorrências concluídas serão preservadas no histórico
 - Ocorrência não concluída **não** acumula: se o usuário some por 10 dias numa tarefa diária, ele volta e encontra **uma** ocorrência atrasada, não dez
 - `FREQ=MONTHLY;BYMONTHDAY=31` em fevereiro cai no **último dia do mês**, nunca pula o mês
@@ -92,6 +93,8 @@ O teste de concorrência deve cobrir desfazer a anterior enquanto outro aparelho
 Um nível apenas. Progresso da pai mostra "2/5". Subtarefa não tem prazo próprio nem gera XP individual (evita farming).
 
 Q108 (15/11/2026): subtarefa é uma linha de `tasks` com `parent_id` apontando para a pai (um nível, sem prazo, sem XP e sem lembrete — Q113).
+
+Q178 (15/11/2026): excluir a tarefa-pai exclui as subtarefas em cascata. A confirmação informa "e N subtarefas", e o desfazer de 5 s restaura a pai e todas as subtarefas.
 
 ### REQ-TAR-008a — Expressão matemática no texto
 Expressão entre `=` no título é avaliada e o resultado exibido ao lado: "comprar tinta =3*89,90" mostra 269,70.
@@ -128,7 +131,7 @@ Mesmas regras gerais do REQ-HAB-008 (orçamento global de 64 pendentes, reagenda
 - Q110 (15/11/2026): o teto global de 64 é mantido; repartido em 40 para hábitos e 24 para tarefas, com empréstimo da sobra de uma cota para a outra. Entre tarefas, agendar por proximidade do prazo, com desempate por prioridade
 - Ação rápida "concluir" pela notificação: conforme a spike REQ-HAB-008b redefinida para Android (Q109); se falhar, a ação abre o app e registra a conclusão na abertura
 - O silêncio noturno (REQ-GAM-021) não se aplica a lembretes de tarefa (Q116)
-- [DECISÃO PENDENTE] Q115 pede a permissão de notificação "ao configurar o primeiro lembrete". Como o lembrete de tarefa é ligado por padrão, falta definir se salvar a primeira tarefa com prazo conta como esse momento
+- Q191 (15/11/2026): como o lembrete de tarefa é ligado por padrão, salvar a primeira tarefa com prazo conta como "configurar o primeiro lembrete" de Q115. Antes do diálogo do sistema, o app mostra um sheet explicativo do valor da notificação. Negar não bloqueia o salvamento da tarefa
 
 ## 2. Estados de tela
 

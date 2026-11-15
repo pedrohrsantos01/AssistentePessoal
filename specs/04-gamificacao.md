@@ -122,7 +122,7 @@ Catálogo estático versionado em `src/features/gamification/achievements.ts`, c
 
 | Conquista | Critério | XP |
 |---|---|---|
-| Primeira semana | [DECISÃO PENDENTE] critério exato | 50 |
+| Primeira semana | 7 dias lógicos distintos com registro explícito desde a criação da conta, não necessariamente consecutivos (Q189, 15/11/2026) | 50 |
 | Ofensiva global de 7 dias | 7 dias na ofensiva global (REQ-GAM-010) | 50 |
 | Ofensiva global de 30 dias | 30 dias na ofensiva global | 200 |
 | Ofensiva global de 100 dias | 100 dias na ofensiva global | 500 |
@@ -142,7 +142,7 @@ Gamificação de comportamento pessoal tem risco real de dano. Estas regras são
 
 **REQ-GAM-018 — Proibida notificação de aversão à perda agressiva.** No máximo **uma** lembrança por dia sobre ofensiva em risco, enviada no horário definido pelo usuário, nunca à noite por padrão, e desligável em um toque. Q125 (15/11/2026): o horário fica em `users.streak_reminder_time`, sincronizado e editável em Ajustes; o padrão é nulo, que significa lembrete **desligado**.
 
-**REQ-GAM-019 — Sem punição por ausência.** Voltar depois de 30 dias sumido não gera tela de vergonha, não mostra contagem de dias perdidos, não zera XP. A tela de retorno é acolhedora e mostra o que ainda está lá. Q126 (15/11/2026): ao voltar após **7 dias ou mais** sem abrir o app, o Briefing mostra o card "Bom te ver de volta" (spec/08), sem contagem de dias perdidos; não há tela separada.
+**REQ-GAM-019 — Sem punição por ausência.** Voltar depois de 30 dias sumido não gera tela de vergonha, não mostra contagem de dias perdidos, não zera XP. A tela de retorno é acolhedora e mostra o que ainda está lá. Q126 (15/11/2026): ao voltar após **≥ 7 dias lógicos sem registro explícito na conta** (critério derivado dos dados sincronizados, sem campo novo; Q180, 15/11/2026), o Briefing mostra o card "Bom te ver de volta" (spec/08), sem contagem de dias perdidos; não há tela separada.
 
 **REQ-GAM-020 — Limite de hábitos de contagem corporal.** Quando módulos de Fase 2/3 chegarem (treino, alimentação), XP **não** pode ser vinculado a peso, déficit calórico ou restrição. Registrar pode dar XP; atingir número de peso ou caloria, não. Regra permanente.
 

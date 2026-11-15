@@ -233,3 +233,24 @@ Hábito binário diário (criar, marcar, desmarcar, editar metadados, excluir co
 ## Numeração canônica
 
 Na entrevista (`.scratch/fundacao/entrevista.md`), cada G<n> deste arquivo é registrado como **Q<n+80>** (G1 = Q81 … G96 = Q176).
+
+## Rodada 12 — lacunas residuais da consolidação, respondida por Pedro em 15/11/2026 (todas = sim)
+
+Numeração: G97–G112 = Q177–Q192.
+
+- G97. Ocorrência pulada = `tasks.status = 'skipped'`, posição preservada, não conta como concluída, fora de "Concluídas", sem XP.
+- G98. Excluir tarefa-pai exclui subtarefas em cascata; confirmação informa "e N subtarefas"; desfazer de 5 s restaura tudo.
+- G99. "Manter fuso" por instalação, guardando o fuso recusado; banner volta quando o aparelho mudar para outro fuso.
+- G100. Card de retorno: ≥ 7 dias lógicos sem registro explícito na conta, derivado de dados sincronizados, sem campo novo.
+- G101. Pull `calendarAccount` sem segredos (status, e-mail exibido, escopos).
+- G102. Limite de 50 req/dia de IA pelo dia lógico do perfil.
+- G103. Chave própria `RITMO_AI_CREDENTIAL_KEY` (AES-GCM com key id) para BYOK.
+- G104. `users.ai_consent_provider` junto de `ai_consent_at`; troca de provedor efetivo zera ambos.
+- G105. Consentimentos via `PUT /api/v1/me/consents` com horário do servidor; revogação offline vale localmente na hora e é registrada ao voltar a rede.
+- G106. `RITMO_CLOUDFLARE_RANGES` (mesma lista do `cf-origin-lock`); check semanal contra `cloudflare.com/ips` alerta divergência, sem auto-atualizar.
+- G107. STT no aparelho (`requiresOnDeviceRecognition`) quando há modelo pt-BR; senão reconhecimento online do Google, declarado como subprocessador de voz.
+- G108. Card de analytics no 2º dia lógico distinto com app aberto; "Agora não" volta uma única vez após 30 dias; depois só Ajustes.
+- G109. "Primeira semana" = 7 dias lógicos distintos com registro explícito, não consecutivos, desde a criação da conta.
+- G110. Onboarding sem pedidos de permissão; notificação no primeiro lembrete, microfone no primeiro uso de voz; tela 5 sai se só servia para isso.
+- G111. Salvar a primeira tarefa com prazo conta como primeiro lembrete; sheet explicativo antes do pedido do sistema.
+- G112. `create_event`: escopo de escrita pedido na primeira confirmação; evento local `pending` via `event.create`; recusa/falha = `failed` com "conceder acesso / tentar de novo"; cache aceita `origin=local` só nesses estados.

@@ -89,7 +89,7 @@ Provedor é **configuração**, nunca código espalhado: `protocol`, `baseUrl`, 
 
 **REQ-IA-008** — A transcrição aparece na tela **antes** da ação, e é editável. O usuário sempre vê o que o sistema entendeu.
 
-**REQ-IA-009 — STT nativo do Android (Q152; fecha Q2 do PRD).** Único provedor de STT na v1: reconhecimento nativo pelo `expo-speech-recognition`. Não há STT externo nem envio de áudio ao backend. Um STT por API só volta a ser avaliado se a spike de voz mostrar necessidade, como decisão nova.
+**REQ-IA-009 — STT nativo do Android (Q152; fecha Q2 do PRD).** Único provedor de STT na v1: reconhecimento nativo pelo `expo-speech-recognition`. Não há STT externo contratado pelo Ritmo nem envio de áudio ao backend. O app pede reconhecimento no aparelho (`requiresOnDeviceRecognition`) quando há modelo pt-BR instalado; sem ele, usa o reconhecimento online do Google, declarado na política como possível subprocessador de voz (Q187 (15/11/2026), spec/07 §5). Um STT por API só volta a ser avaliado se a spike de voz mostrar necessidade, como decisão nova.
 
 **REQ-IA-010** — Falha de STT (silêncio, ruído, permissão negada, reconhecimento indisponível) cai para entrada de texto sem perder o contexto. Nunca erro sem saída.
 
@@ -101,7 +101,7 @@ Provedor é **configuração**, nunca código espalhado: `protocol`, `baseUrl`, 
 
 **REQ-IA-013 — Consentimento no primeiro toque do FAB (Q157, Q164).** O consentimento de IA **não** fica no onboarding. No primeiro toque do FAB, o app explica em linguagem simples o envio de conteúdo e mostra o **provedor efetivo** (o padrão do servidor ou o da chave própria), incluindo o país de processamento. Aceitar grava `users.ai_consent_at` (spec/00 §12.2). Sem consentimento, o FAB fica em modo somente-navegação. O consentimento é revogável em Ajustes → Assistente e é **refeito ao trocar de provedor**.
 
-[DECISÃO PENDENTE] Como o servidor registra qual provedor foi consentido para detectar a troca (campo em `users`, registro próprio ou outro), a definir junto do spec/00.
+Registro do consentimento (Q184, Q185 (15/11/2026)): o servidor grava `users.ai_consent_provider` junto de `ai_consent_at` (spec/00 §12.2). Trocar o provedor efetivo zera os dois campos, e o próximo toque no FAB pede novo consentimento. Registro e revogação usam `PUT /api/v1/me/consents`, com horário do servidor; revogar offline vale localmente na hora e é registrado ao voltar a rede (spec/06 §8).
 
 ## 5. Injeção de prompt
 
