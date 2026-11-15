@@ -13,7 +13,7 @@ Data: 24/10/2026. Estado: **escopo/stack e Q67–Q75 aprovados;02a especificado,
 | Q62 | Safari e Tela de Início no iPhone 16e |
 | Q63 | Confirmar alterações após persistência local; informar pendências e sincronizar ao abrir/retomar. Aceitar que o navegador pode remover dados e que intenções nunca sincronizadas podem ficar irrecuperáveis. Pedir persistência não é garantia absoluta |
 | Q64 | Uma aba com controle de escrita por instalação web; demais abas informam o estado e oferecem retomada segura |
-| Q65 | Aceitar o M1 funcional com PWA no iPhone + app Android. Instalação/links nativos iOS ficam para entrega posterior, preservando React Native |
+| Q65 | **Substituída por Q80 (15/11/2026): M1 fecha só com Android; trilha PWA pausada.** Texto original: aceitar o M1 funcional com PWA no iPhone + app Android. Instalação/links nativos iOS ficam para entrega posterior, preservando React Native |
 | Q67 | Frontend estático e API Java na mesma origem pública HTTPS; Pedro confirmou https://ritmo.phsdev.com em 05/11/2026 (substituiu ritmo.phsdev.cloud), ainda sem publicação |
 | Q68 | Credenciais web em cookies HttpOnly/Secure, sem access/refresh/revogação legíveis pelo JS; nativo bearer preservado |
 | Q69 | Um IndexedDB por instalação com controle+domínio particionados por conta; aparência em banco separado. Falha estrutural pode bloquear todas as contas locais, preservando dados |
@@ -112,3 +112,5 @@ Q75=A confirmou o entendimento e autorizou iniciar02a. [Contrato](../contracts/p
 24/10/2026 — Pedro escolheu phsdev.cloud e confirmou https://ritmo.phsdev.cloud para PWA/API. [Escolha e DNS observado](../docs/analises/2026-10-24-dominio-pwa-phsdev-cloud.md). Coolify informado em https://coolify.continuumcare.app.br, observado na tela de login; estrutura e destino ainda não inspecionados. Sem DNS/deploy/TLS ou aceite02c;03 continua bloqueada pelas provas existentes.
 
 05/11/2026 — Pedro trocou o domínio para phsdev.com, já delegado à Cloudflare: origem https://ritmo.phsdev.com, envio `mail.ritmo.phsdev.com` e remetente `Ritmo <nao-responda@mail.ritmo.phsdev.com>`. [Registro](../docs/analises/2026-11-05-dominio-phsdev-com.md). A entrada de 24/10 acima fica como histórico. Sem DNS/deploy/TLS ou aceite02c.
+
+15/11/2026 — **Q80 (15/11/2026) — revisa Q65:** Pedro respondeu **A**: o M1 funcional fecha somente com o app Android — emulador e aparelho Android físico convergindo na mesma conta — mais os gates operacionais existentes. A trilha PWA fica **pausada**: provas e contratos já feitos são preservados, sem implementação nova até nova decisão. Com isso, as fatias seguintes da Fase 1 (tarefas, notificações, gamificação, hábitos ampliados, agenda, assistente, acabamento) ficam liberadas, decididas em rodadas de grill com Pedro antes de cada implementação. Publicação Android na Play Store (teste interno) passa a ser o alvo de distribuição. Contratos, adapters e provas locais desta spec permanecem válidos para retomada futura.

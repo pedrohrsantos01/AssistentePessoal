@@ -63,7 +63,9 @@ Três consequências que orientam toda decisão de escopo:
 
 ### Primeiro marco utilizável e revisão de quatro semanas
 
-**Aceite revisado em 21/10/2026 — Q65:** o cliente do iPhone será a PWA, exercitada no Safari e na Tela de Início, junto ao app React Native no emulador Android. Esse conjunto pode fechar o M1 funcional após todos os seus critérios e gates operacionais. Instalação, Universal Links e validação nativa iOS passam a uma entrega posterior; não são condições de encerramento deste M1. A implementação React Native permanece e as provas Android continuam exigidas. Detalhes em spec/14 e no plano de aceite atualizado. Os parágrafos seguintes preservam a origem do marco aprovado em setembro.
+**Q80 (15/11/2026) — revisa Q65:** Pedro respondeu **A**: o M1 funcional fecha somente com o app Android — emulador e aparelho Android físico convergindo na mesma conta — mais os gates operacionais existentes. A trilha PWA fica **pausada**: provas e contratos já feitos são preservados, sem implementação nova até nova decisão. Com isso, as fatias seguintes da Fase 1 (tarefas, notificações, gamificação, hábitos ampliados, agenda, assistente, acabamento) ficam liberadas, decididas em rodadas de grill com Pedro antes de cada implementação. Publicação Android na Play Store (teste interno) passa a ser o alvo de distribuição.
+
+**Aceite revisado em 21/10/2026 — Q65 (substituída por Q80):** o cliente do iPhone será a PWA, exercitada no Safari e na Tela de Início, junto ao app React Native no emulador Android. Esse conjunto pode fechar o M1 funcional após todos os seus critérios e gates operacionais. Instalação, Universal Links e validação nativa iOS passam a uma entrega posterior; não são condições de encerramento deste M1. A implementação React Native permanece e as provas Android continuam exigidas. Detalhes em spec/14 e no plano de aceite atualizado. Os parágrafos seguintes preservam a origem do marco aprovado em setembro.
 
 Aceito em R2-Q9 e detalhado em R6-Q27: conta, onboarding retomável de fuso/início do dia, primeiro hábito binário diário pulável e Briefing mínimo com saudação, hábitos e XP básico, com sincronização real entre o iPhone 16e e o emulador Android. O aceite exige criar e registrar offline, preservar os dados após fechar/reabrir o app e convergir entre os dois clientes sem perda nem duplicação de cumprimento/XP. Logout e reentrada obedecem ao ADR-016. O recorte e seus cenários verificáveis estão no [plano de execução](PLANO-DE-EXECUCAO.md) e na [especificação da entrega](.scratch/primeiro-marco/spec.md).
 
@@ -99,7 +101,7 @@ North star futura: **DAU/MAU ≥ 0,4** (o app precisa ser diário, não semanal)
 - Notificações locais agendadas
 - Funcionamento offline com sincronização
 - Exportação e exclusão de dados (LGPD)
-- **PWA adicional do primeiro marco**, com escopo Q61–Q65 aprovado e implementação pendente; limites em [spec/14](specs/14-pwa-primeiro-marco.md).
+- **PWA adicional do primeiro marco**, com escopo Q61–Q65 aprovado; **pausada por Q80 (15/11/2026)**; limites em [spec/14](specs/14-pwa-primeiro-marco.md).
 
 > Na Fase 1 o Briefing mostra agenda, hábitos e tarefas. Ele é construído desde o dia 1 como **superfície pluggável de cards**, para que Notícias e Esportes entrem na Fase 2 sem redesenho. Ver `specs/08-briefing.md`.
 
