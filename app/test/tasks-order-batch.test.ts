@@ -7,7 +7,7 @@ import {join} from 'node:path';
 import {openTestStore} from './support/store.ts';
 import {reorderWithinGroup,type ReorderableTask} from '../src/features/tasks/domain/reorder.ts';
 import {manyOverdue,rescheduleToToday} from '../src/features/tasks/domain/reschedule.ts';
-import {applyTaskPatch} from '../src/features/tasks/domain/patch.ts';
+import {projectTasks} from '../src/features/tasks/domain/project.ts';
 import type {Entity,Task} from '../src/core/sync/protocol.ts';
 
 const id=(n:number)=>'01996300-0000-7000-8000-'+String(n).padStart(12,'0');
@@ -55,11 +55,14 @@ test('reschedule: date-only to today, timed keeps the local time today, across D
     [{taskId:id(1),patch:{dueDate:null,dueAt:'2026-11-02T14:00:00.000Z'}}]);
 });
 
-test('a patch changes only its fields, replaces the deadline and clears generated_untouched (REQ-TAR-005b)',()=>{
-  const generated=value(1,{dueDate:'2026-11-10',generatedUntouched:true,title:'Série'});
-  const patched=applyTaskPatch(generated,{dueDate:null,dueAt:'2026-11-16T12:00:00.000Z'},'2026-11-16T15:00:00.000Z');
-  assert.deepEqual([patched.title,patched.dueDate,patched.dueAt,patched.generatedUntouched,patched.updatedAt],['Série',null,'2026-11-16T12:00:00.000Z',false,'2026-11-16T15:00:00.000Z']);
-  assert.equal(applyTaskPatch(generated,{sortOrder:3},'2026-11-16T15:00:00.000Z').dueDate,'2026-11-10');
+test('the single task.patch branch of the projection keeps other fields, replaces the deadline and clears generated_untouched (REQ-TAR-005b)',()=>{
+  const op=(n:number,patch:import('../src/core/sync/protocol.ts').TaskPatch)=>({operationId:id(n),deviceId:device,clientSequence:n,occurredAt:'2026-11-16T15:00:00.000Z',dependsOn:[],
+    command:{type:'task.patch' as const,taskId:id(1),patch}});
+  const base=[entity(1,{dueDate:'2026-11-10',generatedUntouched:true,title:'Série'})];
+  const [patched]=projectTasks(base,[op(10,{dueDate:null,dueAt:'2026-11-16T12:00:00.000Z'})]).tasks;
+  assert.deepEqual([patched!.title,patched!.dueDate,patched!.dueAt,patched!.generatedUntouched,patched!.updatedAt],['Série',null,'2026-11-16T12:00:00.000Z',false,'2026-11-16T15:00:00.000Z']);
+  const [sorted]=projectTasks(base,[op(11,{sortOrder:3})]).tasks;
+  assert.deepEqual([sorted!.dueDate,sorted!.sortOrder,sorted!.generatedUntouched],['2026-11-10',3,false]);
 });
 
 test('reordering persists sort_order through task.patch and survives reopening',()=>withStore('reorder',path=>{

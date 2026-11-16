@@ -10,10 +10,14 @@ import {OverdueBatch} from './batch.tsx';
 import {ReorderableRow} from './reorder.tsx';
 import {TaskSearchField,TaskSearchHit,TaskSearchSummary} from './search.tsx';
 import {QuickCreate,TaskRow,TaskSkeleton} from './rows.tsx';
+import {TagFilter} from './tags.tsx';
+import {filterByTag,type ProjectedTag} from './domain/tags.ts';
 // Task list (REQ-TAR-003, spec/03 §2): civil groups in their fixed order, "Atrasadas" first with the attention
 // token rather than an alarm colour; completed tasks leave the list for the "Concluídas" tab.
 export type TaskScreenProps={tasks:TaskPresentation|null;writable:boolean;status:(taskId:string)=>string;error:string|null;
- create:(title:string)=>boolean;toggle:(taskId:string,done:boolean)=>void;footer:ReactNode;notice?:ReactNode};
+ create:(title:string)=>boolean;toggle:(taskId:string,done:boolean)=>void;footer:ReactNode;notice?:ReactNode;
+ /** Issue 04: open the edit screen, filter by one tag and manage tags. */
+ edit?:(taskId:string)=>void;tags?:readonly ProjectedTag[];manageTags?:()=>void};
 
 /** A render failure stays inside the task surface with a retry instead of a blank screen. */
 export class TaskBoundary extends Component<{children:ReactNode},{failed:boolean}> {
@@ -34,14 +38,18 @@ type ListItem={kind:'task';task:TaskRowView;count:number}|{kind:'hit';hit:Search
 /**
  * REQ-TAR-003 / edge case 6: one virtualized SectionList (hundreds of overdue tasks stay smooth). The header keeps
  * quick creation and the search field mounted while results replace the groups (REQ-TAR-009).
+ * Issue 04's tag filter narrows the groups. While searching, results cover every task and the filter is hidden;
+ * while a filter is active, dragging is off because positions are counted in the whole group (Q207).
  */
-export function TasksScreen({tasks,writable,status,error,create,toggle,footer,notice,showDone,search,move,reschedule}:TaskScreenProps&{showDone:()=>void;
+export function TasksScreen({tasks:all,writable,status,error,create,toggle,footer,notice,showDone,edit,tags=[],manageTags,search,move,reschedule}:TaskScreenProps&{showDone:()=>void;
  search?:(query:string)=>SearchHit[]|null;move?:(taskId:string,target:number)=>boolean;reschedule?:()=>void}) {
- const t=useTheme(),[query,setQuery]=useState('');
+ const t=useTheme(),[query,setQuery]=useState(''),[tagId,setTagId]=useState<string|null>(null);
+ const filter=tags.some(tag=>tag.tagId===tagId)?tagId:null,tasks=all&&filterByTag(all,filter);
  const searching=Boolean(search&&query.trim());
- const hits=useMemo(()=>searching&&search?search(query):null,[searching,search,query,tasks]);
- const available=useMemo(()=>new Set(tasks?[...tasks.groups.flatMap(group=>group.tasks),...tasks.done].map(task=>task.taskId):[]),[tasks]);
- const overdue=tasks?.groups.find(group=>group.key==='overdue')?.tasks.length??0;
+ const hits=useMemo(()=>searching&&search?search(query):null,[searching,search,query,all]);
+ const available=useMemo(()=>new Set(all?[...all.groups.flatMap(group=>group.tasks),...all.done].map(task=>task.taskId):[]),[all]);
+ const overdue=all?.groups.find(group=>group.key==='overdue')?.tasks.length??0;
+ const reorder=filter?undefined:move;
  const sections:{key:string;group:TaskGroupKey|null;data:ListItem[]}[]=!tasks?[]:searching
   ?[{key:'search',group:null,data:(hits??[]).map(hit=>({kind:'hit' as const,hit,count:hits!.length}))}]
   :tasks.groups.map(group=>({key:group.key,group:group.key,data:group.tasks.map(task=>({kind:'task' as const,task,count:group.tasks.length}))}));
@@ -50,10 +58,12 @@ export function TasksScreen({tasks,writable,status,error,create,toggle,footer,no
   <QuickCreate writable={writable} create={create}/>
   {search&&<TaskSearchField query={query} setQuery={setQuery}/>}
   {error&&<Banner message={error} error/>}
+  {!searching&&<TagFilter tags={tags} selected={filter} select={setTagId}/>}
   {!tasks?<TaskSkeleton/>:searching?<TaskSearchSummary hits={hits}/>:<>
    {reschedule&&<OverdueBatch count={overdue} writable={writable} reschedule={reschedule}/>}
-   {tasks.state==='empty'&&<View style={{paddingVertical:t.space.form,paddingHorizontal:t.space.micro,gap:t.space.controlGap}}><Type size="title">{pt.symbols.firstTask}</Type><Type size="tile" semibold header>{pt.tasksEmptyTitle}</Type><Type size="context" tone="secondary">{pt.tasksEmptyBody}</Type><Type size="context" tone="secondary">{pt.firstTaskCreate}</Type></View>}
-   {tasks.state==='allDoneToday'&&<Card decorated={false}><Type size="tile" semibold header>{pt.symbols.allDone+' '+pt.tasksAllDoneTitle}</Type><Type size="context" tone="secondary">{pt.tasksAllDoneBody(tasks.doneToday)}</Type></Card>}
+   {filter&&!tasks.groups.length&&<Type size="context" tone="secondary">{pt.filteredEmpty}</Type>}
+   {!filter&&tasks.state==='empty'&&<View style={{paddingVertical:t.space.form,paddingHorizontal:t.space.micro,gap:t.space.controlGap}}><Type size="title">{pt.symbols.firstTask}</Type><Type size="tile" semibold header>{pt.tasksEmptyTitle}</Type><Type size="context" tone="secondary">{pt.tasksEmptyBody}</Type><Type size="context" tone="secondary">{pt.firstTaskCreate}</Type></View>}
+   {!filter&&tasks.state==='allDoneToday'&&<Card decorated={false}><Type size="tile" semibold header>{pt.symbols.allDone+' '+pt.tasksAllDoneTitle}</Type><Type size="context" tone="secondary">{pt.tasksAllDoneBody(tasks.doneToday)}</Type></Card>}
   </>}
  </View>;
  const renderItem=({item,index}:{item:ListItem;index:number})=>{
@@ -65,8 +75,8 @@ export function TasksScreen({tasks,writable,status,error,create,toggle,footer,no
    paddingHorizontal:t.space.inputInset,paddingTop:index===0?t.space.tiny:t.space.none,paddingBottom:index===item.count-1?t.space.tiny:t.space.none};
   if(item.kind==='hit') return <View style={segment}><TaskSearchHit hit={item.hit} index={index} writable={writable} available={available.has(item.hit.taskId)}
    status={status(item.hit.taskId)} toggle={toggle}/></View>;
-  const row=<TaskRow index={index} task={item.task} writable={writable} status={status(item.task.taskId)} toggle={toggle}/>;
-  return <View style={segment}>{move?<ReorderableRow taskId={item.task.taskId} title={item.task.title} index={index} writable={writable} move={move}>{row}</ReorderableRow>:row}</View>;
+  const row=<TaskRow index={index} task={item.task} writable={writable} status={status(item.task.taskId)} toggle={toggle} edit={edit}/>;
+  return <View style={segment}>{reorder?<ReorderableRow taskId={item.task.taskId} title={item.task.title} index={index} writable={writable} move={reorder}>{row}</ReorderableRow>:row}</View>;
  };
  return <SafeAreaView style={{flex:1,backgroundColor:t.bg.base}}>
   <TaskBoundary>
@@ -79,7 +89,7 @@ export function TasksScreen({tasks,writable,status,error,create,toggle,footer,no
      style={{letterSpacing:t.metrics.sectionLetter,marginHorizontal:t.space.micro,marginBottom:t.space.small}}>{pt.taskGroups[section.group].toLocaleUpperCase('pt-BR')}</Type>:null}
     renderSectionFooter={()=><View style={{height:t.space.inputInset}}/>}
     renderItem={renderItem}
-    ListFooterComponent={tasks&&!searching?<Link label={pt.showDoneTasks} onPress={showDone}/>:null}/>
+    ListFooterComponent={tasks&&!searching?<View style={{gap:t.space.inputInset}}><Link label={pt.showDoneTasks} onPress={showDone}/>{manageTags&&<Link label={pt.manageTags} onPress={manageTags}/>}</View>:null}/>
   </TaskBoundary>
   {footer}
  </SafeAreaView>;

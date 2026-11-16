@@ -18,6 +18,9 @@ import {SyncPill,SyncPanel,InitialCopy,itemStatus,taskStatus} from './sync-state
 import {TasksCard,tasksCardPriority} from '../tasks/briefing-card.tsx';
 import {TasksScreen} from '../tasks/list.tsx';
 import {TasksDoneScreen} from '../tasks/done.tsx';
+import {DeletionUndo,TaskEditScreen} from '../tasks/edit.tsx';
+import {TagsScreen} from '../tasks/tags.tsx';
+import {ParentCompletionDialog,taskToggle} from '../tasks/subtasks.tsx';
 import {SessionNotice,OpeningFailure} from './session-state.tsx';
 function AccountForm({journey,kind,reauth=false}:{journey:Journey;kind:'login'|'register';reauth?:boolean}) {
  const state=useSyncExternalStore(journey.subscribe,journey.state),nav=useNavigation(),t=useTheme();
@@ -107,7 +110,7 @@ function Dashboard({state,journey,surface}:{state:JourneyState;journey:Journey;s
  const provider:BriefingCardProvider={id:'habits.today',module:'habits',priority:()=>100,render:data=>data.state.local!.habits.length?<HabitsCard state={data.state} journey={journey}/>:data.state.local!.managementHabits.length?<NoDue/>:<Empty create={data.create}/>};
  // Q205: the tasks card is always present; it only moves down when nothing is due.
  const tasksProvider:BriefingCardProvider={id:'tasks.today',module:'tasks',priority:data=>tasksCardPriority(data.state.local!.tasks),
-  render:data=><TasksCard tasks={data.state.local!.tasks} writable={data.state.writable} status={id=>taskStatus(data.state,id)} create={title=>journey.createTask(title)} toggle={(id,done)=>{journey.toggleTask(id,done);}} open={()=>{journey.clearError();nav.go('tasks');}}/>};
+  render:data=><TasksCard tasks={data.state.local!.tasks} writable={data.state.writable} status={id=>taskStatus(data.state,id)} create={title=>journey.createTask(title)} toggle={taskToggle(journey,data.state)} open={()=>{journey.clearError();nav.go('tasks');}}/>};
  const fmt=briefingFormatters(local.profile.timeContext.timezone),now=new Date(state.instant);
  const hour=Number(fmt.hour.format(now));
  const greeting=pt.greeting(hour<12?'morning':hour<18?'afternoon':'evening',local.profile.displayName);
@@ -135,7 +138,8 @@ export function JourneyView({journey}:{journey:Journey}) {
  const surface=nav.key===state.key&&nav.gate===state.gate?nav.surface:state.key?'briefing':'welcome';
  useEffect(()=>{const subscription=BackHandler.addEventListener('hardwareBackPress',()=>{
   if(reset.view){journey.passwordRecovery.close();return true;}
-  if(['register','login','create','reauth','edit','sync','time','tasksDone'].includes(surface)) {journey.clearError();nav.go(state.key?(surface==='edit'?'habits':surface==='create'?nav.formFrom:surface==='time'?'settings':surface==='tasksDone'?'tasks':'briefing'):'welcome');return true;}return false;
+  // taskEdit owns its back (confirmation of unsaved changes, issue 04).
+  if(['register','login','create','reauth','edit','sync','time','tasksDone','tags'].includes(surface)) {journey.clearError();nav.go(state.key?(surface==='edit'?'habits':surface==='create'?nav.formFrom:surface==='time'?'settings':surface==='tasksDone'||surface==='tags'?'tasks':'briefing'):'welcome');return true;}return false;
  });return ()=>subscription.remove();},[surface,state.key,journey,nav.go,reset.view]);
  let content;
  if(state.gate==='database') content=<OpeningFailure key={state.recovery!.scope} journey={journey} state={state}/>;
@@ -150,14 +154,21 @@ export function JourneyView({journey}:{journey:Journey}) {
  else if(state.local&&surface==='edit') content=<HabitEditor key={state.key+':'+nav.editingId} journey={journey} state={state} habitId={nav.editingId}/>;
  else if(state.local&&surface==='habits') content=<HabitManagement key={state.key} journey={journey} state={state} footer={<Footer surface={surface} go={nav.go}/>} notice={<SessionNotice state={state} journey={journey}/>} create={()=>{journey.clearError();nav.create();}} edit={id=>{journey.clearError();nav.edit(id);}}/>;
  else if(state.local&&(surface==='tasks'||surface==='tasksDone')) {
-  const props={tasks:state.local.tasks,writable:state.writable,status:(id:string)=>taskStatus(state,id),error:state.error,toggle:(id:string,done:boolean)=>{journey.toggleTask(id,done);},
-   footer:<Footer surface="tasks" go={nav.go}/>,notice:<SessionNotice state={state} journey={journey}/>};
+  const props={tasks:state.local.tasks,writable:state.writable,status:(id:string)=>taskStatus(state,id),error:state.error,toggle:taskToggle(journey,state),
+   footer:<Footer surface="tasks" go={nav.go}/>,notice:<><SessionNotice state={state} journey={journey}/><DeletionUndo deletion={state.taskDeletion} undo={()=>journey.undoDeletion()}/></>,
+   edit:(id:string)=>{journey.clearError();nav.editTask(id);}};
   content=surface==='tasks'?<TasksScreen key={state.key} {...props} create={title=>journey.createTask(title)} showDone={()=>{journey.clearError();nav.go('tasksDone');}}
+   tags={state.local.taskDetails.tags} manageTags={()=>{journey.clearError();nav.go('tags');}}
    search={query=>journey.searchTasks(query)} move={(id,target)=>journey.moveTask(id,target)} reschedule={()=>{journey.rescheduleOverdue();}}/>
    :<TasksDoneScreen key={state.key} {...props} back={()=>{journey.clearError();nav.go('tasks');}}/>;
  }
+ else if(state.local&&surface==='taskEdit') content=<TaskEditScreen key={state.key+':'+nav.editingTaskId} journey={journey} state={state} taskId={nav.editingTaskId}
+  status={id=>taskStatus(state,id)} footer={<Footer surface="tasks" go={nav.go}/>} notice={<><SessionNotice state={state} journey={journey}/><DeletionUndo deletion={state.taskDeletion} undo={()=>journey.undoDeletion()}/></>}
+  close={()=>{journey.clearError();nav.go(nav.taskFrom);}}/>;
+ else if(state.local&&surface==='tags') content=<TagsScreen key={state.key} journey={journey} state={state} footer={<Footer surface="tasks" go={nav.go}/>}
+  notice={<SessionNotice state={state} journey={journey}/>} back={()=>{journey.clearError();nav.go('tasks');}}/>;
  else if(state.local) content=<Dashboard key={state.key} state={state} journey={journey} surface={surface}/>;
  else content=<Loading message={pt.loading}/>;
  const sheetsAllowed=!reset.view&&nav.key===state.key&&nav.gate===state.gate&&(state.gate==='entry'||state.gate==='account'),syncAllowed=sheetsAllowed&&state.gate==='account'&&surface==='sync',backgroundHidden=sheetsAllowed&&(nav.privacy||nav.logout||syncAllowed);
- return <DialogFocusScope identity={journey} scope={focusScope}><View style={{flex:1}} accessibilityElementsHidden={backgroundHidden} importantForAccessibility={backgroundHidden?'no-hide-descendants':'auto'}>{content}</View>{sheetsAllowed&&<Sheets journey={journey}/>}{syncAllowed&&<SyncPanel key={state.key} journey={journey} state={state}/ >}</DialogFocusScope>;
+ return <DialogFocusScope identity={journey} scope={focusScope}><View style={{flex:1}} accessibilityElementsHidden={backgroundHidden} importantForAccessibility={backgroundHidden?'no-hide-descendants':'auto'}>{content}</View>{sheetsAllowed&&<Sheets journey={journey}/>}{sheetsAllowed&&state.local&&<ParentCompletionDialog journey={journey} state={state}/>}{syncAllowed&&<SyncPanel key={state.key} journey={journey} state={state}/ >}</DialogFocusScope>;
 }

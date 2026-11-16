@@ -6,9 +6,9 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {openTestStore} from './support/store.ts';
-import {searchQuery,tagNames} from '../src/features/tasks/domain/search-index.ts';
+import {searchQuery} from '../src/features/tasks/domain/search-index.ts';
 import {evaluateTitleExpression} from '../src/features/tasks/domain/expression.ts';
-import type {Command,Entity,Task} from '../src/core/sync/protocol.ts';
+import type {Entity,Task} from '../src/core/sync/protocol.ts';
 
 const id=(n:number)=>'01996300-0000-7000-8000-'+String(n).padStart(12,'0');
 const account=id(1),device=id(2);
@@ -30,14 +30,6 @@ test('search normalizes accents, case and spacing, keeps emoji and escapes LIKE 
   assert.deepEqual(searchQuery('é'),{kind:'like',value:'%e%'});
   assert.deepEqual(searchQuery('%_'),{kind:'like',value:'%\\%\\_%'});
   assert.equal(searchQuery(' \n '),null);
-});
-
-test('tag names follow canonical tags and pending creations, renames and deletions',()=>{
-  const base:Entity[]=[{kind:'tag',value:{tagId:id(1),name:'Casa',colorToken:null,createdAt:'2026-11-10T12:00:00.000Z',updatedAt:'2026-11-10T12:00:00.000Z',deletedAt:null,revision:'1'}},
-    {kind:'tag',value:{tagId:id(2),name:'Velha',colorToken:null,createdAt:'2026-11-10T12:00:00.000Z',updatedAt:'2026-11-10T12:00:00.000Z',deletedAt:null,revision:'1'}}];
-  const op=(n:number,command:Command)=>({operationId:id(n),deviceId:device,clientSequence:n,occurredAt:'2026-11-16T15:00:00.000Z',dependsOn:[],command});
-  const names=tagNames(base,[op(10,{type:'tag.patch',tagId:id(1),patch:{name:'Lar'}}),op(11,{type:'tag.create',tagId:id(3),name:'Nova',colorToken:null}),op(12,{type:'tag.delete',tagId:id(2)})]);
-  assert.deepEqual([...names],[[id(1),'Lar'],[id(3),'Nova']]);
 });
 
 test('the index covers every non-deleted task, statuses, notes, tags and subtasks with the parent (Q204)',()=>withStore('index',path=>{
@@ -74,10 +66,18 @@ test('the index follows local intents and survives reopening; a later delete lea
     store.close();store=openTestStore(path,account,device);
     assert.deepEqual(store.searchTasks('REUNIÃO').map(hit=>hit.title),['Ligar para a reunião','Pagar reunião']);
     assert.deepEqual(store.searchTasks('luz'),[]);
+    // Issue 04 intents feed the same index: a new tag on a task, then a pending deletion of that task.
+    store.enqueue({type:'tag.create',tagId:id(90),name:'Financeiro',colorToken:null},id(22),'2026-11-16T15:02:00.000Z');
+    store.enqueue({type:'task.patch',taskId:id(2),patch:{tagIds:[id(90)]}},id(23),'2026-11-16T15:03:00.000Z');
+    assert.deepEqual(store.searchTasks('financeiro').map(hit=>hit.title),['Ligar para a reunião']);
+    assert.deepEqual(store.searchTasks('financeiro',new Set([id(2)])),[]);
+    store.enqueue({type:'task.delete',taskId:id(2)},id(24),'2026-11-16T15:04:00.000Z');
+    assert.deepEqual(store.searchTasks('financeiro'),[]);
+    assert.deepEqual(store.searchTasks('reuniao').map(hit=>hit.title),['Pagar reunião']);
     store.applyPull({...pull([{kind:'tombstone',value:{entityKind:'task',entityId:id(1),deletedAt:'2026-11-16T16:00:00.000Z',revision:'3'}}]),highWaterRevision:'3'});
-    assert.deepEqual(store.searchTasks('reuniao').map(hit=>hit.title),['Ligar para a reunião']);
+    assert.deepEqual(store.searchTasks('reuniao'),[]);
     const raw=new SQLite(path,{readonly:true});
-    try {assert.equal(raw.prepare('select count(*) from task_search_documents').pluck().get(),1);} finally {raw.close();}
+    try {assert.equal(raw.prepare('select count(*) from task_search_documents').pluck().get(),0);} finally {raw.close();}
   } finally {store.close();}
 }));
 

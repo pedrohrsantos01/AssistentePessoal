@@ -69,6 +69,12 @@ test('the expression result is shown beside the intact title; an invalid one sho
   expect(screen.getByRole('checkbox',{name:pt.taskExpressionLabel(pt.taskLabel('comprar tinta =3*89,90',false),'269,70')})).toBeOnTheScreen();
   expect(screen.getByRole('checkbox',{name:pt.taskLabel('dividir =1/0',false)})).toBeOnTheScreen();
   expect(screen.getAllByText(/^= /)).toHaveLength(1);
+  // The edit screen (issue 04) shows the result of the title being typed and keeps the text intact.
+  await fireEvent.press(screen.getByRole('button',{name:pt.editTaskLabel('comprar tinta =3*89,90')}));
+  expect(screen.getByLabelText(pt.taskExpressionResult('269,70'))).toBeOnTheScreen();
+  await fireEvent.changeText(screen.getByLabelText(pt.taskTitle),'comprar tinta =3*');
+  expect(screen.queryByText(/^= /)).toBeNull();
+  expect(screen.getByLabelText(pt.taskTitle)).toHaveDisplayValue('comprar tinta =3*');
  } finally {f.close();}
 });
 
@@ -132,5 +138,25 @@ test('search field, reorder handles and the batch action carry labels and 44 pt 
    expect(node.props.accessibilityLabel).toBeTruthy();
    expect(StyleSheet.flatten(node.props.style).minHeight??StyleSheet.flatten(node.props.style).height).toBeGreaterThanOrEqual(touch);
   }
+ } finally {f.close();}
+});
+
+test('the tag filter of issue 04 coexists with search and turns dragging off while active',async()=>{
+ const tag:Entity={kind:'tag',value:{tagId:id(90),name:'Casa',colorToken:null,createdAt:'2026-10-01T12:00:00.000Z',updatedAt:'2026-10-01T12:00:00.000Z',deletedAt:null,revision:'1'}};
+ const f=await open([tag,task(1,{title:'Lavar louça',tagIds:[id(90)]}),task(2,{title:'Pagar conta'})]);
+ try {
+  expect(screen.getAllByLabelText(/^Reordenar /)).toHaveLength(2);
+  await fireEvent.press(screen.getByLabelText(pt.filterLabel('Casa',false)));
+  expect(screen.getByRole('checkbox',{name:pt.taskLabel('Lavar louça',false)})).toBeOnTheScreen();
+  expect(screen.queryByText('Pagar conta')).toBeNull();
+  expect(screen.queryAllByLabelText(/^Reordenar /)).toHaveLength(0);
+  // Search covers every task, tags included, and hides the filter while a query is typed.
+  await fireEvent.changeText(screen.getByLabelText(pt.taskSearch),'casa');
+  expect(screen.getByText(pt.taskSearchCount(1))).toBeOnTheScreen();
+  expect(screen.queryByLabelText(pt.filterLabel('Casa',true))).toBeNull();
+  await fireEvent.changeText(screen.getByLabelText(pt.taskSearch),'pagar');
+  expect(screen.getByRole('checkbox',{name:pt.taskLabel('Pagar conta',false)})).toBeOnTheScreen();
+  await fireEvent.press(screen.getByRole('button',{name:pt.taskSearchClear}));
+  expect(screen.getByLabelText(pt.filterLabel('Casa',true))).toBeOnTheScreen();
  } finally {f.close();}
 });

@@ -11,6 +11,13 @@ export function expressionLabel(label:string,title:string):string {
   return expression?pt.taskExpressionLabel(label,expression.result):label;
 }
 
+/** Edit screen: the result of the title being typed, announced politely; nothing when the expression is invalid. */
+export function ExpressionResult({title}:{title:string}) {
+  const expression=evaluateTitleExpression(title);
+  if(!expression) return null;
+  return <Type mono semibold tone="accent" accessibilityLabel={pt.taskExpressionResult(expression.result)}>{pt.taskExpression(expression.result)}</Type>;
+}
+
 export function TaskTitle({title,struck=false}:{title:string;struck?:boolean}) {
   const t=useTheme(),expression=evaluateTitleExpression(title);
   const text=<Type style={{flexShrink:1,lineHeight:t.typeSize.body*t.line.row,textDecorationLine:struck?'line-through':'none'}}>{title}</Type>;

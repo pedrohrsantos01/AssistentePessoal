@@ -173,14 +173,13 @@ class TasksIsolationTests {
         }
     }
 
-    @Test void taskAndTagCommandsOfLaterIssuesAreValidatedByTheContractAndRejectedUntilTheirSlice() throws Exception {
+    @Test void taskAndTagCommandsAreValidatedByTheContractAndUnknownEntitiesAreInaccessible() throws Exception {
         var session=account("tasks-cmd");String token=session.path("accessToken").asString();
         String task=Json.id(),tag=Json.id();
-        // Issue 03 accepts task.create/complete/uncomplete (TasksRuntimeTests); the rest waits for issue 04.
+        // Issue 04 accepts every task/tag command (TasksEditingTests); on unknown ids they are resource_inaccessible.
         var commands=List.of(
             "{\"type\":\"task.patch\",\"taskId\":\""+task+"\",\"patch\":{\"title\":\"Pagar\"}}",
             "{\"type\":\"task.delete\",\"taskId\":\""+task+"\"}",
-            "{\"type\":\"tag.create\",\"tagId\":\""+tag+"\",\"name\":\"Casa\",\"colorToken\":null}",
             "{\"type\":\"tag.patch\",\"tagId\":\""+tag+"\",\"patch\":{\"name\":\"Lar\"}}",
             "{\"type\":\"tag.delete\",\"tagId\":\""+tag+"\"}");
         int sequence=1;
@@ -189,7 +188,7 @@ class TasksIsolationTests {
                 +",\"occurredAt\":\"2026-09-25T13:00:00Z\",\"dependsOn\":[],\"command\":"+command+"}]}";
             var result=post("sync/push",token,body,200).at("/results/0/receipt");
             assertThat(result.path("status").asString()).as(command).isEqualTo("rejected");
-            assertThat(result.at("/error/code").asString()).as(command).isEqualTo("validation_failed");
+            assertThat(result.at("/error/code").asString()).as(command).isEqualTo("resource_inaccessible");
         }
         // Shape violations never reach the module: dueDate with dueAt, 501-code-point title, unknown field.
         String base="{\"type\":\"task.create\",\"taskId\":\""+Json.id()+"\",\"title\":\"%s\",\"notes\":null,\"priority\":\"none\",\"dueDate\":%s,\"dueAt\":%s,\"parentId\":null,\"tagIds\":[],\"reminderEnabled\":true,\"sortOrder\":0,\"createdAt\":\"2026-09-25T12:59:00Z\"%s}";

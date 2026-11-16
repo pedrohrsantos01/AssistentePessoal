@@ -14,7 +14,8 @@ import {normalizeTaskTitle,taskTitleCounter} from '../tasks/domain/title.ts';
 import {reorderWithinGroup} from '../tasks/domain/reorder.ts';
 import {rescheduleToToday} from '../tasks/domain/reschedule.ts';
 import type {SearchHit} from '../tasks/domain/search-index.ts';
-import type {TimeContext,CreateHabit,Command} from '../../core/sync/protocol.ts';
+import type {TimeContext,CreateHabit,Command,TaskPatch,TaskPriority} from '../../core/sync/protocol.ts';
+import {SUBTASK_LIMIT,TASK_TAG_LIMIT,tagNameCounter,tagNameTaken} from '../tasks/domain/tags.ts';
 import {pt} from '../../i18n/pt-BR.ts';
 import {titleKey} from '../habits/domain/title.ts';
 import {habitIcons} from '../habits/catalog.ts';
@@ -22,7 +23,12 @@ import {habitPickerColors} from '../../theme/tokens.ts';
 export type HabitDraft={title:string;iconKey:string|null;colorToken:string|null};
 export type Runtime={readonly session:Session;readonly sync:SyncScheduler;readonly identity?:PasswordResetTransport;recovery:()=>DatabaseRecovery|null;retryDatabase:()=>Promise<void>;close:()=>void};
 export type JourneyState={gate:'entry'|'database'|'logout'|'initial'|'account';key:string|null;busy:boolean;error:string|null;
-  local:ReturnType<AccountStore['presentation']>|null;day:string|null;instant:number;online:boolean;remote:string;writable:boolean;vaultUnavailable:boolean;authenticationRequired:boolean;recovery:DatabaseRecovery|null;operations:ReturnType<AccountStore['operationStates']>;recoveries:RecoveryItem[];sync:SyncState;snapshot:{staged:number}|null;canRetry:boolean};
+  local:ReturnType<AccountStore['presentation']>|null;day:string|null;instant:number;online:boolean;remote:string;writable:boolean;vaultUnavailable:boolean;authenticationRequired:boolean;recovery:DatabaseRecovery|null;operations:ReturnType<AccountStore['operationStates']>;recoveries:RecoveryItem[];sync:SyncState;snapshot:{staged:number}|null;canRetry:boolean;
+  /** Q98: a task deletion inside its 5 s local undo window; nothing is queued yet. */
+  taskDeletion?:TaskDeletion|null};
+export type TaskDeletion={taskId:string;title:string;subtasks:number};
+export type TaskDraft={title:string;notes:string;status:'todo'|'doing'|'done'|'canceled';priority:TaskPriority;dueDate:string|null;dueAt:string|null;tagIds:string[]};
+export const TASK_UNDO_WINDOW_MS=5000;
 export class Journey {
  readonly passwordRecovery:PasswordRecovery;
  private listeners=new Set<()=>void>();
@@ -36,6 +42,7 @@ export class Journey {
  private localWhileBusy=false;
  private error:string|null=null;
  private snapshot!:JourneyState;
+ private deletion:(TaskDeletion&{hidden:ReadonlySet<string>;at:string;cancel:()=>void})|null=null;
  constructor(private runtime:Runtime,private nextId:()=>string,private clock:SyncClock=systemClock) {
   this.passwordRecovery=new PasswordRecovery(()=>runtime.identity,()=>this.snapshot?.online??false,clock);
   if(!runtime.recovery()||runtime.recovery()?.scope==='account') {
@@ -59,7 +66,8 @@ export class Journey {
     if(store!==this.store) {this.detachStore?.();this.store=store;this.detachStore=store.subscribe(this.refresh);}
     const profile=performanceSpan('refresh.profile',()=>store.profile()),day=performanceSpan('refresh.day',()=>getDayKey(new Date(state.instant),profile.timeContext.timezone,profile.timeContext.dayStartHour));
     const civil=getDayKey(new Date(state.instant),profile.timeContext.timezone,0);
-    state.local=performanceSpan('refresh.presentation',()=>store.presentation(day,civil));state.day=day;
+    state.local=performanceSpan('refresh.presentation',()=>store.presentation(day,civil,this.deletion?.hidden));state.day=day;
+    state.taskDeletion=this.deletion?{taskId:this.deletion.taskId,title:this.deletion.title,subtasks:this.deletion.subtasks}:null;
     state.gate=store.initialCopyRequired()?'initial':'account';
     performanceSpan('refresh.status',()=>{state.operations=store.operationStates();state.recoveries=store.recovery();state.snapshot=store.snapshotProgress();state.sync=scheduler.status().sync;});
     state.canRetry=state.online&&!state.busy&&['idle','failed'].includes(state.sync.phase)&&(state.sync.nextAttemptAt===null||state.sync.nextAttemptAt<=state.instant);
@@ -79,7 +87,7 @@ export class Journey {
    const retryBoundary=state.sync.nextAttemptAt!==null&&state.sync.nextAttemptAt>state.instant?state.sync.nextAttemptAt:Infinity;
    this.cancelClock=this.clock.schedule(Math.min(dayBoundary,civilBoundary,retryBoundary)-state.instant,this.refresh);
   }
-  if(this.snapshot&&state.key!==this.snapshot.key) {this.error=null;state.error=null;this.passwordRecovery.close();}
+  if(this.snapshot&&state.key!==this.snapshot.key) {this.error=null;state.error=null;this.passwordRecovery.close();this.dropDeletion();state.taskDeletion=null;}
   this.snapshot=state;performanceMark('refresh.published');for(const listener of this.listeners) listener();performanceMark('refresh.finished');
  };
  private message(error:unknown,local=false) {
@@ -95,6 +103,9 @@ export class Journey {
   if(error instanceof Error&&error.message==='duplicate_habit') return pt.duplicateHabit;
   if(error instanceof Error&&error.message==='habit_unavailable') return pt.habitUnavailable;
   if(error instanceof Error&&error.message==='task_unavailable') return pt.taskUnavailable;
+  if(error instanceof Error&&error.message==='subtask_limit') return pt.subtaskLimit;
+  if(error instanceof Error&&error.message==='duplicate_tag') return pt.tagNameTaken;
+  if(error instanceof Error&&error.message==='tag_unavailable') return pt.tagUnavailable;
   if(error instanceof Error&&error.message==='vault_unavailable') return this.snapshot.gate==='logout'?pt.logoutVault:this.snapshot.local?pt.vault:pt.vaultLocked;
   return local?pt.localFailure:pt.genericError;
  }
@@ -206,7 +217,8 @@ export class Journey {
   return this.local(store=>{
    const context=store.profile().timeContext,now=this.clock.now(),at=new Date(now).toISOString();
    const civil=getDayKey(new Date(now),context.timezone,0),day=getDayKey(new Date(now),context.timezone,context.dayStartHour);
-   const view=store.presentation(day,civil).tasks,task=[...view.groups.flatMap(group=>group.tasks),...view.done].find(item=>item.taskId===taskId);
+   // Subtasks are toggled from the edit screen too (issue 04), so the lookup covers every visible task.
+   const task=store.presentation(day,civil,this.deletion?.hidden).taskDetails.tasks.find(item=>item.taskId===taskId);
    if(!task) throw new Error('task_unavailable');
    if((task.status==='done')!==expectedDone||task.status==='canceled') return;
    store.enqueue(expectedDone?{type:'task.uncomplete',taskId}:{type:'task.complete',taskId,completedAt:at,dayKey:day,timeContext:context},this.nextId(),at);
@@ -216,7 +228,7 @@ export class Journey {
  /** REQ-TAR-009: reads the local index only; empty while no account is open, null when the local read fails. */
  searchTasks(query:string):SearchHit[]|null {
   if(this.snapshot.gate!=='account'||!this.snapshot.key) return [];
-  try {return this.runtime.session.account().searchTasks(query);}
+  try {return this.runtime.session.account().searchTasks(query,this.deletion?.hidden);}
   catch {return null;}
  }
  /**
@@ -228,7 +240,7 @@ export class Journey {
   const persisted=this.local(store=>{
    const context=store.profile().timeContext,now=this.clock.now();
    const civil=getDayKey(new Date(now),context.timezone,0),day=getDayKey(new Date(now),context.timezone,context.dayStartHour);
-   const group=store.presentation(day,civil).tasks.groups.find(item=>item.tasks.some(task=>task.taskId===taskId));
+   const group=store.presentation(day,civil,this.deletion?.hidden).tasks.groups.find(item=>item.tasks.some(task=>task.taskId===taskId));
    if(!group) throw new Error('task_unavailable');
    const result=reorderWithinGroup(group.tasks,taskId,target);
    if(result.kind!=='moved') {moved=result.kind==='unchanged';return;}
@@ -243,13 +255,130 @@ export class Journey {
   return this.local(store=>{
    const context=store.profile().timeContext,now=this.clock.now();
    const civil=getDayKey(new Date(now),context.timezone,0),day=getDayKey(new Date(now),context.timezone,context.dayStartHour);
-   const overdue=store.presentation(day,civil).tasks.groups.find(group=>group.key==='overdue')?.tasks??[];
+   const overdue=store.presentation(day,civil,this.deletion?.hidden).tasks.groups.find(group=>group.key==='overdue')?.tasks??[];
    const occurredAt=new Date(now).toISOString();
    const patches=rescheduleToToday(overdue,civil,context.timezone);
    if(patches.length) store.enqueueBatch(patches.map(item=>({command:{type:'task.patch' as const,taskId:item.taskId,patch:item.patch},operationId:this.nextId(),occurredAt})));
   });
  }
  // --- end of issue 05 block ---
+ // ---- Issue 04: edition, deletion with local undo, subtasks and tags (REQ-TAR-002/004/007/008). ----
+ private details(store:AccountStore) {
+  const context=store.profile().timeContext,now=this.clock.now();
+  return store.presentation(getDayKey(new Date(now),context.timezone,context.dayStartHour),getDayKey(new Date(now),context.timezone,0),this.deletion?.hidden).taskDetails;
+ }
+ private completion(store:AccountStore,taskId:string,at:string):Command {
+  const context=store.profile().timeContext;
+  return {type:'task.complete',taskId,completedAt:at,dayKey:getDayKey(new Date(Date.parse(at)),context.timezone,context.dayStartHour),timeContext:context};
+ }
+ /**
+  * REQ-TAR-002: only changed fields become a `task.patch` (LWW per field). `done` is reached only by `task.complete` and
+  * reopened to `todo` by `task.uncomplete`; `doing`/`canceled` are patches. `withSubtasks` completes the open subtasks
+  * first when the parent is completed by edition (Q203).
+  */
+ saveTask(taskId:string,draft:TaskDraft,withSubtasks=false) {
+  const counter=taskTitleCounter(draft.title),notes=draft.notes.normalize('NFC').trim();
+  if(!counter.valid) {this.error=pt.invalidTask;this.refresh();return false;}
+  if(Array.from(notes).length>5000) {this.error=pt.invalidNotes;this.refresh();return false;}
+  if(draft.tagIds.length>TASK_TAG_LIMIT) {this.error=pt.tagLimit;this.refresh();return false;}
+  return this.local(store=>{
+   const all=this.details(store).tasks,task=all.find(item=>item.taskId===taskId);
+   if(!task) throw new Error('task_unavailable');
+   const subtask=task.parentId!==null,patch:TaskPatch={},title=normalizeTaskTitle(draft.title);
+   if(title!==task.title) patch.title=title;
+   if((notes||null)!==task.notes) patch.notes=notes||null;
+   if(draft.priority!==task.priority) patch.priority=draft.priority;
+   if(!subtask&&(draft.dueDate!==task.dueDate||draft.dueAt!==task.dueAt)) Object.assign(patch,{dueDate:draft.dueDate,dueAt:draft.dueAt});
+   if([...draft.tagIds].sort().join()!==[...task.tagIds].sort().join()) patch.tagIds=[...draft.tagIds];
+   const at=new Date(this.clock.now()).toISOString(),intents:{command:Command;operationId:string;occurredAt:string}[]=[];
+   const status=draft.status,previous=task.status;
+   if(status!==previous&&status!=='done'&&!(previous==='done'&&status==='todo')) patch.status=status;
+   if(Object.keys(patch).length) intents.push({command:{type:'task.patch',taskId,patch},operationId:this.nextId(),occurredAt:at});
+   if(status!==previous&&status==='done') {
+    if(withSubtasks) for(const child of all) if(child.parentId===taskId&&(child.status==='todo'||child.status==='doing'))
+     intents.push({command:this.completion(store,child.taskId,at),operationId:this.nextId(),occurredAt:at});
+    intents.push({command:this.completion(store,taskId,at),operationId:this.nextId(),occurredAt:at});
+   }
+   if(previous==='done'&&status==='todo') intents.push({command:{type:'task.uncomplete',taskId},operationId:this.nextId(),occurredAt:at});
+   if(intents.length) store.enqueueBatch(intents);
+  });
+ }
+ /** Q203: "Concluir todas" completes the open subtasks with the parent; reopening the parent never reopens them. */
+ completeTask(taskId:string,withSubtasks:boolean) {
+  return this.local(store=>{
+   const all=this.details(store).tasks,task=all.find(item=>item.taskId===taskId);
+   if(!task) throw new Error('task_unavailable');
+   if(task.status==='done'||task.status==='canceled'||task.status==='skipped') return;
+   const at=new Date(this.clock.now()).toISOString(),targets=[...(withSubtasks?all.filter(child=>child.parentId===taskId&&(child.status==='todo'||child.status==='doing')):[]),task];
+   store.enqueueBatch(targets.map(target=>({command:this.completion(store,target.taskId,at),operationId:this.nextId(),occurredAt:at})));
+  });
+ }
+ /** REQ-TAR-007: one level, no deadline, at most 50 per parent. */
+ addSubtask(parentId:string,title:string) {
+  if(!taskTitleCounter(title).valid) {this.error=pt.invalidTask;this.refresh();return false;}
+  return this.local(store=>{
+   const all=this.details(store).tasks,parent=all.find(item=>item.taskId===parentId);
+   if(!parent||parent.parentId!==null) throw new Error('task_unavailable');
+   const count=all.filter(item=>item.parentId===parentId).length;
+   if(count>=SUBTASK_LIMIT) throw new Error('subtask_limit');
+   const at=new Date(this.clock.now()).toISOString();
+   store.enqueue({type:'task.create',taskId:this.nextId(),title:normalizeTaskTitle(title),notes:null,priority:'none',dueDate:null,dueAt:null,
+    parentId,tagIds:[],reminderEnabled:true,sortOrder:count,createdAt:at},this.nextId(),at);
+  });
+ }
+ /**
+  * Q98/Q178: the deletion stays only in memory for 5 s, hiding the task and its subtasks; undoing sends nothing and
+  * closing the app inside the window queues nothing. A second deletion first commits the previous one.
+  */
+ deleteTask(taskId:string) {
+  if(this.deletion) this.commitDeletion();
+  return this.local(store=>{
+   const all=this.details(store).tasks,task=all.find(item=>item.taskId===taskId);
+   if(!task) throw new Error('task_unavailable');
+   const subtasks=all.filter(item=>item.parentId===taskId).length,at=new Date(this.clock.now()).toISOString();
+   const cancel=this.clock.schedule(TASK_UNDO_WINDOW_MS,()=>this.commitDeletion());
+   this.deletion={taskId,title:task.title,subtasks,hidden:new Set([taskId]),at,cancel};
+   this.refresh();
+  });
+ }
+ undoDeletion() {
+  if(!this.deletion) return;
+  this.dropDeletion();this.refresh();
+ }
+ private dropDeletion() {this.deletion?.cancel();this.deletion=null;}
+ private commitDeletion() {
+  const deletion=this.deletion;
+  if(!deletion) return;
+  this.dropDeletion();
+  if(!this.local(store=>store.enqueue({type:'task.delete',taskId:deletion.taskId},this.nextId(),deletion.at))) this.refresh();
+ }
+ createTag(name:string,colorToken:string|null) {
+  const counter=tagNameCounter(name);
+  if(!counter.valid) {this.error=pt.invalidTagName;this.refresh();return false;}
+  return this.local(store=>{
+   if(tagNameTaken(this.details(store).tags,counter.name,null)) throw new Error('duplicate_tag');
+   store.enqueue({type:'tag.create',tagId:this.nextId(),name:counter.name,colorToken},this.nextId(),new Date(this.clock.now()).toISOString());
+  });
+ }
+ patchTag(tagId:string,changes:{name?:string;colorToken?:string|null}) {
+  const counter=changes.name===undefined?null:tagNameCounter(changes.name);
+  if(counter&&!counter.valid) {this.error=pt.invalidTagName;this.refresh();return false;}
+  return this.local(store=>{
+   const tags=this.details(store).tags,tag=tags.find(item=>item.tagId===tagId);
+   if(!tag) throw new Error('tag_unavailable');
+   const patch:{name?:string;colorToken?:string|null}={};
+   if(counter&&counter.name!==tag.name) {if(tagNameTaken(tags,counter.name,tagId)) throw new Error('duplicate_tag');patch.name=counter.name;}
+   if(changes.colorToken!==undefined&&changes.colorToken!==tag.colorToken) patch.colorToken=changes.colorToken;
+   if(Object.keys(patch).length) store.enqueue({type:'tag.patch',tagId,patch},this.nextId(),new Date(this.clock.now()).toISOString());
+  });
+ }
+ /** REQ-TAR-008: removes the tag from every task; tasks stay. */
+ deleteTag(tagId:string) {
+  return this.local(store=>{
+   if(!this.details(store).tags.some(tag=>tag.tagId===tagId)) throw new Error('tag_unavailable');
+   store.enqueue({type:'tag.delete',tagId},this.nextId(),new Date(this.clock.now()).toISOString());
+  });
+ }
  logout() {
   // Logout fences immediately even if an older remote action is still waiting.
   if(this.snapshot.gate==='logout'&&this.busy) return Promise.resolve();
@@ -282,5 +411,5 @@ export class Journey {
  }
  discard(operationId:string) {return this.local(store=>store.discard([operationId]));}
  clearError() {this.error=null;this.refresh();}
- dispose() {this.passwordRecovery.dispose();this.stopped=true;this.cancelClock?.();this.detachStore?.();this.detach.forEach(unsubscribe=>unsubscribe());this.listeners.clear();this.runtime.close();}
+ dispose() {this.dropDeletion();this.passwordRecovery.dispose();this.stopped=true;this.cancelClock?.();this.detachStore?.();this.detach.forEach(unsubscribe=>unsubscribe());this.listeners.clear();this.runtime.close();}
 }

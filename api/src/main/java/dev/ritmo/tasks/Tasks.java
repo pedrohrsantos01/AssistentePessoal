@@ -3,6 +3,7 @@ import dev.ritmo.shared.BusinessFailure;
 import dev.ritmo.shared.Entity;
 import dev.ritmo.shared.LogicalDay;
 import dev.ritmo.shared.Sql;
+import dev.ritmo.shared.TitleKey;
 import dev.ritmo.tasks.domain.TaskTitle;
 import java.time.Clock;
 import java.time.Instant;
@@ -15,9 +16,9 @@ import org.springframework.stereotype.Service;
 import tools.jackson.databind.JsonNode;
 
 /**
- * Public API of the tasks module (spec/03, spec/06 §8). Issue 03 accepts {@code task.create} (root task),
- * {@code task.complete} and {@code task.uncomplete}; the other commands of the contract stay rejected with
- * {@code validation_failed} until their slice issue (04: patch, delete, subtasks and tags).
+ * Public API of the tasks module (spec/03, spec/06 §8): {@code task.create} (root task or subtask),
+ * {@code task.patch}, {@code task.complete}, {@code task.uncomplete}, {@code task.delete} and {@code tag.*}.
+ * Series commands arrive with issue 07.
  * Every statement filters by the account (CLAUDE §5 layer 1); RLS is the second layer.
  */
 @Service
@@ -37,29 +38,30 @@ public class Tasks {
             case "task.create" -> create(user,command,revision,acceptedAt);
             case "task.complete" -> complete(user,operation,revision,profileTimeContext,acceptedAt);
             case "task.uncomplete" -> uncomplete(user,operation,revision,acceptedAt);
+            case "task.patch" -> patch(user,operation,revision,acceptedAt);
+            case "task.delete" -> delete(user,operation,revision,acceptedAt);
+            case "tag.create" -> createTag(user,command,revision,acceptedAt);
+            case "tag.patch" -> patchTag(user,command,revision,acceptedAt);
+            case "tag.delete" -> deleteTag(user,command,revision,acceptedAt);
             default -> throw new BusinessFailure("validation_failed");
         }
     }
     private void create(String user,JsonNode command,String revision,Instant acceptedAt) {
         String task=command.path("taskId").asString(),now=acceptedAt.toString();
-        // Subtasks (parentId) belong to issue 04.
-        if(!command.path("parentId").isNull()) throw new BusinessFailure("validation_failed");
         Instant created=Instant.parse(command.path("createdAt").asString());
         if(created.isAfter(acceptedAt)) throw new BusinessFailure("day_invalid");
         if(!db.rows("select to_jsonb(entity_id) from sync_deleted_ids where user_id=?::uuid and entity_kind='task' and entity_id=?::uuid",user,task).isEmpty()
             ||!db.rows("select to_jsonb(id) from tasks where user_id=?::uuid and id=?::uuid",user,task).isEmpty()) throw new BusinessFailure("id_content_conflict");
         if(!TaskTitle.counter(command.path("title").asString()).valid()) throw new BusinessFailure("validation_failed");
+        String parent=nullable(command,"parentId");
+        if(parent!=null) subtaskOf(user,parent,nullable(command,"dueDate")!=null||nullable(command,"dueAt")!=null);
         db.execute("""
-            insert into tasks(user_id,id,title,notes,status,priority,due_date,due_at,reminder_enabled,sort_order,created_at,updated_at,revision)
-            values(?::uuid,?::uuid,?,?,'todo',?,?::date,?::timestamptz,?::boolean,?::int,?::timestamptz,?::timestamptz,?::bigint)
+            insert into tasks(user_id,id,title,notes,status,priority,due_date,due_at,parent_id,reminder_enabled,sort_order,created_at,updated_at,revision)
+            values(?::uuid,?::uuid,?,?,'todo',?,?::date,?::timestamptz,?::uuid,?::boolean,?::int,?::timestamptz,?::timestamptz,?::bigint)
             """,user,task,TaskTitle.normalize(command.path("title").asString()),nullable(command,"notes"),command.path("priority").asString(),
-            nullable(command,"dueDate"),nullable(command,"dueAt"),Boolean.toString(command.path("reminderEnabled").asBoolean()),
+            nullable(command,"dueDate"),nullable(command,"dueAt"),parent,Boolean.toString(command.path("reminderEnabled").asBoolean()),
             command.path("sortOrder").asString(),created.toString(),now,revision);
-        for(var tag:command.path("tagIds")) {
-            if(db.rows("select to_jsonb(id) from tags where user_id=?::uuid and id=?::uuid and deleted_at is null",user,tag.asString()).isEmpty())
-                throw new BusinessFailure("resource_inaccessible");
-            db.execute("insert into task_tags(user_id,task_id,tag_id) values(?::uuid,?::uuid,?::uuid)",user,task,tag.asString());
-        }
+        tags(user,task,command.path("tagIds"));
     }
     private JsonNode existing(String user,String task) {
         return db.one("""
@@ -99,6 +101,122 @@ public class Tasks {
             Instant.parse(current.path("createdAt").asString()),null,null,false,Instant.parse(operation.path("occurredAt").asString()),
             revision,operation.path("operationId").asString(),now));
     }
+    // ---- Issue 04: subtasks, edition, deletion and tags (REQ-TAR-002/007/008, Q95, Q178, Q201). ----
+    /** REQ-TAR-007/Q108/Q201: the parent is an active root task of the account, the subtask has no deadline, at most 50 per parent. */
+    private void subtaskOf(String user,String parent,boolean due) {
+        var found=db.rows("select to_jsonb(parent_id is not null) from tasks where user_id=?::uuid and id=?::uuid and deleted_at is null",user,parent);
+        if(found.isEmpty()) throw new BusinessFailure("resource_inaccessible");
+        if(found.getFirst().asBoolean()||due) throw new BusinessFailure("validation_failed");
+        if(db.one("select to_jsonb(count(*)) from tasks where user_id=?::uuid and parent_id=?::uuid and deleted_at is null",user,parent).asInt()>=50)
+            throw new BusinessFailure("validation_failed");
+    }
+    /**
+     * Replaces the tag set of a task (Q108, LWW of the whole field). A tag deleted in this account leaves the set even when a
+     * concurrent intent still names it (spec/06 §8.3, deletion wins); a tag unknown to the account is inaccessible.
+     */
+    private void tags(String user,String task,JsonNode tagIds) {
+        db.execute("delete from task_tags where user_id=?::uuid and task_id=?::uuid",user,task);
+        for(var node:tagIds) {
+            String tag=node.asString();
+            if(!db.rows("select to_jsonb(entity_id) from sync_deleted_ids where user_id=?::uuid and entity_kind='tag' and entity_id=?::uuid",user,tag).isEmpty()) continue;
+            if(db.rows("select to_jsonb(id) from tags where user_id=?::uuid and id=?::uuid and deleted_at is null",user,tag).isEmpty())
+                throw new BusinessFailure("resource_inaccessible");
+            db.execute("insert into task_tags(user_id,task_id,tag_id) values(?::uuid,?::uuid,?::uuid)",user,task,tag);
+        }
+    }
+    /** Reopening a done task by edition or deletion reverts its XP within 24 h of the granting completion (Q95/Q196). */
+    private void reopened(String user,String task,JsonNode current,JsonNode operation,String revision,String now) {
+        if(!current.path("status").asString().equals("done")) return;
+        events.publishEvent(new TaskCompletionChanged(user,task,current.path("priority").asString(),current.path("subtask").asBoolean(),
+            Instant.parse(current.path("createdAt").asString()),null,null,false,Instant.parse(operation.path("occurredAt").asString()),
+            revision,operation.path("operationId").asString(),now));
+    }
+    /** Only the fields present change (LWW per field, edge case 9); a deleted or foreign task is inaccessible (edge case 10). */
+    private void patch(String user,JsonNode operation,String revision,Instant acceptedAt) {
+        var command=operation.path("command");var patch=command.path("patch");
+        String task=command.path("taskId").asString(),now=acceptedAt.toString();
+        var current=existing(user,task);
+        boolean subtask=current.path("subtask").asBoolean();
+        if(patch.has("title")) {
+            if(!TaskTitle.counter(patch.path("title").asString()).valid()) throw new BusinessFailure("validation_failed");
+            db.execute("update tasks set title=? where user_id=?::uuid and id=?::uuid",TaskTitle.normalize(patch.path("title").asString()),user,task);
+        }
+        if(patch.has("notes")) db.execute("update tasks set notes=? where user_id=?::uuid and id=?::uuid",nullable(patch,"notes"),user,task);
+        if(patch.has("priority")) db.execute("update tasks set priority=? where user_id=?::uuid and id=?::uuid",patch.path("priority").asString(),user,task);
+        if(patch.has("reminderEnabled")) db.execute("update tasks set reminder_enabled=?::boolean where user_id=?::uuid and id=?::uuid",
+            Boolean.toString(patch.path("reminderEnabled").asBoolean()),user,task);
+        if(patch.has("sortOrder")) db.execute("update tasks set sort_order=?::int where user_id=?::uuid and id=?::uuid",patch.path("sortOrder").asString(),user,task);
+        if(patch.has("dueDate")) {
+            String date=nullable(patch,"dueDate"),at=nullable(patch,"dueAt");
+            if(subtask&&(date!=null||at!=null)) throw new BusinessFailure("validation_failed");
+            db.execute("update tasks set due_date=?::date,due_at=?::timestamptz where user_id=?::uuid and id=?::uuid",date,at,user,task);
+        }
+        if(patch.has("tagIds")) tags(user,task,patch.path("tagIds"));
+        if(patch.has("status")) {
+            String status=patch.path("status").asString(),previous=current.path("status").asString();
+            // Skipped occurrences belong to the series flow of issue 07.
+            if(previous.equals("skipped")) throw new BusinessFailure("validation_failed");
+            db.execute("""
+                update tasks set status=?,completed_at=case when ?='done' then null else completed_at end where user_id=?::uuid and id=?::uuid
+                """,status,previous,user,task);
+            // Canceling or reopening a done task never grants and reverts within 24 h (Q95).
+            reopened(user,task,current,operation,revision,now);
+        }
+        // Q102: any user change clears generated_untouched.
+        db.execute("update tasks set generated_untouched=false,updated_at=?::timestamptz,revision=?::bigint where user_id=?::uuid and id=?::uuid",now,revision,user,task);
+    }
+    /** Q178: the parent and its subtasks leave in the same revision, each with its tombstone; Q95 reverts the XP within 24 h. */
+    private void delete(String user,JsonNode operation,String revision,Instant acceptedAt) {
+        String task=operation.at("/command/taskId").asString(),now=acceptedAt.toString();
+        var current=existing(user,task);
+        var ids=new ArrayList<String>();ids.add(task);
+        db.rows("select to_jsonb(id) from tasks where user_id=?::uuid and parent_id=?::uuid and deleted_at is null",user,task).forEach(v->ids.add(v.asString()));
+        for(String id:ids) {
+            db.execute("update tasks set deleted_at=?::timestamptz,updated_at=?::timestamptz,revision=?::bigint where user_id=?::uuid and id=?::uuid",now,now,revision,user,id);
+            db.execute("insert into sync_deleted_ids(user_id,entity_kind,entity_id,deleted_revision) values(?::uuid,'task',?::uuid,?::bigint)",user,id,revision);
+        }
+        reopened(user,task,current,operation,revision,now);
+    }
+    private static String tagName(String name) {
+        String normalized=TaskTitle.normalize(name);int length=normalized.codePointCount(0,normalized.length());
+        if(length<1||length>40) throw new BusinessFailure("validation_failed");
+        return normalized;
+    }
+    /** Q201: unique among the active tags of the account by the habits title_key normalization. */
+    private void ensureTagName(String user,String name,String except) {
+        if(!db.rows("select to_jsonb(id) from tags where user_id=?::uuid and name_key=? and id<>?::uuid and deleted_at is null",user,TitleKey.of(name),except).isEmpty())
+            throw new BusinessFailure("title_unavailable");
+    }
+    private void createTag(String user,JsonNode command,String revision,Instant acceptedAt) {
+        String tag=command.path("tagId").asString(),now=acceptedAt.toString();
+        if(!db.rows("select to_jsonb(entity_id) from sync_deleted_ids where user_id=?::uuid and entity_kind='tag' and entity_id=?::uuid",user,tag).isEmpty()
+            ||!db.rows("select to_jsonb(id) from tags where user_id=?::uuid and id=?::uuid",user,tag).isEmpty()) throw new BusinessFailure("id_content_conflict");
+        String name=tagName(command.path("name").asString());ensureTagName(user,name,tag);
+        db.execute("""
+            insert into tags(user_id,id,name,name_key,color,created_at,updated_at,revision) values(?::uuid,?::uuid,?,?,?,?::timestamptz,?::timestamptz,?::bigint)
+            """,user,tag,name,TitleKey.of(name),nullable(command,"colorToken"),now,now,revision);
+    }
+    private void patchTag(String user,JsonNode command,String revision,Instant acceptedAt) {
+        String tag=command.path("tagId").asString();var patch=command.path("patch");
+        db.one("select to_jsonb(id) from tags where user_id=?::uuid and id=?::uuid and deleted_at is null",user,tag);
+        if(patch.has("name")) {
+            String name=tagName(patch.path("name").asString());ensureTagName(user,name,tag);
+            db.execute("update tags set name=?,name_key=? where user_id=?::uuid and id=?::uuid",name,TitleKey.of(name),user,tag);
+        }
+        if(patch.has("colorToken")) db.execute("update tags set color=? where user_id=?::uuid and id=?::uuid",nullable(patch,"colorToken"),user,tag);
+        db.execute("update tags set updated_at=?::timestamptz,revision=?::bigint where user_id=?::uuid and id=?::uuid",acceptedAt.toString(),revision,user,tag);
+    }
+    /** REQ-TAR-008: the tag leaves every set in the same transaction; tasks are never deleted. */
+    private void deleteTag(String user,JsonNode command,String revision,Instant acceptedAt) {
+        String tag=command.path("tagId").asString(),now=acceptedAt.toString();
+        db.one("select to_jsonb(id) from tags where user_id=?::uuid and id=?::uuid and deleted_at is null",user,tag);
+        var tasks=db.rows("select to_jsonb(task_id) from task_tags where user_id=?::uuid and tag_id=?::uuid",user,tag);
+        db.execute("delete from task_tags where user_id=?::uuid and tag_id=?::uuid",user,tag);
+        for(var task:tasks) db.execute("update tasks set updated_at=?::timestamptz,revision=?::bigint where user_id=?::uuid and id=?::uuid and deleted_at is null",
+            now,revision,user,task.asString());
+        db.execute("update tags set deleted_at=?::timestamptz,updated_at=?::timestamptz,revision=?::bigint where user_id=?::uuid and id=?::uuid",now,now,revision,user,tag);
+        db.execute("insert into sync_deleted_ids(user_id,entity_kind,entity_id,deleted_revision) values(?::uuid,'tag',?::uuid,?::bigint)",user,tag,revision);
+    }
     private static String nullable(JsonNode node,String field) {return node.path(field).isNull()||node.path(field).isMissingNode()?null:node.path(field).asString();}
 
     /** Every task projection of the account. */
@@ -125,6 +243,16 @@ public class Tasks {
             select jsonb_build_object('entityKind','task','entityId',t.id,'deletedAt',to_char(t.deleted_at at time zone 'UTC',%1$s),'revision',d.deleted_revision::text)
             from sync_deleted_ids d join tasks t on t.user_id=d.user_id and t.id=d.entity_id
             where d.user_id=?::uuid and d.entity_kind='task' and t.deleted_at is not null%2$s
+            """.formatted(INSTANT,revision==null?"":" and d.deleted_revision=?::bigint"),args).forEach(v->result.add(new Entity("tombstone",v)));
+        db.rows("""
+            select jsonb_build_object('tagId',g.id,'name',g.name,'colorToken',g.color,'createdAt',to_char(g.created_at at time zone 'UTC',%1$s),
+            'updatedAt',to_char(g.updated_at at time zone 'UTC',%1$s),'deletedAt',null,'revision',g.revision::text)
+            from tags g where g.user_id=?::uuid and g.deleted_at is null%2$s
+            """.formatted(INSTANT,revision==null?"":" and g.revision=?::bigint"),args).forEach(v->result.add(new Entity("tag",v)));
+        db.rows("""
+            select jsonb_build_object('entityKind','tag','entityId',g.id,'deletedAt',to_char(g.deleted_at at time zone 'UTC',%1$s),'revision',d.deleted_revision::text)
+            from sync_deleted_ids d join tags g on g.user_id=d.user_id and g.id=d.entity_id
+            where d.user_id=?::uuid and d.entity_kind='tag' and g.deleted_at is not null%2$s
             """.formatted(INSTANT,revision==null?"":" and d.deleted_revision=?::bigint"),args).forEach(v->result.add(new Entity("tombstone",v)));
         return result;
     }

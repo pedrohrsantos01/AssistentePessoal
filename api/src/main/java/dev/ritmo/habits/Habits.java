@@ -1,6 +1,5 @@
 package dev.ritmo.habits;
 import dev.ritmo.shared.*;
-import com.ibm.icu.lang.UCharacter;
 import java.text.Normalizer;
 import java.time.*;
 import java.util.List;
@@ -94,7 +93,7 @@ public class Habits {
     }
     public static LocalDate logicalDay(Instant instant,JsonNode context) {return LogicalDay.of(instant,context);}
     public static String key(String title) {
-        return UCharacter.foldCase(Normalizer.normalize(title,Normalizer.Form.NFKC),true).replaceAll("(?U)\\s+"," ").strip();
+        return TitleKey.of(title);
     }
     private static String title(String title) {
         String normalized=Normalizer.normalize(title,Normalizer.Form.NFC).strip();
