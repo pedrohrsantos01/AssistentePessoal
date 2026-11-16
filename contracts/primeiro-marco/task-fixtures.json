@@ -1,0 +1,202 @@
+{
+  "xpAmount": [
+    { "priority": "none", "subtask": false, "expected": 5 },
+    { "priority": "low", "subtask": false, "expected": 5 },
+    { "priority": "medium", "subtask": false, "expected": 8 },
+    { "priority": "high", "subtask": false, "expected": 12 },
+    { "priority": "none", "subtask": true, "expected": 0 },
+    { "priority": "low", "subtask": true, "expected": 0 },
+    { "priority": "medium", "subtask": true, "expected": 0 },
+    { "priority": "high", "subtask": true, "expected": 0 }
+  ],
+  "budgetCost": [
+    { "amount": 8, "createdAt": "2026-11-12T09:00:00Z", "completedAt": "2026-11-12T09:00:00Z", "expected": 16 },
+    { "amount": 8, "createdAt": "2026-11-12T09:00:00Z", "completedAt": "2026-11-12T09:00:09.999Z", "expected": 16 },
+    { "amount": 8, "createdAt": "2026-11-12T09:00:00Z", "completedAt": "2026-11-12T09:00:10Z", "expected": 8 },
+    { "amount": 12, "createdAt": "2026-11-11T09:00:00Z", "completedAt": "2026-11-12T09:00:00Z", "expected": 12 }
+  ],
+  "xpSequences": [
+    {
+      "name": "edge case 5: complete/undo/redo keeps one grant with its original value and day",
+      "priority": "high", "subtask": false, "createdAt": "2026-11-12T12:00:00Z", "consumed": {},
+      "steps": [
+        { "action": "complete", "at": "2026-11-12T13:00:00Z", "dayKey": "2026-11-12", "transition": "grant", "consumption": 12, "grant": { "decision": "granted", "amount": 12, "dayKey": "2026-11-12", "budgetCost": 12, "anchor": "2026-11-12T13:00:00Z", "active": true } },
+        { "action": "uncomplete", "at": "2026-11-12T14:00:00Z", "transition": "reverse", "consumption": 0, "grant": { "decision": "granted", "amount": 12, "dayKey": "2026-11-12", "budgetCost": 12, "anchor": "2026-11-12T13:00:00Z", "active": false } },
+        { "action": "complete", "at": "2026-11-13T10:00:00Z", "dayKey": "2026-11-13", "transition": "restore", "consumption": 0, "grant": { "decision": "granted", "amount": 12, "dayKey": "2026-11-12", "budgetCost": 12, "anchor": "2026-11-12T13:00:00Z", "active": true } },
+        { "action": "uncomplete", "at": "2026-11-13T12:59:59Z", "transition": "reverse", "consumption": 0, "grant": { "decision": "granted", "amount": 12, "dayKey": "2026-11-12", "budgetCost": 12, "anchor": "2026-11-12T13:00:00Z", "active": false } },
+        { "action": "complete", "at": "2026-11-13T13:30:00Z", "dayKey": "2026-11-13", "transition": "restore", "consumption": 0, "grant": { "decision": "granted", "amount": 12, "dayKey": "2026-11-12", "budgetCost": 12, "anchor": "2026-11-12T13:00:00Z", "active": true } },
+        { "action": "uncomplete", "at": "2026-11-13T13:30:00Z", "transition": "none", "consumption": 0, "grant": { "decision": "granted", "amount": 12, "dayKey": "2026-11-12", "budgetCost": 12, "anchor": "2026-11-12T13:00:00Z", "active": true } },
+        { "action": "complete", "at": "2026-11-13T14:00:00Z", "dayKey": "2026-11-13", "transition": "none", "consumption": 0, "grant": { "decision": "granted", "amount": 12, "dayKey": "2026-11-12", "budgetCost": 12, "anchor": "2026-11-12T13:00:00Z", "active": true } }
+      ],
+      "finalConsumed": { "2026-11-12": 12 }
+    },
+    {
+      "name": "undo exactly 24 h after the granting completion still reverts",
+      "priority": "none", "subtask": false, "createdAt": "2026-11-12T12:00:00Z", "consumed": {},
+      "steps": [
+        { "action": "complete", "at": "2026-11-12T13:00:00Z", "dayKey": "2026-11-12", "transition": "grant", "consumption": 5, "grant": { "decision": "granted", "amount": 5, "dayKey": "2026-11-12", "budgetCost": 5, "anchor": "2026-11-12T13:00:00Z", "active": true } },
+        { "action": "uncomplete", "at": "2026-11-13T13:00:00Z", "transition": "reverse", "consumption": 0, "grant": { "decision": "granted", "amount": 5, "dayKey": "2026-11-12", "budgetCost": 5, "anchor": "2026-11-12T13:00:00Z", "active": false } }
+      ],
+      "finalConsumed": { "2026-11-12": 5 }
+    },
+    {
+      "name": "after 24 h the XP is definitive for uncomplete, cancel and delete",
+      "priority": "low", "subtask": false, "createdAt": "2026-11-12T12:00:00Z", "consumed": {},
+      "steps": [
+        { "action": "complete", "at": "2026-11-12T13:00:00Z", "dayKey": "2026-11-12", "transition": "grant", "consumption": 5, "grant": { "decision": "granted", "amount": 5, "dayKey": "2026-11-12", "budgetCost": 5, "anchor": "2026-11-12T13:00:00Z", "active": true } },
+        { "action": "uncomplete", "at": "2026-11-13T13:00:00.001Z", "transition": "none", "consumption": 0, "grant": { "decision": "granted", "amount": 5, "dayKey": "2026-11-12", "budgetCost": 5, "anchor": "2026-11-12T13:00:00Z", "active": true } },
+        { "action": "cancel", "at": "2026-11-14T13:00:00Z", "transition": "none", "consumption": 0, "grant": { "decision": "granted", "amount": 5, "dayKey": "2026-11-12", "budgetCost": 5, "anchor": "2026-11-12T13:00:00Z", "active": true } },
+        { "action": "delete", "at": "2026-11-14T13:00:00Z", "transition": "none", "consumption": 0, "grant": { "decision": "granted", "amount": 5, "dayKey": "2026-11-12", "budgetCost": 5, "anchor": "2026-11-12T13:00:00Z", "active": true } }
+      ],
+      "finalConsumed": { "2026-11-12": 5 }
+    },
+    {
+      "name": "Q196: the 24 h window stays anchored on the granting completion, not on a re-completion",
+      "priority": "medium", "subtask": false, "createdAt": "2026-11-12T12:00:00Z", "consumed": {},
+      "steps": [
+        { "action": "complete", "at": "2026-11-12T13:00:00Z", "dayKey": "2026-11-12", "transition": "grant", "consumption": 8, "grant": { "decision": "granted", "amount": 8, "dayKey": "2026-11-12", "budgetCost": 8, "anchor": "2026-11-12T13:00:00Z", "active": true } },
+        { "action": "uncomplete", "at": "2026-11-12T13:10:00Z", "transition": "reverse", "consumption": 0, "grant": { "decision": "granted", "amount": 8, "dayKey": "2026-11-12", "budgetCost": 8, "anchor": "2026-11-12T13:00:00Z", "active": false } },
+        { "action": "complete", "at": "2026-11-13T12:00:00Z", "dayKey": "2026-11-13", "transition": "restore", "consumption": 0, "grant": { "decision": "granted", "amount": 8, "dayKey": "2026-11-12", "budgetCost": 8, "anchor": "2026-11-12T13:00:00Z", "active": true } },
+        { "action": "uncomplete", "at": "2026-11-13T13:00:00.001Z", "transition": "none", "consumption": 0, "grant": { "decision": "granted", "amount": 8, "dayKey": "2026-11-12", "budgetCost": 8, "anchor": "2026-11-12T13:00:00Z", "active": true } }
+      ],
+      "finalConsumed": { "2026-11-12": 8 }
+    },
+    {
+      "name": "cancel and delete within 24 h revert like uncomplete",
+      "priority": "high", "subtask": false, "createdAt": "2026-11-12T12:00:00Z", "consumed": {},
+      "steps": [
+        { "action": "complete", "at": "2026-11-12T13:00:00Z", "dayKey": "2026-11-12", "transition": "grant", "consumption": 12, "grant": { "decision": "granted", "amount": 12, "dayKey": "2026-11-12", "budgetCost": 12, "anchor": "2026-11-12T13:00:00Z", "active": true } },
+        { "action": "cancel", "at": "2026-11-12T15:00:00Z", "transition": "reverse", "consumption": 0, "grant": { "decision": "granted", "amount": 12, "dayKey": "2026-11-12", "budgetCost": 12, "anchor": "2026-11-12T13:00:00Z", "active": false } },
+        { "action": "delete", "at": "2026-11-12T16:00:00Z", "transition": "none", "consumption": 0, "grant": { "decision": "granted", "amount": 12, "dayKey": "2026-11-12", "budgetCost": 12, "anchor": "2026-11-12T13:00:00Z", "active": false } }
+      ],
+      "finalConsumed": { "2026-11-12": 12 }
+    },
+    {
+      "name": "a canceled or deleted task that never completed has nothing to revert",
+      "priority": "high", "subtask": false, "createdAt": "2026-11-12T12:00:00Z", "consumed": {},
+      "steps": [
+        { "action": "cancel", "at": "2026-11-12T13:00:00Z", "transition": "none", "consumption": 0, "grant": null },
+        { "action": "delete", "at": "2026-11-12T13:00:00Z", "transition": "none", "consumption": 0, "grant": null }
+      ],
+      "finalConsumed": {}
+    },
+    {
+      "name": "limit reached is preserved: redo never creates a grant",
+      "priority": "medium", "subtask": false, "createdAt": "2026-11-12T08:00:00Z", "consumed": { "2026-11-12": 145 },
+      "steps": [
+        { "action": "complete", "at": "2026-11-12T09:00:00Z", "dayKey": "2026-11-12", "transition": "limit_reached", "consumption": 0, "grant": { "decision": "limit_reached", "amount": 8, "dayKey": "2026-11-12", "budgetCost": 8, "anchor": "2026-11-12T09:00:00Z", "active": false } },
+        { "action": "uncomplete", "at": "2026-11-12T09:30:00Z", "transition": "none", "consumption": 0, "grant": { "decision": "limit_reached", "amount": 8, "dayKey": "2026-11-12", "budgetCost": 8, "anchor": "2026-11-12T09:00:00Z", "active": false } },
+        { "action": "complete", "at": "2026-11-13T09:00:00Z", "dayKey": "2026-11-13", "transition": "none", "consumption": 0, "grant": { "decision": "limit_reached", "amount": 8, "dayKey": "2026-11-12", "budgetCost": 8, "anchor": "2026-11-12T09:00:00Z", "active": false } }
+      ],
+      "finalConsumed": { "2026-11-12": 145 }
+    },
+    {
+      "name": "Q197: doubled cost that does not fit whole is limit_reached even if the single cost would fit",
+      "priority": "medium", "subtask": false, "createdAt": "2026-11-12T09:00:00Z", "consumed": { "2026-11-12": 140 },
+      "steps": [
+        { "action": "complete", "at": "2026-11-12T09:00:05Z", "dayKey": "2026-11-12", "transition": "limit_reached", "consumption": 0, "grant": { "decision": "limit_reached", "amount": 8, "dayKey": "2026-11-12", "budgetCost": 16, "anchor": "2026-11-12T09:00:05Z", "active": false } }
+      ],
+      "finalConsumed": { "2026-11-12": 140 }
+    },
+    {
+      "name": "doubled cost that fits exactly reaches the cap of 150",
+      "priority": "medium", "subtask": false, "createdAt": "2026-11-12T09:00:00Z", "consumed": { "2026-11-12": 134 },
+      "steps": [
+        { "action": "complete", "at": "2026-11-12T09:00:05Z", "dayKey": "2026-11-12", "transition": "grant", "consumption": 16, "grant": { "decision": "granted", "amount": 8, "dayKey": "2026-11-12", "budgetCost": 16, "anchor": "2026-11-12T09:00:05Z", "active": true } }
+      ],
+      "finalConsumed": { "2026-11-12": 150 }
+    },
+    {
+      "name": "a single cost that fits exactly is granted whole",
+      "priority": "none", "subtask": false, "createdAt": "2026-11-12T08:00:00Z", "consumed": { "2026-11-12": 145 },
+      "steps": [
+        { "action": "complete", "at": "2026-11-12T09:00:00Z", "dayKey": "2026-11-12", "transition": "grant", "consumption": 5, "grant": { "decision": "granted", "amount": 5, "dayKey": "2026-11-12", "budgetCost": 5, "anchor": "2026-11-12T09:00:00Z", "active": true } }
+      ],
+      "finalConsumed": { "2026-11-12": 150 }
+    },
+    {
+      "name": "the grant consumes the budget of its own logical day, not of the calendar date",
+      "priority": "low", "subtask": false, "createdAt": "2026-11-12T20:00:00Z", "consumed": { "2026-11-12": 148, "2026-11-13": 0 },
+      "steps": [
+        { "action": "complete", "at": "2026-11-13T03:30:00Z", "dayKey": "2026-11-13", "transition": "grant", "consumption": 5, "grant": { "decision": "granted", "amount": 5, "dayKey": "2026-11-13", "budgetCost": 5, "anchor": "2026-11-13T03:30:00Z", "active": true } }
+      ],
+      "finalConsumed": { "2026-11-12": 148, "2026-11-13": 5 }
+    },
+    {
+      "name": "REQ-GAM-005: a subtask completion is never eligible for XP",
+      "priority": "high", "subtask": true, "createdAt": "2026-11-12T09:00:00Z", "consumed": {},
+      "steps": [
+        { "action": "complete", "at": "2026-11-12T09:00:01Z", "dayKey": "2026-11-12", "transition": "ineligible", "consumption": 0, "grant": null },
+        { "action": "uncomplete", "at": "2026-11-12T09:00:02Z", "transition": "none", "consumption": 0, "grant": null }
+      ],
+      "finalConsumed": {}
+    }
+  ],
+  "title": [
+    { "input": "  Comprar pão  ", "normalized": "Comprar pão", "length": 11, "remaining": 489, "valid": true },
+    { "input": "Café", "normalized": "Café", "length": 4, "remaining": 496, "valid": true },
+    { "input": " 　x\t\n", "normalized": "x", "length": 1, "remaining": 499, "valid": true },
+    { "input": "﻿x", "normalized": "﻿x", "length": 2, "remaining": 498, "valid": true },
+    { "input": "Festa 👍🏽", "normalized": "Festa 👍🏽", "length": 8, "remaining": 492, "valid": true },
+    { "input": "", "normalized": "", "length": 0, "remaining": 500, "valid": false },
+    { "input": "   ", "normalized": "", "length": 0, "remaining": 500, "valid": false },
+    { "segments": [["a", 500]], "length": 500, "remaining": 0, "valid": true },
+    { "segments": [["😀", 500]], "length": 500, "remaining": 0, "valid": true },
+    { "segments": [["a", 501]], "length": 501, "remaining": -1, "valid": false },
+    { "segments": [["a", 2000]], "length": 2000, "remaining": -1500, "valid": false }
+  ],
+  "expression": [
+    { "title": "comprar tinta =3*89,90", "expression": "3*89,90", "result": "269,70" },
+    { "title": "=3*89.90", "expression": "3*89.90", "result": "269,70" },
+    { "title": "=1+2", "expression": "1+2", "result": "3" },
+    { "title": "=10-4-3", "expression": "10-4-3", "result": "3" },
+    { "title": "=10/4", "expression": "10/4", "result": "2,50" },
+    { "title": "=2/3", "expression": "2/3", "result": "0,67" },
+    { "title": "=1/8", "expression": "1/8", "result": "0,13" },
+    { "title": "=-1/8", "expression": "-1/8", "result": "-0,13" },
+    { "title": "=1/800", "expression": "1/800", "result": "0,00" },
+    { "title": "=-1/800", "expression": "-1/800", "result": "0,00" },
+    { "title": "=(1+2)*3", "expression": "(1+2)*3", "result": "9" },
+    { "title": "x = 2 * ( 3 + 4 ) ", "expression": " 2 * ( 3 + 4 ) ", "result": "14" },
+    { "title": "=-3+5", "expression": "-3+5", "result": "2" },
+    { "title": "=+3-(-2)", "expression": "+3-(-2)", "result": "5" },
+    { "title": "=2-5", "expression": "2-5", "result": "-3" },
+    { "title": "=1/-2", "expression": "1/-2", "result": "-0,50" },
+    { "title": "=0,1+0,2", "expression": "0,1+0,2", "result": "0,30" },
+    { "title": "=0,1*3*10", "expression": "0,1*3*10", "result": "3" },
+    { "title": "=10,000", "expression": "10,000", "result": "10" },
+    { "title": "=007", "expression": "007", "result": "7" },
+    { "title": "a =1+1= b =2+2", "expression": "1+1", "result": "2" },
+    { "title": "a =1+1 b =2+2", "expression": null, "result": null },
+    { "title": "sem expressão", "expression": null, "result": null },
+    { "title": "=", "expression": null, "result": null },
+    { "title": "==1", "expression": null, "result": null },
+    { "title": "=   ", "expression": null, "result": null },
+    { "title": "=1/0", "expression": null, "result": null },
+    { "title": "=1/(2-2)", "expression": null, "result": null },
+    { "title": "=constructor", "expression": null, "result": null },
+    { "title": "=1e999", "expression": null, "result": null },
+    { "title": "=((1)", "expression": null, "result": null },
+    { "title": "=(1))", "expression": null, "result": null },
+    { "title": "=()", "expression": null, "result": null },
+    { "title": "=1,2,3", "expression": null, "result": null },
+    { "title": "=1.5.3", "expression": null, "result": null },
+    { "title": "=,5", "expression": null, "result": null },
+    { "title": "=5,", "expression": null, "result": null },
+    { "title": "=1 2", "expression": null, "result": null },
+    { "title": "=2*", "expression": null, "result": null },
+    { "title": "=3*89,90 reais", "expression": null, "result": null },
+    { "title": "=١+١", "expression": null, "result": null },
+    { "title": "=Infinity", "expression": null, "result": null },
+    { "title": "=0x10", "expression": null, "result": null },
+    { "title": "=2**3", "expression": null, "result": null },
+    { "title": "=alert(1)", "expression": null, "result": null },
+    { "segments": [["=", 1], ["(", 10000]], "expression": null, "result": null },
+    { "segments": [["=", 1], ["9", 10000]], "expression": null, "result": null },
+    { "segments": [["=", 1], ["-", 10000]], "expression": null, "result": null },
+    { "segments": [["=", 1], ["(", 10000], ["1", 1], [")", 10000]], "expression": null, "result": null },
+    { "segments": [["=", 1], ["(", 200], ["1", 1], [")", 200]], "expressionSegments": [["(", 200], ["1", 1], [")", 200]], "result": "1" },
+    { "segments": [["=", 1], ["1+", 249], ["1", 1]], "expressionSegments": [["1+", 249], ["1", 1]], "result": "250" },
+    { "segments": [["=", 1], ["1+", 250], ["1", 1]], "expression": null, "result": null }
+  ]
+}
