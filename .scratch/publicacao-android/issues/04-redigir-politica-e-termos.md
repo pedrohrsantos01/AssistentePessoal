@@ -35,7 +35,9 @@ Concluída: rascunho entregue, aguardando aprovação de Pedro (16/11/2026, comm
 - Rastreio de cada afirmação: `docs/ops/publicacao-android/rastreio-politica.md`.
 - App: o sheet de privacidade tem novo texto e botões que abrem `/privacidade` e `/termos` via `expo-web-browser` 57.0.3 (Q218), só com origem HTTPS exata; falha ao abrir mostra aviso. Testes: `test/legal-pages.test.ts` e `test/components/legal-links.test.tsx`. Checks do app verdes.
 
-Para Pedro decidir: nome completo do controlador (marcador `[A PREENCHER]`); prazo de exclusão proposto de até 15 dias; foro no domicílio do usuário; bases legais complementares (art. 7º, V e IX); forma de citar o Android vitals. Publicação também depende da caixa da issue 20.
+16/11/2026: marcadores de preenchimento substituídos conforme a rodada 15 de `lacunas.md` (Q226–Q229): controlador Pedro Henrique Rodrigues dos Santos, pessoa física, contato `privacidade@phsdev.com` (Q226); exclusão atendida em até 15 dias (Q227); foro no domicílio do usuário (Q228); bases legais consentimento, execução de contrato (art. 7º, V) para conta/sync e legítimo interesse (art. 7º, IX) para Sentry, citado só como futuro porque não está ativo no M1 (Q229, Q93). spec/07 §5 e o rastreio atualizados.
+
+Ainda para Pedro: aprovar o texto final em `## Comments`; confirmar ou retirar o legítimo interesse para limitação de tentativas/segurança (no rascunho, não citado em Q229); forma de citar o Android vitals. Publicação também depende da caixa da issue 20.
 
 ## Comments
 

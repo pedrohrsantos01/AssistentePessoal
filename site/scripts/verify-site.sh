@@ -39,5 +39,6 @@ done
 if [[ "$(curl -s -o /dev/null -w '%{http_code}' -X POST "$base/privacidade")" != 405 ]]; then echo "FALHOU POST não recusado"; failures=$((failures+1)); fi
 if docker logs "$name" 2>&1 | grep -qi '\[emerg\]\|\[error\]'; then echo "FALHOU erros no log do nginx"; failures=$((failures+1)); fi
 node "$here/scripts/verify-assetlinks.mjs" "$here/.well-known/assetlinks.json" >/dev/null 2>&1 && echo "aviso: assetlinks já preenchido" || echo "ok assetlinks ainda com marcador (esperado até a issue 16)"
-if grep -rq 'A PREENCHER' "$here"/*/index.html; then echo "aviso: páginas ainda têm marcadores [A PREENCHER]; não publicar"; fi
+# Padrão com classe de caracteres para o próprio script não casar com a busca de marcadores pendentes.
+if grep -rq 'A PREENCHE[R]' "$here"/*/index.html; then echo "aviso: páginas ainda têm marcadores de preenchimento pendente; não publicar"; fi
 [[ $failures -eq 0 ]] && echo "prova local aprovada" || { echo "$failures falha(s)"; exit 1; }

@@ -69,7 +69,7 @@ Exceção **explícita, temporária e documentada** ao ADR-019, válida **soment
 
 - `RITMO_REQUIRE_WAL=false` apenas nesse ambiente
 - Banco **descartável**, sem nenhum dado real
-- Backup lógico diário no Cloudflare R2. Q221 (15/11/2026): retenção de 7 dias e uma restauração de prova em container limpo no primeiro backup
+- Backup lógico diário no Cloudflare R2. Q221 (15/11/2026): retenção de 7 dias e uma restauração de prova em container limpo no primeiro backup. Q230 (16/11/2026): pelo backup S3 nativo do Coolify, conferindo que o `pg_dump` não usa `--no-acl`; a restauração de prova confirma GRANTs/RLS
 - Banner "ambiente de teste" visível no app enquanto a exceção vigorar. Q213 (15/11/2026): ligado pela flag de build `EXPO_PUBLIC_RITMO_TEST_ENVIRONMENT=1`; faixa fixa, não dispensável, "Ambiente de teste — os dados podem ser apagados"
 - Q215 (15/11/2026): `RITMO_RECOVERY_QUARANTINE=false` apenas nesse ambiente, restrito a esta exceção e documentado junto dela; o procedimento de spec/13 §19 pressupõe dados recuperados que um banco descartável não tem
 
@@ -134,16 +134,17 @@ O app trata **dado pessoal** e, com a Fase 2, passará a tratar **dado sensível
 
 | Obrigação | Como cumprimos |
 |---|---|
-| Base legal | Consentimento (art. 7º, I) para uso do app e consentimento **separado e específico** para envio de conteúdo ao provedor de IA |
+| Base legal | Consentimento (art. 7º, I) para uso do app e consentimento **separado e específico** para envio de conteúdo ao provedor de IA. Q229 (16/11/2026): execução de contrato (art. 7º, V) para conta e sincronização; legítimo interesse (art. 7º, IX) para relatórios de erro do Sentry (REQ-NFR-003, Q166) |
 | Finalidade e minimização | Só coletamos o necessário para as funções descritas no PRD. Nada de coleta "por garantia" |
 | Acesso e portabilidade | Exportação `ritmo-export-v1` em JSON gerada no servidor, formato em `docs/export-v1.md` (REQ-CTA-012, Q168) |
-| Controlador e contato | Q219 (15/11/2026): controlador é Pedro, pessoa física; contato do titular `privacidade@phsdev.com` (caixa dedicada no MX Hostinger, criada por Pedro) |
-| Eliminação | Exclusão de conta no app com efeitos imediatos e job diário `@Scheduled` de exclusão física em até 30 dias, monitorado pelo detector; backups PITR expiram em 30 dias, o que a política declara (REQ-CTA-011, Q169). Com backend próprio, o job é responsabilidade sua: precisa ter teste e monitoramento. Q220 (15/11/2026): no teste interno da Play, sem exclusão no app, a página estática `https://ritmo.phsdev.com/excluir-conta` instrui o pedido por e-mail, atendido manualmente; REQ-CTA-011 (exclusão no app) é obrigatório antes de qualquer faixa fechada ou aberta |
+| Controlador e contato | Q219 (15/11/2026): controlador é Pedro, pessoa física; contato do titular `privacidade@phsdev.com` (caixa dedicada no MX Hostinger, criada por Pedro). Q226 (16/11/2026): nome declarado na política e nos termos, Pedro Henrique Rodrigues dos Santos |
+| Eliminação | Exclusão de conta no app com efeitos imediatos e job diário `@Scheduled` de exclusão física em até 30 dias, monitorado pelo detector; backups PITR expiram em 30 dias, o que a política declara (REQ-CTA-011, Q169). Com backend próprio, o job é responsabilidade sua: precisa ter teste e monitoramento. Q220 (15/11/2026): no teste interno da Play, sem exclusão no app, a página estática `https://ritmo.phsdev.com/excluir-conta` instrui o pedido por e-mail, atendido manualmente; REQ-CTA-011 (exclusão no app) é obrigatório antes de qualquer faixa fechada ou aberta. Q227 (16/11/2026): pedidos por essa página são atendidos em até 15 dias |
 | Transparência | Política de privacidade e termos em pt-BR, em linguagem simples, estáticos em `https://ritmo.phsdev.com/privacidade` e `/termos`, acessíveis dentro do app e antes do cadastro (no app, abertas via `expo-web-browser`, Q218 (15/11/2026)). Texto cobre o que está publicado e é revisado a cada fatia com subprocessador novo; o agente redige e Pedro aprova (Q92) |
 | Subprocessadores | Listar explicitamente, com país de processamento: provedor de VPS e demais fornecedores de infraestrutura efetivamente usados; Google (Calendar e, quando o aparelho não tem modelo de fala pt-BR, reconhecimento de voz online, Q187); **todos os provedores de IA possíveis** — Anthropic, OpenAI, DeepSeek (China, com aviso explícito) e OpenRouter com os provedores para os quais roteia (spec/05 REQ-IA-021, Q164); Sentry (UE); PostHog (UE). Com chave própria, o provedor é contratado pelo usuário e a política de treino é a da conta dele (Q171) |
 | Transferência internacional | Declarada, já que provedores de IA, Sentry, PostHog e parte da infraestrutura processam fora do Brasil |
 | Incidente | Plano escrito de resposta e comunicação à ANPD e ao titular em `docs/ops/plano-de-incidente.md`; o agente redige e Pedro aprova (Q172) |
 | Menores | O app **não** é destinado a menores de 18 anos no v1; declarado nos termos |
+| Foro | Q228 (16/11/2026): os termos elegem o foro do domicílio do usuário, sob a lei brasileira (CDC e LGPD) |
 
 **REQ-NFR-001** — Nenhum dado do usuário é usado para treinar modelo, nosso ou de terceiro. Isso é declarado na política e verificado na configuração de cada provedor do servidor (opt-out de treinamento; OpenRouter com `data_collection: "deny"`). Com chave própria (BYOK), a política de treino é a da conta do usuário no provedor; isso é avisado na tela BYOK e declarado na política (Q171).
 

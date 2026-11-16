@@ -42,12 +42,14 @@ Os demais parâmetros (rate limits, retenção do feed) ficam nos padrões do `a
 
 Requisitos: dump lógico diário às **03:00 America/Sao_Paulo**, num bucket R2 **dedicado** a este ambiente, retenção de **7 dias**, e uma restauração de prova em container limpo no **primeiro** backup.
 
-O mecanismo ainda não foi escolhido (ver bloqueio no `## Resultado` da issue 09). As duas opções:
+Mecanismo: **backup S3 nativo do Coolify para o R2** (Q230 (16/11/2026)). O [backup.sh](backup.sh) não é usado neste ambiente.
 
-- **A. Backup agendado do Coolify para destino S3-compatível.** Cadastrar o R2 como S3 Storage (endpoint `https://<account-id>.r2.cloudflarestorage.com`, região `auto`, token R2 com escrita só neste bucket) e agendar o backup do PostgreSQL com cron `0 3 * * *` se o fuso da instância Coolify for America/Sao_Paulo, ou `0 6 * * *` em UTC. Retenção de 7 dias no destino S3. Antes de aceitar, conferir as opções de `pg_dump` usadas pela versão instalada: um dump com `--no-acl` perde os GRANTs das migrations, e a API restaurada falharia por permissão. A restauração de prova abaixo detecta esse caso.
-- **B. [backup.sh](backup.sh) existente**, executado por uma tarefa agendada com cliente PostgreSQL 18 e envio ao R2 do par `.dump`/`.dump.sha256`. Preserva ACLs/RLS e o formato aceito por [restore.sh](restore.sh), mas exige um agendador e um cliente S3 que este ambiente ainda não tem.
+1. Cadastrar o R2 como S3 Storage no Coolify: endpoint `https://<account-id>.r2.cloudflarestorage.com`, região `auto`, token R2 com escrita só neste bucket.
+2. Agendar o backup do PostgreSQL deste ambiente com cron `0 3 * * *` se o fuso da instância Coolify for America/Sao_Paulo, ou `0 6 * * *` em UTC. Retenção de 7 dias no destino S3.
+3. **Conferir o `pg_dump` gerado (Q230).** Antes de aceitar o backup, verificar no log da execução do Coolify (ou no comando exibido pela versão instalada) que o `pg_dump` **não** usa `--no-acl` (nem `-x`/`--no-privileges`). Um dump sem ACLs perde os GRANTs das migrations e a API restaurada falha por permissão. Se o comando não estiver visível, a restauração de prova abaixo decide: GRANTs ausentes reprovam o mecanismo.
+4. Se a conferência ou a restauração de prova falhar, parar e levar a Pedro a troca para o [backup.sh](backup.sh); não trocar de mecanismo sem nova decisão.
 
-Em qualquer opção:
+Também:
 
 - O token R2 fica no cofre e só no Coolify/agendador; nunca em arquivo versionado.
 - Confirmar a primeira execução no bucket e o expurgo após 7 dias (ou uma regra de ciclo de vida do bucket com o mesmo prazo).
@@ -57,12 +59,13 @@ Em qualquer opção:
 
 Numa máquina de Pedro, fora da VPS, com Docker:
 
-1. Baixar o primeiro dump do bucket para um diretório privado novo. Na opção A, gerar o sidecar só para conferir o transporte: `sha256sum ritmo.dump | cut -d' ' -f1 > ritmo.dump.sha256`.
+1. Baixar o primeiro dump do bucket para um diretório privado novo. Gerar o sidecar só para conferir o transporte: `sha256sum ritmo.dump | cut -d' ' -f1 > ritmo.dump.sha256`.
 2. Subir um PostgreSQL 18 limpo e descartável, aplicar `bootstrap-roles.sql` e criar os logins como no §3, com senhas de ensaio.
 3. Restaurar com `sh ops/restore.sh <arquivo>` conforme [backup-restore](backup-restore.md#restaurar-e-verificar). Um dump que não seja `--format=custom` exige `psql`/`pg_restore` equivalente; registrar o comando usado.
 4. Iniciar a **mesma versão** da imagem da API contra o banco restaurado, com `RITMO_REQUIRE_WAL=false`, `RITMO_RECOVERY_QUARANTINE=false` e sem expor portas.
-5. Pela API: login da conta sintética, snapshot de sincronização com os hábitos/XP existentes no momento do dump. Flyway deve validar o histórico sem erro.
-6. Destruir containers, volumes e arquivos baixados. Registrar na issue 15 só a data, o tamanho do dump e o resultado, sem conteúdo.
+5. Conferir no banco restaurado que GRANTs e RLS sobreviveram (Q230): `\dp` (ou `SELECT grantee, privilege_type FROM information_schema.role_table_grants WHERE table_schema = 'public'`) mostra os privilégios de `ritmo_domain` e `ritmo_identity` nas tabelas das migrations, e `SELECT relname FROM pg_class WHERE relrowsecurity` lista as tabelas de domínio com RLS ativa. Sem GRANTs ou sem RLS, a prova reprova o backup.
+6. Pela API: login da conta sintética, snapshot de sincronização com os hábitos/XP existentes no momento do dump. Flyway deve validar o histórico sem erro.
+7. Destruir containers, volumes e arquivos baixados. Registrar na issue 15 só a data, o tamanho do dump e o resultado, sem conteúdo.
 
 ## 5. Remoção da exceção
 

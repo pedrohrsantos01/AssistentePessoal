@@ -16,7 +16,7 @@ Páginas públicas do teste interno Android (issues 04/05 de `.scratch/publicaca
 
 ## Antes de publicar
 
-- O texto legal só é publicado depois da aprovação de Pedro na issue 04. Os marcadores `[A PREENCHER: ...]` precisam ser substituídos.
+- O texto legal só é publicado depois da aprovação de Pedro na issue 04. Marcadores de preenchimento pendente bloqueiam a publicação; `scripts/verify-site.sh` avisa se algum aparecer.
 - `assetlinks.json` contém um marcador que falha a verificação até a issue 16 colocar o SHA-256 da app signing key:
 
 ```bash

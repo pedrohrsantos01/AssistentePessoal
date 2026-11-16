@@ -1,12 +1,15 @@
 # Rastreio da política, termos e exclusão de conta (issue 04)
 
-Status: **proposta para aprovação de Pedro**. Cada afirmação das páginas legais aponta para o comportamento existente em 16/11/2026. Páginas: [privacidade](../../../site/privacidade/index.html), [termos](../../../site/termos/index.html), [excluir conta](../../../site/excluir-conta/index.html), [password-reset](../../../site/password-reset/index.html).
+Status: **proposta para aprovação de Pedro**; lacunas Q226–Q229 aplicadas em 16/11/2026. Cada afirmação das páginas legais aponta para o comportamento existente em 16/11/2026. Páginas: [privacidade](../../../site/privacidade/index.html), [termos](../../../site/termos/index.html), [excluir conta](../../../site/excluir-conta/index.html), [password-reset](../../../site/password-reset/index.html).
 
 ## Afirmações e fontes
 
 | Afirmação | Fonte |
 |---|---|
-| Controlador é Pedro, pessoa física; contato `privacidade@phsdev.com` | Q219; spec/07 §5 |
+| Controlador é Pedro Henrique Rodrigues dos Santos, pessoa física; contato `privacidade@phsdev.com` | Q219; Q226 (16/11/2026); spec/07 §5 |
+| Pedido de exclusão atendido em até 15 dias | Q227 (16/11/2026); spec/07 §5 |
+| Foro no domicílio do usuário | Q228 (16/11/2026); spec/07 §5 |
+| Bases legais: consentimento (art. 7º, I); execução de contrato para conta/sync (art. 7º, V); legítimo interesse (art. 7º, IX) para relatórios de erro (Sentry, ainda inativo) | Q229 (16/11/2026); spec/07 §5 e REQ-NFR-003 (Q166) |
 | Coleta e-mail, nome de exibição, fuso, início do dia | `users` em `api/src/main/resources/db/migration/V1__m1_foundation.sql` |
 | Senha guardada só como hash Argon2 | `Identity.java` (`Argon2PasswordEncoder`); `users.password_hash` |
 | Hábitos, marcações e XP | tabelas `habits`, `habit_binary_facts`, `habit_day_states`, `xp_*` (V1) |
@@ -27,13 +30,15 @@ Status: **proposta para aprovação de Pedro**. Cada afirmação das páginas le
 | Ambiente de teste, dados podem ser apagados | Q175; banner da issue 08 |
 | `/password-reset` não lê o fragmento | Q217; página sem `<script>` |
 
-## Pontos que Pedro precisa decidir ou preencher
+## Decisões aplicadas e pontos ainda abertos
 
-1. **Nome completo do controlador**: marcador `[A PREENCHER: nome completo de Pedro]` em privacidade e termos. O agente não inventa o nome.
-2. **Prazo de exclusão** em `/excluir-conta`: proposto **até 15 dias** após a confirmação do pedido (paralelo ao prazo de resposta do art. 19 da LGPD). Nenhuma decisão anterior fixa esse prazo.
-3. **Foro**: proposto o domicílio do usuário (padrão do CDC).
-4. **Base legal**: consentimento (art. 7º, I, spec/07 §5), execução do serviço (art. 7º, V) e legítimo interesse para segurança/limitação de tentativas (art. 7º, IX). Os dois últimos complementam spec/07; aprovar ou retirar.
-5. **Android vitals**: a política diz que o Google coleta pelo sistema e o Ritmo só consulta; confirmar se Pedro prefere declarar de outra forma.
+Rodada 15 de `lacunas.md` (G146–G149 = Q226–Q229), respondida por Pedro em 16/11/2026:
+
+1. **Controlador** (Q226): Pedro Henrique Rodrigues dos Santos, pessoa física; contato `privacidade@phsdev.com`. Preenchido em privacidade, termos e excluir conta.
+2. **Prazo de exclusão** (Q227): até 15 dias, em `/excluir-conta` e na seção "Como excluir a conta" da política.
+3. **Foro** (Q228): domicílio do usuário, nos termos §8.
+4. **Bases legais** (Q229): consentimento, execução de contrato (art. 7º, V) para conta/sync e legítimo interesse (art. 7º, IX) para Sentry. Como o Sentry não está ativo no M1 (Q93), a política só anuncia que relatórios de erro futuros usarão essa base. O texto mantém também o legítimo interesse para limitação de tentativas e segurança da conta, proposto no rascunho e não citado em Q229: Pedro confirma ou retira ao aprovar o texto.
+5. **Android vitals**: a política diz que o Google coleta pelo sistema e o Ritmo só consulta; continua para Pedro confirmar na aprovação final (issue 04).
 
 ## Fora do texto, de propósito
 

@@ -18,7 +18,7 @@ Quem executa: **Pedro**. Desbloqueia: issues 18 e 19. Coolify 4.6.0 com Traefik 
 6. **Certificado**: Let's Encrypt automático do Coolify para `ritmo.phsdev.com` (HTTP-01, Q211). HSTS habilitado no Traefik da origem.
 7. **Traefik sem `forwardedHeaders.trustedIPs`** (Q210): a API decide sozinha sobre `CF-Connecting-IP`.
 8. **Peer do Traefik**: descobrir o IP do Traefik na rede Docker da API (ex.: `docker inspect` da rede do projeto) e colocá-lo em `RITMO_TRUSTED_PROXY_PEERS` (IP literal, sem CIDR), conforme [proxy-tls](../../../api/ops/proxy-tls.md) e [ativação do proxy](../../../api/ops/proxy-activation.md). Reimplantar a API.
-9. **Backup R2**: agendamento diário do backup lógico, retenção de 7 dias e uma restauração de prova no primeiro backup (Q221), conforme a issue 09.
+9. **Backup R2**: backup S3 nativo do Coolify para o R2 (Q230), agendamento diário, retenção de 7 dias (Q221), conferência de que o `pg_dump` não usa `--no-acl` e uma restauração de prova no primeiro backup que confirma GRANTs/RLS, conforme a issue 09.
 10. Teste rápido: `curl -sI https://ritmo.phsdev.com/privacidade` (200), `curl -s -o /dev/null -w '%{http_code}' https://ritmo.phsdev.com/api/v1/x` (404 JSON da API, não HTML).
 
 ## Devolver ao agente
