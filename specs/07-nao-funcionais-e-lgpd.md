@@ -73,6 +73,8 @@ Exceção **explícita, temporária e documentada** ao ADR-019, válida **soment
 - Banner "ambiente de teste" visível no app enquanto a exceção vigorar. Q213 (15/11/2026): ligado pela flag de build `EXPO_PUBLIC_RITMO_TEST_ENVIRONMENT=1`; faixa fixa, não dispensável, "Ambiente de teste — os dados podem ser apagados"
 - Q215 (15/11/2026): `RITMO_RECOVERY_QUARANTINE=false` apenas nesse ambiente, restrito a esta exceção e documentado junto dela; o procedimento de spec/13 §19 pressupõe dados recuperados que um banco descartável não tem
 
+Roteiro operacional (variáveis, papéis, backup R2, restauração de prova e remoção): [ambiente de teste interno](../api/ops/ambiente-teste-interno.md).
+
 A exceção é removida e o banco é **recriado** antes de qualquer dado real. Ela não aceita RPO zero, REQ-NFR-004 externo nem M1, e não autoriza desligar a barreira de WAL em nenhum outro ambiente. O gate do ADR-019 continua obrigatório para dados reais (Q83). Q214 (15/11/2026): ao recriar o banco, enquanto Pedro for o único testador, a instrução é limpar os dados/reinstalar com o build que remove a exceção; havendo outros testadores, a decisão é revista.
 
 ### Evidência operacional complementar — 03/10/2026
