@@ -11,6 +11,9 @@ import {IdentityHttpError} from '../../core/identity/http-identity.ts';
 import {getDayKey,nextLogicalDayAt} from '../gamification/domain/day-key.ts';
 import {nextGroupBoundaryAt} from '../tasks/domain/groups.ts';
 import {normalizeTaskTitle,taskTitleCounter} from '../tasks/domain/title.ts';
+import {reorderWithinGroup} from '../tasks/domain/reorder.ts';
+import {rescheduleToToday} from '../tasks/domain/reschedule.ts';
+import type {SearchHit} from '../tasks/domain/search-index.ts';
 import type {TimeContext,CreateHabit,Command} from '../../core/sync/protocol.ts';
 import {pt} from '../../i18n/pt-BR.ts';
 import {titleKey} from '../habits/domain/title.ts';
@@ -209,6 +212,44 @@ export class Journey {
    store.enqueue(expectedDone?{type:'task.uncomplete',taskId}:{type:'task.complete',taskId,completedAt:at,dayKey:day,timeContext:context},this.nextId(),at);
   });
  }
+ // --- Issue 05 (slice 6): search, manual order and batch reschedule of tasks ---
+ /** REQ-TAR-009: reads the local index only; empty while no account is open, null when the local read fails. */
+ searchTasks(query:string):SearchHit[]|null {
+  if(this.snapshot.gate!=='account'||!this.snapshot.key) return [];
+  try {return this.runtime.session.account().searchTasks(query);}
+  catch {return null;}
+ }
+ /**
+  * REQ-TAR-003 / Q207: moves a task to `target` inside its group; the changed positions go in one local transaction.
+  * Returns false when the move leaves the slot of same priority and time (refused) or could not be persisted.
+  */
+ moveTask(taskId:string,target:number):boolean {
+  let moved=false;
+  const persisted=this.local(store=>{
+   const context=store.profile().timeContext,now=this.clock.now();
+   const civil=getDayKey(new Date(now),context.timezone,0),day=getDayKey(new Date(now),context.timezone,context.dayStartHour);
+   const group=store.presentation(day,civil).tasks.groups.find(item=>item.tasks.some(task=>task.taskId===taskId));
+   if(!group) throw new Error('task_unavailable');
+   const result=reorderWithinGroup(group.tasks,taskId,target);
+   if(result.kind!=='moved') {moved=result.kind==='unchanged';return;}
+   const occurredAt=new Date(now).toISOString();
+   store.enqueueBatch(result.patches.map(patch=>({command:{type:'task.patch' as const,taskId:patch.taskId,patch:{sortOrder:patch.sortOrder}},operationId:this.nextId(),occurredAt})));
+   moved=true;
+  });
+  return persisted&&moved;
+ }
+ /** spec/03 §2, Q199: "reagendar todas para hoje" for the overdue group, as one local transaction of `task.patch`. */
+ rescheduleOverdue():boolean {
+  return this.local(store=>{
+   const context=store.profile().timeContext,now=this.clock.now();
+   const civil=getDayKey(new Date(now),context.timezone,0),day=getDayKey(new Date(now),context.timezone,context.dayStartHour);
+   const overdue=store.presentation(day,civil).tasks.groups.find(group=>group.key==='overdue')?.tasks??[];
+   const occurredAt=new Date(now).toISOString();
+   const patches=rescheduleToToday(overdue,civil,context.timezone);
+   if(patches.length) store.enqueueBatch(patches.map(item=>({command:{type:'task.patch' as const,taskId:item.taskId,patch:item.patch},operationId:this.nextId(),occurredAt})));
+  });
+ }
+ // --- end of issue 05 block ---
  logout() {
   // Logout fences immediately even if an older remote action is still waiting.
   if(this.snapshot.gate==='logout'&&this.busy) return Promise.resolve();

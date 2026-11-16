@@ -1,6 +1,7 @@
 import type {Entity,Operation,Task} from '../../../core/sync/protocol.ts';
 import {completeTaskXp,revertTaskXp,type TaskXpGrant} from './xp.ts';
 import {normalizeTaskTitle} from './title.ts';
+import {applyTaskPatch} from './patch.ts';
 // Local task projection (spec/06 §8, ADR-015): canonical tasks plus pending intents, with the task XP of
 // module `tasks` projected offline from the pure rules. The server reconciles the valid total on pull.
 
@@ -57,6 +58,11 @@ export function projectTasks(base:Entity[],pending:Operation[]):TaskProjection {
         dueDate:command.dueDate,dueAt:command.dueAt,parentId:command.parentId,seriesId:null,seriesPosition:null,generatedUntouched:false,
         reminderEnabled:command.reminderEnabled,tagIds:command.tagIds,completedAt:null,sortOrder:command.sortOrder,createdAt:command.createdAt,
         updatedAt:op.occurredAt,deletedAt:null,revision:'0',local:true,limitReached:false} as ProjectedTask);
+      continue;
+    }
+    if(command.type==='task.patch') {
+      const patched=tasks.get(command.taskId);
+      if(patched) tasks.set(command.taskId,applyTaskPatch(patched,command.patch,op.occurredAt));
       continue;
     }
     if(command.type!=='task.complete'&&command.type!=='task.uncomplete') continue;

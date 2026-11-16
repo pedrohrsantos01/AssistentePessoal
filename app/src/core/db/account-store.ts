@@ -8,9 +8,12 @@ import { project } from '../../features/habits/domain/project.ts';
 import {projectTasks} from '../../features/tasks/domain/project.ts';
 import {presentTasks,type TaskPresentation} from '../../features/tasks/domain/present.ts';
 import {PROVISIONAL_TASK_LIST_POLICY} from '../../features/tasks/domain/pending-policy.ts';
+import {searchQuery,searchRow,searchSource,searchText,tagNames,type SearchHit} from '../../features/tasks/domain/search-index.ts';
+import type {ProjectedTask} from '../../features/tasks/domain/project.ts';
 import { entityKey } from '../sync/protocol.ts';
 import type { Command, Entity, Operation, PushResult, Receipt, Pull } from '../sync/protocol.ts';
 
+const TITLE_ORDER=new Intl.Collator('pt-BR');
 export type LocalDatabase = BaseSQLiteDatabase<'sync', unknown>;
 type Payload = {payload:string};
 type Pending = {envelope:string;status:string};
@@ -51,10 +54,13 @@ export class AccountStore {
       const history=tx.all<Payload>(sql`select result as payload from sync_mutations where account_id=${accountId}
         and status in ('acknowledged','rejected') and result is not null and json_extract(error,'$.resolution') is null`);
       for(const row of history) this.recognize(tx,JSON.parse(row.payload) as Receipt);
+      // The search index exists from local migration 0002 on; an older schema (migration tests) has no index to keep.
+      this.searchIndexed=Boolean(tx.get(sql`select name from sqlite_master where type='table' and name='task_search_documents'`));
       this.rebuild(tx);
     });
   }
   private listeners=new Set<()=>void>();
+  private searchIndexed=false;
   private activeTransaction:LocalDatabase|null=null;
   private mutationRevision=0;
   private cachedPresentation:{day:string;civil:string;revision:number;value:AccountPresentation}|null=null;
@@ -69,9 +75,15 @@ export class AccountStore {
       try {listener();} catch { /* The failing presentation owns its error boundary. */ }
     }}}
   }
+  private batching=false;
   enqueueBatch(intents:{command:Command;operationId:string;occurredAt:string}[]):Operation[] {
     this.guard(true);
-    return this.transaction(()=>intents.map(intent=>this.enqueue(intent.command,intent.operationId,intent.occurredAt)));
+    // One local transaction; the projection is rebuilt once at the end instead of after each intent (edge case 6).
+    return this.transaction(tx=>{
+      const outer=this.batching;this.batching=true;
+      try {const operations=intents.map(intent=>this.enqueue(intent.command,intent.operationId,intent.occurredAt));if(!outer) this.rebuild(tx);return operations;}
+      finally {this.batching=outer;}
+    });
   }
   seedProfile(profile:Extract<Entity,{kind:'profile'}>['value']) {
     this.guard();if(profile.accountId!==this.accountId) throw new Error('account_store_mismatch');
@@ -176,7 +188,7 @@ export class AccountStore {
         values(${this.accountId},${operationId},${this.deviceId},${state.next_sequence},${JSON.stringify(operation)},${JSON.stringify(dependsOn)},'pending')`);
       tx.run(sql`update sync_state set next_sequence=next_sequence+1 where account_id=${this.accountId}`);
       // The durable intent and the rebuilt projection commit together.
-      this.rebuild(tx);
+      if(!this.batching) this.rebuild(tx);
       return operation;
     });
   }
@@ -313,12 +325,61 @@ export class AccountStore {
     performanceSpan('store.dependencies',()=>this.blockDependents(db));
     const base=performanceSpan('store.base',()=>this.base(db)),pending=performanceSpan('store.pending',()=>this.pending(db));
     const projection=performanceSpan('store.project',()=>project(base,pending,'9999-12-31'));
-    const taskXp=performanceSpan('store.projectTasks',()=>projectTasks(base,pending).xpDelta);
+    const tasks=performanceSpan('store.projectTasks',()=>projectTasks(base,pending)),taskXp=tasks.xpDelta;
     performanceSpan('store.projectionWrite',()=>{
     db.run(sql`delete from projected_views where account_id=${this.accountId}`);
     db.run(sql`insert into projected_views(account_id,kind,entity_key,payload) values(${this.accountId},'xp','total',${JSON.stringify({totalXp:projection.totalXp+taskXp})})`);
     for(const habit of projection.habits) db.run(sql`insert into projected_views(account_id,kind,entity_key,payload) values(${this.accountId},'habit',${habit.habitId},${JSON.stringify(habit)})`);
     });
+    if(this.searchIndexed) performanceSpan('store.taskSearchIndex',()=>this.indexTasks(db,base,pending,tasks.tasks));
+  }
+  /** REQ-TAR-009 / Q204: keeps the local search index in step with the projection; only changed tasks are normalized. */
+  private indexTasks(db:LocalDatabase,base:Entity[],pending:Operation[],tasks:readonly ProjectedTask[]) {
+    const tags=tagNames(base,pending);
+    const stale=new Map(db.all<{task_id:string;source:string}>(sql`select task_id,source from task_search_documents where account_id=${this.accountId}`)
+      .map(row=>[row.task_id,row.source] as const));
+    for(const task of tasks) {
+      const source=searchSource(task,tags),previous=stale.get(task.taskId),owner=task.parentId??task.taskId;
+      stale.delete(task.taskId);
+      if(previous===source) continue;
+      if(previous===undefined) db.run(sql`insert into task_search_documents(account_id,task_id,owner_id,source,text)
+        values(${this.accountId},${task.taskId},${owner},${source},${searchText(source)})`);
+      else db.run(sql`update task_search_documents set owner_id=${owner},source=${source},text=${searchText(source)}
+        where account_id=${this.accountId} and task_id=${task.taskId}`);
+    }
+    for(const taskId of stale.keys()) db.run(sql`delete from task_search_documents where account_id=${this.accountId} and task_id=${taskId}`);
+  }
+  /**
+   * REQ-TAR-009: title, notes and tag names of every non-deleted task. A matching subtask is shown with its parent.
+   * Open tasks come first, then by title (presentation order only).
+   */
+  searchTasks(query:string):SearchHit[] {
+    this.guard();
+    const q=searchQuery(query);
+    if(!q||!this.searchIndexed) return [];
+    type Row={task_id:string;owner_id:string;source:string};
+    const matches=q.kind==='match'
+      ?this.db.all<Row>(sql`select d.task_id,d.owner_id,d.source from task_search s join task_search_documents d on d.doc_id=s.rowid
+        where task_search match ${q.value} and d.account_id=${this.accountId}`)
+      :this.db.all<Row>(sql`select task_id,owner_id,source from task_search_documents where account_id=${this.accountId} and text like ${q.value} escape '\\'`);
+    const hits=new Map<string,SearchHit>(),subtasks:Row[]=[];
+    for(const row of matches) {
+      if(row.owner_id===row.task_id) hits.set(row.task_id,{...searchRow(row.source),subtasks:[]});
+      else subtasks.push(row);
+    }
+    const owners=[...new Set(subtasks.map(row=>row.owner_id).filter(owner=>!hits.has(owner)))];
+    for(let index=0;index<owners.length;index+=500) {
+      const chunk=owners.slice(index,index+500);
+      for(const row of this.db.all<{task_id:string;source:string}>(sql`select task_id,source from task_search_documents
+        where account_id=${this.accountId} and task_id in (${sql.join(chunk.map(owner=>sql`${owner}`),sql`,`)})`)) hits.set(row.task_id,{...searchRow(row.source),subtasks:[]});
+    }
+    for(const row of subtasks) {
+      const sub=searchRow(row.source),owner=hits.get(row.owner_id);
+      if(owner) owner.subtasks.push({taskId:sub.taskId,title:sub.title});
+      else hits.set(row.task_id,{...sub,subtasks:[]});
+    }
+    const open=(hit:SearchHit)=>hit.status==='todo'||hit.status==='doing'?0:1;
+    return [...hits.values()].sort((a,b)=>open(a)-open(b)||TITLE_ORDER.compare(a.title,b.title)||a.taskId.localeCompare(b.taskId));
   }
   view(day:string) {
     this.guard();
