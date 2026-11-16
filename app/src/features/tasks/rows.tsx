@@ -4,6 +4,7 @@ import {pt} from '../../i18n/pt-BR.ts';
 import {useTheme} from '../../theme/theme.tsx';
 import {Button,Input,Touch,Type} from '../../ui/primitives.tsx';
 import {taskTitleCounter} from './domain/title.ts';
+import {TaskTitle,expressionLabel} from './expression.tsx';
 import checkIcon from '../../../assets/icons/check.png';
 // Shared task controls (REQ-TAR-001/002/003, Q97): quick creation and the todo↔done row, composed only from
 // Ritmo-App primitives and tokens (Q99).
@@ -25,7 +26,7 @@ export type TaskRowData={taskId:string;title:string;status:'todo'|'doing'|'done'
 export const TaskRow=memo(function TaskRow({task,writable,status,index,toggle}:{task:TaskRowData;writable:boolean;status:string;index:number;toggle:(taskId:string,done:boolean)=>void}) {
  const t=useTheme(),done=task.status==='done',canceled=task.status==='canceled',enabled=writable&&!canceled;
  const caption=canceled?pt.taskCanceled:status!==pt.operationStates.acknowledged?status:done?(task.limitReached?pt.taskXpLimit:pt.taskDone):task.status==='doing'?pt.taskDoing:pt.taskOpen;
- return <Touch accessibilityRole="checkbox" accessibilityLabel={pt.taskLabel(task.title,done)} accessibilityHint={canceled?undefined:pt.taskToggleHint(done)}
+ return <Touch accessibilityRole="checkbox" accessibilityLabel={expressionLabel(pt.taskLabel(task.title,done),task.title)} accessibilityHint={canceled?undefined:pt.taskToggleHint(done)}
   accessibilityState={{checked:done,disabled:!enabled}} disabled={!enabled} dimWhenDisabled={false} onPress={()=>toggle(task.taskId,done)}
   style={{minHeight:t.metrics.habitRow,paddingVertical:t.space.compact,gap:t.space.controlGap,flexDirection:'row',alignItems:'center',borderTopWidth:index?t.metrics.border:t.space.none,borderTopColor:t.border.decorative}}>
   <View accessible={false} importantForAccessibility="no-hide-descendants" style={{opacity:enabled?1:t.metrics.disabledOpacity,width:t.metrics.touch,minHeight:t.metrics.touch,marginLeft:-t.space.small,alignItems:'center',justifyContent:'center'}}>
@@ -34,7 +35,7 @@ export const TaskRow=memo(function TaskRow({task,writable,status,index,toggle}:{
    </View>
   </View>
   <View style={{flex:1,gap:t.space.tiny}}>
-   <Type style={{lineHeight:t.typeSize.body*t.line.row,textDecorationLine:done||canceled?'line-through':'none'}}>{task.title}</Type>
+   <TaskTitle title={task.title} struck={done||canceled}/>
    <Type size="caption" mono tone={task.status==='doing'?'accent':'secondary'}>{caption}</Type>
   </View>
  </Touch>;

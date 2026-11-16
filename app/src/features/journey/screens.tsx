@@ -152,7 +152,8 @@ export function JourneyView({journey}:{journey:Journey}) {
  else if(state.local&&(surface==='tasks'||surface==='tasksDone')) {
   const props={tasks:state.local.tasks,writable:state.writable,status:(id:string)=>taskStatus(state,id),error:state.error,toggle:(id:string,done:boolean)=>{journey.toggleTask(id,done);},
    footer:<Footer surface="tasks" go={nav.go}/>,notice:<SessionNotice state={state} journey={journey}/>};
-  content=surface==='tasks'?<TasksScreen key={state.key} {...props} create={title=>journey.createTask(title)} showDone={()=>{journey.clearError();nav.go('tasksDone');}}/>
+  content=surface==='tasks'?<TasksScreen key={state.key} {...props} create={title=>journey.createTask(title)} showDone={()=>{journey.clearError();nav.go('tasksDone');}}
+   search={query=>journey.searchTasks(query)} move={(id,target)=>journey.moveTask(id,target)} reschedule={()=>{journey.rescheduleOverdue();}}/>
    :<TasksDoneScreen key={state.key} {...props} back={()=>{journey.clearError();nav.go('tasks');}}/>;
  }
  else if(state.local) content=<Dashboard key={state.key} state={state} journey={journey} surface={surface}/>;

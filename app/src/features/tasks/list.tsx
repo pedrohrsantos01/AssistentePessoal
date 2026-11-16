@@ -1,10 +1,14 @@
-import {Component,type ReactNode} from 'react';
-import {ScrollView,View} from 'react-native';
+import {Component,useMemo,useState,type ReactNode} from 'react';
+import {ScrollView,SectionList,View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {pt} from '../../i18n/pt-BR.ts';
 import {useTheme} from '../../theme/theme.tsx';
 import {Banner,Button,Card,Link,Type} from '../../ui/primitives.tsx';
-import type {TaskPresentation} from './domain/present.ts';
+import type {TaskGroupKey,TaskPresentation,TaskRow as TaskRowView} from './domain/present.ts';
+import type {SearchHit} from './domain/search-index.ts';
+import {OverdueBatch} from './batch.tsx';
+import {ReorderableRow} from './reorder.tsx';
+import {TaskSearchField,TaskSearchHit,TaskSearchSummary} from './search.tsx';
 import {QuickCreate,TaskRow,TaskSkeleton} from './rows.tsx';
 // Task list (REQ-TAR-003, spec/03 §2): civil groups in their fixed order, "Atrasadas" first with the attention
 // token rather than an alarm colour; completed tasks leave the list for the "Concluídas" tab.
@@ -25,21 +29,58 @@ export function TaskShell({title,children,footer,notice,back}:{title:string;chil
  </View></ScrollView>{footer}</SafeAreaView>;
 }
 
-export function TasksScreen({tasks,writable,status,error,create,toggle,footer,notice,showDone}:TaskScreenProps&{showDone:()=>void}) {
- const t=useTheme();
- return <TaskShell title={pt.tasks} footer={footer} notice={notice}>
+type ListItem={kind:'task';task:TaskRowView;count:number}|{kind:'hit';hit:SearchHit;count:number};
+
+/**
+ * REQ-TAR-003 / edge case 6: one virtualized SectionList (hundreds of overdue tasks stay smooth). The header keeps
+ * quick creation and the search field mounted while results replace the groups (REQ-TAR-009).
+ */
+export function TasksScreen({tasks,writable,status,error,create,toggle,footer,notice,showDone,search,move,reschedule}:TaskScreenProps&{showDone:()=>void;
+ search?:(query:string)=>SearchHit[]|null;move?:(taskId:string,target:number)=>boolean;reschedule?:()=>void}) {
+ const t=useTheme(),[query,setQuery]=useState('');
+ const searching=Boolean(search&&query.trim());
+ const hits=useMemo(()=>searching&&search?search(query):null,[searching,search,query,tasks]);
+ const available=useMemo(()=>new Set(tasks?[...tasks.groups.flatMap(group=>group.tasks),...tasks.done].map(task=>task.taskId):[]),[tasks]);
+ const overdue=tasks?.groups.find(group=>group.key==='overdue')?.tasks.length??0;
+ const sections:{key:string;group:TaskGroupKey|null;data:ListItem[]}[]=!tasks?[]:searching
+  ?[{key:'search',group:null,data:(hits??[]).map(hit=>({kind:'hit' as const,hit,count:hits!.length}))}]
+  :tasks.groups.map(group=>({key:group.key,group:group.key,data:group.tasks.map(task=>({kind:'task' as const,task,count:group.tasks.length}))}));
+ const header=<View style={{gap:t.space.inputInset,paddingBottom:t.space.inputInset}}>
+  {notice}<Type size="title" semibold header style={{paddingTop:t.space.micro,paddingHorizontal:t.space.tiny}}>{pt.tasks}</Type>
   <QuickCreate writable={writable} create={create}/>
+  {search&&<TaskSearchField query={query} setQuery={setQuery}/>}
   {error&&<Banner message={error} error/>}
-  {!tasks?<TaskSkeleton/>:<>
+  {!tasks?<TaskSkeleton/>:searching?<TaskSearchSummary hits={hits}/>:<>
+   {reschedule&&<OverdueBatch count={overdue} writable={writable} reschedule={reschedule}/>}
    {tasks.state==='empty'&&<View style={{paddingVertical:t.space.form,paddingHorizontal:t.space.micro,gap:t.space.controlGap}}><Type size="title">{pt.symbols.firstTask}</Type><Type size="tile" semibold header>{pt.tasksEmptyTitle}</Type><Type size="context" tone="secondary">{pt.tasksEmptyBody}</Type><Type size="context" tone="secondary">{pt.firstTaskCreate}</Type></View>}
    {tasks.state==='allDoneToday'&&<Card decorated={false}><Type size="tile" semibold header>{pt.symbols.allDone+' '+pt.tasksAllDoneTitle}</Type><Type size="context" tone="secondary">{pt.tasksAllDoneBody(tasks.doneToday)}</Type></Card>}
-   {tasks.groups.map(group=><View key={group.key} style={{gap:t.space.small}}>
-    <Type size="caption" mono medium header tone={group.key==='overdue'?'warning':'secondary'} accessibilityLabel={pt.groupCount(pt.taskGroups[group.key],group.tasks.length)} style={{letterSpacing:t.metrics.sectionLetter,marginHorizontal:t.space.micro}}>{pt.taskGroups[group.key].toLocaleUpperCase('pt-BR')}</Type>
-    <Card decorated={false} style={{paddingVertical:t.space.tiny,paddingHorizontal:t.space.inputInset,gap:t.space.none,borderColor:group.key==='overdue'?t.status.warning:t.border.decorative}}>
-     {group.tasks.map((task,index)=><TaskRow key={task.taskId} index={index} task={task} writable={writable} status={status(task.taskId)} toggle={toggle}/>)}
-    </Card>
-   </View>)}
-   <Link label={pt.showDoneTasks} onPress={showDone}/>
   </>}
- </TaskShell>;
+ </View>;
+ const renderItem=({item,index}:{item:ListItem;index:number})=>{
+  const warning=item.kind==='task'&&item.task.group==='overdue';
+  const segment={backgroundColor:t.bg.elevated,borderColor:warning?t.status.warning:t.border.decorative,borderLeftWidth:t.metrics.border,borderRightWidth:t.metrics.border,
+   borderTopWidth:index===0?t.metrics.border:t.space.none,borderBottomWidth:index===item.count-1?t.metrics.border:t.space.none,
+   borderTopLeftRadius:index===0?t.radius.card:t.space.none,borderTopRightRadius:index===0?t.radius.card:t.space.none,
+   borderBottomLeftRadius:index===item.count-1?t.radius.card:t.space.none,borderBottomRightRadius:index===item.count-1?t.radius.card:t.space.none,
+   paddingHorizontal:t.space.inputInset,paddingTop:index===0?t.space.tiny:t.space.none,paddingBottom:index===item.count-1?t.space.tiny:t.space.none};
+  if(item.kind==='hit') return <View style={segment}><TaskSearchHit hit={item.hit} index={index} writable={writable} available={available.has(item.hit.taskId)}
+   status={status(item.hit.taskId)} toggle={toggle}/></View>;
+  const row=<TaskRow index={index} task={item.task} writable={writable} status={status(item.task.taskId)} toggle={toggle}/>;
+  return <View style={segment}>{move?<ReorderableRow taskId={item.task.taskId} title={item.task.title} index={index} writable={writable} move={move}>{row}</ReorderableRow>:row}</View>;
+ };
+ return <SafeAreaView style={{flex:1,backgroundColor:t.bg.base}}>
+  <TaskBoundary>
+   <SectionList<ListItem,{key:string;group:TaskGroupKey|null}> sections={sections} keyExtractor={item=>item.kind==='task'?item.task.taskId:item.hit.taskId}
+    keyboardShouldPersistTaps="handled" stickySectionHeadersEnabled={false} initialNumToRender={20} windowSize={7}
+    style={{flex:1}} contentContainerStyle={{flexGrow:1,width:t.metrics.full,maxWidth:t.metrics.contentMaxWidth,alignSelf:'center',paddingHorizontal:t.space.briefing,paddingTop:t.space.controlGap,paddingBottom:t.space.form}}
+    ListHeaderComponent={header}
+    renderSectionHeader={({section})=>section.group?<Type size="caption" mono medium header tone={section.group==='overdue'?'warning':'secondary'}
+     accessibilityLabel={pt.groupCount(pt.taskGroups[section.group],section.data.length)}
+     style={{letterSpacing:t.metrics.sectionLetter,marginHorizontal:t.space.micro,marginBottom:t.space.small}}>{pt.taskGroups[section.group].toLocaleUpperCase('pt-BR')}</Type>:null}
+    renderSectionFooter={()=><View style={{height:t.space.inputInset}}/>}
+    renderItem={renderItem}
+    ListFooterComponent={tasks&&!searching?<Link label={pt.showDoneTasks} onPress={showDone}/>:null}/>
+  </TaskBoundary>
+  {footer}
+ </SafeAreaView>;
 }

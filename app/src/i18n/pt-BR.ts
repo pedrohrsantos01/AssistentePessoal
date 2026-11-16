@@ -76,4 +76,13 @@ export const pt={
  tasksAllDoneTitle:'Tudo concluído hoje.',tasksAllDoneBody:(count:number)=>count===1?'Você concluiu 1 tarefa hoje. O resto do dia é seu.':`Você concluiu ${count} tarefas hoje. O resto do dia é seu.`,
  tasksNothingDue:'Nada vence hoje. Anote a próxima tarefa aqui.',tasksDoneEmpty:'Nenhuma tarefa concluída nos últimos 30 dias.',tasksLoading:'Carregando tarefas…',
  allTasks:'Ver todas as tarefas',showDoneTasks:'Ver concluídas',groupCount:(label:string,count:number)=>`${label}, ${count}`,
+ // Issue 05 (slice 6): search, expression, manual order and batch reschedule.
+ taskSearch:'Buscar tarefas',taskSearchPlaceholder:'Buscar em título, notas e etiquetas',taskSearchClear:'Limpar busca',taskSearchClearShort:'Limpar',
+ taskSearchCount:(count:number)=>count===1?'1 resultado':`${count} resultados`,taskSearchEmpty:'Nenhuma tarefa encontrada.',taskSearchError:'Não foi possível buscar agora. Tente de novo.',
+ taskSearchSubtask:(title:string)=>`Subtarefa: ${title}`,taskSkipped:'Pulada',
+ taskExpression:(result:string)=>`= ${result}`,taskExpressionLabel:(label:string,result:string)=>`${label}, resultado ${result}`,
+ taskReorder:(title:string)=>`Reordenar ${title}`,taskReorderHint:'Arraste para mudar a posição entre tarefas da mesma prioridade e horário.',taskReorderHandle:'⋮⋮',
+ taskMoveUp:'Mover para cima',taskMoveDown:'Mover para baixo',taskReorderRefused:'Só é possível reordenar entre tarefas do mesmo grupo, prioridade e horário.',
+ manyOverdueTitle:(count:number)=>`${count} tarefas atrasadas`,manyOverdueBody:'Prazo só com data vai para hoje; prazo com hora fica no mesmo horário, hoje.',
+ rescheduleOverdue:'Reagendar todas para hoje',
 };
