@@ -16,7 +16,9 @@ export const TASK_GROUP_ORDER:readonly TaskGroupKey[]=['overdue','today','tomorr
 export const DONE_WINDOW_DAYS=30;
 export const BRIEFING_TASK_LIMIT=5;
 
-export type TaskRow=ProjectedTask&{group:TaskGroupKey;doing:boolean};
+/** `progress` counts the subtasks of a root task ("2/5", REQ-TAR-007); null without subtasks. */
+export type SubtaskProgress={done:number;total:number};
+export type TaskRow=ProjectedTask&{group:TaskGroupKey;doing:boolean;progress:SubtaskProgress|null};
 export type TaskListState='empty'|'allDoneToday'|'list';
 export type TaskPresentation={
   groups:{key:TaskGroupKey;tasks:TaskRow[]}[];
@@ -38,6 +40,7 @@ function groupOf(distance:number|null,policy:TaskListPolicy):TaskGroupKey {
 /** `today` is the civil date (YYYY-MM-DD) in `timezone`; subtasks are shown with their parent (issue 04). */
 export function presentTasks(tasks:readonly ProjectedTask[],today:string,timezone:string,policy:TaskListPolicy):TaskPresentation {
   const open:TaskRow[]=[],done:ProjectedTask[]=[];let doneToday=0;
+  const progress=subtaskProgress(tasks);
   for(const task of tasks) {
     if(task.parentId!==null||task.status==='skipped') continue;
     if(task.status==='done'||task.status==='canceled') {
@@ -49,7 +52,7 @@ export function presentTasks(tasks:readonly ProjectedTask[],today:string,timezon
       continue;
     }
     const due=civilDueDate({dueDate:task.dueDate,dueAt:task.dueAt===null?null:Date.parse(task.dueAt)},timezone);
-    open.push({...task,group:groupOf(due===null?null:civilDistance(due,today),policy),doing:task.status==='doing'});
+    open.push({...task,group:groupOf(due===null?null:civilDistance(due,today),policy),doing:task.status==='doing',progress:progress.get(task.taskId)??null});
   }
   const order=(a:TaskRow,b:TaskRow)=>compareTasks({id:a.taskId,priority:a.priority,dueAt:a.dueAt===null?null:Date.parse(a.dueAt),sortOrder:a.sortOrder},
     {id:b.taskId,priority:b.priority,dueAt:b.dueAt===null?null:Date.parse(b.dueAt),sortOrder:b.sortOrder},policy.untimed);
@@ -59,4 +62,14 @@ export function presentTasks(tasks:readonly ProjectedTask[],today:string,timezon
   // Q209: nothing open in Atrasadas and Hoje and at least one completed today.
   const state:TaskListState=!due.length&&doneToday>0?'allDoneToday':open.length?'list':'empty';
   return {groups,done,briefing:due.slice(0,BRIEFING_TASK_LIMIT),dueCount:due.length,doneToday,state};
+}
+
+/** Subtask progress per parent (REQ-TAR-007): skipped subtasks never count. */
+export function subtaskProgress(tasks:readonly ProjectedTask[]):Map<string,SubtaskProgress> {
+  const result=new Map<string,SubtaskProgress>();
+  for(const task of tasks) if(task.parentId!==null&&task.status!=='skipped') {
+    const current=result.get(task.parentId)??{done:0,total:0};
+    result.set(task.parentId,{done:current.done+(task.status==='done'?1:0),total:current.total+1});
+  }
+  return result;
 }

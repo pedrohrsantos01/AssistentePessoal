@@ -35,15 +35,47 @@ function canonicalXp(index:XpIndex,task:Task|undefined,taskId:string):Canonical 
   return {grant:{decision:'granted',amount:grant.amount,dayKey:grant.dayKey,budgetCost:grant.budgetCost,anchor,active:grant.active},active:grant.active?grant.amount:0,day:grant.dayKey};
 }
 
+type XpState=Canonical&{current:TaskXpGrant|null};
+type PatchOrDelete=Extract<Operation['command'],{type:'task.patch'|'task.delete'}>;
+
+/**
+ * Issue 04: a patch changes only its fields (LWW per field); leaving `done` by edition reopens the task and reverts
+ * its XP within 24 h like an uncompletion (Q95). A deletion removes the task and its subtasks (Q178).
+ */
+function applyEdit(op:Operation,command:PatchOrDelete,tasks:Map<string,ProjectedTask>,deleted:Set<string>,state:(taskId:string)=>XpState) {
+  const task=tasks.get(command.taskId);
+  if(!task) return;
+  const reopen=()=>{const xpState=state(task.taskId);xpState.current=revertTaskXp(xpState.current,Date.parse(op.occurredAt)).grant;};
+  if(command.type==='task.delete') {
+    if(task.status==='done') reopen();
+    for(const [id,item] of tasks) if(id===task.taskId||item.parentId===task.taskId) {tasks.delete(id);deleted.add(id);}
+    return;
+  }
+  const patch=command.patch;let next:ProjectedTask={...task,generatedUntouched:false,updatedAt:op.occurredAt};
+  if(patch.title!==undefined) next.title=normalizeTaskTitle(patch.title);
+  if(patch.notes!==undefined) next.notes=patch.notes;
+  if(patch.priority!==undefined) next.priority=patch.priority;
+  if(patch.reminderEnabled!==undefined) next.reminderEnabled=patch.reminderEnabled;
+  if(patch.sortOrder!==undefined) next.sortOrder=patch.sortOrder;
+  if(patch.tagIds!==undefined) next.tagIds=patch.tagIds;
+  if(patch.dueDate!==undefined) next={...next,dueDate:patch.dueDate,dueAt:patch.dueAt} as ProjectedTask;
+  if(patch.status!==undefined&&task.status!=='skipped') {
+    if(task.status==='done') {reopen();next.completedAt=null;}
+    next.status=patch.status;
+  }
+  tasks.set(task.taskId,next);
+}
+
 export function projectTasks(base:Entity[],pending:Operation[]):TaskProjection {
   const deleted=new Set(base.flatMap(e=>e.kind==='tombstone'&&e.value.entityKind==='task'?[e.value.entityId]:[]));
+  const deletedTags=new Set(base.flatMap(e=>e.kind==='tombstone'&&e.value.entityKind==='tag'?[e.value.entityId]:[]));
   const tasks=new Map<string,ProjectedTask>();
   for(const entity of base) if(entity.kind==='task'&&!entity.value.deletedAt&&!deleted.has(entity.value.taskId))
     tasks.set(entity.value.taskId,{...entity.value,local:false,limitReached:false});
   const canonical=new Map<string,Task>([...tasks].map(([id,task])=>[id,task]));
   const index=indexXp(base),consumed=new Map<string,number>();
   for(const entity of base) if(entity.kind==='xpBudget'&&entity.value.module==='tasks') consumed.set(entity.value.dayKey,entity.value.consumed);
-  const xp=new Map<string,Canonical&{current:TaskXpGrant|null}>();
+  const xp=new Map<string,XpState>();
   const state=(taskId:string)=>{
     let value=xp.get(taskId);
     if(!value) {const known=canonicalXp(index,canonical.get(taskId),taskId);value={...known,current:known.grant};xp.set(taskId,value);}
@@ -52,13 +84,15 @@ export function projectTasks(base:Entity[],pending:Operation[]):TaskProjection {
   for(const op of pending) {
     const command=op.command;
     if(command.type==='task.create') {
-      if(tasks.has(command.taskId)||deleted.has(command.taskId)) continue;
+      if(tasks.has(command.taskId)||deleted.has(command.taskId)||command.parentId!==null&&deleted.has(command.parentId)) continue;
       tasks.set(command.taskId,{taskId:command.taskId,title:normalizeTaskTitle(command.title),notes:command.notes,status:'todo',priority:command.priority,
         dueDate:command.dueDate,dueAt:command.dueAt,parentId:command.parentId,seriesId:null,seriesPosition:null,generatedUntouched:false,
         reminderEnabled:command.reminderEnabled,tagIds:command.tagIds,completedAt:null,sortOrder:command.sortOrder,createdAt:command.createdAt,
         updatedAt:op.occurredAt,deletedAt:null,revision:'0',local:true,limitReached:false} as ProjectedTask);
       continue;
     }
+    if(command.type==='tag.delete') {deletedTags.add(command.tagId);continue;}
+    if(command.type==='task.patch'||command.type==='task.delete') {applyEdit(op,command,tasks,deleted,state);continue;}
     if(command.type!=='task.complete'&&command.type!=='task.uncomplete') continue;
     const task=tasks.get(command.taskId);
     if(!task) continue;
@@ -86,5 +120,7 @@ export function projectTasks(base:Entity[],pending:Operation[]):TaskProjection {
   for(const [taskId,task] of tasks) if(!xp.has(taskId)) {
     if(index.decisions.get(taskId)?.outcome==='limit_reached') tasks.set(taskId,{...task,limitReached:true});
   }
+  // Spec/06 §8.3: a deleted tag leaves every set, even when a pending patch still names it.
+  for(const [taskId,task] of tasks) if(task.tagIds.some(tag=>deletedTags.has(tag))) tasks.set(taskId,{...task,tagIds:task.tagIds.filter(tag=>!deletedTags.has(tag))});
   return {tasks:[...tasks.values()],xpDelta,xpDeltaByDay};
 }

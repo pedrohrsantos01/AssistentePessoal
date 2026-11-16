@@ -8,6 +8,8 @@ import { project } from '../../features/habits/domain/project.ts';
 import {projectTasks} from '../../features/tasks/domain/project.ts';
 import {presentTasks,type TaskPresentation} from '../../features/tasks/domain/present.ts';
 import {PROVISIONAL_TASK_LIST_POLICY} from '../../features/tasks/domain/pending-policy.ts';
+import {projectTags,type ProjectedTag} from '../../features/tasks/domain/tags.ts';
+import type {ProjectedTask} from '../../features/tasks/domain/project.ts';
 import { entityKey } from '../sync/protocol.ts';
 import type { Command, Entity, Operation, PushResult, Receipt, Pull } from '../sync/protocol.ts';
 
@@ -36,7 +38,24 @@ export type AccountPresentation = Omit<ReturnType<typeof project>, 'habits'> & {
   managementHabits: DecoratedHabit[];
   blockedCount: number;
   tasks: TaskPresentation;
+  /** Every visible task (subtasks included) and the active tags, for the edit and tag screens (issue 04). */
+  taskDetails: {tasks:ProjectedTask[];tags:ProjectedTag[]};
 };
+const NO_HIDDEN_TASKS:ReadonlySet<string>=new Set();
+/** Entities an intent refers to (issue 04): a subtask needs its parent, a tagged task its tags. */
+function references(command:Command):string[] {
+  const refs:string[]=[];
+  if('habitId' in command) refs.push('habit:'+command.habitId);
+  if('taskId' in command) refs.push('task:'+command.taskId);
+  if('tagId' in command) refs.push('tag:'+command.tagId);
+  if(command.type==='task.create'&&command.parentId!==null) refs.push('task:'+command.parentId);
+  const tagIds=command.type==='task.create'?command.tagIds:command.type==='task.patch'?command.patch.tagIds??[]:[];
+  for(const tag of tagIds) refs.push('tag:'+tag);
+  return refs;
+}
+function owner(command:Command):string|null {
+  return 'habitId' in command?'habit:'+command.habitId:'taskId' in command?'task:'+command.taskId:'tagId' in command?'tag:'+command.tagId:null;
+}
 export class AccountStore {
   constructor(private db:LocalDatabase,readonly accountId:string,readonly deviceId:string,private shutdown:()=>void,private guard:(write?:boolean)=>void=()=>{}) {
     this.guard();
@@ -57,7 +76,7 @@ export class AccountStore {
   private listeners=new Set<()=>void>();
   private activeTransaction:LocalDatabase|null=null;
   private mutationRevision=0;
-  private cachedPresentation:{day:string;civil:string;revision:number;value:AccountPresentation}|null=null;
+  private cachedPresentation:{day:string;civil:string;hidden:ReadonlySet<string>;revision:number;value:AccountPresentation}|null=null;
   subscribe(listener:()=>void) {this.guard();this.listeners.add(listener);return ()=>{this.listeners.delete(listener);};}
   private transaction<T>(work:(tx:LocalDatabase)=>T):T {
     // Internal commands join the outer transaction. Expo must never start a second BEGIN.
@@ -116,12 +135,15 @@ export class AccountStore {
     return [...new Set([...ids,...this.pending().filter(op=>op.command.type==='habit.unmark'&&op.command.habitId===habitId&&op.command.dayKey===dayKey).map(op=>op.operationId)])];
   }
   /** `day` is the logical day of habits and XP; `civil` the civil date of task groups (REQ-BRF-005a). */
-  presentation(day:string,civil:string=day): AccountPresentation {
+  presentation(day:string,civil:string=day,hidden:ReadonlySet<string>=NO_HIDDEN_TASKS): AccountPresentation {
     this.guard();
-    if(this.cachedPresentation&&this.cachedPresentation.day===day&&this.cachedPresentation.civil===civil&&this.cachedPresentation.revision===this.mutationRevision) {
+    if(this.cachedPresentation&&this.cachedPresentation.day===day&&this.cachedPresentation.civil===civil&&this.cachedPresentation.revision===this.mutationRevision
+      &&this.cachedPresentation.hidden===hidden) {
       return this.cachedPresentation.value;
     }
     const base=this.base(),pending=this.pending(),tasks=projectTasks(base,pending),view=this.composeView(day,base,pending,tasks.xpDelta);
+    // Q98: a deletion inside its 5 s local undo window is hidden from every surface without being queued.
+    const visibleTasks=hidden.size?tasks.tasks.filter(task=>!hidden.has(task.taskId)&&!(task.parentId!==null&&hidden.has(task.parentId))):tasks.tasks;
     const metadata=new Map(base.flatMap(entity=>entity.kind==='habit'?[[entity.value.habitId,{iconKey:entity.value.iconKey,colorToken:entity.value.colorToken,sortOrder:entity.value.sortOrder}] as const]:[]));
     for(const {command} of pending) {
       if(command.type==='habit.create') metadata.set(command.habitId,{iconKey:command.iconKey,colorToken:command.colorToken,sortOrder:command.sortOrder});
@@ -140,8 +162,9 @@ export class AccountStore {
     const value={...view,profile,step:this.onboardingStep(),todayXp:project(today,todayPending,day).totalXp+(tasks.xpDeltaByDay.get(day)??0),
       habits:decorate(view.habits),managementHabits:decorate(project(base,pending,day,true).habits),
       blockedCount:this.recovery().filter(item=>!item.resolution).length,
-      tasks:presentTasks(tasks.tasks,civil,profile.timeContext.timezone,PROVISIONAL_TASK_LIST_POLICY)};
-    this.cachedPresentation={day,civil,revision:this.mutationRevision,value};
+      tasks:presentTasks(visibleTasks,civil,profile.timeContext.timezone,PROVISIONAL_TASK_LIST_POLICY),
+      taskDetails:{tasks:visibleTasks,tags:projectTags(base,pending)}};
+    this.cachedPresentation={day,civil,hidden,revision:this.mutationRevision,value};
     return value;
   }
   private base(db=this.db):Entity[] {
@@ -169,8 +192,8 @@ export class AccountStore {
       const state=tx.get<{next_sequence:number}>(sql`select next_sequence from sync_state where account_id=${this.accountId}`);
       if(!state||state.next_sequence>=Number.MAX_SAFE_INTEGER) throw new Error('sequence_exhausted');
       const previous=this.unconfirmed(tx);
-      const dependsOn=previous.filter(op=>'habitId' in command && 'habitId' in op.command && op.command.habitId===command.habitId
-        || 'taskId' in command && 'taskId' in op.command && op.command.taskId===command.taskId).map(op=>op.operationId);
+      const refs=new Set(references(command));
+      const dependsOn=previous.filter(op=>{const own=owner(op.command);return own!==null&&refs.has(own);}).map(op=>op.operationId);
       const operation:Operation={operationId,deviceId:this.deviceId,clientSequence:state.next_sequence,occurredAt,dependsOn,command};
       tx.run(sql`insert into sync_mutations(account_id,operation_id,device_id,client_sequence,envelope,dependencies,status)
         values(${this.accountId},${operationId},${this.deviceId},${state.next_sequence},${JSON.stringify(operation)},${JSON.stringify(dependsOn)},'pending')`);

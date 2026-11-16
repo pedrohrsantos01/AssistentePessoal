@@ -20,14 +20,30 @@ export function QuickCreate({writable,create}:{writable:boolean;create:(title:st
  </View>;
 }
 
-export type TaskRowData={taskId:string;title:string;status:'todo'|'doing'|'done'|'canceled'|'skipped';limitReached:boolean;doing?:boolean};
+export type TaskRowData={taskId:string;title:string;status:'todo'|'doing'|'done'|'canceled'|'skipped';limitReached:boolean;doing?:boolean;
+ /** Issue 04: subtask progress "2/5" of a parent (REQ-TAR-007). */
+ progress?:{done:number;total:number}|null};
 
-export const TaskRow=memo(function TaskRow({task,writable,status,index,toggle}:{task:TaskRowData;writable:boolean;status:string;index:number;toggle:(taskId:string,done:boolean)=>void}) {
+export const TaskRow=memo(function TaskRow({task,writable,status,index,toggle,edit}:{task:TaskRowData;writable:boolean;status:string;index:number;toggle:(taskId:string,done:boolean)=>void;edit?:((taskId:string)=>void)|undefined}) {
+ const t=useTheme();
+ const row=<TaskCheck task={task} writable={writable} status={status} index={index} toggle={toggle} grow={Boolean(edit)}/>;
+ if(!edit) return row;
+ // Issue 04: the row keeps the quick todo↔done switch (Q97); editing has its own 44 pt control.
+ return <View style={{flexDirection:'row',alignItems:'center',borderTopWidth:index?t.metrics.border:t.space.none,borderTopColor:t.border.decorative}}>
+  {row}
+  <Touch accessibilityRole="button" accessibilityLabel={pt.editTaskLabel(task.title)} disabled={!writable} accessibilityState={{disabled:!writable}} onPress={()=>edit(task.taskId)}
+   style={{minWidth:t.metrics.touch,minHeight:t.metrics.touch,alignItems:'center',justifyContent:'center'}}><Type tone="secondary">{pt.symbols.chevron}</Type></Touch>
+ </View>;
+});
+
+function TaskCheck({task,writable,status,index,toggle,grow}:{task:TaskRowData;writable:boolean;status:string;index:number;toggle:(taskId:string,done:boolean)=>void;grow:boolean}) {
  const t=useTheme(),done=task.status==='done',canceled=task.status==='canceled',enabled=writable&&!canceled;
  const caption=canceled?pt.taskCanceled:status!==pt.operationStates.acknowledged?status:done?(task.limitReached?pt.taskXpLimit:pt.taskDone):task.status==='doing'?pt.taskDoing:pt.taskOpen;
- return <Touch accessibilityRole="checkbox" accessibilityLabel={pt.taskLabel(task.title,done)} accessibilityHint={canceled?undefined:pt.taskToggleHint(done)}
+ const progress=task.progress?pt.symbols.separator+pt.subtaskProgress(task.progress.done,task.progress.total):'';
+ const border=grow?t.space.none:index?t.metrics.border:t.space.none;
+ return <Touch accessibilityRole="checkbox" accessibilityLabel={pt.taskLabel(task.title,done)+(task.progress?pt.symbols.separator+pt.subtaskProgressLabel(task.progress.done,task.progress.total):'')} accessibilityHint={canceled?undefined:pt.taskToggleHint(done)}
   accessibilityState={{checked:done,disabled:!enabled}} disabled={!enabled} dimWhenDisabled={false} onPress={()=>toggle(task.taskId,done)}
-  style={{minHeight:t.metrics.habitRow,paddingVertical:t.space.compact,gap:t.space.controlGap,flexDirection:'row',alignItems:'center',borderTopWidth:index?t.metrics.border:t.space.none,borderTopColor:t.border.decorative}}>
+  style={{minHeight:t.metrics.habitRow,paddingVertical:t.space.compact,gap:t.space.controlGap,flexDirection:'row',alignItems:'center',flex:grow?1:undefined,borderTopWidth:border,borderTopColor:t.border.decorative}}>
   <View accessible={false} importantForAccessibility="no-hide-descendants" style={{opacity:enabled?1:t.metrics.disabledOpacity,width:t.metrics.touch,minHeight:t.metrics.touch,marginLeft:-t.space.small,alignItems:'center',justifyContent:'center'}}>
    <View style={{width:t.metrics.check,height:t.metrics.check,borderRadius:t.radius.check,borderWidth:t.metrics.controlBorder,borderColor:done?t.accent.fill:t.border.interactive,backgroundColor:done?t.accent.fill:t.bg.transparent,alignItems:'center',justifyContent:'center'}}>
     <Image source={checkIcon} tintColor={done?t.text.onAccent:t.bg.transparent} style={{width:t.space.large,height:t.space.large}}/>
@@ -35,10 +51,10 @@ export const TaskRow=memo(function TaskRow({task,writable,status,index,toggle}:{
   </View>
   <View style={{flex:1,gap:t.space.tiny}}>
    <Type style={{lineHeight:t.typeSize.body*t.line.row,textDecorationLine:done||canceled?'line-through':'none'}}>{task.title}</Type>
-   <Type size="caption" mono tone={task.status==='doing'?'accent':'secondary'}>{caption}</Type>
+   <Type size="caption" mono tone={task.status==='doing'?'accent':'secondary'}>{caption+progress}</Type>
   </View>
  </Touch>;
-});
+}
 
 /** spec/03 §2 loading state: a skeleton of three rows, announced as progress. */
 export function TaskSkeleton() {
