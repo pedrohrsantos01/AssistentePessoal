@@ -159,25 +159,26 @@ class TasksIsolationTests {
             // Additive kinds and XP sources accepted by the widened checks; achievements stay out (slice 4).
             statement.execute("insert into sync_deleted_ids(user_id,entity_kind,entity_id,deleted_revision) values('"+user+"','task','"+Json.id()+"',1),('"+user+"','tag','"+Json.id()+"',1)");
             String grant=Json.id(),source=Json.id();
-            statement.execute("insert into xp_events(user_id,id,source_type,source_id,amount,day_key,module,budget_cost,active,revision) values('"+user+"','"+grant+"','task_completion','"+source+"',8,'2026-09-25','tasks',16,true,1)");
+            statement.execute("insert into xp_events(user_id,id,source_type,source_id,amount,day_key,module,budget_cost,active,anchor_at,revision) values('"+user+"','"+grant+"','task_completion','"+source+"',8,'2026-09-25','tasks',16,true,'2026-09-25T13:00:00Z',1)");
+            // V7.1 (Q196): a task grant carries its 24 h anchor; a habit grant never does.
+            sqlState(()->statement.execute("insert into xp_events(user_id,id,source_type,source_id,amount,day_key,module,budget_cost,active,revision) values('"+user+"','"+Json.id()+"','task_completion','"+Json.id()+"',8,'2026-09-25','tasks',8,true,1)"),"23514");
+            sqlState(()->statement.execute("insert into xp_events(user_id,id,source_type,source_id,amount,day_key,module,budget_cost,active,anchor_at,revision) values('"+user+"','"+Json.id()+"','habit_log','"+Json.id()+"',10,'2026-09-25','habits',10,true,'2026-09-25T13:00:00Z',1)"),"23514");
             statement.execute("insert into xp_award_decisions(user_id,source_type,source_id,outcome,xp_event_id,revision) values('"+user+"','task_completion','"+source+"','granted','"+grant+"',1)");
             statement.execute("insert into xp_daily_budgets(user_id,day_key,module,consumed,due_habit_count,revision) values('"+user+"','2026-09-25','tasks',16,0,1)");
-            sqlState(()->statement.execute("insert into xp_events(user_id,id,source_type,source_id,amount,day_key,module,budget_cost,active,revision) values('"+user+"','"+Json.id()+"','task_completion','"+Json.id()+"',10,'2026-09-25','tasks',10,true,1)"),"23514");
-            sqlState(()->statement.execute("insert into xp_events(user_id,id,source_type,source_id,amount,day_key,module,budget_cost,active,revision) values('"+user+"','"+Json.id()+"','task_completion','"+Json.id()+"',5,'2026-09-25','tasks',15,true,1)"),"23514");
-            sqlState(()->statement.execute("insert into xp_events(user_id,id,source_type,source_id,amount,day_key,module,budget_cost,active,revision) values('"+user+"','"+Json.id()+"','task_completion','"+Json.id()+"',5,'2026-09-25','habits',5,true,1)"),"23514");
+            sqlState(()->statement.execute("insert into xp_events(user_id,id,source_type,source_id,amount,day_key,module,budget_cost,active,anchor_at,revision) values('"+user+"','"+Json.id()+"','task_completion','"+Json.id()+"',10,'2026-09-25','tasks',10,true,now(),1)"),"23514");
+            sqlState(()->statement.execute("insert into xp_events(user_id,id,source_type,source_id,amount,day_key,module,budget_cost,active,anchor_at,revision) values('"+user+"','"+Json.id()+"','task_completion','"+Json.id()+"',5,'2026-09-25','tasks',15,true,now(),1)"),"23514");
+            sqlState(()->statement.execute("insert into xp_events(user_id,id,source_type,source_id,amount,day_key,module,budget_cost,active,anchor_at,revision) values('"+user+"','"+Json.id()+"','task_completion','"+Json.id()+"',5,'2026-09-25','habits',5,true,now(),1)"),"23514");
             sqlState(()->statement.execute("insert into xp_daily_budgets(user_id,day_key,module,consumed,due_habit_count,revision) values('"+user+"','2026-09-25','achievements',0,0,1)"),"23514");
             sqlState(()->statement.execute("insert into sync_deleted_ids(user_id,entity_kind,entity_id,deleted_revision) values('"+user+"','taskSeries','"+Json.id()+"',1)"),"23514");
         }
     }
 
-    @Test void everyTaskAndTagCommandIsValidatedByTheContractAndRejectedUntilItsSlice() throws Exception {
+    @Test void taskAndTagCommandsOfLaterIssuesAreValidatedByTheContractAndRejectedUntilTheirSlice() throws Exception {
         var session=account("tasks-cmd");String token=session.path("accessToken").asString();
         String task=Json.id(),tag=Json.id();
+        // Issue 03 accepts task.create/complete/uncomplete (TasksRuntimeTests); the rest waits for issue 04.
         var commands=List.of(
-            "{\"type\":\"task.create\",\"taskId\":\""+task+"\",\"title\":\"Pagar conta\",\"notes\":null,\"priority\":\"none\",\"dueDate\":\"2026-09-25\",\"dueAt\":null,\"parentId\":null,\"tagIds\":[],\"reminderEnabled\":true,\"sortOrder\":0,\"createdAt\":\"2026-09-25T12:59:00Z\"}",
             "{\"type\":\"task.patch\",\"taskId\":\""+task+"\",\"patch\":{\"title\":\"Pagar\"}}",
-            "{\"type\":\"task.complete\",\"taskId\":\""+task+"\",\"completedAt\":\"2026-09-25T13:00:00Z\",\"dayKey\":\"2026-09-25\",\"timeContext\":{\"timezone\":\"America/Sao_Paulo\",\"dayStartHour\":4}}",
-            "{\"type\":\"task.uncomplete\",\"taskId\":\""+task+"\"}",
             "{\"type\":\"task.delete\",\"taskId\":\""+task+"\"}",
             "{\"type\":\"tag.create\",\"tagId\":\""+tag+"\",\"name\":\"Casa\",\"colorToken\":null}",
             "{\"type\":\"tag.patch\",\"tagId\":\""+tag+"\",\"patch\":{\"name\":\"Lar\"}}",

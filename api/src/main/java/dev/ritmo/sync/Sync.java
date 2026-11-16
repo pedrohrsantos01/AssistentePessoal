@@ -33,6 +33,18 @@ public class Sync {
     private List<Entity> projections(String user) {
         var all=new ArrayList<Entity>();all.addAll(identity.projections(user));all.addAll(habits.projections(user));all.addAll(tasks.projections(user));all.addAll(xp.projections(user));return all;
     }
+    /**
+     * Entities of one accepted revision, in the projection order. Tasks filter in SQL, since an account may hold
+     * thousands, and only task commands can change them: each operation has its own revision.
+     */
+    private List<Entity> changed(String user,String revision,String type) {
+        var all=new ArrayList<Entity>();
+        java.util.function.Consumer<List<Entity>> add=entities->entities.stream().filter(e->e.value().path("revision").asString().equals(revision)).forEach(all::add);
+        add.accept(identity.projections(user));add.accept(habits.projections(user));
+        if(Tasks.handles(type)) all.addAll(tasks.projections(user,revision));
+        add.accept(xp.projections(user));
+        return all;
+    }
     private void lock(String user) {
         // Native and web use the same order: account before sync state. Otherwise
         // native onboarding (state -> account UPDATE) can deadlock web authorization.
@@ -127,7 +139,7 @@ public class Sync {
                 if(type.equals("profile.setOnboarding")) identity.onboard(user,operation.path("command"),revision);
                 else if(Tasks.handles(type)) tasks.execute(user,operation,revision,identity.projections(user).getFirst().value().path("timeContext"));
                 else habits.execute(user,operation,revision,identity.projections(user).getFirst().value().path("timeContext"));
-                var affected=projections(user).stream().filter(e->e.value().path("revision").asString().equals(revision)).toList();
+                var affected=changed(user,revision,type);
                 var receipt=Json.object().put("operationId",id).put("status","accepted").put("acceptedRevision",revision).put("operationHash",hash);
                 saveReceipt(user,operation,hash,receipt,affected);
                 var change=Json.object().put("revision",revision);

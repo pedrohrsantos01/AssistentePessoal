@@ -3,6 +3,10 @@ import dev.ritmo.shared.*;
 import dev.ritmo.habits.HabitChanged;
 import dev.ritmo.habits.HabitDeleted;
 import dev.ritmo.habits.Habits;
+import dev.ritmo.tasks.TaskCompletionChanged;
+import dev.ritmo.tasks.domain.TaskPriority;
+import dev.ritmo.tasks.domain.TaskXp;
+import java.time.Instant;
 import java.util.List;
 import java.util.ArrayList;
 import org.springframework.stereotype.Service;
@@ -67,6 +71,70 @@ public class Gamification {
         var budgets=db.rows("select to_jsonb(day_key) from xp_daily_budgets where user_id=?::uuid and module='habits' and day_key>=?::date",user,event.startDayKey());
         for(var day:budgets) db.execute("update xp_daily_budgets set due_habit_count=?::int,revision=?::bigint where user_id=?::uuid and module='habits' and day_key=?::date",
             Integer.toString(habits.dueCount(user,day.asString())),revision,user,day.asString());
+    }
+    /**
+     * Task completion XP (REQ-TAR-004, REQ-GAM-001/002/002a/003/003a/005/006, Q95/Q96/Q196/Q197): one decision per
+     * task ({@code task_completion}, source = task id), module {@code tasks} with its fixed cap. Runs in the
+     * command transaction, so a failure here rolls back the task, the receipt and the feed.
+     */
+    @EventListener public void onTaskCompletionChanged(TaskCompletionChanged event) {
+        if(!TransactionSynchronizationManager.isActualTransactionActive()) throw new IllegalStateException("xp_requires_domain_transaction");
+        String user=event.userId(),source=event.taskId(),revision=event.revision();
+        var rows=db.rows("""
+            select jsonb_build_object('outcome',d.outcome,'grant',d.xp_event_id,'amount',x.amount,'day',x.day_key,'cost',x.budget_cost,'active',x.active,
+            'anchor',to_char(x.anchor_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'))
+            from xp_award_decisions d left join xp_events x on x.user_id=d.user_id and x.id=d.xp_event_id
+            where d.user_id=?::uuid and d.source_type='task_completion' and d.source_id=?::uuid
+            """,user,source);
+        TaskXp.Grant existing=null;String grant=null;
+        if(!rows.isEmpty()) {
+            var row=rows.getFirst();
+            if(row.path("outcome").asString().equals("granted")) {
+                grant=row.path("grant").asString();
+                existing=new TaskXp.Grant(TaskXp.Decision.GRANTED,row.path("amount").asInt(),row.path("day").asString(),row.path("cost").asInt(),
+                    Instant.parse(row.path("anchor").asString()),row.path("active").asBoolean());
+            } else existing=new TaskXp.Grant(TaskXp.Decision.LIMIT_REACHED,0,null,0,null,false);
+        }
+        String transition=null;
+        if(event.done()) {
+            int consumed=db.rows("select to_jsonb(consumed) from xp_daily_budgets where user_id=?::uuid and day_key=?::date and module='tasks'",user,event.dayKey())
+                .stream().mapToInt(v->v.asInt()).findFirst().orElse(0);
+            var result=TaskXp.complete(existing,new TaskXp.CompletionInput(TaskPriority.fromWire(event.priority()),event.subtask(),
+                event.createdAt(),event.completedAt(),event.dayKey(),consumed));
+            switch(result.transition()) {
+                case GRANT -> {
+                    var decided=result.grant();grant=Json.id();transition="grant";
+                    db.execute("""
+                        insert into xp_events(user_id,id,source_type,source_id,amount,day_key,module,budget_cost,active,anchor_at,revision)
+                        values(?::uuid,?::uuid,'task_completion',?::uuid,?::int,?::date,'tasks',?::int,true,?::timestamptz,?::bigint)
+                        """,user,grant,source,Integer.toString(decided.amount()),decided.dayKey(),Integer.toString(decided.budgetCost()),decided.anchor().toString(),revision);
+                    decide(user,source,"granted",grant,revision);
+                    budget(user,event.dayKey(),result.consumption(),revision);
+                }
+                case LIMIT_REACHED -> {decide(user,source,"limit_reached",null,revision);budget(user,event.dayKey(),0,revision);}
+                case RESTORE -> transition="restore";
+                case NONE,INELIGIBLE -> {}
+            }
+        } else if(TaskXp.revert(existing,event.at()).transition()==TaskXp.ReversalTransition.REVERSE) transition="reverse";
+        if(transition==null||transition.equals("grant")) {if(transition!=null) record(user,event,grant,transition);return;}
+        // Restore and reverse only flip the original grant: same value, day and consumed budget (REQ-GAM-003a).
+        db.execute("update xp_events set active=?::boolean,revision=?::bigint where user_id=?::uuid and id=?::uuid",Boolean.toString(transition.equals("restore")),revision,user,grant);
+        db.execute("update xp_award_decisions set revision=?::bigint where user_id=?::uuid and source_type='task_completion' and source_id=?::uuid",revision,user,source);
+        record(user,event,grant,transition);
+    }
+    private void decide(String user,String source,String outcome,String grant,String revision) {
+        db.execute("insert into xp_award_decisions(user_id,source_type,source_id,outcome,xp_event_id,revision) values(?::uuid,'task_completion',?::uuid,?,?::uuid,?::bigint)",
+            user,source,outcome,grant,revision);
+    }
+    private void budget(String user,String day,int cost,String revision) {
+        db.execute("""
+            insert into xp_daily_budgets(user_id,day_key,module,consumed,due_habit_count,revision) values(?::uuid,?::date,'tasks',?::int,0,?::bigint)
+            on conflict(user_id,day_key,module) do update set consumed=xp_daily_budgets.consumed+excluded.consumed,revision=excluded.revision
+            """,user,day,Integer.toString(cost),revision);
+    }
+    private void record(String user,TaskCompletionChanged event,String grant,String kind) {
+        db.execute("insert into xp_transitions(user_id,operation_id,xp_event_id,kind,accepted_at,revision) values(?::uuid,?::uuid,?::uuid,?,?::timestamptz,?::bigint)",
+            user,event.operationId(),grant,kind,event.acceptedAt(),event.revision());
     }
     public List<Entity> projections(String user) {
         var result=new ArrayList<Entity>();
