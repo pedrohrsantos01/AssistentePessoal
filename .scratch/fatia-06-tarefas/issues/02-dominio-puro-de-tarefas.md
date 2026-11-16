@@ -43,3 +43,34 @@ cd api && ./gradlew check
 Pode correr em paralelo com 01: não toca arquivo-gargalo. Se 01 ainda não criou `dev.ritmo.tasks`, criar só o subpacote `domain` (sem `@Service`).
 
 15/11/2026: lacunas resolvidas por Pedro (rodada 13 de `lacunas.md`, G113–G129 = Q193–Q209). Marcadores `[Lx]` substituídos pelas decisões. Não há mais flag de teste para L4/L5. Continua `ready-for-agent`.
+
+## Resultado
+
+16/11/2026, branch `fatia06-issue02-dominio`, commits `27f87b2` (app + fixtures) e `be42bee` (API).
+
+Entregue:
+
+- `app/src/features/tasks/domain/`: `groups.ts`, `order.ts`, `xp.ts`, `title.ts`, `expression.ts`, `search.ts`. Funções puras; só importam `gamification/domain/day-key.ts` e `habits/domain/case-fold.ts`.
+- `api/src/main/java/dev/ritmo/tasks/domain/`: `TaskPriority`, `TaskXp`, `TaskTitle`, `TaskExpression`. Sem Spring; arquivos distintos do `Recurrence.java` da issue 06.
+- `contracts/primeiro-marco/task-fixtures.json`: XP por prioridade, custo 2×, 12 sequências de concluir/desfazer/cancelar/excluir, título e 54 casos de expressão. É lido por `app/test/tasks-domain.test.ts` e por `api/src/test/java/dev/ritmo/TaskRulesTests.java`.
+
+Evidências:
+
+- `node --test test/tasks-domain.test.ts`: 29/29. Cobertura de `src/features/tasks/**`: 100% de linhas, branches e funções (`--experimental-test-coverage`).
+- `pnpm typecheck` e `pnpm lint` limpos. `pnpm test:domain`: 243 testes, 242 pass, 0 fail.
+- `pnpm test:components`: 2 suítes falharam por timeout de 5 s com load average entre 50 e 110 (`password-recovery` levou 2.241 s, `performance` 628 s). As duas suítes não tocam este código. Reexecutadas isoladas: 7/7 pass. Somando as duas execuções, `test:components` tem 51/51.
+- `./gradlew test --tests dev.ritmo.TaskRulesTests --tests dev.ritmo.ModularityTests` (JDK 21 de `~/.gradle/jdks`): 7/7 + `ModularityTests` verdes, sem warning. O `./gradlew check` completo não foi rodado, por instrução do coordenador (máquina sobrecarregada); ele roda serializado depois do merge.
+
+Escolhas de engenharia, sem mudança visível em título válido:
+
+- O trim usa `\p{White_Space}` explícito nas duas linguagens, porque `trim()` do JS e `strip()` do Java divergem.
+- A expressão é limitada a 500 unidades, o máximo do título. Isso também limita a profundidade da recursão.
+- O cálculo usa racionais exatos (`0,1*3*10` → `3`).
+- Arredondamento: metade para longe do zero.
+- `+`/`-` unários são aceitos.
+
+Bloqueios (a parte afetada ficou explícita no código, sem escolha silenciosa):
+
+- BLOQUEIO: REQ-TAR-003, faixa de "Próximos 7 dias". A spec não define se a faixa vai de hoje+2 a hoje+6 ou até hoje+7, nem onde ficam os prazos posteriores. Hoje `taskGroup` devolve `{group:'future', daysAhead}`.
+- BLOQUEIO: REQ-TAR-003, ordem por horário. A spec não define se tarefas sem hora vêm antes ou depois das com hora, nem se o horário compara o instante inteiro (com data) dentro de "Atrasadas". Hoje `compareTasks` recebe `'timedFirst'|'untimedFirst'` obrigatório e compara o instante.
+- BLOQUEIO: REQ-TAR-008a, separador de milhar no resultado. Hoje não há agrupamento (`1000000000`).

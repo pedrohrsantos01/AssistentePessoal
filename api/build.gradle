@@ -60,6 +60,8 @@ tasks.named('test') {
     inputs.property('webBrowser', providers.environmentVariable('RITMO_WEB_BROWSER').orElse(''))
     if (providers.environmentVariable('RITMO_WEB_BROWSER').isPresent()) outputs.upToDateWhen { false }
     inputs.files('../app/package.json', '../app/pnpm-lock.yaml', '../app/tsconfig.json')
+    // TaskRulesTests read the fixtures shared with app/test/tasks-domain.test.ts.
+    inputs.file('../contracts/primeiro-marco/task-fixtures.json')
     testLogging { events 'passed', 'skipped', 'failed'; exceptionFormat = 'full' }
 }
 
