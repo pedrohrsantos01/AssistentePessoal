@@ -1,6 +1,6 @@
 # 06 — Motor de recorrência puro (subconjunto RRULE, TS + Java)
 
-Status: ready-for-agent
+Status: ready-for-human
 Blocked by: none
 
 ## Problema e resultado
@@ -40,3 +40,18 @@ cd api && ./gradlew check
 Pode correr na onda A, em paralelo a 01/02, só cria arquivos novos.
 
 15/11/2026: lacunas resolvidas por Pedro (rodada 13 de `lacunas.md`, G113–G129 = Q193–Q209). Marcadores `[Lx]` substituídos pelas decisões. Subconjunto RRULE em Q208 (15/11/2026) e fronteira de vencida em Q198 (15/11/2026). Passa a `ready-for-agent`.
+
+## Resultado
+
+15/11/2026, branch `feat/tarefas-06-motor-rrule` (commits `c45983a` TS + fixtures, `58ef568` Java).
+
+- `app/src/features/tasks/domain/rrule.ts` e `api/src/main/java/dev/ritmo/tasks/domain/Recurrence.java`: `parse`/`format` canônico (ordem FREQ, INTERVAL≠1, BYDAY MO..SU, BYMONTHDAY crescente, COUNT|UNTIL; WKST omitido), `dateOf`, `positionOf`, `next(anchor, rule, scheduledPosition, civilToday)`, `anchorFor` (Q105) e `dueAt` (hora local do prazo; hora repetida = primeira ocorrência, hora inexistente = primeiro instante válido, convenção de spec/04). Sem biblioteca RRULE.
+- `contracts/primeiro-marco/rrule-fixtures.json` gerado por oráculo independente (filtro dia a dia, não o algoritmo por período): 12 regras válidas, 56 inválidas, 19 séries, 17 casos de `next`, 12 instantes DST/meio-offset.
+- Erros: `validation_failed` (fora do subconjunto, data/hora/fuso inválidos, posição inexistente, UNTIL antes da âncora) e `anchor_mismatch` (provisório, ver bloqueio).
+- Verificação: `pnpm typecheck` e `pnpm lint` limpos; `pnpm test` 220 pass / 0 fail no node --test (7 novos) e 51/51 no Jest; `RecurrenceTests` 7/7 e `ModularityTests` verdes (JDK 21 de `~/.gradle/jdks` via `-Porg.gradle.java.installations.paths`). `./gradlew check` completo não fechou: máquina com load 60–110 por builds paralelos; `operationsTest` 13/13 ok, `ContainerPackagingTests` (fixture Docker expirou) e `PrimaryTelemetryTests` (timeout 420 s) falharam por ambiente e o processo foi encerrado (exit 144). Reexecutar o check com a máquina livre.
+- Decisões conservadoras não ditadas pelo spec (rejeição): `UNTIL` só data (`YYYYMMDD`), `BYMONTHDAY` só 1..31 (sem negativos) e só com MONTHLY, tokens só em maiúsculas, sem prefixo `RRULE:`, partes duplicadas rejeitadas, COUNT/INTERVAL ≤ 2147483647.
+
+BLOQUEIO: REQ-TAR-005 / Q105 — âncora fora da regra
+Ambiguidade: o spec não define a posição 1 quando a âncora não casa com BYDAY/BYMONTHDAY explícitos (ex.: sem prazo num domingo, Q105, com `BYDAY=MO`; ou `BYMONTHDAY=31` ancorado em 15/11).
+Opções: (a) a âncora é sempre a posição 1, mesmo fora da regra (DTSTART da RFC 5545); (b) a posição 1 é a primeira data ≥ âncora que casa com a regra, e a primeira tarefa recebe essa data.
+Recomendo: (b), porque a série nunca gera uma data fora da regra que o usuário escolheu e a issue 07 só precisa ajustar o prazo da primeira ocorrência. Até a decisão, o motor recusa com `anchor_mismatch` nas duas linguagens.
