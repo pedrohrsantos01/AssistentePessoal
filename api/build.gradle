@@ -60,6 +60,7 @@ tasks.named('test') {
     inputs.property('webBrowser', providers.environmentVariable('RITMO_WEB_BROWSER').orElse(''))
     if (providers.environmentVariable('RITMO_WEB_BROWSER').isPresent()) outputs.upToDateWhen { false }
     inputs.files('../app/package.json', '../app/pnpm-lock.yaml', '../app/tsconfig.json')
+    inputs.files('../contracts/primeiro-marco/rrule-fixtures.json')
     testLogging { events 'passed', 'skipped', 'failed'; exceptionFormat = 'full' }
 }
 
