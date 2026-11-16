@@ -24,7 +24,14 @@ Origem: Q175; [spec/07 §2.3](../../../specs/07-nao-funcionais-e-lgpd.md).
 
 ## Resultado
 
-Concluída: não
+Concluída: parcial (16/11/2026, commit b037959)
+
+- `app/src/ui/TestEnvironmentBanner.tsx`: com `EXPO_PUBLIC_RITMO_TEST_ENVIRONMENT=1`, faixa fixa, não dispensável, `pointerEvents="none"`, `accessibilityRole="text"` e rótulo, ícone ⚠ + texto "Ambiente de teste — os dados podem ser apagados" (`pt.testEnvironment`), tokens de aviso (`bg.warning`, `status.warning`), sem altura fixa. Sem flag, nada.
+- Composta no topo de `Page` (entrada, formulários, recuperação, onboarding, Briefing, Ajustes, carregamento) e da gestão de hábitos.
+- Flag nos perfis `production` e `preview` do `eas.json` (o preview usa o mesmo servidor de teste).
+- `test/components/test-environment-banner.test.tsx`: 6 testes (presença e acessibilidade em cada superfície, ausência sem flag, tokens, quebra de linha). Checks do app verdes.
+
+Pendente: jornada Android visível com screenshot do banner (emulador/gradle suspensos pela carga da máquina).
 
 ## Comments
 

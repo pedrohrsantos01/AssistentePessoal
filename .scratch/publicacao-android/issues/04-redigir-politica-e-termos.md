@@ -1,6 +1,6 @@
 # 04 — Redigir política de privacidade e termos do M1
 
-Status: ready-for-agent
+Status: ready-for-human
 Blocked by: none (redação); publicação depende da caixa `privacidade@phsdev.com` (issue 20)
 
 Origem: Q92, Q93, Q175; [spec/07 §5](../../../specs/07-nao-funcionais-e-lgpd.md).
@@ -29,7 +29,13 @@ Origem: Q92, Q93, Q175; [spec/07 §5](../../../specs/07-nao-funcionais-e-lgpd.md
 
 ## Resultado
 
-Concluída: não
+Concluída: rascunho entregue, aguardando aprovação de Pedro (16/11/2026, commit d614d7c)
+
+- `site/privacidade/index.html`, `site/termos/index.html`, `site/excluir-conta/index.html`: só o M1 publicado; fornecedores com país (Hostinger em Campinas/BR, conferido por leitura da API Hostinger; Cloudflare, Resend e Google nos EUA/rede global), transferência internacional, ambiente de teste Q175, backups de 7 dias (Q221), exclusão por e-mail (Q220), 18+, contato `privacidade@phsdev.com` (Q219).
+- Rastreio de cada afirmação: `docs/ops/publicacao-android/rastreio-politica.md`.
+- App: o sheet de privacidade tem novo texto e botões que abrem `/privacidade` e `/termos` via `expo-web-browser` 57.0.3 (Q218), só com origem HTTPS exata; falha ao abrir mostra aviso. Testes: `test/legal-pages.test.ts` e `test/components/legal-links.test.tsx`. Checks do app verdes.
+
+Para Pedro decidir: nome completo do controlador (marcador `[A PREENCHER]`); prazo de exclusão proposto de até 15 dias; foro no domicílio do usuário; bases legais complementares (art. 7º, V e IX); forma de citar o Android vitals. Publicação também depende da caixa da issue 20.
 
 ## Comments
 
