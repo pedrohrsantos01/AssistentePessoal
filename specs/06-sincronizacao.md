@@ -187,6 +187,18 @@ Os nomes `habit.proposeRule`, `habit.addContribution`/`habit.revertContribution`
 
 **Nunca entram no pull, no feed ou em snapshot:** `assistant_actions` e `ai_usage_quota` (Q155, Q156); `ai_provider_credentials`, inclusive a chave BYOK, que só volta como últimos 4 dígitos por endpoint próprio (Q160); `calendar_accounts` com refresh token, `sync_token` e hash do canal (Q142, Q143); dessa tabela só a projeção sem segredos do kind `calendarAccount` entra no pull (Q181). Chave BYOK e tokens OAuth também nunca trafegam em envelopes de push: usam endpoints online próprios.
 
+### 8.2.1 Nomes finais aplicados — fatia 6, issue 01 (15/11/2026)
+
+Contrato executável em `contracts/primeiro-marco/build_contract.py` (schemas `CreateTaskCommand`, `PatchTaskCommand`, `CompleteTaskCommand`, `UncompleteTaskCommand`, `DeleteTaskCommand`, `CreateTagCommand`, `PatchTagCommand`, `DeleteTagCommand`, `Task`, `Tag`). Os comandos de série (`task.skipOccurrence`, `series.split`, `series.end`), o kind `taskSeries`, `successorTaskId` e `withdrawnAt` entram com as issues 07/08.
+
+- `task.create`: `taskId`, `title` (1–500 pontos de código), `notes` (nulo ou 1–5.000), `priority`, `dueDate` (data civil) e `dueAt` (instante), nunca os dois não nulos, `parentId`, `tagIds` (até 20, sem repetição), `reminderEnabled`, `sortOrder`, `createdAt`.
+- `task.patch`: `taskId` + `patch` com ao menos um de `title`, `notes`, `status` (`todo`/`doing`/`canceled`; `done` só por `task.complete`, `skipped` só por "pular esta"), `priority`, `tagIds` (conjunto inteiro), `reminderEnabled`, `sortOrder` e o prazo. O prazo é um único campo LWW: `dueDate` e `dueAt` vêm sempre juntos no patch, no máximo um não nulo, para que edições concorrentes nunca violem Q94.
+- `task.complete`: `taskId`, `completedAt`, `dayKey`, `timeContext`. `task.uncomplete` e `task.delete`: só `taskId`.
+- `tag.create`: `tagId`, `name` (1–40), `colorToken` (nulo = sem cor). `tag.patch`: `tagId` + `patch` com `name` e/ou `colorToken`. `tag.delete`: `tagId`.
+- Kind `task`: os campos acima mais `status`, `seriesId`, `seriesPosition`, `generatedUntouched`, `completedAt`, `createdAt`, `updatedAt`, `deletedAt`, `revision`. Kind `tag`: `tagId`, `name`, `colorToken`, datas e `revision`. `tombstone.entityKind`: `habit|task|tag`.
+- XP: `xpGrant` e `xpDecision` ganham `sourceType` (`habit_log`|`task_completion`) e `sourceId`, opcionais nos de hábito (que mantêm `habitDayId`) e obrigatórios nos de tarefa (sem `habitDayId`). `xpBudget.module` passa a `habits|tasks`; a chave local e do servidor de `xpBudget` passa a `dayKey:module`. A chave de `xpDecision` continua `habitDayId` para hábitos e é `sourceId` para tarefas.
+- Até a issue 03, o servidor valida a forma desses comandos e rejeita todos com `validation_failed`.
+
 ### 8.3 Autoridade e conflitos
 
 - LWW por campo e exclusão vence valem para `task`, `taskSeries`, `tag`, preferências e `calendar.select` (Q107). Etiqueta excluída sai do conjunto de qualquer tarefa, mesmo que um patch concorrente a acrescente.

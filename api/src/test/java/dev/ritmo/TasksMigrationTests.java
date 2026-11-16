@@ -1,0 +1,95 @@
+package dev.ritmo;
+
+import dev.ritmo.shared.Json;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.sql.DriverManager;
+import java.util.Base64;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+import org.springframework.boot.builder.SpringApplicationBuilder;
+import org.springframework.context.ConfigurableApplicationContext;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+import tools.jackson.databind.JsonNode;
+import static org.assertj.core.api.Assertions.assertThat;
+
+/** V7 applies over V1-V6 and keeps receipts accepted before it replayable with the new xpBudget key. */
+class TasksMigrationTests {
+    record Api(ConfigurableApplicationContext context,String origin) implements AutoCloseable {
+        @Override public void close() {context.close();}
+    }
+    Api start(PostgreSQLContainer db,Map<String,String> overrides) {
+        var settings=new LinkedHashMap<String,String>();
+        settings.put("server.port","0");settings.put("server.address","127.0.0.1");
+        settings.put("logging.level.root","ERROR");settings.put("spring.main.banner-mode","off");
+        settings.put("ritmo.sync-retention.enabled","false");
+        settings.put("spring.datasource.url",db.getJdbcUrl());settings.put("spring.datasource.username","ritmo_domain");settings.put("spring.datasource.password","test-domain");
+        settings.put("spring.flyway.url",db.getJdbcUrl());settings.put("spring.flyway.user",db.getUsername());settings.put("spring.flyway.password",db.getPassword());
+        settings.put("ritmo.identity.url",db.getJdbcUrl());settings.put("ritmo.identity.username","ritmo_identity");settings.put("ritmo.identity.password","test-identity");
+        settings.put("ritmo.signing-key",Base64.getEncoder().encodeToString(new byte[32]));
+        settings.put("ritmo.recovery.origin","https://api.example.test");settings.put("ritmo.recovery.from","no-reply@example.test");
+        settings.putAll(overrides);
+        var context=new SpringApplicationBuilder(RitmoApplication.class).run(settings.entrySet().stream().map(e->"--"+e.getKey()+"="+e.getValue()).toArray(String[]::new));
+        return new Api(context,"http://127.0.0.1:"+context.getEnvironment().getRequiredProperty("local.server.port",Integer.class));
+    }
+    JsonNode post(Api api,String path,String token,String body) throws Exception {
+        var request=HttpRequest.newBuilder(URI.create(api.origin()+"/api/v1/"+path)).timeout(java.time.Duration.ofSeconds(15))
+            .header("Content-Type","application/json").header("X-Ritmo-Protocol","m1.1").header("X-App-Version","0.1.0").header("Idempotency-Key",Json.id());
+        if(token!=null) request.header("Authorization","Bearer "+token);
+        var response=HttpClient.newHttpClient().send(request.POST(HttpRequest.BodyPublishers.ofString(body)).build(),HttpResponse.BodyHandlers.ofString());
+        assertThat(response.statusCode()).as(response.body()).isIn(200,201);return Json.read(response.body());
+    }
+
+    @Test void receiptsAcceptedBeforeV7StillReplayTheirBudgetAndHabitDataIsPreserved() throws Exception {
+        try(var db=new PostgreSQLContainer("postgres@sha256:5a5a84b19854a9ffaa54082c166ff4ec27473a361e496e5ea167f298f2da9722")) {
+            db.start();
+            try(var connection=DriverManager.getConnection(db.getJdbcUrl(),db.getUsername(),db.getPassword());var statement=connection.createStatement()) {
+                statement.execute("CREATE ROLE ritmo_domain LOGIN PASSWORD 'test-domain'; CREATE ROLE ritmo_identity LOGIN PASSWORD 'test-identity';");
+            }
+            String habit=Json.id(),markId=Json.id(),markBody,token;
+            try(var api=start(db,Map.of("spring.flyway.target","6"))) {
+                token=post(api,"auth/register",null,"{\"email\":\"v7"+Json.id()+"@example.test\",\"password\":\"fixture-password\",\"displayName\":\"Pessoa\",\"deviceId\":\"01996300-0000-7000-8000-000000000002\"}").path("accessToken").asString();
+                post(api,"sync/push",token,"""
+                    {"operations":[{"operationId":"%s","deviceId":"01996300-0000-7000-8000-000000000002","clientSequence":1,"occurredAt":"2026-09-25T13:00:00Z","dependsOn":[],
+                    "command":{"type":"habit.create","habitId":"%s","title":"Caminhar","habitType":"binary","scheduleKind":"daily","startDayKey":"2026-09-25",
+                    "timeContext":{"timezone":"America/Sao_Paulo","dayStartHour":4},"iconKey":null,"colorToken":null,"sortOrder":0}}]}
+                    """.formatted(Json.id(),habit));
+                markBody="""
+                    {"operations":[{"operationId":"%s","deviceId":"01996300-0000-7000-8000-000000000002","clientSequence":2,"occurredAt":"2026-09-25T13:00:00Z","dependsOn":[],
+                    "command":{"type":"habit.mark","habitId":"%s","dayKey":"2026-09-25","timeContext":{"timezone":"America/Sao_Paulo","dayStartHour":4},"observedUndoIds":[]}}]}
+                    """.formatted(markId,habit);
+                post(api,"sync/push",token,markBody);
+            }
+            try(var connection=DriverManager.getConnection(db.getJdbcUrl(),db.getUsername(),db.getPassword());var statement=connection.createStatement()) {
+                try(var rows=statement.executeQuery("select max(version) from flyway_schema_history where success")) {rows.next();assertThat(rows.getString(1)).isEqualTo("6");}
+                // Receipts written by the M1 server stored the budget key without the module.
+                statement.execute("""
+                    update sync_operation_receipts set affected_keys=(select jsonb_agg(to_jsonb(regexp_replace(k,'^(xpBudget:[0-9-]+):habits$','\\1')) order by o)
+                    from jsonb_array_elements_text(affected_keys) with ordinality t(k,o)) where jsonb_array_length(affected_keys)>0
+                    """);
+                try(var rows=statement.executeQuery("select count(*) from sync_operation_receipts where affected_keys @> '[\"xpBudget:2026-09-25\"]'")) {rows.next();assertThat(rows.getInt(1)).isEqualTo(1);}
+            }
+            try(var api=start(db,Map.of())) {
+                var replay=post(api,"sync/push",token,markBody).at("/results/0");
+                assertThat(replay.path("replayed").asBoolean()).isTrue();
+                var kinds=new java.util.ArrayList<String>();replay.path("projections").forEach(e->kinds.add(e.path("kind").asString()));
+                assertThat(kinds).contains("habitDay","xpGrant","xpDecision","xpBudget","xpTransition");
+                for(var entity:replay.path("projections")) if(entity.path("kind").asString().equals("xpGrant")) {
+                    assertThat(entity.at("/value/sourceType").asString()).isEqualTo("habit_log");
+                    assertThat(entity.at("/value/sourceId").asString()).isEqualTo(entity.at("/value/habitDayId").asString());
+                }
+                var snapshot=post(api,"sync/snapshots",token,"{}");
+                assertThat(snapshot.path("entityCount").asInt()).isEqualTo(7);
+            }
+            try(var connection=DriverManager.getConnection(db.getJdbcUrl(),db.getUsername(),db.getPassword());var statement=connection.createStatement()) {
+                try(var rows=statement.executeQuery("select max(version::int) from flyway_schema_history where success")) {rows.next();assertThat(rows.getInt(1)).isEqualTo(7);}
+                try(var rows=statement.executeQuery("select count(*) from sync_operation_receipts where affected_keys @> '[\"xpBudget:2026-09-25:habits\"]'")) {rows.next();assertThat(rows.getInt(1)).isEqualTo(1);}
+                try(var rows=statement.executeQuery("select count(*) from xp_events where active")) {rows.next();assertThat(rows.getInt(1)).isEqualTo(1);}
+                try(var rows=statement.executeQuery("select relforcerowsecurity from pg_class where relname='sync_operation_receipts'")) {rows.next();assertThat(rows.getBoolean(1)).isTrue();}
+            }
+        }
+    }
+}

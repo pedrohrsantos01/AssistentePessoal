@@ -92,18 +92,7 @@ public class Habits {
     public int dueCount(String user,String day) {
         return db.one("select to_jsonb(count(*)) from habits where user_id=?::uuid and deleted_at is null and start_day_key<=?::date",user,day).asInt();
     }
-    public static LocalDate logicalDay(Instant instant,JsonNode context) {
-        try {
-            if(!ZoneId.getAvailableZoneIds().contains(context.path("timezone").asString())) throw new IllegalArgumentException();
-            ZoneId zone=ZoneId.of(context.path("timezone").asString());int hour=context.path("dayStartHour").asInt();
-            if(hour<0||hour>23) throw new IllegalArgumentException();
-            LocalDate date=instant.atZone(zone).toLocalDate();
-            LocalDateTime wall=date.atTime(hour,0);
-            var offsets=zone.getRules().getValidOffsets(wall);
-            Instant boundary=offsets.isEmpty()?zone.getRules().getTransition(wall).getInstant():wall.toInstant(offsets.getFirst());
-            return instant.isBefore(boundary)?date.minusDays(1):date;
-        } catch(DateTimeException|IllegalArgumentException e) {throw new BusinessFailure("day_invalid");}
-    }
+    public static LocalDate logicalDay(Instant instant,JsonNode context) {return LogicalDay.of(instant,context);}
     public static String key(String title) {
         return UCharacter.foldCase(Normalizer.normalize(title,Normalizer.Form.NFKC),true).replaceAll("(?U)\\s+"," ").strip();
     }

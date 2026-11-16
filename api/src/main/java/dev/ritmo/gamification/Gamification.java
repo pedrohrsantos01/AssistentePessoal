@@ -71,16 +71,18 @@ public class Gamification {
     public List<Entity> projections(String user) {
         var result=new ArrayList<Entity>();
         db.rows("""
-            select jsonb_build_object('grantId',id,'habitDayId',source_id,'amount',amount,'dayKey',day_key,'module',module,
-            'budgetCost',budget_cost,'active',active,'revision',revision::text) from xp_events where user_id=?::uuid
+            select jsonb_build_object('grantId',id,'sourceType',source_type,'sourceId',source_id,'amount',amount,'dayKey',day_key,'module',module,
+            'budgetCost',budget_cost,'active',active,'revision',revision::text)
+            || case when source_type='habit_log' then jsonb_build_object('habitDayId',source_id) else '{}'::jsonb end from xp_events where user_id=?::uuid
             """,user).forEach(v->result.add(new Entity("xpGrant",v)));
         db.rows("""
-            select jsonb_build_object('habitDayId',source_id,'outcome',outcome,'grantId',xp_event_id,'revision',revision::text)
+            select jsonb_build_object('sourceType',source_type,'sourceId',source_id,'outcome',outcome,'grantId',xp_event_id,'revision',revision::text)
+            || case when source_type='habit_log' then jsonb_build_object('habitDayId',source_id) else '{}'::jsonb end
             from xp_award_decisions where user_id=?::uuid
             """,user).forEach(v->result.add(new Entity("xpDecision",v)));
         db.rows("""
             select jsonb_build_object('dayKey',day_key,'module',module,'consumed',consumed,'dueHabitCount',due_habit_count,
-            'limit',greatest(150,15*due_habit_count),'revision',revision::text) from xp_daily_budgets where user_id=?::uuid
+            'limit',case when module='tasks' then 150 else greatest(150,15*due_habit_count) end,'revision',revision::text) from xp_daily_budgets where user_id=?::uuid
             """,user).forEach(v->result.add(new Entity("xpBudget",v)));
         db.rows("""
             select jsonb_build_object('operationId',operation_id,'grantId',xp_event_id,'kind',kind,

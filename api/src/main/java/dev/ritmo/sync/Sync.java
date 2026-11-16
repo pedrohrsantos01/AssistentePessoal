@@ -3,6 +3,7 @@ import dev.ritmo.shared.*;
 import dev.ritmo.shared.Database.TenantTransactions;
 import dev.ritmo.identity.Identity;
 import dev.ritmo.habits.Habits;
+import dev.ritmo.tasks.Tasks;
 import dev.ritmo.gamification.Gamification;
 import java.time.Instant;
 import java.time.Clock;
@@ -24,13 +25,13 @@ import tools.jackson.databind.node.ObjectNode;
 @Service
 public class Sync {
     private final Sql db; private final TenantTransactions transactions; private final TransactionTemplate nested;
-    private final Clock clock; private final Cursors cursors; private final Identity identity; private final Habits habits; private final Gamification xp;
-    public Sync(@Qualifier("domainSql") Sql db,TenantTransactions transactions,PlatformTransactionManager manager,Identity identity,Habits habits,Gamification xp,Cursors cursors,Clock clock) {
-        this.clock=clock;this.cursors=cursors;this.db=db;this.transactions=transactions;this.identity=identity;this.habits=habits;this.xp=xp;
+    private final Clock clock; private final Cursors cursors; private final Identity identity; private final Habits habits; private final Tasks tasks; private final Gamification xp;
+    public Sync(@Qualifier("domainSql") Sql db,TenantTransactions transactions,PlatformTransactionManager manager,Identity identity,Habits habits,Tasks tasks,Gamification xp,Cursors cursors,Clock clock) {
+        this.clock=clock;this.cursors=cursors;this.db=db;this.transactions=transactions;this.identity=identity;this.habits=habits;this.tasks=tasks;this.xp=xp;
         nested=new TransactionTemplate(manager);nested.setPropagationBehavior(TransactionDefinition.PROPAGATION_NESTED);
     }
     private List<Entity> projections(String user) {
-        var all=new ArrayList<Entity>();all.addAll(identity.projections(user));all.addAll(habits.projections(user));all.addAll(xp.projections(user));return all;
+        var all=new ArrayList<Entity>();all.addAll(identity.projections(user));all.addAll(habits.projections(user));all.addAll(tasks.projections(user));all.addAll(xp.projections(user));return all;
     }
     private void lock(String user) {
         // Native and web use the same order: account before sync state. Otherwise
@@ -122,7 +123,9 @@ public class Sync {
             return nested.execute(status->{
                 long current=db.one("select to_jsonb(last_revision) from sync_account_state where user_id=?::uuid",user).asLong();
                 String revision=Long.toString(Math.addExact(current,1));
-                if(operation.at("/command/type").asString().equals("profile.setOnboarding")) identity.onboard(user,operation.path("command"),revision);
+                String type=operation.at("/command/type").asString();
+                if(type.equals("profile.setOnboarding")) identity.onboard(user,operation.path("command"),revision);
+                else if(Tasks.handles(type)) tasks.execute(user,operation,revision,identity.projections(user).getFirst().value().path("timeContext"));
                 else habits.execute(user,operation,revision,identity.projections(user).getFirst().value().path("timeContext"));
                 var affected=projections(user).stream().filter(e->e.value().path("revision").asString().equals(revision)).toList();
                 var receipt=Json.object().put("operationId",id).put("status","accepted").put("acceptedRevision",revision).put("operationHash",hash);
