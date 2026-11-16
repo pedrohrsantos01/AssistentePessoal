@@ -8,6 +8,13 @@
       "when": 1790367720000,
       "tag": "0000_account",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1794787200000,
+      "tag": "0001_tasks",
+      "breakpoints": true
     }
   ]
 }

@@ -3,7 +3,25 @@ export type CreateHabit = {
   type: 'habit.create'; habitId: string; title: string; habitType: 'binary'; scheduleKind: 'daily';
   startDayKey: string; timeContext: TimeContext; iconKey: string | null; colorToken: string | null; sortOrder: number;
 };
-export type Command = CreateHabit
+export type TaskPriority='none'|'low'|'medium'|'high';
+export type TaskStatus='todo'|'doing'|'done'|'canceled'|'skipped';
+/** Q94: the deadline is a single field; at most one of dueDate (civil date) and dueAt (instant). */
+type Deadline={dueDate:string;dueAt:null}|{dueDate:null;dueAt:string}|{dueDate:null;dueAt:null};
+export type CreateTask={
+  type:'task.create';taskId:string;title:string;notes:string|null;priority:TaskPriority;parentId:string|null;
+  tagIds:string[];reminderEnabled:boolean;sortOrder:number;createdAt:string;
+} & Deadline;
+export type TaskPatch={title?:string;notes?:string|null;status?:'todo'|'doing'|'canceled';priority?:TaskPriority;
+  tagIds?:string[];reminderEnabled?:boolean;sortOrder?:number} & (Deadline|{dueDate?:never;dueAt?:never});
+export type TaskCommand=CreateTask
+  | {type:'task.patch';taskId:string;patch:TaskPatch}
+  | {type:'task.complete';taskId:string;completedAt:string;dayKey:string;timeContext:TimeContext}
+  | {type:'task.uncomplete';taskId:string}
+  | {type:'task.delete';taskId:string}
+  | {type:'tag.create';tagId:string;name:string;colorToken:string|null}
+  | {type:'tag.patch';tagId:string;patch:{name?:string;colorToken?:string|null}}
+  | {type:'tag.delete';tagId:string};
+export type Command = CreateHabit | TaskCommand
   | {type:'habit.delete';habitId:string}
   | {type:'habit.mark';habitId:string;dayKey:string;timeContext:TimeContext;observedUndoIds:string[]}
   | {type:'habit.unmark';habitId:string;dayKey:string;timeContext:TimeContext}
@@ -16,15 +34,29 @@ export type Operation = {
 export type Habit = Omit<CreateHabit,'type'|'timeContext'> & {
   creationTimeContext:TimeContext;createdAt:string;updatedAt:string;deletedAt:string|null;revision:string;
 };
+export type Task={
+  taskId:string;title:string;notes:string|null;status:TaskStatus;priority:TaskPriority;parentId:string|null;
+  seriesId:string|null;seriesPosition:number|null;generatedUntouched:boolean;reminderEnabled:boolean;tagIds:string[];
+  completedAt:string|null;sortOrder:number;createdAt:string;updatedAt:string;deletedAt:string|null;revision:string;
+} & Deadline;
+export type Tag={tagId:string;name:string;colorToken:string|null;createdAt:string;updatedAt:string;deletedAt:string|null;revision:string};
+type HabitSource={sourceType?:'habit_log';sourceId?:string;habitDayId:string};
+type TaskSource={sourceType:'task_completion';sourceId:string;habitDayId?:never};
+export type XpGrant=
+  | HabitSource & {grantId:string;amount:10;dayKey:string;module:'habits';budgetCost:10;active:boolean;revision:string}
+  | TaskSource & {grantId:string;amount:5|8|12;dayKey:string;module:'tasks';budgetCost:number;active:boolean;revision:string};
+export type XpDecision=(HabitSource|TaskSource) & {outcome:'granted'|'limit_reached';grantId:string|null;revision:string};
 export type Entity =
   | {kind:'habit';value:Habit}
   | {kind:'habitDay';value:{habitDayId:string;habitId:string;dayKey:string;done:boolean;knownUndoIds:string[];revision:string}}
-  | {kind:'xpGrant';value:{grantId:string;habitDayId:string;amount:10;dayKey:string;module:'habits';budgetCost:10;active:boolean;revision:string}}
-  | {kind:'xpDecision';value:{habitDayId:string;outcome:'granted'|'limit_reached';grantId:string|null;revision:string}}
-  | {kind:'xpBudget';value:{dayKey:string;module:'habits';consumed:number;dueHabitCount:number;limit:number;revision:string}}
+  | {kind:'xpGrant';value:XpGrant}
+  | {kind:'xpDecision';value:XpDecision}
+  | {kind:'task';value:Task}
+  | {kind:'tag';value:Tag}
+  | {kind:'xpBudget';value:{dayKey:string;module:'habits'|'tasks';consumed:number;dueHabitCount:number;limit:number;revision:string}}
   | {kind:'xpTransition';value:{operationId:string;grantId:string;kind:'grant'|'reverse'|'restore';acceptedAt:string;revision:string}}
   | {kind:'profile';value:{accountId:string;displayName:string;timeContext:TimeContext;plan:'free';onboardedAt:string|null;analyticsConsentAt:string|null;revision:string}}
-  | {kind:'tombstone';value:{entityKind:'habit';entityId:string;deletedAt:string;revision:string}};
+  | {kind:'tombstone';value:{entityKind:'habit'|'task'|'tag';entityId:string;deletedAt:string;revision:string}};
 export type IdentityConflict={kind:'operation'|'sequence';originalOperationId:string;originalOperationHash:string};
 export type Receipt = {operationId:string;operationHash?:string;status:'accepted'|'reconciled';acceptedRevision:string}
   | {operationId:string;operationHash?:string;status:'rejected';error:{code:string;fields:{path:string;code:string}[];dependencyIds:string[];identityConflict?:IdentityConflict}};
@@ -37,9 +69,13 @@ export function entityKey(entity:Entity):string {
   switch(kind) {
     case 'profile': return value.accountId;
     case 'habit': return value.habitId;
-    case 'habitDay': case 'xpDecision': return value.habitDayId;
+    case 'habitDay': return value.habitDayId;
+    // Habit decisions keep their M1 key; task decisions are keyed by their source.
+    case 'xpDecision': return value.habitDayId??value.sourceId;
     case 'xpGrant': return value.grantId;
-    case 'xpBudget': return value.dayKey;
+    case 'xpBudget': return value.dayKey+':'+value.module;
+    case 'task': return value.taskId;
+    case 'tag': return value.tagId;
     case 'xpTransition': return value.operationId + ':' + value.grantId;
     case 'tombstone': return value.entityId;
   }

@@ -28,9 +28,9 @@ export function project(base: Entity[], pending: Operation[], day: string, inclu
     }
   }
   const done = new Map([...days].map(([k,s])=>[k,(!s.localUndo&&s.done)||s.marks.some(m=>[...s.undos].every(id=>m.includes(id)))]));
-  let totalXp=base.filter(e=>e.kind==='xpGrant'&&e.value.active&&!deletedDays.has(e.value.habitDayId)).reduce((sum,e)=>sum+(e.kind==='xpGrant'?e.value.amount:0),0);
+  let totalXp=base.filter(e=>e.kind==='xpGrant'&&e.value.active&&!(e.value.module==='habits'&&deletedDays.has(e.value.habitDayId))).reduce((sum,e)=>sum+(e.kind==='xpGrant'?e.value.amount:0),0);
   for(const [key,state] of days) {
-    const grant=base.find(e=>e.kind==='xpGrant'&&e.value.habitDayId===state.habitDayId);
+    const grant=base.find(e=>e.kind==='xpGrant'&&e.value.module==='habits'&&e.value.habitDayId===state.habitDayId);
     const denied=base.some(e=>e.kind==='xpDecision'&&e.value.habitDayId===state.habitDayId&&e.value.outcome==='limit_reached');
     const current=grant?.kind==='xpGrant'&&grant.value.active?grant.value.amount:0;
     totalXp+=(done.get(key)&&!denied?10:0)-current;

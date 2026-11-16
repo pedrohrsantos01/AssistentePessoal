@@ -114,3 +114,60 @@ test('the compatibility migration preserves the previous installation state and 
     assert.deepEqual(account.operations(),[pending]);assert.equal(account.view(day).habits[0]?.title,'Caminhar');
   } finally {sqlite.close();account.close();rmSync(directory,{recursive:true,force:true});}
 });
+
+test('migration 0001 keeps habits, XP and the queue, splits budgets by module and accepts the task kinds',()=>{
+  const directory=mkdtempSync(join(tmpdir(),'ritmo-tasks-migration-')),folder=join(directory,'migrations'),path=join(directory,'account.db');
+  cpSync(fileURLToPath(new URL('../drizzle',import.meta.url)),folder,{recursive:true});
+  const journalPath=join(folder,'meta/_journal.json'),latest=readFileSync(journalPath,'utf8');
+  const journal=JSON.parse(latest) as {entries:{idx:number;version:string;when:number;tag:string;breakpoints:boolean}[]};
+  assert.ok(journal.entries.some(entry=>entry.tag==='0001_tasks'));
+  writeFileSync(journalPath,JSON.stringify({...journal,entries:journal.entries.slice(0,1)}));
+  const old=openTestStore(path,id(1),id(2),()=>{},folder);
+  const grant={grantId:id(5),habitDayId:id(4),amount:10,dayKey:day,module:'habits',budgetCost:10,active:true,revision:'3'} as const;
+  try {
+    old.applyPull({changes:[{revision:'3',operationResults:[],entities:[
+      {kind:'habit',value:{habitId:id(3),title:'Caminhar',habitType:'binary',scheduleKind:'daily',startDayKey:day,creationTimeContext:command.timeContext,
+        iconKey:null,colorToken:null,sortOrder:0,createdAt:at,updatedAt:at,deletedAt:null,revision:'3'}},
+      {kind:'habitDay',value:{habitDayId:id(4),habitId:id(3),dayKey:day,done:true,knownUndoIds:[],revision:'3'}},
+      {kind:'xpGrant',value:grant},
+      {kind:'xpDecision',value:{habitDayId:id(4),outcome:'granted',grantId:id(5),revision:'3'}},
+      {kind:'xpBudget',value:{dayKey:day,module:'habits',consumed:10,dueHabitCount:1,limit:150,revision:'3'}}]}],
+      nextCursor:'fixture_cursor_after_3',hasMore:false,highWaterRevision:'3',serverTime:at});
+  } finally {old.close();}
+  const raw=new SQLite(path);
+  try {
+    // The M1 build stored the budget under its day only; the current key function already adds the module.
+    raw.prepare("update canonical_entities set entity_key=? where kind='xpBudget'").run(day);
+    raw.prepare("insert into snapshot_staging values (?,?,?,?,?,?)").run(id(1),id(20),'xpBudget',day,'3',JSON.stringify({kind:'xpBudget',value:{dayKey:day,module:'habits',consumed:10,dueHabitCount:1,limit:150,revision:'3'}}));
+  } finally {raw.close();}
+  const before=openTestStore(path,id(1),id(2),()=>{},folder);
+  const pending=before.enqueue({type:'habit.patchMetadata',habitId:id(3),patch:{title:'Andar'}},id(10),at);
+  const view=before.view(day);before.close();
+  writeFileSync(journalPath,latest);
+  const upgraded=openTestStore(path,id(1),id(2),()=>{},folder);
+  try {
+    assert.deepEqual(upgraded.operations(),[pending]);
+    assert.deepEqual(upgraded.view(day),view);
+    const budget={kind:'xpBudget',value:{dayKey:day,module:'tasks',consumed:24,dueHabitCount:0,limit:150,revision:'5'}} as const;
+    upgraded.applyPull({changes:[{revision:'5',operationResults:[],entities:[
+      budget,
+      {kind:'task',value:{taskId:id(40),title:'Pagar conta',notes:null,status:'todo',priority:'high',dueDate:day,dueAt:null,parentId:null,seriesId:null,seriesPosition:null,
+        generatedUntouched:false,reminderEnabled:true,tagIds:[id(41)],completedAt:null,sortOrder:0,createdAt:at,updatedAt:at,deletedAt:null,revision:'5'}},
+      {kind:'tag',value:{tagId:id(41),name:'Casa',colorToken:null,createdAt:at,updatedAt:at,deletedAt:null,revision:'5'}},
+      {kind:'tombstone',value:{entityKind:'task',entityId:id(45),deletedAt:at,revision:'5'}}]}],
+      nextCursor:'fixture_cursor_after_5',hasMore:false,highWaterRevision:'5',serverTime:at});
+  } finally {upgraded.close();}
+  const check=new SQLite(path);
+  try {
+    const budgets=check.prepare("select entity_key,revision from canonical_entities where kind='xpBudget' order by entity_key").all();
+    assert.deepEqual(budgets,[{entity_key:day+':habits',revision:'3'},{entity_key:day+':tasks',revision:'5'}]);
+    assert.equal(check.prepare("select entity_key from snapshot_staging where kind='xpBudget'").pluck().get(),day+':habits');
+    assert.equal(check.prepare("select count(*) from canonical_entities where kind in ('task','tag')").pluck().get(),2);
+    assert.equal(check.prepare("select count(*) from canonical_entities where kind in ('habit','habitDay','xpGrant','xpDecision')").pluck().get(),4);
+    check.prepare("insert into projected_views values (?,?,?,?)").run(id(1),'task',id(40),'{}');
+    check.prepare("insert into canonical_entities values (?,?,?,?,?)").run(id(1),'taskSeries',id(43),'5','{}');
+    assert.throws(()=>check.prepare("insert into canonical_entities values (?,?,?,?,?)").run(id(1),'calendar',id(43),'5','{}'),/CHECK/);
+    assert.throws(()=>check.prepare("insert into canonical_entities values (?,?,?,?,?)").run('other','task',id(44),'5','{}'),/FOREIGN KEY/);
+    assert.equal(check.prepare("select count(*) from pragma_foreign_key_check").pluck().get(),0);
+  } finally {check.close();rmSync(directory,{recursive:true,force:true});}
+});
