@@ -17,36 +17,44 @@ import tools.jackson.databind.JsonNode;
 
 /**
  * Public API of the tasks module (spec/03, spec/06 §8): {@code task.create} (root task or subtask),
- * {@code task.patch}, {@code task.complete}, {@code task.uncomplete}, {@code task.delete} and {@code tag.*}.
- * Series commands arrive with issue 07.
+ * {@code task.patch}, {@code task.complete}, {@code task.uncomplete}, {@code task.delete}, {@code tag.*} and, since issue 07,
+ * the series commands {@code task.skipOccurrence}, {@code series.split} and {@code series.end} (REQ-TAR-005).
  * Every statement filters by the account (CLAUDE §5 layer 1); RLS is the second layer.
  */
 @Service
 public class Tasks {
     private static final String INSTANT="'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"'";
-    private final Sql db; private final ApplicationEventPublisher events; private final Clock clock;
-    public Tasks(@Qualifier("domainSql") Sql db,ApplicationEventPublisher events,Clock clock) {this.db=db;this.events=events;this.clock=clock;}
+    private final Sql db; private final ApplicationEventPublisher events; private final Clock clock; private final Series series;
+    public Tasks(@Qualifier("domainSql") Sql db,ApplicationEventPublisher events,Clock clock) {this.db=db;this.events=events;this.clock=clock;this.series=new Series(db);}
     public static boolean handles(String commandType) {
-        return commandType.startsWith("task.")||commandType.startsWith("tag.");
+        return commandType.startsWith("task.")||commandType.startsWith("tag.")||commandType.startsWith("series.");
     }
-    public void execute(String user,JsonNode operation,String revision,JsonNode profileTimeContext) {
+    /**
+     * Applies one command in the caller's transaction. Returns true when the command was reconciled with work another
+     * device already did (Q194: the series position was already generated, the occurrence already skipped or the series
+     * already ended); the receipt is then {@code reconciled} instead of {@code accepted} (spec/06 §8).
+     */
+    public boolean execute(String user,JsonNode operation,String revision,JsonNode profileTimeContext) {
         var command=operation.path("command");
         Instant acceptedAt=clock.instant();
         // Same tolerance as habits for the envelope instant; the task instants themselves are never in the future (Q96).
         if(Instant.parse(operation.path("occurredAt").asString()).isAfter(acceptedAt.plusSeconds(86400))) throw new BusinessFailure("day_invalid");
-        switch(command.path("type").asString()) {
-            case "task.create" -> create(user,command,revision,acceptedAt);
+        return switch(command.path("type").asString()) {
+            case "task.create" -> {create(user,command,revision,profileTimeContext,acceptedAt);yield false;}
             case "task.complete" -> complete(user,operation,revision,profileTimeContext,acceptedAt);
-            case "task.uncomplete" -> uncomplete(user,operation,revision,acceptedAt);
-            case "task.patch" -> patch(user,operation,revision,acceptedAt);
-            case "task.delete" -> delete(user,operation,revision,acceptedAt);
-            case "tag.create" -> createTag(user,command,revision,acceptedAt);
-            case "tag.patch" -> patchTag(user,command,revision,acceptedAt);
-            case "tag.delete" -> deleteTag(user,command,revision,acceptedAt);
+            case "task.uncomplete" -> {uncomplete(user,operation,revision,acceptedAt);yield false;}
+            case "task.patch" -> {patch(user,operation,revision,acceptedAt);yield false;}
+            case "task.delete" -> {delete(user,operation,revision,acceptedAt);yield false;}
+            case "task.skipOccurrence" -> skip(user,operation,revision,acceptedAt);
+            case "series.split" -> {split(user,command,revision,profileTimeContext,acceptedAt);yield false;}
+            case "series.end" -> !series.end(user,command.path("seriesId").asString(),acceptedAt.toString(),revision);
+            case "tag.create" -> {createTag(user,command,revision,acceptedAt);yield false;}
+            case "tag.patch" -> {patchTag(user,command,revision,acceptedAt);yield false;}
+            case "tag.delete" -> {deleteTag(user,command,revision,acceptedAt);yield false;}
             default -> throw new BusinessFailure("validation_failed");
-        }
+        };
     }
-    private void create(String user,JsonNode command,String revision,Instant acceptedAt) {
+    private void create(String user,JsonNode command,String revision,JsonNode profileTimeContext,Instant acceptedAt) {
         String task=command.path("taskId").asString(),now=acceptedAt.toString();
         Instant created=Instant.parse(command.path("createdAt").asString());
         if(created.isAfter(acceptedAt)) throw new BusinessFailure("day_invalid");
@@ -62,15 +70,25 @@ public class Tasks {
             nullable(command,"dueDate"),nullable(command,"dueAt"),parent,Boolean.toString(command.path("reminderEnabled").asBoolean()),
             command.path("sortOrder").asString(),created.toString(),now,revision);
         tags(user,task,command.path("tagIds"));
+        var data=command.path("series");
+        if(data.isObject()) {
+            // REQ-TAR-005 / Q105: the first occurrence of a new series, due on the anchor; the template is this task (Q193).
+            if(parent!=null) throw new BusinessFailure("validation_failed");
+            String id=data.path("seriesId").asString();var anchor=LocalDate.parse(data.path("anchorDate").asString());
+            series.requireNewId(user,id);
+            var rule=Series.rule(data.path("rrule").asString(),anchor);
+            String time=Series.dueTime(nullable(command,"dueDate"),nullable(command,"dueAt"),anchor,Series.zone(profileTimeContext));
+            series.create(user,id,anchor,rule,task,time,now,revision);
+        }
     }
     private JsonNode existing(String user,String task) {
         return db.one("""
-            select jsonb_build_object('status',status,'priority',priority,'subtask',parent_id is not null,
-            'createdAt',to_char(created_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'))
+            select jsonb_build_object('status',status,'priority',priority,'subtask',parent_id is not null,'seriesId',series_id,'position',series_position,
+            'reminder',reminder_enabled,'createdAt',to_char(created_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'))
             from tasks where user_id=?::uuid and id=?::uuid and deleted_at is null
             """,user,task);
     }
-    private void complete(String user,JsonNode operation,String revision,JsonNode profileTimeContext,Instant acceptedAt) {
+    private boolean complete(String user,JsonNode operation,String revision,JsonNode profileTimeContext,Instant acceptedAt) {
         var command=operation.path("command");
         String task=command.path("taskId").asString(),day=command.path("dayKey").asString(),now=acceptedAt.toString();
         var current=existing(user,task);
@@ -88,6 +106,54 @@ public class Tasks {
             """,completed.toString(),now,revision,user,task);
         events.publishEvent(new TaskCompletionChanged(user,task,current.path("priority").asString(),current.path("subtask").asBoolean(),
             Instant.parse(current.path("createdAt").asString()),completed,day,true,completed,revision,operation.path("operationId").asString(),now));
+        if(!current.path("seriesId").isString()) return false;
+        // Q194: the occurrence was completed by another device first, which generated the successor already.
+        if(current.path("status").asString().equals("done")) return true;
+        // REQ-TAR-005 / Q102 / Q104: the successor in the same transaction. "Today" is the civil date of the completion
+        // in the context of the command, the same input the client projects with (Q198).
+        var zone=Series.zone(command.path("timeContext"));
+        return series.successor(user,current.path("seriesId").asString(),current.path("position").asInt(),current.path("reminder").asBoolean(),
+            LocalDate.ofInstant(completed,zone),zone,command.path("successorTaskId"),command.path("successorSubtaskIds"),completed.toString(),now,revision);
+    }
+    /**
+     * Q106 / Q177: "Pular esta" keeps the position as {@code skipped}, without XP, and generates the next occurrence like a
+     * completion at the instant of the intent. Skipping an occurrence another device already skipped is reconciled.
+     */
+    private boolean skip(String user,JsonNode operation,String revision,Instant acceptedAt) {
+        var command=operation.path("command");
+        String task=command.path("taskId").asString(),now=acceptedAt.toString();
+        var current=existing(user,task);
+        String status=current.path("status").asString();
+        if(!current.path("seriesId").isString()) throw new BusinessFailure("validation_failed");
+        if(status.equals("skipped")) return true;
+        if(!status.equals("todo")&&!status.equals("doing")) throw new BusinessFailure("validation_failed");
+        db.execute("update tasks set status='skipped',updated_at=?::timestamptz,revision=?::bigint where user_id=?::uuid and id=?::uuid",now,revision,user,task);
+        Instant at=Instant.parse(operation.path("occurredAt").asString());
+        if(at.isAfter(acceptedAt)) at=acceptedAt;
+        var zone=Series.zone(command.path("timeContext"));
+        return series.successor(user,current.path("seriesId").asString(),current.path("position").asInt(),current.path("reminder").asBoolean(),
+            LocalDate.ofInstant(at,zone),zone,command.path("successorTaskId"),command.path("successorSubtaskIds"),at.toString(),now,revision);
+    }
+    /**
+     * Q103: "esta e as próximas" ends the series of the open occurrence before its position and starts a new series on it,
+     * with the rule edited on the client (which carries the remaining COUNT) and the occurrence as it stands as template
+     * (Q193). The same command turns a task without series into the first occurrence of one (recurrence set on edit).
+     */
+    private void split(String user,JsonNode command,String revision,JsonNode profileTimeContext,Instant acceptedAt) {
+        String task=command.path("taskId").asString(),id=command.path("seriesId").asString(),now=acceptedAt.toString();
+        var current=existing(user,task);String status=current.path("status").asString();
+        if(current.path("subtask").asBoolean()||!status.equals("todo")&&!status.equals("doing")) throw new BusinessFailure("validation_failed");
+        series.requireNewId(user,id);
+        var anchor=LocalDate.parse(command.path("anchorDate").asString());
+        var rule=Series.rule(command.path("rrule").asString(),anchor);
+        var due=db.one("""
+            select jsonb_build_object('dueDate',due_date,'dueAt',to_char(due_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'))
+            from tasks where user_id=?::uuid and id=?::uuid
+            """,user,task);
+        String time=Series.dueTime(nullable(due,"dueDate"),nullable(due,"dueAt"),anchor,Series.zone(profileTimeContext));
+        if(current.path("seriesId").isString()) series.end(user,current.path("seriesId").asString(),now,revision);
+        series.create(user,id,anchor,rule,task,time,now,revision);
+        db.execute("update tasks set generated_untouched=false,updated_at=?::timestamptz,revision=?::bigint where user_id=?::uuid and id=?::uuid",now,revision,user,task);
     }
     private void uncomplete(String user,JsonNode operation,String revision,Instant acceptedAt) {
         String task=operation.at("/command/taskId").asString(),now=acceptedAt.toString();
@@ -214,6 +280,7 @@ public class Tasks {
         db.execute("delete from task_tags where user_id=?::uuid and tag_id=?::uuid",user,tag);
         for(var task:tasks) db.execute("update tasks set updated_at=?::timestamptz,revision=?::bigint where user_id=?::uuid and id=?::uuid and deleted_at is null",
             now,revision,user,task.asString());
+        series.dropTag(user,tag,now,revision);
         db.execute("update tags set deleted_at=?::timestamptz,updated_at=?::timestamptz,revision=?::bigint where user_id=?::uuid and id=?::uuid",now,now,revision,user,tag);
         db.execute("insert into sync_deleted_ids(user_id,entity_kind,entity_id,deleted_revision) values(?::uuid,'tag',?::uuid,?::bigint)",user,tag,revision);
     }
@@ -239,6 +306,7 @@ public class Tasks {
             'deletedAt',null,'revision',t.revision::text)
             from tasks t where t.user_id=?::uuid and t.deleted_at is null%2$s
             """.formatted(INSTANT,filter),args).forEach(v->result.add(new Entity("task",v)));
+        series.projections(user,revision,INSTANT).forEach(v->result.add(new Entity("taskSeries",v)));
         db.rows("""
             select jsonb_build_object('entityKind','task','entityId',t.id,'deletedAt',to_char(t.deleted_at at time zone 'UTC',%1$s),'revision',d.deleted_revision::text)
             from sync_deleted_ids d join tasks t on t.user_id=d.user_id and t.id=d.entity_id

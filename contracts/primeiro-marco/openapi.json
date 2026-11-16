@@ -1619,6 +1619,36 @@
         "minLength": 1,
         "maxLength": 40
       },
+      "RRule": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 500,
+        "pattern": "^FREQ=(DAILY|WEEKLY|MONTHLY)(;[A-Z]+=[A-Z0-9,]+)*$"
+      },
+      "NewTaskSeries": {
+        "type": "object",
+        "properties": {
+          "seriesId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "rrule": {
+            "$ref": "#/components/schemas/RRule"
+          },
+          "anchorDate": {
+            "$ref": "#/components/schemas/Day"
+          }
+        },
+        "required": [
+          "seriesId",
+          "rrule",
+          "anchorDate"
+        ],
+        "additionalProperties": false
+      },
+      "LocalTime": {
+        "type": "string",
+        "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+      },
       "CreateTaskCommand": {
         "type": "object",
         "properties": {
@@ -1680,6 +1710,16 @@
           },
           "createdAt": {
             "$ref": "#/components/schemas/Instant"
+          },
+          "series": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NewTaskSeries"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -1827,6 +1867,25 @@
           },
           "timeContext": {
             "$ref": "#/components/schemas/TimeContext"
+          },
+          "successorTaskId": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Id"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "successorSubtaskIds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Id"
+            },
+            "minItems": 0,
+            "maxItems": 50,
+            "uniqueItems": true
           }
         },
         "required": [
@@ -1962,6 +2021,91 @@
         ],
         "additionalProperties": false
       },
+      "SkipOccurrenceCommand": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "const": "task.skipOccurrence"
+          },
+          "taskId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "timeContext": {
+            "$ref": "#/components/schemas/TimeContext"
+          },
+          "successorTaskId": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Id"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "successorSubtaskIds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Id"
+            },
+            "minItems": 0,
+            "maxItems": 50,
+            "uniqueItems": true
+          }
+        },
+        "required": [
+          "type",
+          "taskId",
+          "timeContext",
+          "successorTaskId",
+          "successorSubtaskIds"
+        ],
+        "additionalProperties": false
+      },
+      "SplitSeriesCommand": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "const": "series.split"
+          },
+          "taskId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "seriesId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "rrule": {
+            "$ref": "#/components/schemas/RRule"
+          },
+          "anchorDate": {
+            "$ref": "#/components/schemas/Day"
+          }
+        },
+        "required": [
+          "type",
+          "taskId",
+          "seriesId",
+          "rrule",
+          "anchorDate"
+        ],
+        "additionalProperties": false
+      },
+      "EndSeriesCommand": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "const": "series.end"
+          },
+          "seriesId": {
+            "$ref": "#/components/schemas/Id"
+          }
+        },
+        "required": [
+          "type",
+          "seriesId"
+        ],
+        "additionalProperties": false
+      },
       "Command": {
         "oneOf": [
           {
@@ -2005,6 +2149,15 @@
           },
           {
             "$ref": "#/components/schemas/DeleteTagCommand"
+          },
+          {
+            "$ref": "#/components/schemas/SkipOccurrenceCommand"
+          },
+          {
+            "$ref": "#/components/schemas/SplitSeriesCommand"
+          },
+          {
+            "$ref": "#/components/schemas/EndSeriesCommand"
           }
         ]
       },
@@ -2699,6 +2852,120 @@
           ]
         }
       },
+      "TaskSeries": {
+        "type": "object",
+        "properties": {
+          "seriesId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "rrule": {
+            "$ref": "#/components/schemas/RRule"
+          },
+          "anchorDate": {
+            "$ref": "#/components/schemas/Day"
+          },
+          "untilDate": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Day"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "count": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 2147483647
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "endedAt": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Instant"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "templateTitle": {
+            "$ref": "#/components/schemas/TaskTitle"
+          },
+          "templateNotes": {
+            "$ref": "#/components/schemas/TaskNotes"
+          },
+          "templatePriority": {
+            "$ref": "#/components/schemas/Priority"
+          },
+          "templateTagIds": {
+            "$ref": "#/components/schemas/TagIds"
+          },
+          "templateDueTime": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LocalTime"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "templateSubtasks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaskTitle"
+            },
+            "minItems": 0,
+            "maxItems": 50
+          },
+          "createdAt": {
+            "$ref": "#/components/schemas/Instant"
+          },
+          "updatedAt": {
+            "$ref": "#/components/schemas/Instant"
+          },
+          "deletedAt": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Instant"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "revision": {
+            "$ref": "#/components/schemas/Revision"
+          }
+        },
+        "required": [
+          "seriesId",
+          "rrule",
+          "anchorDate",
+          "untilDate",
+          "count",
+          "endedAt",
+          "templateTitle",
+          "templateNotes",
+          "templatePriority",
+          "templateTagIds",
+          "templateDueTime",
+          "templateSubtasks",
+          "createdAt",
+          "updatedAt",
+          "deletedAt",
+          "revision"
+        ],
+        "additionalProperties": false
+      },
       "Tag": {
         "type": "object",
         "properties": {
@@ -2902,6 +3169,22 @@
               },
               "value": {
                 "$ref": "#/components/schemas/Task"
+              }
+            },
+            "required": [
+              "kind",
+              "value"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "taskSeries"
+              },
+              "value": {
+                "$ref": "#/components/schemas/TaskSeries"
               }
             },
             "required": [

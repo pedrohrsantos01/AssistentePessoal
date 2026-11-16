@@ -38,24 +38,35 @@ S['TaskTitle'] = text(500)
 S['TaskNotes'] = nullable(text(5000))
 S['TagIds'] = arr(ref('Id'),20,unique=True)
 S['TagName'] = text(40)
+# Issue 07 (REQ-TAR-005, Q101, Q103, Q105, Q193, Q208): a series is born from its first occurrence (task.create)
+# or from an existing open task (series.split). The rule is the Q208 RRULE subset, validated by the server engine.
+S['RRule'] = {**text(500), 'pattern':'^FREQ=(DAILY|WEEKLY|MONTHLY)(;[A-Z]+=[A-Z0-9,]+)*$'}
+S['NewTaskSeries'] = obj({'seriesId':ref('Id'),'rrule':ref('RRule'),'anchorDate':ref('Day')})
+S['LocalTime'] = {'type':'string','pattern':'^([01][0-9]|2[0-3]):[0-5][0-9]$'}
+# Q194: the successor and the copies of the template subtasks get client ids (UUID v7), in template order.
+SUCCESSOR = {'successorTaskId':nullable(ref('Id')),'successorSubtaskIds':arr(ref('Id'),50,unique=True)}
 # Q94: the deadline is one field: dueDate (civil date) XOR dueAt (instant), never both.
 ONE_DEADLINE = {'not':{'properties':{'dueDate':{'type':'string'},'dueAt':{'type':'string'}},'required':['dueDate','dueAt']}}
 S['CreateTaskCommand'] = {**obj({'type':{'const':'task.create'},'taskId':ref('Id'),'title':ref('TaskTitle'),'notes':ref('TaskNotes'),'priority':ref('Priority'),
     'dueDate':nullable(ref('Day')),'dueAt':nullable(ref('Instant')),'parentId':nullable(ref('Id')),'tagIds':ref('TagIds'),
-    'reminderEnabled':{'type':'boolean'},'sortOrder':integer(0,1000000),'createdAt':ref('Instant')}),**ONE_DEADLINE}
+    'reminderEnabled':{'type':'boolean'},'sortOrder':integer(0,1000000),'createdAt':ref('Instant'),'series':nullable(ref('NewTaskSeries'))},('series',)),**ONE_DEADLINE}
 S['TaskPatch'] = {**obj({'title':ref('TaskTitle'),'notes':ref('TaskNotes'),'status':enum('todo','doing','canceled'),'priority':ref('Priority'),
     'dueDate':nullable(ref('Day')),'dueAt':nullable(ref('Instant')),'tagIds':ref('TagIds'),'reminderEnabled':{'type':'boolean'},'sortOrder':integer(0,1000000)},
     ('title','notes','status','priority','dueDate','dueAt','tagIds','reminderEnabled','sortOrder')),'minProperties':1,
     'dependentRequired':{'dueDate':['dueAt'],'dueAt':['dueDate']},**ONE_DEADLINE}
 S['PatchTaskCommand'] = obj({'type':{'const':'task.patch'},'taskId':ref('Id'),'patch':ref('TaskPatch')})
-S['CompleteTaskCommand'] = obj({'type':{'const':'task.complete'},'taskId':ref('Id'),'completedAt':ref('Instant'),'dayKey':ref('Day'),'timeContext':ref('TimeContext')})
+S['CompleteTaskCommand'] = obj({'type':{'const':'task.complete'},'taskId':ref('Id'),'completedAt':ref('Instant'),'dayKey':ref('Day'),'timeContext':ref('TimeContext'),**SUCCESSOR},tuple(SUCCESSOR))
 S['UncompleteTaskCommand'] = obj({'type':{'const':'task.uncomplete'},'taskId':ref('Id')})
 S['DeleteTaskCommand'] = obj({'type':{'const':'task.delete'},'taskId':ref('Id')})
 S['CreateTagCommand'] = obj({'type':{'const':'tag.create'},'tagId':ref('Id'),'name':ref('TagName'),'colorToken':nullable(text(64))})
 S['TagPatch'] = {**obj({'name':ref('TagName'),'colorToken':nullable(text(64))},('name','colorToken')),'minProperties':1}
 S['PatchTagCommand'] = obj({'type':{'const':'tag.patch'},'tagId':ref('Id'),'patch':ref('TagPatch')})
 S['DeleteTagCommand'] = obj({'type':{'const':'tag.delete'},'tagId':ref('Id')})
-TASK_COMMANDS = ('CreateTaskCommand','PatchTaskCommand','CompleteTaskCommand','UncompleteTaskCommand','DeleteTaskCommand','CreateTagCommand','PatchTagCommand','DeleteTagCommand')
+S['SkipOccurrenceCommand'] = obj({'type':{'const':'task.skipOccurrence'},'taskId':ref('Id'),'timeContext':ref('TimeContext'),**SUCCESSOR})
+S['SplitSeriesCommand'] = obj({'type':{'const':'series.split'},'taskId':ref('Id'),'seriesId':ref('Id'),'rrule':ref('RRule'),'anchorDate':ref('Day')})
+S['EndSeriesCommand'] = obj({'type':{'const':'series.end'},'seriesId':ref('Id')})
+TASK_COMMANDS = ('CreateTaskCommand','PatchTaskCommand','CompleteTaskCommand','UncompleteTaskCommand','DeleteTaskCommand','CreateTagCommand','PatchTagCommand','DeleteTagCommand',
+    'SkipOccurrenceCommand','SplitSeriesCommand','EndSeriesCommand')
 S['Command'] = {'oneOf':[ref(x) for x in ('OnboardingCommand','CreateHabitCommand','PatchHabitCommand','MarkCommand','UnmarkCommand','DeleteHabitCommand')+TASK_COMMANDS]}
 S['Operation'] = obj({'operationId':ref('Id'),'deviceId':ref('Id'),'clientSequence':integer(1,9007199254740991),'occurredAt':ref('Instant'),'dependsOn':arr(ref('Id'),4096,unique=True),'supersedesOperationId':nullable(ref('Id')),'command':ref('Command')},('supersedesOperationId',))
 S['AccountProfile'] = obj({'accountId':ref('Id'),'displayName':text(80),'timeContext':ref('TimeContext'),'plan':{'const':'free'},'onboardedAt':nullable(ref('Instant')),'analyticsConsentAt':nullable(ref('Instant')),'revision':ref('Revision')})
@@ -76,9 +87,13 @@ S['Task'] = {**obj({'taskId':ref('Id'),'title':ref('TaskTitle'),'notes':ref('Tas
     'dueDate':nullable(ref('Day')),'dueAt':nullable(ref('Instant')),'parentId':nullable(ref('Id')),'seriesId':nullable(ref('Id')),'seriesPosition':nullable(integer(1)),
     'generatedUntouched':{'type':'boolean'},'reminderEnabled':{'type':'boolean'},'tagIds':ref('TagIds'),'completedAt':nullable(ref('Instant')),'sortOrder':integer(0,1000000),
     'createdAt':ref('Instant'),'updatedAt':ref('Instant'),'deletedAt':nullable(ref('Instant')),'revision':ref('Revision')}),**ONE_DEADLINE}
+S['TaskSeries'] = obj({'seriesId':ref('Id'),'rrule':ref('RRule'),'anchorDate':ref('Day'),'untilDate':nullable(ref('Day')),'count':nullable(integer(1)),
+    'endedAt':nullable(ref('Instant')),'templateTitle':ref('TaskTitle'),'templateNotes':ref('TaskNotes'),'templatePriority':ref('Priority'),
+    'templateTagIds':ref('TagIds'),'templateDueTime':nullable(ref('LocalTime')),'templateSubtasks':arr(ref('TaskTitle'),50),
+    'createdAt':ref('Instant'),'updatedAt':ref('Instant'),'deletedAt':nullable(ref('Instant')),'revision':ref('Revision')})
 S['Tag'] = obj({'tagId':ref('Id'),'name':ref('TagName'),'colorToken':nullable(text(64)),'createdAt':ref('Instant'),'updatedAt':ref('Instant'),'deletedAt':nullable(ref('Instant')),'revision':ref('Revision')})
 S['Tombstone'] = obj({'entityKind':enum('habit','task','tag'),'entityId':ref('Id'),'deletedAt':ref('Instant'),'revision':ref('Revision')})
-KINDS = {'profile':'AccountProfile','habit':'Habit','habitDay':'HabitDay','xpGrant':'XpGrant','xpDecision':'XpDecision','xpTransition':'XpTransition','xpBudget':'XpBudget','task':'Task','tag':'Tag','tombstone':'Tombstone'}
+KINDS = {'profile':'AccountProfile','habit':'Habit','habitDay':'HabitDay','xpGrant':'XpGrant','xpDecision':'XpDecision','xpTransition':'XpTransition','xpBudget':'XpBudget','task':'Task','taskSeries':'TaskSeries','tag':'Tag','tombstone':'Tombstone'}
 S['Entity'] = {'oneOf':[obj({'kind':{'const':kind},'value':ref(schema)}) for kind,schema in KINDS.items()]}
 S['FieldError'] = obj({'path':text(200),'code':enum('required','invalid','too_long','out_of_range','not_unique')})
 BUSINESS = ('validation_failed','title_unavailable','resource_inaccessible','day_invalid','id_content_conflict','dependency_rejected','dependency_cycle','context_limit_reached')
@@ -191,13 +206,20 @@ TASK={'taskId':ID(40),'title':'Pagar conta','notes':None,'status':'todo','priori
     'generatedUntouched':False,'reminderEnabled':True,'tagIds':[ID(41)],'completedAt':None,'sortOrder':0,'createdAt':TIME,'updatedAt':TIME,'deletedAt':None,'revision':'4'}
 TAG={'tagId':ID(41),'name':'Casa','colorToken':None,'createdAt':TIME,'updatedAt':TIME,'deletedAt':None,'revision':'4'}
 TASK_CREATE={'type':'task.create','taskId':ID(40),'title':'Pagar conta','notes':None,'priority':'high','dueDate':'2026-09-26','dueAt':None,'parentId':None,'tagIds':[ID(41)],'reminderEnabled':True,'sortOrder':0,'createdAt':TIME}
+TASK_COMPLETE={'type':'task.complete','taskId':ID(40),'completedAt':TIME,'dayKey':'2026-09-25','timeContext':TC}
 for name,command in [('task-create',TASK_CREATE),('task-create-timed',{**TASK_CREATE,'dueDate':None,'dueAt':'2026-09-26T12:00:00Z'}),
         ('task-create-subtask',{**TASK_CREATE,'taskId':ID(42),'dueDate':None,'parentId':ID(40),'tagIds':[]}),
         ('task-create-title-500',{**TASK_CREATE,'title':'\U0001F600'*500}),
         ('task-patch',{'type':'task.patch','taskId':ID(40),'patch':{'title':'Pagar a conta','tagIds':[]}}),
         ('task-patch-deadline',{'type':'task.patch','taskId':ID(40),'patch':{'dueDate':None,'dueAt':'2026-09-27T12:00:00Z'}}),
         ('task-patch-status',{'type':'task.patch','taskId':ID(40),'patch':{'status':'doing'}}),
-        ('task-complete',{'type':'task.complete','taskId':ID(40),'completedAt':TIME,'dayKey':'2026-09-25','timeContext':TC}),
+        ('task-complete',TASK_COMPLETE),
+        ('task-create-series',{**TASK_CREATE,'series':{'seriesId':ID(43),'rrule':'FREQ=WEEKLY;BYDAY=MO,TH;COUNT=10','anchorDate':'2026-09-26'}}),
+        ('task-complete-successor',{**TASK_COMPLETE,'successorTaskId':ID(47),'successorSubtaskIds':[ID(48)]}),
+        ('task-skip-occurrence',{'type':'task.skipOccurrence','taskId':ID(40),'timeContext':TC,'successorTaskId':ID(47),'successorSubtaskIds':[]}),
+        ('task-skip-last-occurrence',{'type':'task.skipOccurrence','taskId':ID(40),'timeContext':TC,'successorTaskId':None,'successorSubtaskIds':[]}),
+        ('series-split',{'type':'series.split','taskId':ID(40),'seriesId':ID(49),'rrule':'FREQ=DAILY;INTERVAL=2;COUNT=3','anchorDate':'2026-09-26'}),
+        ('series-end',{'type':'series.end','seriesId':ID(43)}),
         ('task-uncomplete',{'type':'task.uncomplete','taskId':ID(40)}),('task-delete',{'type':'task.delete','taskId':ID(40)}),
         ('tag-create',{'type':'tag.create','tagId':ID(41),'name':'Casa','colorToken':None}),
         ('tag-patch',{'type':'tag.patch','tagId':ID(41),'patch':{'colorToken':'accent'}}),('tag-delete',{'type':'tag.delete','tagId':ID(41)})]:
@@ -218,7 +240,12 @@ for name,command in [('reject-task-both-deadlines',{**TASK_CREATE,'dueAt':'2026-
         ('reject-tag-empty-name',{'type':'tag.create','tagId':ID(41),'name':'','colorToken':None}),
         ('reject-tag-patch-empty',{'type':'tag.patch','tagId':ID(41),'patch':{}}),
         ('reject-tag-delete-unknown-field',{'type':'tag.delete','tagId':ID(41),'tasks':[]}),
-        ('reject-series-command-before-issue-07',{'type':'series.end','seriesId':ID(43)})]:
+        ('reject-task-series-without-anchor',{**TASK_CREATE,'series':{'seriesId':ID(43),'rrule':'FREQ=DAILY'}}),
+        ('reject-task-series-lowercase-rule',{**TASK_CREATE,'series':{'seriesId':ID(43),'rrule':'freq=daily','anchorDate':'2026-09-26'}}),
+        ('reject-task-complete-51-subtask-ids',{**TASK_COMPLETE,'successorTaskId':ID(47),'successorSubtaskIds':[ID(200+i) for i in range(51)]}),
+        ('reject-task-skip-without-successor-fields',{'type':'task.skipOccurrence','taskId':ID(40),'timeContext':TC}),
+        ('reject-series-split-without-rule',{'type':'series.split','taskId':ID(40),'seriesId':ID(43),'anchorDate':'2026-09-26'}),
+        ('reject-series-end-unknown-field',{'type':'series.end','seriesId':ID(43),'deleteOpen':True})]:
     op=copy.deepcopy(OP); op['command']=command; example(name,'Operation',op,False)
 TASK_GRANT={'grantId':ID(44),'sourceType':'task_completion','sourceId':ID(40),'amount':12,'dayKey':'2026-09-25','module':'tasks','budgetCost':24,'active':True,'revision':'5'}
 TASK_ENTITIES=[{'kind':'task','value':{**TASK,'status':'done','completedAt':TIME,'revision':'5'}},{'kind':'tag','value':{**TAG,'revision':'5'}},
@@ -229,6 +256,15 @@ TASK_ENTITIES=[{'kind':'task','value':{**TASK,'status':'done','completedAt':TIME
     {'kind':'tombstone','value':{'entityKind':'task','entityId':ID(45),'deletedAt':TIME,'revision':'5'}},
     {'kind':'tombstone','value':{'entityKind':'tag','entityId':ID(46),'deletedAt':TIME,'revision':'5'}}]
 example('pull-tasks','PullResponse',{'changes':[{'revision':'5','operationResults':[{**RECEIPT,'acceptedRevision':'5'}],'entities':TASK_ENTITIES}],'nextCursor':'fixture_cursor_after_5','hasMore':False,'highWaterRevision':'5','serverTime':TIME})
+SERIES={'seriesId':ID(43),'rrule':'FREQ=WEEKLY;BYDAY=MO,TH;COUNT=10','anchorDate':'2026-09-26','untilDate':None,'count':10,'endedAt':None,
+    'templateTitle':'Pagar conta','templateNotes':None,'templatePriority':'high','templateTagIds':[ID(41)],'templateDueTime':'09:30',
+    'templateSubtasks':['Separar boleto'],'createdAt':TIME,'updatedAt':TIME,'deletedAt':None,'revision':'5'}
+example('task-series-entity','TaskSeries',SERIES)
+example('reject-task-series-entity-seconds','TaskSeries',{**SERIES,'templateDueTime':'09:30:00'},False)
+example('reject-task-series-entity-51-subtasks','TaskSeries',{**SERIES,'templateSubtasks':['s']*51},False)
+example('pull-task-series','PullResponse',{'changes':[{'revision':'5','operationResults':[{**RECEIPT,'status':'reconciled','acceptedRevision':'5'}],
+    'entities':[{'kind':'taskSeries','value':SERIES},{'kind':'task','value':{**TASK,'seriesId':ID(43),'seriesPosition':2,'generatedUntouched':True,'revision':'5'}}]}],
+    'nextCursor':'fixture_cursor_after_5','hasMore':False,'highWaterRevision':'5','serverTime':TIME})
 example('task-entity','Task',TASK)
 example('reject-task-entity-both-deadlines','Task',{**TASK,'dueAt':'2026-09-26T12:00:00Z'},False)
 example('reject-task-grant-habit-amount','XpGrant',{**TASK_GRANT,'amount':10,'budgetCost':10},False)

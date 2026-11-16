@@ -187,7 +187,7 @@ class RetentionLifecycleTests {
                 var cut=post(upgraded,"sync/snapshots",token,Json.object());assertThat(cut.path("highWaterRevision").asString()).isEqualTo("1");
                 try(var owner=DriverManager.getConnection(db.getJdbcUrl(),db.getUsername(),db.getPassword());
                     var statement=owner.createStatement();var rows=statement.executeQuery("select version from flyway_schema_history where success order by installed_rank desc limit 1")) {
-                    rows.next();assertThat(rows.getString(1)).isEqualTo("7.1");
+                    rows.next();assertThat(rows.getString(1)).isEqualTo("8");
                 }
             }
         }

@@ -1,0 +1,332 @@
+package dev.ritmo;
+
+import dev.ritmo.shared.Json;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.SQLException;
+import java.time.Instant;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.stream.StreamSupport;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+import tools.jackson.databind.JsonNode;
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * Issue 07 of slice 6: recurring task series end to end through HTTP (REQ-TAR-005/005a, Q102–Q106, Q177, Q193, Q194):
+ * one open occurrence, successor in the completion transaction, skip, split, end and account isolation.
+ */
+@SpringBootTest(webEnvironment=SpringBootTest.WebEnvironment.RANDOM_PORT)
+class TaskSeriesTests {
+    static final PostgreSQLContainer POSTGRES=new PostgreSQLContainer("postgres@sha256:5a5a84b19854a9ffaa54082c166ff4ec27473a361e496e5ea167f298f2da9722");
+    // 2026-11-16 (Monday) 12:00 in São Paulo.
+    static final Instant T0=Instant.parse("2026-11-16T15:00:00Z");
+    static final String CONTEXT="{\"timezone\":\"America/Sao_Paulo\",\"dayStartHour\":4}";
+    static {
+        POSTGRES.start();
+        try(var connection=DriverManager.getConnection(POSTGRES.getJdbcUrl(),POSTGRES.getUsername(),POSTGRES.getPassword());var statement=connection.createStatement()) {
+            statement.execute("CREATE ROLE ritmo_domain LOGIN PASSWORD 'test-domain'; CREATE ROLE ritmo_identity LOGIN PASSWORD 'test-identity';");
+        } catch(SQLException e) {throw new ExceptionInInitializerError(e);}
+    }
+    @DynamicPropertySource static void database(DynamicPropertyRegistry properties) {
+        properties.add("server.address",()->"127.0.0.1");
+        properties.add("ritmo.sync-retention.enabled",()->false);
+        for(String scope:List.of("api-ip","account","login","register","reset-request","reset-confirm","refresh","revoke"))
+            properties.add("ritmo.rate-limits."+scope+".capacity",()->1000000);
+        properties.add("spring.datasource.url",POSTGRES::getJdbcUrl);
+        properties.add("spring.datasource.username",()->"ritmo_domain");
+        properties.add("spring.datasource.password",()->"test-domain");
+        properties.add("spring.flyway.url",POSTGRES::getJdbcUrl);
+        properties.add("spring.flyway.user",POSTGRES::getUsername);
+        properties.add("spring.flyway.password",POSTGRES::getPassword);
+        properties.add("ritmo.identity.url",POSTGRES::getJdbcUrl);
+        properties.add("ritmo.identity.username",()->"ritmo_identity");
+        properties.add("ritmo.identity.password",()->"test-identity");
+        properties.add("ritmo.signing-key",()->java.util.Base64.getEncoder().encodeToString(new byte[32]));
+        properties.add("ritmo.recovery.origin",()->"https://api.example.test");
+        properties.add("ritmo.recovery.from",()->"no-reply@example.test");
+    }
+    static final MutableClock CLOCK=new MutableClock();
+    static class MutableClock extends java.time.Clock {
+        private volatile Instant now=T0;
+        @Override public Instant instant() {return now;}
+        @Override public java.time.ZoneId getZone() {return java.time.ZoneOffset.UTC;}
+        @Override public java.time.Clock withZone(java.time.ZoneId zone) {return java.time.Clock.fixed(now,zone);}
+    }
+    @TestConfiguration(proxyBeanMethods=false)
+    static class TestTime {@Bean @Primary java.time.Clock taskClock() {return CLOCK;}}
+    @BeforeEach void resetTime() {CLOCK.now=T0;}
+    @LocalServerPort int port;
+
+    private HttpResponse<String> send(String method,String path,String token,String key,String body) throws Exception {
+        var request=HttpRequest.newBuilder(URI.create("http://127.0.0.1:"+port+"/api/v1/"+path))
+            .header("Content-Type","application/json").header("X-Ritmo-Protocol","m1.1").header("X-App-Version","0.1.0");
+        if(key!=null) request.header("Idempotency-Key",key);
+        if(token!=null) request.header("Authorization","Bearer "+token);
+        request.method(method,body==null?HttpRequest.BodyPublishers.noBody():HttpRequest.BodyPublishers.ofString(body));
+        return HttpClient.newHttpClient().send(request.build(),HttpResponse.BodyHandlers.ofString());
+    }
+    private JsonNode call(String method,String path,String token,String key,String body,int expected) throws Exception {
+        var response=send(method,path,token,key,body);
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(expected);
+        return Json.read(response.body());
+    }
+    record Client(String user,String token,String device,int[] sequence) {
+        synchronized String op(String operationId,Instant occurredAt,String command) {
+            return "{\"operationId\":\""+operationId+"\",\"deviceId\":\""+device+"\",\"clientSequence\":"+(++sequence[0])
+                +",\"occurredAt\":\""+occurredAt+"\",\"dependsOn\":[],\"command\":"+command+"}";
+        }
+    }
+    /** A new account whose profile is in São Paulo, the context every command of these tests carries. */
+    private Client account(String prefix) throws Exception {
+        String device=Json.id();
+        var session=call("POST","auth/register",null,Json.id(),"{\"email\":\""+prefix+Json.id()+"@example.test\",\"password\":\"fixture-password\",\"displayName\":\"Pessoa\",\"deviceId\":\""+device+"\"}",201);
+        var client=new Client(session.path("accountId").asString(),session.path("accessToken").asString(),device,new int[]{0});
+        push(client,client.op(Json.id(),T0.minusSeconds(3600),"{\"type\":\"profile.setOnboarding\",\"timeContext\":"+CONTEXT+",\"completed\":true,\"analyticsConsent\":false}"));
+        return client;
+    }
+    private Client device(Client account) {return new Client(account.user(),account.token(),Json.id(),new int[]{0});}
+    private JsonNode push(Client client,String... operations) throws Exception {
+        return call("POST","sync/push",client.token(),Json.id(),"{\"operations\":["+String.join(",",operations)+"]}",200);
+    }
+    static String create(String task,Instant createdAt) {
+        return "{\"type\":\"task.create\",\"taskId\":\""+task+"\",\"title\":\"Regar plantas\",\"notes\":\"Varanda\",\"priority\":\"high\","
+            +"\"dueDate\":null,\"dueAt\":null,\"parentId\":null,\"tagIds\":[],\"reminderEnabled\":true,\"sortOrder\":0,\"createdAt\":\""+createdAt+"\"}";
+    }
+    /** First occurrence of a new series (task.create with the series data), due on the anchor. */
+    static String occurrence(String task,String series,String rrule,String anchor,String due,Instant createdAt) {
+        return create(task,createdAt).replace(due.contains("T")?"\"dueAt\":null":"\"dueDate\":null",(due.contains("T")?"\"dueAt\":\"":"\"dueDate\":\"")+due+"\"")
+            .replace("}",",\"series\":{\"seriesId\":\""+series+"\",\"rrule\":\""+rrule+"\",\"anchorDate\":\""+anchor+"\"}}");
+    }
+    static String complete(String task,Instant completedAt,String day,String successor,String... subtasks) {
+        return "{\"type\":\"task.complete\",\"taskId\":\""+task+"\",\"completedAt\":\""+completedAt+"\",\"dayKey\":\""+day+"\",\"timeContext\":"+CONTEXT
+            +",\"successorTaskId\":"+(successor==null?"null":"\""+successor+"\"")+",\"successorSubtaskIds\":"+ids(subtasks)+"}";
+    }
+    static String skip(String task,String successor) {
+        return "{\"type\":\"task.skipOccurrence\",\"taskId\":\""+task+"\",\"timeContext\":"+CONTEXT+",\"successorTaskId\":"
+            +(successor==null?"null":"\""+successor+"\"")+",\"successorSubtaskIds\":[]}";
+    }
+    static String split(String task,String series,String rrule,String anchor) {
+        return "{\"type\":\"series.split\",\"taskId\":\""+task+"\",\"seriesId\":\""+series+"\",\"rrule\":\""+rrule+"\",\"anchorDate\":\""+anchor+"\"}";
+    }
+    static String end(String series) {return "{\"type\":\"series.end\",\"seriesId\":\""+series+"\"}";}
+    static String patch(String task,String fields) {return "{\"type\":\"task.patch\",\"taskId\":\""+task+"\",\"patch\":{"+fields+"}}";}
+    static String ids(String... values) {
+        return "["+String.join(",",java.util.Arrays.stream(values).map(v->"\""+v+"\"").toList())+"]";
+    }
+    static List<JsonNode> kind(JsonNode result,String kind) {
+        return StreamSupport.stream(result.at("/results/0/projections").spliterator(),false).filter(e->e.path("kind").asString().equals(kind)).map(e->e.path("value")).toList();
+    }
+    static JsonNode task(JsonNode result,String id) {
+        return kind(result,"task").stream().filter(t->t.path("taskId").asString().equals(id)).findFirst().orElseThrow();
+    }
+    static String status(JsonNode result) {return result.at("/results/0/receipt/status").asString();}
+    static String error(JsonNode result) {return result.at("/results/0/receipt/error/code").asString();}
+    private Connection owner() throws SQLException {return DriverManager.getConnection(POSTGRES.getJdbcUrl(),POSTGRES.getUsername(),POSTGRES.getPassword());}
+    private int count(String query) throws SQLException {
+        try(var connection=owner();var statement=connection.createStatement();var rows=statement.executeQuery(query)) {rows.next();return rows.getInt(1);}
+    }
+    private int open(String user,String series) throws SQLException {
+        return count("select count(*) from tasks where user_id='"+user+"' and series_id='"+series+"' and status in ('todo','doing') and deleted_at is null");
+    }
+    private List<JsonNode> snapshot(Client client,String kind) throws Exception {
+        var manifest=call("POST","sync/snapshots",client.token(),Json.id(),"{}",201);
+        var page=call("GET","sync/snapshots/"+manifest.path("snapshotId").asString()+"?cursor="+manifest.path("firstPageCursor").asString(),client.token(),null,null,200);
+        return StreamSupport.stream(page.path("entities").spliterator(),false).filter(e->e.path("kind").asString().equals(kind)).map(e->e.path("value")).toList();
+    }
+
+    // Edge cases 2 and 4, Q102, Q104, Q193: the successor inherits the template with reopened subtasks; "só esta" stays put.
+    @Test void completingAnOccurrenceGeneratesOneSuccessorFromTheTemplate() throws Exception {
+        var client=account("series-template");String first=Json.id(),child=Json.id(),tag=Json.id(),series=Json.id();
+        String second=Json.id(),secondChild=Json.id(),third=Json.id(),thirdChild=Json.id();
+        push(client,client.op(Json.id(),T0.minusSeconds(120),"{\"type\":\"tag.create\",\"tagId\":\""+tag+"\",\"name\":\"Casa\",\"colorToken\":null}"),
+            client.op(Json.id(),T0.minusSeconds(120),create(first,T0.minusSeconds(120)).replace("\"dueAt\":null","\"dueAt\":\"2026-11-16T12:30:00Z\"")
+                .replace("\"tagIds\":[]","\"tagIds\":[\""+tag+"\"]")),
+            client.op(Json.id(),T0.minusSeconds(120),create(child,T0.minusSeconds(120)).replace("\"parentId\":null","\"parentId\":\""+first+"\"")));
+        // The recurrence is set on edit: the task becomes position 1 of a new series and its state is the template.
+        var made=push(client,client.op(Json.id(),T0.minusSeconds(60),split(first,series,"FREQ=DAILY;COUNT=3","2026-11-16")));
+        assertThat(status(made)).isEqualTo("accepted");
+        var template=kind(made,"taskSeries").getFirst();
+        assertThat(template.path("templateTitle").asString()).isEqualTo("Regar plantas");
+        assertThat(template.path("templateDueTime").asString()).isEqualTo("09:30");
+        assertThat(template.path("templateSubtasks").get(0).asString()).isEqualTo("Regar plantas");
+        assertThat(template.path("templateTagIds").get(0).asString()).isEqualTo(tag);
+        assertThat(template.path("count").asInt()).isEqualTo(3);
+        assertThat(task(made,first).path("seriesPosition").asInt()).isEqualTo(1);
+        push(client,client.op(Json.id(),T0,complete(child,T0,"2026-11-16",null)));
+        // Edge case 2: completed before the deadline of tomorrow's occurrence, the next one still follows the scheduled date.
+        var done=push(client,client.op(Json.id(),T0,complete(first,T0,"2026-11-16",second,secondChild)));
+        assertThat(status(done)).isEqualTo("accepted");
+        var successor=task(done,second);
+        assertThat(successor.path("seriesPosition").asInt()).isEqualTo(2);
+        assertThat(successor.path("dueAt").asString()).startsWith("2026-11-17T12:30:00");
+        assertThat(successor.path("generatedUntouched").asBoolean()).isTrue();
+        assertThat(successor.path("priority").asString()).isEqualTo("high");
+        assertThat(successor.path("notes").asString()).isEqualTo("Varanda");
+        assertThat(successor.path("tagIds").get(0).asString()).isEqualTo(tag);
+        assertThat(task(done,secondChild).path("status").asString()).isEqualTo("todo");
+        assertThat(task(done,secondChild).path("parentId").asString()).isEqualTo(second);
+        assertThat(open(client.user(),series)).isEqualTo(1);
+        // XP of each occurrence is its own grant (source_id = the occurrence).
+        assertThat(kind(done,"xpGrant").getFirst().path("sourceId").asString()).isEqualTo(first);
+        // "Só esta": the patch changes only this occurrence and clears generated_untouched (Q102, Q103).
+        CLOCK.now=T0.plusSeconds(600);
+        var only=push(client,client.op(Json.id(),T0,patch(second,"\"title\":\"Regar só hoje\"")));
+        assertThat(task(only,second).path("generatedUntouched").asBoolean()).isFalse();
+        var last=push(client,client.op(Json.id(),T0.plusSeconds(60),complete(second,T0.plusSeconds(60),"2026-11-16",third,thirdChild)));
+        assertThat(task(last,third).path("title").asString()).isEqualTo("Regar plantas");
+        assertThat(task(last,third).path("seriesPosition").asInt()).isEqualTo(3);
+        assertThat(count("select count(*) from xp_events where user_id='"+client.user()+"' and source_id='"+second+"'")).isEqualTo(1);
+        // COUNT=3 reached: the last completion generates nothing (the client id is unused).
+        var finished=push(client,client.op(Json.id(),T0.plusSeconds(120),complete(third,T0.plusSeconds(120),"2026-11-16",Json.id())));
+        assertThat(status(finished)).isEqualTo("accepted");
+        assertThat(open(client.user(),series)).isZero();
+        assertThat(count("select count(*) from tasks where user_id='"+client.user()+"' and series_id='"+series+"'")).isEqualTo(3);
+    }
+
+    // Edge case 3, accumulation, REQ-TAR-005a and Q198: overdue positions are skipped and consume COUNT.
+    @Test void anOverdueDailyIsOneOccurrenceAndItsCompletionSkipsTheMissedPositions() throws Exception {
+        var client=account("series-overdue");String first=Json.id(),series=Json.id(),next=Json.id();
+        push(client,client.op(Json.id(),T0.minusSeconds(60),occurrence(first,series,"FREQ=DAILY;COUNT=12","2026-11-05","2026-11-05",T0.minusSeconds(60))));
+        // Ten days without completing a daily task: one overdue occurrence, never ten.
+        assertThat(count("select count(*) from tasks where user_id='"+client.user()+"' and series_id='"+series+"'")).isEqualTo(1);
+        var done=push(client,client.op(Json.id(),T0,complete(first,T0,"2026-11-16",next)));
+        // Positions 2..11 (5th to 15th) are before today and consumed; position 12 is today.
+        assertThat(task(done,next).path("seriesPosition").asInt()).isEqualTo(12);
+        assertThat(task(done,next).path("dueDate").asString()).isEqualTo("2026-11-16");
+        CLOCK.now=T0.plusSeconds(600);
+        var finished=push(client,client.op(Json.id(),T0.plusSeconds(60),complete(next,T0.plusSeconds(60),"2026-11-16",Json.id())));
+        assertThat(status(finished)).isEqualTo("accepted");
+        assertThat(open(client.user(),series)).isZero();
+    }
+
+    // Edge case 15, Q106, Q177: skipping keeps the position as skipped, without XP, and consumes COUNT.
+    @Test void skippingConsumesThePositionWithoutXpAndGeneratesTheNext() throws Exception {
+        var client=account("series-skip");var other=device(client);String first=Json.id(),series=Json.id(),next=Json.id();
+        push(client,client.op(Json.id(),T0.minusSeconds(60),occurrence(first,series,"FREQ=WEEKLY;COUNT=2","2026-11-16","2026-11-16",T0.minusSeconds(60))));
+        var skipped=push(client,client.op(Json.id(),T0,skip(first,next)));
+        assertThat(status(skipped)).isEqualTo("accepted");
+        assertThat(task(skipped,first).path("status").asString()).isEqualTo("skipped");
+        assertThat(task(skipped,next).path("dueDate").asString()).isEqualTo("2026-11-23");
+        assertThat(kind(skipped,"xpGrant")).isEmpty();
+        assertThat(count("select count(*) from xp_events where user_id='"+client.user()+"'")).isZero();
+        // The same skip from another device meets work already done: reconciled, no second successor.
+        var again=push(other,other.op(Json.id(),T0,skip(first,Json.id())));
+        assertThat(status(again)).isEqualTo("reconciled");
+        assertThat(open(client.user(),series)).isEqualTo(1);
+        // A skipped occurrence cannot be completed (Q177).
+        assertThat(error(push(client,client.op(Json.id(),T0,complete(first,T0,"2026-11-16",Json.id()))))).isEqualTo("validation_failed");
+        var last=push(client,client.op(Json.id(),T0,skip(next,Json.id())));
+        assertThat(status(last)).isEqualTo("accepted");
+        assertThat(open(client.user(),series)).isZero();
+        assertThat(count("select count(*) from tasks where user_id='"+client.user()+"' and series_id='"+series+"' and status='skipped'")).isEqualTo(2);
+    }
+
+    // REQ-TAR-005 / Q194: two devices complete the same occurrence at once; one position, one successor, the other reconciled.
+    @Test void concurrentCompletionsOnTwoDevicesNeverDuplicateAPosition() throws Exception {
+        var a=account("series-race");var b=device(a);String first=Json.id(),series=Json.id(),fromA=Json.id(),fromB=Json.id();
+        push(a,a.op(Json.id(),T0.minusSeconds(60),occurrence(first,series,"FREQ=DAILY","2026-11-16","2026-11-16",T0.minusSeconds(60))));
+        String opA=a.op(Json.id(),T0,complete(first,T0,"2026-11-16",fromA)),opB=b.op(Json.id(),T0,complete(first,T0,"2026-11-16",fromB));
+        var left=CompletableFuture.supplyAsync(()->{try {return push(a,opA);} catch(Exception e) {throw new IllegalStateException(e);}});
+        var right=CompletableFuture.supplyAsync(()->{try {return push(b,opB);} catch(Exception e) {throw new IllegalStateException(e);}});
+        var statuses=List.of(status(left.join()),status(right.join()));
+        assertThat(statuses).containsExactlyInAnyOrder("accepted","reconciled");
+        assertThat(count("select count(*) from tasks where user_id='"+a.user()+"' and series_id='"+series+"' and series_position=2")).isEqualTo(1);
+        assertThat(open(a.user(),series)).isEqualTo(1);
+        assertThat(count("select count(*) from xp_events where user_id='"+a.user()+"'")).isEqualTo(1);
+        // The losing device's local successor never existed on the server: its pending edits are recoverable rejections.
+        String loser=statuses.get(0).equals("reconciled")?fromA:fromB;var loserClient=loser.equals(fromA)?a:b;
+        assertThat(error(push(loserClient,loserClient.op(Json.id(),T0,patch(loser,"\"title\":\"Outra\""))))).isEqualTo("resource_inaccessible");
+        // Replaying either push changes nothing.
+        assertThat(push(a,opA).at("/results/0/replayed").asBoolean()).isTrue();
+        assertThat(push(b,opB).at("/results/0/replayed").asBoolean()).isTrue();
+        assertThat(count("select count(*) from tasks where user_id='"+a.user()+"' and series_id='"+series+"'")).isEqualTo(2);
+    }
+
+    // Q103 and edge case 11 (partial): "esta e as próximas" ends the old series and starts a new one with the remaining COUNT.
+    @Test void splitEndsTheOldSeriesAndStartsANewOneOnTheCurrentOccurrence() throws Exception {
+        var client=account("series-split");String first=Json.id(),series=Json.id(),second=Json.id(),fresh=Json.id(),third=Json.id();
+        push(client,client.op(Json.id(),T0.minusSeconds(60),occurrence(first,series,"FREQ=DAILY;COUNT=5","2026-11-16","2026-11-16",T0.minusSeconds(60))
+            .replace("\"reminderEnabled\":true","\"reminderEnabled\":false")));
+        push(client,client.op(Json.id(),T0,complete(first,T0,"2026-11-16",second)));
+        // The client edits the occurrence ("esta e as próximas") and sends the edited rule with 5 - 1 = 4 positions left.
+        var edited=push(client,client.op(Json.id(),T0,patch(second,"\"title\":\"Regar e adubar\"")),
+            client.op(Json.id(),T0,split(second,fresh,"FREQ=WEEKLY;COUNT=4","2026-11-17")));
+        assertThat(edited.at("/results/1/receipt/status").asString()).isEqualTo("accepted");
+        assertThat(count("select count(*) from task_series where user_id='"+client.user()+"' and id='"+series+"' and ended_at is not null")).isEqualTo(1);
+        assertThat(count("select count(*) from tasks where user_id='"+client.user()+"' and series_id='"+series+"' and status='done'")).isEqualTo(1);
+        assertThat(count("select count(*) from tasks where user_id='"+client.user()+"' and id='"+second+"' and series_id='"+fresh+"' and series_position=1")).isEqualTo(1);
+        assertThat(count("select count(*) from task_series where user_id='"+client.user()+"' and id='"+fresh+"' and count=4 and template_title='Regar e adubar'")).isEqualTo(1);
+        var next=push(client,client.op(Json.id(),T0,complete(second,T0,"2026-11-16",third)));
+        assertThat(task(next,third).path("dueDate").asString()).isEqualTo("2026-11-24");
+        assertThat(task(next,third).path("reminderEnabled").asBoolean()).isFalse();
+        assertThat(task(next,third).path("seriesId").asString()).isEqualTo(fresh);
+        assertThat(open(client.user(),series)).isZero();
+    }
+
+    // Q106: "excluir a série" ends it; completed occurrences stay in the history; the open one is deleted by the client.
+    @Test void endingTheSeriesPreservesCompletedOccurrences() throws Exception {
+        var client=account("series-end");String first=Json.id(),series=Json.id(),second=Json.id();
+        push(client,client.op(Json.id(),T0.minusSeconds(60),occurrence(first,series,"FREQ=DAILY","2026-11-16","2026-11-16T12:00:00Z",T0.minusSeconds(60))));
+        push(client,client.op(Json.id(),T0,complete(first,T0,"2026-11-16",second)));
+        var ended=push(client,client.op(Json.id(),T0,end(series)),client.op(Json.id(),T0,"{\"type\":\"task.delete\",\"taskId\":\""+second+"\"}"));
+        assertThat(ended.at("/results/0/receipt/status").asString()).isEqualTo("accepted");
+        assertThat(kind(ended,"taskSeries").getFirst().path("endedAt").isString()).isTrue();
+        assertThat(count("select count(*) from tasks where user_id='"+client.user()+"' and id='"+first+"' and status='done' and deleted_at is null")).isEqualTo(1);
+        assertThat(count("select count(*) from xp_events where user_id='"+client.user()+"' and active")).isEqualTo(1);
+        assertThat(status(push(client,client.op(Json.id(),T0,end(series))))).isEqualTo("reconciled");
+        assertThat(open(client.user(),series)).isZero();
+    }
+
+    // Q142 pending (issue 06): an anchor outside the rule is refused; a deadline off the anchor and a subtask series too.
+    @Test void invalidSeriesAreRefused() throws Exception {
+        var client=account("series-invalid");String parent=Json.id();
+        // 2026-11-15 is a Sunday.
+        assertThat(error(push(client,client.op(Json.id(),T0,occurrence(Json.id(),Json.id(),"FREQ=WEEKLY;BYDAY=MO","2026-11-15","2026-11-15",T0)))))
+            .isEqualTo("validation_failed");
+        assertThat(error(push(client,client.op(Json.id(),T0,occurrence(Json.id(),Json.id(),"FREQ=DAILY","2026-11-16","2026-11-17",T0))))).isEqualTo("validation_failed");
+        assertThat(error(push(client,client.op(Json.id(),T0,occurrence(Json.id(),Json.id(),"FREQ=MONTHLY;BYDAY=MO","2026-11-16","2026-11-16",T0))))).isEqualTo("validation_failed");
+        push(client,client.op(Json.id(),T0,create(parent,T0)));
+        assertThat(error(push(client,client.op(Json.id(),T0,split(parent,Json.id(),"FREQ=DAILY","2026-11-16"))))).isEqualTo("validation_failed");
+        assertThat(error(push(client,client.op(Json.id(),T0,skip(parent,Json.id()))))).isEqualTo("validation_failed");
+    }
+
+    // A tag deleted in the account leaves the template, so successors never carry it (spec/06 §8.3).
+    @Test void deletingATagRemovesItFromTheTemplate() throws Exception {
+        var client=account("series-tag");String tag=Json.id(),first=Json.id(),series=Json.id(),next=Json.id();
+        push(client,client.op(Json.id(),T0.minusSeconds(60),"{\"type\":\"tag.create\",\"tagId\":\""+tag+"\",\"name\":\"Casa\",\"colorToken\":null}"),
+            client.op(Json.id(),T0.minusSeconds(60),occurrence(first,series,"FREQ=DAILY","2026-11-16","2026-11-16",T0.minusSeconds(60)).replace("\"tagIds\":[]","\"tagIds\":[\""+tag+"\"]")));
+        var deleted=push(client,client.op(Json.id(),T0,"{\"type\":\"tag.delete\",\"tagId\":\""+tag+"\"}"));
+        assertThat(kind(deleted,"taskSeries").getFirst().path("templateTagIds").size()).isZero();
+        var done=push(client,client.op(Json.id(),T0,complete(first,T0,"2026-11-16",next)));
+        assertThat(task(done,next).path("tagIds").size()).isZero();
+    }
+
+    // CLAUDE §5 layer 3: B neither skips, splits, ends nor reads A's series.
+    @Test void anotherAccountCannotTouchOrReadTheSeries() throws Exception {
+        var a=account("series-leak-a");var b=account("series-leak-b");String first=Json.id(),series=Json.id();
+        push(a,a.op(Json.id(),T0.minusSeconds(60),occurrence(first,series,"FREQ=DAILY","2026-11-16","2026-11-16",T0.minusSeconds(60))));
+        assertThat(error(push(b,b.op(Json.id(),T0,skip(first,Json.id()))))).isEqualTo("resource_inaccessible");
+        assertThat(error(push(b,b.op(Json.id(),T0,split(first,Json.id(),"FREQ=DAILY","2026-11-16"))))).isEqualTo("resource_inaccessible");
+        assertThat(error(push(b,b.op(Json.id(),T0,end(series))))).isEqualTo("resource_inaccessible");
+        assertThat(error(push(b,b.op(Json.id(),T0,complete(first,T0,"2026-11-16",Json.id()))))).isEqualTo("resource_inaccessible");
+        assertThat(snapshot(b,"taskSeries")).isEmpty();
+        assertThat(snapshot(b,"task")).isEmpty();
+        assertThat(snapshot(a,"taskSeries")).hasSize(1);
+        assertThat(count("select count(*) from task_series where user_id='"+a.user()+"' and ended_at is null")).isEqualTo(1);
+        assertThat(open(a.user(),series)).isEqualTo(1);
+    }
+}

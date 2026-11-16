@@ -72,7 +72,7 @@ class TasksIsolationTests {
     /** Inserts one row in each new table for the account, bypassing RLS as the migration owner. */
     private void seed(String user,String task,String series,String tag) throws SQLException {
         try(var connection=owner();var statement=connection.createStatement()) {
-            statement.execute("insert into task_series(user_id,id,rrule,anchor_date,created_at,updated_at,revision) values('"+user+"','"+series+"','FREQ=DAILY','2026-09-25',now(),now(),1)");
+            statement.execute("insert into task_series(user_id,id,rrule,anchor_date,template_title,created_at,updated_at,revision) values('"+user+"','"+series+"','FREQ=DAILY','2026-09-25','Pagar conta',now(),now(),1)");
             statement.execute("insert into tasks(user_id,id,title,status,priority,series_id,series_position,sort_order,created_at,updated_at,revision) values('"+user+"','"+task+"','Pagar conta','todo','none','"+series+"',1,0,now(),now(),1)");
             statement.execute("insert into tags(user_id,id,name,name_key,created_at,updated_at,revision) values('"+user+"','"+tag+"','Casa','casa',now(),now(),1)");
             statement.execute("insert into task_tags(user_id,task_id,tag_id) values('"+user+"','"+task+"','"+tag+"')");
@@ -155,7 +155,7 @@ class TasksIsolationTests {
             statement.execute("insert into tags(user_id,id,name,name_key,created_at,updated_at,revision) values('"+user+"','"+extra+"','Extra','extra',now(),now(),1)");
             sqlState(()->statement.execute("insert into task_tags(user_id,task_id,tag_id) values('"+user+"','"+parent+"','"+extra+"')"),"23514");
             // Series: at most one of until_date and count.
-            sqlState(()->statement.execute("insert into task_series(user_id,id,rrule,anchor_date,until_date,count,created_at,updated_at,revision) values('"+user+"','"+Json.id()+"','FREQ=DAILY','2026-09-25','2026-10-25',3,now(),now(),1)"),"23514");
+            sqlState(()->statement.execute("insert into task_series(user_id,id,rrule,anchor_date,until_date,count,template_title,created_at,updated_at,revision) values('"+user+"','"+Json.id()+"','FREQ=DAILY','2026-09-25','2026-10-25',3,'Pagar conta',now(),now(),1)"),"23514");
             // Additive kinds and XP sources accepted by the widened checks; achievements stay out (slice 4).
             statement.execute("insert into sync_deleted_ids(user_id,entity_kind,entity_id,deleted_revision) values('"+user+"','task','"+Json.id()+"',1),('"+user+"','tag','"+Json.id()+"',1)");
             String grant=Json.id(),source=Json.id();

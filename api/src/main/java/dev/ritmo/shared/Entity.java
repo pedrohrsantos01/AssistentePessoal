@@ -12,6 +12,7 @@ public record Entity(String kind, JsonNode value) {
             case "xpBudget" -> value.path("dayKey").asString()+":"+value.path("module").asString();
             case "xpTransition" -> value.path("operationId").asString()+":"+value.path("grantId").asString();
             case "task" -> value.path("taskId").asString();
+            case "taskSeries" -> value.path("seriesId").asString();
             case "tag" -> value.path("tagId").asString();
             case "tombstone" -> value.path("entityId").asString();
             default -> throw new IllegalArgumentException("unknown_entity");

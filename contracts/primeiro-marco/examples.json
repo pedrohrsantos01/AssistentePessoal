@@ -2060,6 +2060,144 @@
     }
   },
   {
+    "name": "task-create-series",
+    "schema": "Operation",
+    "valid": true,
+    "value": {
+      "operationId": "01996300-0000-7000-8000-000000000010",
+      "deviceId": "01996300-0000-7000-8000-000000000002",
+      "clientSequence": 3,
+      "occurredAt": "2026-09-25T13:00:00Z",
+      "dependsOn": [],
+      "command": {
+        "type": "task.create",
+        "taskId": "01996300-0000-7000-8000-000000000040",
+        "title": "Pagar conta",
+        "notes": null,
+        "priority": "high",
+        "dueDate": "2026-09-26",
+        "dueAt": null,
+        "parentId": null,
+        "tagIds": [
+          "01996300-0000-7000-8000-000000000041"
+        ],
+        "reminderEnabled": true,
+        "sortOrder": 0,
+        "createdAt": "2026-09-25T13:00:00Z",
+        "series": {
+          "seriesId": "01996300-0000-7000-8000-000000000043",
+          "rrule": "FREQ=WEEKLY;BYDAY=MO,TH;COUNT=10",
+          "anchorDate": "2026-09-26"
+        }
+      }
+    }
+  },
+  {
+    "name": "task-complete-successor",
+    "schema": "Operation",
+    "valid": true,
+    "value": {
+      "operationId": "01996300-0000-7000-8000-000000000010",
+      "deviceId": "01996300-0000-7000-8000-000000000002",
+      "clientSequence": 3,
+      "occurredAt": "2026-09-25T13:00:00Z",
+      "dependsOn": [],
+      "command": {
+        "type": "task.complete",
+        "taskId": "01996300-0000-7000-8000-000000000040",
+        "completedAt": "2026-09-25T13:00:00Z",
+        "dayKey": "2026-09-25",
+        "timeContext": {
+          "timezone": "America/Sao_Paulo",
+          "dayStartHour": 4
+        },
+        "successorTaskId": "01996300-0000-7000-8000-000000000047",
+        "successorSubtaskIds": [
+          "01996300-0000-7000-8000-000000000048"
+        ]
+      }
+    }
+  },
+  {
+    "name": "task-skip-occurrence",
+    "schema": "Operation",
+    "valid": true,
+    "value": {
+      "operationId": "01996300-0000-7000-8000-000000000010",
+      "deviceId": "01996300-0000-7000-8000-000000000002",
+      "clientSequence": 3,
+      "occurredAt": "2026-09-25T13:00:00Z",
+      "dependsOn": [],
+      "command": {
+        "type": "task.skipOccurrence",
+        "taskId": "01996300-0000-7000-8000-000000000040",
+        "timeContext": {
+          "timezone": "America/Sao_Paulo",
+          "dayStartHour": 4
+        },
+        "successorTaskId": "01996300-0000-7000-8000-000000000047",
+        "successorSubtaskIds": []
+      }
+    }
+  },
+  {
+    "name": "task-skip-last-occurrence",
+    "schema": "Operation",
+    "valid": true,
+    "value": {
+      "operationId": "01996300-0000-7000-8000-000000000010",
+      "deviceId": "01996300-0000-7000-8000-000000000002",
+      "clientSequence": 3,
+      "occurredAt": "2026-09-25T13:00:00Z",
+      "dependsOn": [],
+      "command": {
+        "type": "task.skipOccurrence",
+        "taskId": "01996300-0000-7000-8000-000000000040",
+        "timeContext": {
+          "timezone": "America/Sao_Paulo",
+          "dayStartHour": 4
+        },
+        "successorTaskId": null,
+        "successorSubtaskIds": []
+      }
+    }
+  },
+  {
+    "name": "series-split",
+    "schema": "Operation",
+    "valid": true,
+    "value": {
+      "operationId": "01996300-0000-7000-8000-000000000010",
+      "deviceId": "01996300-0000-7000-8000-000000000002",
+      "clientSequence": 3,
+      "occurredAt": "2026-09-25T13:00:00Z",
+      "dependsOn": [],
+      "command": {
+        "type": "series.split",
+        "taskId": "01996300-0000-7000-8000-000000000040",
+        "seriesId": "01996300-0000-7000-8000-000000000049",
+        "rrule": "FREQ=DAILY;INTERVAL=2;COUNT=3",
+        "anchorDate": "2026-09-26"
+      }
+    }
+  },
+  {
+    "name": "series-end",
+    "schema": "Operation",
+    "valid": true,
+    "value": {
+      "operationId": "01996300-0000-7000-8000-000000000010",
+      "deviceId": "01996300-0000-7000-8000-000000000002",
+      "clientSequence": 3,
+      "occurredAt": "2026-09-25T13:00:00Z",
+      "dependsOn": [],
+      "command": {
+        "type": "series.end",
+        "seriesId": "01996300-0000-7000-8000-000000000043"
+      }
+    }
+  },
+  {
     "name": "task-uncomplete",
     "schema": "Operation",
     "valid": true,
@@ -2580,7 +2718,186 @@
     }
   },
   {
-    "name": "reject-series-command-before-issue-07",
+    "name": "reject-task-series-without-anchor",
+    "schema": "Operation",
+    "valid": false,
+    "value": {
+      "operationId": "01996300-0000-7000-8000-000000000010",
+      "deviceId": "01996300-0000-7000-8000-000000000002",
+      "clientSequence": 3,
+      "occurredAt": "2026-09-25T13:00:00Z",
+      "dependsOn": [],
+      "command": {
+        "type": "task.create",
+        "taskId": "01996300-0000-7000-8000-000000000040",
+        "title": "Pagar conta",
+        "notes": null,
+        "priority": "high",
+        "dueDate": "2026-09-26",
+        "dueAt": null,
+        "parentId": null,
+        "tagIds": [
+          "01996300-0000-7000-8000-000000000041"
+        ],
+        "reminderEnabled": true,
+        "sortOrder": 0,
+        "createdAt": "2026-09-25T13:00:00Z",
+        "series": {
+          "seriesId": "01996300-0000-7000-8000-000000000043",
+          "rrule": "FREQ=DAILY"
+        }
+      }
+    }
+  },
+  {
+    "name": "reject-task-series-lowercase-rule",
+    "schema": "Operation",
+    "valid": false,
+    "value": {
+      "operationId": "01996300-0000-7000-8000-000000000010",
+      "deviceId": "01996300-0000-7000-8000-000000000002",
+      "clientSequence": 3,
+      "occurredAt": "2026-09-25T13:00:00Z",
+      "dependsOn": [],
+      "command": {
+        "type": "task.create",
+        "taskId": "01996300-0000-7000-8000-000000000040",
+        "title": "Pagar conta",
+        "notes": null,
+        "priority": "high",
+        "dueDate": "2026-09-26",
+        "dueAt": null,
+        "parentId": null,
+        "tagIds": [
+          "01996300-0000-7000-8000-000000000041"
+        ],
+        "reminderEnabled": true,
+        "sortOrder": 0,
+        "createdAt": "2026-09-25T13:00:00Z",
+        "series": {
+          "seriesId": "01996300-0000-7000-8000-000000000043",
+          "rrule": "freq=daily",
+          "anchorDate": "2026-09-26"
+        }
+      }
+    }
+  },
+  {
+    "name": "reject-task-complete-51-subtask-ids",
+    "schema": "Operation",
+    "valid": false,
+    "value": {
+      "operationId": "01996300-0000-7000-8000-000000000010",
+      "deviceId": "01996300-0000-7000-8000-000000000002",
+      "clientSequence": 3,
+      "occurredAt": "2026-09-25T13:00:00Z",
+      "dependsOn": [],
+      "command": {
+        "type": "task.complete",
+        "taskId": "01996300-0000-7000-8000-000000000040",
+        "completedAt": "2026-09-25T13:00:00Z",
+        "dayKey": "2026-09-25",
+        "timeContext": {
+          "timezone": "America/Sao_Paulo",
+          "dayStartHour": 4
+        },
+        "successorTaskId": "01996300-0000-7000-8000-000000000047",
+        "successorSubtaskIds": [
+          "01996300-0000-7000-8000-000000000200",
+          "01996300-0000-7000-8000-000000000201",
+          "01996300-0000-7000-8000-000000000202",
+          "01996300-0000-7000-8000-000000000203",
+          "01996300-0000-7000-8000-000000000204",
+          "01996300-0000-7000-8000-000000000205",
+          "01996300-0000-7000-8000-000000000206",
+          "01996300-0000-7000-8000-000000000207",
+          "01996300-0000-7000-8000-000000000208",
+          "01996300-0000-7000-8000-000000000209",
+          "01996300-0000-7000-8000-000000000210",
+          "01996300-0000-7000-8000-000000000211",
+          "01996300-0000-7000-8000-000000000212",
+          "01996300-0000-7000-8000-000000000213",
+          "01996300-0000-7000-8000-000000000214",
+          "01996300-0000-7000-8000-000000000215",
+          "01996300-0000-7000-8000-000000000216",
+          "01996300-0000-7000-8000-000000000217",
+          "01996300-0000-7000-8000-000000000218",
+          "01996300-0000-7000-8000-000000000219",
+          "01996300-0000-7000-8000-000000000220",
+          "01996300-0000-7000-8000-000000000221",
+          "01996300-0000-7000-8000-000000000222",
+          "01996300-0000-7000-8000-000000000223",
+          "01996300-0000-7000-8000-000000000224",
+          "01996300-0000-7000-8000-000000000225",
+          "01996300-0000-7000-8000-000000000226",
+          "01996300-0000-7000-8000-000000000227",
+          "01996300-0000-7000-8000-000000000228",
+          "01996300-0000-7000-8000-000000000229",
+          "01996300-0000-7000-8000-000000000230",
+          "01996300-0000-7000-8000-000000000231",
+          "01996300-0000-7000-8000-000000000232",
+          "01996300-0000-7000-8000-000000000233",
+          "01996300-0000-7000-8000-000000000234",
+          "01996300-0000-7000-8000-000000000235",
+          "01996300-0000-7000-8000-000000000236",
+          "01996300-0000-7000-8000-000000000237",
+          "01996300-0000-7000-8000-000000000238",
+          "01996300-0000-7000-8000-000000000239",
+          "01996300-0000-7000-8000-000000000240",
+          "01996300-0000-7000-8000-000000000241",
+          "01996300-0000-7000-8000-000000000242",
+          "01996300-0000-7000-8000-000000000243",
+          "01996300-0000-7000-8000-000000000244",
+          "01996300-0000-7000-8000-000000000245",
+          "01996300-0000-7000-8000-000000000246",
+          "01996300-0000-7000-8000-000000000247",
+          "01996300-0000-7000-8000-000000000248",
+          "01996300-0000-7000-8000-000000000249",
+          "01996300-0000-7000-8000-000000000250"
+        ]
+      }
+    }
+  },
+  {
+    "name": "reject-task-skip-without-successor-fields",
+    "schema": "Operation",
+    "valid": false,
+    "value": {
+      "operationId": "01996300-0000-7000-8000-000000000010",
+      "deviceId": "01996300-0000-7000-8000-000000000002",
+      "clientSequence": 3,
+      "occurredAt": "2026-09-25T13:00:00Z",
+      "dependsOn": [],
+      "command": {
+        "type": "task.skipOccurrence",
+        "taskId": "01996300-0000-7000-8000-000000000040",
+        "timeContext": {
+          "timezone": "America/Sao_Paulo",
+          "dayStartHour": 4
+        }
+      }
+    }
+  },
+  {
+    "name": "reject-series-split-without-rule",
+    "schema": "Operation",
+    "valid": false,
+    "value": {
+      "operationId": "01996300-0000-7000-8000-000000000010",
+      "deviceId": "01996300-0000-7000-8000-000000000002",
+      "clientSequence": 3,
+      "occurredAt": "2026-09-25T13:00:00Z",
+      "dependsOn": [],
+      "command": {
+        "type": "series.split",
+        "taskId": "01996300-0000-7000-8000-000000000040",
+        "seriesId": "01996300-0000-7000-8000-000000000043",
+        "anchorDate": "2026-09-26"
+      }
+    }
+  },
+  {
+    "name": "reject-series-end-unknown-field",
     "schema": "Operation",
     "valid": false,
     "value": {
@@ -2591,7 +2908,8 @@
       "dependsOn": [],
       "command": {
         "type": "series.end",
-        "seriesId": "01996300-0000-7000-8000-000000000043"
+        "seriesId": "01996300-0000-7000-8000-000000000043",
+        "deleteOpen": true
       }
     }
   },
@@ -2725,6 +3043,213 @@
                 "entityKind": "tag",
                 "entityId": "01996300-0000-7000-8000-000000000046",
                 "deletedAt": "2026-09-25T13:00:00Z",
+                "revision": "5"
+              }
+            }
+          ]
+        }
+      ],
+      "nextCursor": "fixture_cursor_after_5",
+      "hasMore": false,
+      "highWaterRevision": "5",
+      "serverTime": "2026-09-25T13:00:00Z"
+    }
+  },
+  {
+    "name": "task-series-entity",
+    "schema": "TaskSeries",
+    "valid": true,
+    "value": {
+      "seriesId": "01996300-0000-7000-8000-000000000043",
+      "rrule": "FREQ=WEEKLY;BYDAY=MO,TH;COUNT=10",
+      "anchorDate": "2026-09-26",
+      "untilDate": null,
+      "count": 10,
+      "endedAt": null,
+      "templateTitle": "Pagar conta",
+      "templateNotes": null,
+      "templatePriority": "high",
+      "templateTagIds": [
+        "01996300-0000-7000-8000-000000000041"
+      ],
+      "templateDueTime": "09:30",
+      "templateSubtasks": [
+        "Separar boleto"
+      ],
+      "createdAt": "2026-09-25T13:00:00Z",
+      "updatedAt": "2026-09-25T13:00:00Z",
+      "deletedAt": null,
+      "revision": "5"
+    }
+  },
+  {
+    "name": "reject-task-series-entity-seconds",
+    "schema": "TaskSeries",
+    "valid": false,
+    "value": {
+      "seriesId": "01996300-0000-7000-8000-000000000043",
+      "rrule": "FREQ=WEEKLY;BYDAY=MO,TH;COUNT=10",
+      "anchorDate": "2026-09-26",
+      "untilDate": null,
+      "count": 10,
+      "endedAt": null,
+      "templateTitle": "Pagar conta",
+      "templateNotes": null,
+      "templatePriority": "high",
+      "templateTagIds": [
+        "01996300-0000-7000-8000-000000000041"
+      ],
+      "templateDueTime": "09:30:00",
+      "templateSubtasks": [
+        "Separar boleto"
+      ],
+      "createdAt": "2026-09-25T13:00:00Z",
+      "updatedAt": "2026-09-25T13:00:00Z",
+      "deletedAt": null,
+      "revision": "5"
+    }
+  },
+  {
+    "name": "reject-task-series-entity-51-subtasks",
+    "schema": "TaskSeries",
+    "valid": false,
+    "value": {
+      "seriesId": "01996300-0000-7000-8000-000000000043",
+      "rrule": "FREQ=WEEKLY;BYDAY=MO,TH;COUNT=10",
+      "anchorDate": "2026-09-26",
+      "untilDate": null,
+      "count": 10,
+      "endedAt": null,
+      "templateTitle": "Pagar conta",
+      "templateNotes": null,
+      "templatePriority": "high",
+      "templateTagIds": [
+        "01996300-0000-7000-8000-000000000041"
+      ],
+      "templateDueTime": "09:30",
+      "templateSubtasks": [
+        "s",
+        "s",
+        "s",
+        "s",
+        "s",
+        "s",
+        "s",
+        "s",
+        "s",
+        "s",
+        "s",
+        "s",
+        "s",
+        "s",
+        "s",
+        "s",
+        "s",
+        "s",
+        "s",
+        "s",
+        "s",
+        "s",
+        "s",
+        "s",
+        "s",
+        "s",
+        "s",
+        "s",
+        "s",
+        "s",
+        "s",
+        "s",
+        "s",
+        "s",
+        "s",
+        "s",
+        "s",
+        "s",
+        "s",
+        "s",
+        "s",
+        "s",
+        "s",
+        "s",
+        "s",
+        "s",
+        "s",
+        "s",
+        "s",
+        "s",
+        "s"
+      ],
+      "createdAt": "2026-09-25T13:00:00Z",
+      "updatedAt": "2026-09-25T13:00:00Z",
+      "deletedAt": null,
+      "revision": "5"
+    }
+  },
+  {
+    "name": "pull-task-series",
+    "schema": "PullResponse",
+    "valid": true,
+    "value": {
+      "changes": [
+        {
+          "revision": "5",
+          "operationResults": [
+            {
+              "operationId": "01996300-0000-7000-8000-000000000010",
+              "status": "reconciled",
+              "acceptedRevision": "5"
+            }
+          ],
+          "entities": [
+            {
+              "kind": "taskSeries",
+              "value": {
+                "seriesId": "01996300-0000-7000-8000-000000000043",
+                "rrule": "FREQ=WEEKLY;BYDAY=MO,TH;COUNT=10",
+                "anchorDate": "2026-09-26",
+                "untilDate": null,
+                "count": 10,
+                "endedAt": null,
+                "templateTitle": "Pagar conta",
+                "templateNotes": null,
+                "templatePriority": "high",
+                "templateTagIds": [
+                  "01996300-0000-7000-8000-000000000041"
+                ],
+                "templateDueTime": "09:30",
+                "templateSubtasks": [
+                  "Separar boleto"
+                ],
+                "createdAt": "2026-09-25T13:00:00Z",
+                "updatedAt": "2026-09-25T13:00:00Z",
+                "deletedAt": null,
+                "revision": "5"
+              }
+            },
+            {
+              "kind": "task",
+              "value": {
+                "taskId": "01996300-0000-7000-8000-000000000040",
+                "title": "Pagar conta",
+                "notes": null,
+                "status": "todo",
+                "priority": "high",
+                "dueDate": "2026-09-26",
+                "dueAt": null,
+                "parentId": null,
+                "seriesId": "01996300-0000-7000-8000-000000000043",
+                "seriesPosition": 2,
+                "generatedUntouched": true,
+                "reminderEnabled": true,
+                "tagIds": [
+                  "01996300-0000-7000-8000-000000000041"
+                ],
+                "completedAt": null,
+                "sortOrder": 0,
+                "createdAt": "2026-09-25T13:00:00Z",
+                "updatedAt": "2026-09-25T13:00:00Z",
+                "deletedAt": null,
                 "revision": "5"
               }
             }

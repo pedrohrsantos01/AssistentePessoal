@@ -136,11 +136,13 @@ public class Sync {
                 long current=db.one("select to_jsonb(last_revision) from sync_account_state where user_id=?::uuid",user).asLong();
                 String revision=Long.toString(Math.addExact(current,1));
                 String type=operation.at("/command/type").asString();
+                boolean reconciled=false;
                 if(type.equals("profile.setOnboarding")) identity.onboard(user,operation.path("command"),revision);
-                else if(Tasks.handles(type)) tasks.execute(user,operation,revision,identity.projections(user).getFirst().value().path("timeContext"));
+                // Q194: a series command that met work of another device (position already generated) is reconciled.
+                else if(Tasks.handles(type)) reconciled=tasks.execute(user,operation,revision,identity.projections(user).getFirst().value().path("timeContext"));
                 else habits.execute(user,operation,revision,identity.projections(user).getFirst().value().path("timeContext"));
                 var affected=changed(user,revision,type);
-                var receipt=Json.object().put("operationId",id).put("status","accepted").put("acceptedRevision",revision).put("operationHash",hash);
+                var receipt=Json.object().put("operationId",id).put("status",reconciled?"reconciled":"accepted").put("acceptedRevision",revision).put("operationHash",hash);
                 saveReceipt(user,operation,hash,receipt,affected);
                 var change=Json.object().put("revision",revision);
                 change.set("operationResults",Json.array().add(receipt));change.set("entities",Json.entities(affected));

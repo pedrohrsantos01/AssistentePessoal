@@ -486,6 +486,8 @@ Exclusão da tarefa-pai (Q178 (15/11/2026)): `task.delete` da tarefa-pai exclui 
 
 **Físico aplicado — Flyway V7.1 (fatia 6, issue 03, 16/11/2026).** `V7_1__task_xp_anchor.sql` acrescenta `xp_events.anchor_at timestamptz`: o `completed_at` do cliente na conclusão que gerou a concessão de tarefa, âncora da janela de 24 h (Q96, Q196). Uma reconclusão posterior não move a âncora. `CHECK`: nulo em `habit_log`, obrigatório em `task_completion`. A coluna é interna ao servidor e não entra no contrato de sync; o app projeta offline com o `completedAt` conhecido e reconcilia pelo pull (ADR-015). Numerada 7.1 para manter V8 reservada aos campos-modelo da série (issues 07/08).
 
+**Físico aplicado — Flyway V8 (fatia 6, issue 07, 16/11/2026).** `V8__task_series_template.sql` acrescenta a `task_series` os campos-modelo de Q193: `template_title` (obrigatório, 1–500), `template_notes` (≤ 5.000), `template_priority` (`none/low/medium/high`, default `none`), `template_tag_ids uuid[]` (≤ 20, default vazio), `template_due_time time` (hora local em minutos inteiros; nulo = prazo só com data) e `template_subtasks jsonb` (array de títulos, ≤ 50, default `[]`), e o índice `task_series (user_id,revision)`. Acrescenta também `tasks.withdrawn_at timestamptz` (Q195), sem uso até a issue 08. O modelo é copiado da ocorrência como ela está quando a série nasce (`task.create` com `series` ou `series.split`): título, notas, prioridade, etiquetas ativas, hora local do prazo no fuso do perfil e títulos das subtarefas ativas, na ordem. `tag.delete` retira a etiqueta dos modelos na mesma transação. Sem tabela nova: RLS, grants e inventário de V7 continuam valendo.
+
 ### 13.2 Hábitos ampliados
 
 | Tabela | Campos essenciais | Chave e garantia |
