@@ -1,0 +1,49 @@
+import {memo,useState} from 'react';
+import {Image,View} from 'react-native';
+import {pt} from '../../i18n/pt-BR.ts';
+import {useTheme} from '../../theme/theme.tsx';
+import {Button,Input,Touch,Type} from '../../ui/primitives.tsx';
+import {taskTitleCounter} from './domain/title.ts';
+import checkIcon from '../../../assets/icons/check.png';
+// Shared task controls (REQ-TAR-001/002/003, Q97): quick creation and the todo↔done row, composed only from
+// Ritmo-App primitives and tokens (Q99).
+
+/** REQ-TAR-001: the first tap focuses the field, the second saves; only the title is required. */
+export function QuickCreate({writable,create}:{writable:boolean;create:(title:string)=>boolean}) {
+ const t=useTheme(),[title,setTitle]=useState(''),counter=taskTitleCounter(title);
+ const save=()=>{if(counter.valid&&create(title)) setTitle('');};
+ return <View style={{gap:t.space.compact}}>
+  <Input label={pt.taskTitle} displayLabel={pt.taskTitle} placeholder={pt.taskPlaceholder} caption={pt.taskCount(counter.length)} value={title} onChangeText={setTitle}
+   onSubmitEditing={save} editable={writable} returnKeyType="done"
+   accessory={<Button compact label={pt.saveTask} displayLabel={pt.saveTaskShort} disabled={!writable||!counter.valid} onPress={save} style={{minHeight:t.metrics.input}}/>}/>
+  {counter.length>0&&!counter.valid&&<Type size="status" tone="error">{pt.invalidTask}</Type>}
+ </View>;
+}
+
+export type TaskRowData={taskId:string;title:string;status:'todo'|'doing'|'done'|'canceled'|'skipped';limitReached:boolean;doing?:boolean};
+
+export const TaskRow=memo(function TaskRow({task,writable,status,index,toggle}:{task:TaskRowData;writable:boolean;status:string;index:number;toggle:(taskId:string,done:boolean)=>void}) {
+ const t=useTheme(),done=task.status==='done',canceled=task.status==='canceled',enabled=writable&&!canceled;
+ const caption=canceled?pt.taskCanceled:status!==pt.operationStates.acknowledged?status:done?(task.limitReached?pt.taskXpLimit:pt.taskDone):task.status==='doing'?pt.taskDoing:pt.taskOpen;
+ return <Touch accessibilityRole="checkbox" accessibilityLabel={pt.taskLabel(task.title,done)} accessibilityHint={canceled?undefined:pt.taskToggleHint(done)}
+  accessibilityState={{checked:done,disabled:!enabled}} disabled={!enabled} dimWhenDisabled={false} onPress={()=>toggle(task.taskId,done)}
+  style={{minHeight:t.metrics.habitRow,paddingVertical:t.space.compact,gap:t.space.controlGap,flexDirection:'row',alignItems:'center',borderTopWidth:index?t.metrics.border:t.space.none,borderTopColor:t.border.decorative}}>
+  <View accessible={false} importantForAccessibility="no-hide-descendants" style={{opacity:enabled?1:t.metrics.disabledOpacity,width:t.metrics.touch,minHeight:t.metrics.touch,marginLeft:-t.space.small,alignItems:'center',justifyContent:'center'}}>
+   <View style={{width:t.metrics.check,height:t.metrics.check,borderRadius:t.radius.check,borderWidth:t.metrics.controlBorder,borderColor:done?t.accent.fill:t.border.interactive,backgroundColor:done?t.accent.fill:t.bg.transparent,alignItems:'center',justifyContent:'center'}}>
+    <Image source={checkIcon} tintColor={done?t.text.onAccent:t.bg.transparent} style={{width:t.space.large,height:t.space.large}}/>
+   </View>
+  </View>
+  <View style={{flex:1,gap:t.space.tiny}}>
+   <Type style={{lineHeight:t.typeSize.body*t.line.row,textDecorationLine:done||canceled?'line-through':'none'}}>{task.title}</Type>
+   <Type size="caption" mono tone={task.status==='doing'?'accent':'secondary'}>{caption}</Type>
+  </View>
+ </Touch>;
+});
+
+/** spec/03 §2 loading state: a skeleton of three rows, announced as progress. */
+export function TaskSkeleton() {
+ const t=useTheme();
+ return <View accessible accessibilityRole="progressbar" accessibilityLabel={pt.tasksLoading} style={{gap:t.space.compact}}>
+  {[0,1,2].map(index=><View key={index} style={{height:t.metrics.touch,borderRadius:t.radius.inner,backgroundColor:t.bg.track}}/>)}
+ </View>;
+}

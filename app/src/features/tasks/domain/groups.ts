@@ -26,6 +26,11 @@ export function civilDueDate(due:TaskDue,timezone:string):string|null {
   return getDayKey(new Date(dueAt),timezone,0);
 }
 
+/** Whole civil days from `today` to `date` (both YYYY-MM-DD); negative in the past. */
+export function civilDistance(date:string,today:string):number {
+  return civilDays(date)-civilDays(today);
+}
+
 export function taskGroup(due:TaskDue,now:number,timezone:string):TaskGroup {
   const today=getDayKey(new Date(now),timezone,0);
   const date=civilDueDate(due,timezone);

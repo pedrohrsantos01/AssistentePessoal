@@ -3,7 +3,7 @@ import type {JourneyState} from '../journey/journey.ts';
 import {Banner,Card,Type} from '../../ui/primitives.tsx';
 import {pt} from '../../i18n/pt-BR.ts';
 export type BriefingContext={state:JourneyState;create:()=>void;toggle:(id:string,done:boolean)=>void};
-export type BriefingCardProvider={id:string;module:'habits'|'gamification';priority:(context:BriefingContext)=>number|null;
+export type BriefingCardProvider={id:string;module:'habits'|'tasks'|'gamification';priority:(context:BriefingContext)=>number|null;
  load?:(context:BriefingContext)=>Promise<BriefingContext>;render:(data:BriefingContext)=>ReactNode};
 class CardBoundary extends Component<{children:ReactNode},{failed:boolean}> {
  state={failed:false};static getDerivedStateFromError() {return {failed:true};}

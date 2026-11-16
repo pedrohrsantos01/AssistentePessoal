@@ -1,0 +1,62 @@
+import {civilDueDate,civilDistance} from './groups.ts';
+import {compareTasks,type UntimedPlacement} from './order.ts';
+import {getDayKey} from '../../gamification/domain/day-key.ts';
+import type {ProjectedTask} from './project.ts';
+// Task list presentation (REQ-TAR-003, spec/03 §2, Q202, Q209, REQ-BRF-005/005a): civil groups of the profile
+// timezone, independent of the logical XP day.
+
+/**
+ * Inputs that spec/03 does not fix yet. They are always passed explicitly; never assume a default.
+ * - `nextDaysThrough`: last civil distance of "Próximos 7 dias" (Q143 pending); larger distances go to `later`.
+ * - `untimed`: placement of date-only tasks against timed ones in the same priority (Q144 pending).
+ */
+export type TaskListPolicy={nextDaysThrough:number;untimed:UntimedPlacement};
+export type TaskGroupKey='overdue'|'today'|'tomorrow'|'nextDays'|'later'|'noDate';
+export const TASK_GROUP_ORDER:readonly TaskGroupKey[]=['overdue','today','tomorrow','nextDays','later','noDate'];
+export const DONE_WINDOW_DAYS=30;
+export const BRIEFING_TASK_LIMIT=5;
+
+export type TaskRow=ProjectedTask&{group:TaskGroupKey;doing:boolean};
+export type TaskListState='empty'|'allDoneToday'|'list';
+export type TaskPresentation={
+  groups:{key:TaskGroupKey;tasks:TaskRow[]}[];
+  done:ProjectedTask[];
+  briefing:TaskRow[];
+  dueCount:number;
+  doneToday:number;
+  state:TaskListState;
+};
+
+function groupOf(distance:number|null,policy:TaskListPolicy):TaskGroupKey {
+  if(distance===null) return 'noDate';
+  if(distance<0) return 'overdue';
+  if(distance===0) return 'today';
+  if(distance===1) return 'tomorrow';
+  return distance<=policy.nextDaysThrough?'nextDays':'later';
+}
+
+/** `today` is the civil date (YYYY-MM-DD) in `timezone`; subtasks are shown with their parent (issue 04). */
+export function presentTasks(tasks:readonly ProjectedTask[],today:string,timezone:string,policy:TaskListPolicy):TaskPresentation {
+  const open:TaskRow[]=[],done:ProjectedTask[]=[];let doneToday=0;
+  for(const task of tasks) {
+    if(task.parentId!==null||task.status==='skipped') continue;
+    if(task.status==='done'||task.status==='canceled') {
+      // Canceled tasks have no completion instant: their last change dates them (Q202).
+      const at=task.status==='done'&&task.completedAt?task.completedAt:task.updatedAt;
+      const distance=civilDistance(getDayKey(new Date(at),timezone,0),today);
+      if(distance<=0&&distance>-DONE_WINDOW_DAYS) done.push(task);
+      if(task.status==='done'&&distance===0) doneToday++;
+      continue;
+    }
+    const due=civilDueDate({dueDate:task.dueDate,dueAt:task.dueAt===null?null:Date.parse(task.dueAt)},timezone);
+    open.push({...task,group:groupOf(due===null?null:civilDistance(due,today),policy),doing:task.status==='doing'});
+  }
+  const order=(a:TaskRow,b:TaskRow)=>compareTasks({id:a.taskId,priority:a.priority,dueAt:a.dueAt===null?null:Date.parse(a.dueAt),sortOrder:a.sortOrder},
+    {id:b.taskId,priority:b.priority,dueAt:b.dueAt===null?null:Date.parse(b.dueAt),sortOrder:b.sortOrder},policy.untimed);
+  const groups=TASK_GROUP_ORDER.map(key=>({key,tasks:open.filter(task=>task.group===key).sort(order)})).filter(group=>group.tasks.length>0);
+  done.sort((a,b)=>(b.completedAt??b.updatedAt).localeCompare(a.completedAt??a.updatedAt)||a.taskId.localeCompare(b.taskId));
+  const due=groups.filter(group=>group.key==='overdue'||group.key==='today').flatMap(group=>group.tasks);
+  // Q209: nothing open in Atrasadas and Hoje and at least one completed today.
+  const state:TaskListState=!due.length&&doneToday>0?'allDoneToday':open.length?'list':'empty';
+  return {groups,done,briefing:due.slice(0,BRIEFING_TASK_LIMIT),dueCount:due.length,doneToday,state};
+}

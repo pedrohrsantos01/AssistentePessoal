@@ -42,3 +42,36 @@ cd api && ./gradlew check
 Um agente só: toca quase todos os arquivos-gargalo.
 
 15/11/2026: lacunas resolvidas por Pedro (rodada 13 de `lacunas.md`, G113–G129 = Q193–Q209). Marcadores `[Lx]` substituídos pelas decisões. Continua `ready-for-agent`.
+
+## Resultado
+
+16/11/2026, branch `fatia06-issue03` (base `feat/fatia-06-tarefas`).
+
+O que foi entregue:
+
+- **API.** `Tasks.execute` aceita `task.create` (só tarefa raiz), `task.complete` e `task.uncomplete`. `createdAt`/`completedAt` no futuro são recusados com `day_invalid` (Q96). O `dayKey` precisa ser o dia lógico de `completedAt` e ficar no máximo 1 dia à frente do dia do perfil. `sync_deleted_ids` e um ID já usado resultam em `id_content_conflict`. O evento síncrono é `TaskCompletionChanged`.
+- **Gamificação.** `Gamification.onTaskCompletionChanged` decide no mesmo contexto transacional do comando, usando o `TaskXp` puro pela named interface `tasks.domain`.
+- **Migration nova `V7_1__task_xp_anchor.sql`.** Cria a coluna `xp_events.anchor_at`, a âncora de 24 h de Q196. Foi numerada 7.1 para que V8 continue livre para as issues 07/08. spec/00 foi atualizada.
+- **Sync.** O ack filtra as projeções de tarefas por revisão, em SQL, e só quando o comando é de tarefa. Com 5.000 tarefas, o ack levou 21 ms.
+- **App.** Domínio puro em `project.ts` (projeção + XP offline) e `present.ts` (grupos civis, aba de 30 dias, Q209, card com até 5 itens). O `AccountStore` monta a apresentação de tarefas e liga as dependências por `taskId`. A `Journey` ganhou `createTask`/`toggleTask` e o timer da meia-noite civil. Telas: `features/tasks/{rows,briefing-card,list,done}.tsx`, aba Tarefas, card "Tarefas de hoje" (prioridade 100 quando há tarefa devida, 10 quando não há).
+
+Verificação:
+
+- API: `TasksRuntimeTests` (7), `TasksIsolationTests` (4), `TasksMigrationTests`, `ModularityTests`, `RuntimeTests`, `SyncRetentionTests`, `RetentionLifecycleTests` e `RestoreTests` passaram.
+- App: `typecheck` e `lint` limpos. `test:domain`: 268 passam, 0 falham, 1 ignorado, 2 todo. `test:components`: 59/59.
+- `test/integration/tasks-sync.test.ts` foi escrito mas **não executado**: depende de uma API rodando, e não foi permitido subir servidor.
+
+BLOQUEIO: REQ-TAR-003 / Q143 — faixa de "Próximos 7 dias"
+Ambiguidade: a spec não define o limite nem se existe o grupo "Mais tarde".
+Opções: (a) hoje+2…hoje+7, com "Mais tarde" depois; (b) tudo depois de amanhã em "Próximos 7 dias".
+Recomendo: (a), porque nenhuma tarefa some e o rótulo continua literal. Valor provisório isolado em `domain/pending-policy.ts`, com teste `todo`.
+
+BLOQUEIO: REQ-TAR-003 / Q144 — tarefas com hora × sem hora na mesma prioridade
+Opções: (a) com hora primeiro; (b) sem hora primeiro.
+Recomendo: (a). Valor provisório `timedFirst` no mesmo arquivo, com teste `todo`.
+
+Escolhas para o revisor (registradas em spec/06 §8.2.1):
+
+- O fim da janela de 24 h é o `occurredAt` do `task.uncomplete`.
+- Concluir de novo preserva o primeiro `completedAt`.
+- O código de erro para instante futuro é `day_invalid`.

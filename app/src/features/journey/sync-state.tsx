@@ -9,13 +9,20 @@ import type {Journey,JourneyState} from './journey.ts';
 import {useNavigation} from './navigation.ts';
 import {getDayKey} from '../gamification/domain/day-key.ts';
 export function operationLabel(operation:Operation,state:JourneyState) {
- const c=operation.command,title=c.type==='habit.create'?c.title:c.type==='habit.patchMetadata'&&c.patch.title!==undefined?c.patch.title:'habitId' in c?state.local?.managementHabits.find(h=>h.habitId===c.habitId)?.title:undefined;
+ const c=operation.command,title=c.type==='habit.create'||c.type==='task.create'?c.title:'taskId' in c?[...state.local?.tasks.groups.flatMap(g=>g.tasks)??[],...state.local?.tasks.done??[]].find(task=>task.taskId===c.taskId)?.title:c.type==='habit.patchMetadata'&&c.patch.title!==undefined?c.patch.title:'habitId' in c?state.local?.managementHabits.find(h=>h.habitId===c.habitId)?.title:undefined;
  return pt.operationNames[c.type]+(title?pt.symbols.separator+title:'')+('dayKey' in c?pt.symbols.separator+c.dayKey:'');
 }
 const uncertain=(item:RecoveryItem)=>!!item.error.identity||item.error.code==='identity_dependency_unresolved';
 export function itemStatus(state:JourneyState,habitId:string,day?:string) {
  const rows=state.operations.filter(row=>!row.resolution&&'habitId' in row.operation.command&&row.operation.command.habitId===habitId&&(!day||!('dayKey' in row.operation.command)||row.operation.command.dayKey===day));
  if(state.recoveries.some(item=>!item.resolution&&'habitId' in item.operation.command&&item.operation.command.habitId===habitId&&uncertain(item))) return pt.uncertainTitle;
+ const row=rows.find(r=>['rejected','blocked_local'].includes(r.status))??rows.find(r=>r.status==='in_flight')??rows.find(r=>r.status!=='acknowledged');
+ return pt.operationStates[row?.status??'acknowledged'];
+}
+/** Sync state of the intents of one task (same precedence as habits). */
+export function taskStatus(state:JourneyState,taskId:string) {
+ const rows=state.operations.filter(row=>!row.resolution&&'taskId' in row.operation.command&&row.operation.command.taskId===taskId);
+ if(state.recoveries.some(item=>!item.resolution&&'taskId' in item.operation.command&&item.operation.command.taskId===taskId&&uncertain(item))) return pt.uncertainTitle;
  const row=rows.find(r=>['rejected','blocked_local'].includes(r.status))??rows.find(r=>r.status==='in_flight')??rows.find(r=>r.status!=='acknowledged');
  return pt.operationStates[row?.status??'acknowledged'];
 }

@@ -5,6 +5,9 @@ import {operationHash} from '../sync/operation-hash.ts';
 import {retryDelay,retryAfterDelay} from '../sync/retry.ts';
 import type { BaseSQLiteDatabase } from 'drizzle-orm/sqlite-core';
 import { project } from '../../features/habits/domain/project.ts';
+import {projectTasks} from '../../features/tasks/domain/project.ts';
+import {presentTasks,type TaskPresentation} from '../../features/tasks/domain/present.ts';
+import {PROVISIONAL_TASK_LIST_POLICY} from '../../features/tasks/domain/pending-policy.ts';
 import { entityKey } from '../sync/protocol.ts';
 import type { Command, Entity, Operation, PushResult, Receipt, Pull } from '../sync/protocol.ts';
 
@@ -32,6 +35,7 @@ export type AccountPresentation = Omit<ReturnType<typeof project>, 'habits'> & {
   habits: DecoratedHabit[];
   managementHabits: DecoratedHabit[];
   blockedCount: number;
+  tasks: TaskPresentation;
 };
 export class AccountStore {
   constructor(private db:LocalDatabase,readonly accountId:string,readonly deviceId:string,private shutdown:()=>void,private guard:(write?:boolean)=>void=()=>{}) {
@@ -53,7 +57,7 @@ export class AccountStore {
   private listeners=new Set<()=>void>();
   private activeTransaction:LocalDatabase|null=null;
   private mutationRevision=0;
-  private cachedPresentation:{day:string;revision:number;value:AccountPresentation}|null=null;
+  private cachedPresentation:{day:string;civil:string;revision:number;value:AccountPresentation}|null=null;
   subscribe(listener:()=>void) {this.guard();this.listeners.add(listener);return ()=>{this.listeners.delete(listener);};}
   private transaction<T>(work:(tx:LocalDatabase)=>T):T {
     // Internal commands join the outer transaction. Expo must never start a second BEGIN.
@@ -111,12 +115,13 @@ export class AccountStore {
     const ids=canonical?.kind==='habitDay'?canonical.value.knownUndoIds:[];
     return [...new Set([...ids,...this.pending().filter(op=>op.command.type==='habit.unmark'&&op.command.habitId===habitId&&op.command.dayKey===dayKey).map(op=>op.operationId)])];
   }
-  presentation(day:string): AccountPresentation {
+  /** `day` is the logical day of habits and XP; `civil` the civil date of task groups (REQ-BRF-005a). */
+  presentation(day:string,civil:string=day): AccountPresentation {
     this.guard();
-    if(this.cachedPresentation&&this.cachedPresentation.day===day&&this.cachedPresentation.revision===this.mutationRevision) {
+    if(this.cachedPresentation&&this.cachedPresentation.day===day&&this.cachedPresentation.civil===civil&&this.cachedPresentation.revision===this.mutationRevision) {
       return this.cachedPresentation.value;
     }
-    const base=this.base(),pending=this.pending(),view=this.view(day);
+    const base=this.base(),pending=this.pending(),tasks=projectTasks(base,pending),view=this.composeView(day,base,pending,tasks.xpDelta);
     const metadata=new Map(base.flatMap(entity=>entity.kind==='habit'?[[entity.value.habitId,{iconKey:entity.value.iconKey,colorToken:entity.value.colorToken,sortOrder:entity.value.sortOrder}] as const]:[]));
     for(const {command} of pending) {
       if(command.type==='habit.create') metadata.set(command.habitId,{iconKey:command.iconKey,colorToken:command.colorToken,sortOrder:command.sortOrder});
@@ -131,10 +136,12 @@ export class AccountStore {
       entity.kind==='xpDecision'&&base.some(dayEntity=>dayEntity.kind==='habitDay'&&dayEntity.value.habitDayId===entity.value.habitDayId&&dayEntity.value.dayKey===day));
     const todayPending=pending.filter(op=>!('dayKey' in op.command)||op.command.dayKey===day);
     const decorate=(habits:ReturnType<typeof project>['habits'])=>habits.map(habit=>({...habit,...metadata.get(habit.habitId),limitReached:base.some(entity=>entity.kind==='xpDecision'&&entity.value.outcome==='limit_reached'&&base.some(d=>d.kind==='habitDay'&&d.value.habitDayId===entity.value.habitDayId&&d.value.habitId===habit.habitId&&d.value.dayKey===day))}));
-    const value={...view,profile:this.profile(),step:this.onboardingStep(),todayXp:project(today,todayPending,day).totalXp,
+    const profile=this.profile();
+    const value={...view,profile,step:this.onboardingStep(),todayXp:project(today,todayPending,day).totalXp+(tasks.xpDeltaByDay.get(day)??0),
       habits:decorate(view.habits),managementHabits:decorate(project(base,pending,day,true).habits),
-      blockedCount:this.recovery().filter(item=>!item.resolution).length};
-    this.cachedPresentation={day,revision:this.mutationRevision,value};
+      blockedCount:this.recovery().filter(item=>!item.resolution).length,
+      tasks:presentTasks(tasks.tasks,civil,profile.timeContext.timezone,PROVISIONAL_TASK_LIST_POLICY)};
+    this.cachedPresentation={day,civil,revision:this.mutationRevision,value};
     return value;
   }
   private base(db=this.db):Entity[] {
@@ -162,7 +169,8 @@ export class AccountStore {
       const state=tx.get<{next_sequence:number}>(sql`select next_sequence from sync_state where account_id=${this.accountId}`);
       if(!state||state.next_sequence>=Number.MAX_SAFE_INTEGER) throw new Error('sequence_exhausted');
       const previous=this.unconfirmed(tx);
-      const dependsOn=previous.filter(op=>'habitId' in command && 'habitId' in op.command && op.command.habitId===command.habitId).map(op=>op.operationId);
+      const dependsOn=previous.filter(op=>'habitId' in command && 'habitId' in op.command && op.command.habitId===command.habitId
+        || 'taskId' in command && 'taskId' in op.command && op.command.taskId===command.taskId).map(op=>op.operationId);
       const operation:Operation={operationId,deviceId:this.deviceId,clientSequence:state.next_sequence,occurredAt,dependsOn,command};
       tx.run(sql`insert into sync_mutations(account_id,operation_id,device_id,client_sequence,envelope,dependencies,status)
         values(${this.accountId},${operationId},${this.deviceId},${state.next_sequence},${JSON.stringify(operation)},${JSON.stringify(dependsOn)},'pending')`);
@@ -305,17 +313,22 @@ export class AccountStore {
     performanceSpan('store.dependencies',()=>this.blockDependents(db));
     const base=performanceSpan('store.base',()=>this.base(db)),pending=performanceSpan('store.pending',()=>this.pending(db));
     const projection=performanceSpan('store.project',()=>project(base,pending,'9999-12-31'));
+    const taskXp=performanceSpan('store.projectTasks',()=>projectTasks(base,pending).xpDelta);
     performanceSpan('store.projectionWrite',()=>{
     db.run(sql`delete from projected_views where account_id=${this.accountId}`);
-    db.run(sql`insert into projected_views(account_id,kind,entity_key,payload) values(${this.accountId},'xp','total',${JSON.stringify({totalXp:projection.totalXp})})`);
+    db.run(sql`insert into projected_views(account_id,kind,entity_key,payload) values(${this.accountId},'xp','total',${JSON.stringify({totalXp:projection.totalXp+taskXp})})`);
     for(const habit of projection.habits) db.run(sql`insert into projected_views(account_id,kind,entity_key,payload) values(${this.accountId},'habit',${habit.habitId},${JSON.stringify(habit)})`);
     });
   }
   view(day:string) {
     this.guard();
-    const pending=this.pending();
+    const base=this.base(),pending=this.pending();
+    return this.composeView(day,base,pending,projectTasks(base,pending).xpDelta);
+  }
+  private composeView(day:string,base:Entity[],pending:Operation[],taskXp:number) {
     const rejected=this.db.get<{count:number}>(sql`select count(*) as count from sync_mutations where account_id=${this.accountId} and status='rejected' and json_extract(error,'$.resolution') is null`)?.count??0;
-    return {...project(this.base(),pending,day),pendingCount:pending.length,rejectedCount:rejected};
+    const habits=project(base,pending,day);
+    return {...habits,totalXp:habits.totalXp+taskXp,pendingCount:pending.length,rejectedCount:rejected};
   }
   operationStates():{operation:Operation;status:'pending'|'in_flight'|'retry_wait'|'deferred'|'acknowledged'|'rejected'|'blocked_local';resolution:RecoveryResolution|null}[] {
     this.guard();return this.db.all<{envelope:string;status:'pending'|'in_flight'|'retry_wait'|'deferred'|'acknowledged'|'rejected'|'blocked_local';error:string|null}>(sql`select envelope,status,error from sync_mutations where account_id=${this.accountId} order by client_sequence`)

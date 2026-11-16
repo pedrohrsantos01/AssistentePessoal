@@ -9,6 +9,8 @@ import type {SyncScheduler,SyncClock,SyncState} from '../../core/sync/scheduler.
 import {systemClock} from '../../core/sync/scheduler.ts';
 import {IdentityHttpError} from '../../core/identity/http-identity.ts';
 import {getDayKey,nextLogicalDayAt} from '../gamification/domain/day-key.ts';
+import {nextGroupBoundaryAt} from '../tasks/domain/groups.ts';
+import {normalizeTaskTitle,taskTitleCounter} from '../tasks/domain/title.ts';
 import type {TimeContext,CreateHabit,Command} from '../../core/sync/protocol.ts';
 import {pt} from '../../i18n/pt-BR.ts';
 import {titleKey} from '../habits/domain/title.ts';
@@ -53,7 +55,8 @@ export class Journey {
     const store=session.account();
     if(store!==this.store) {this.detachStore?.();this.store=store;this.detachStore=store.subscribe(this.refresh);}
     const profile=performanceSpan('refresh.profile',()=>store.profile()),day=performanceSpan('refresh.day',()=>getDayKey(new Date(state.instant),profile.timeContext.timezone,profile.timeContext.dayStartHour));
-    state.local=performanceSpan('refresh.presentation',()=>store.presentation(day));state.day=day;
+    const civil=getDayKey(new Date(state.instant),profile.timeContext.timezone,0);
+    state.local=performanceSpan('refresh.presentation',()=>store.presentation(day,civil));state.day=day;
     state.gate=store.initialCopyRequired()?'initial':'account';
     performanceSpan('refresh.status',()=>{state.operations=store.operationStates();state.recoveries=store.recovery();state.snapshot=store.snapshotProgress();state.sync=scheduler.status().sync;});
     state.canRetry=state.online&&!state.busy&&['idle','failed'].includes(state.sync.phase)&&(state.sync.nextAttemptAt===null||state.sync.nextAttemptAt<=state.instant);
@@ -68,8 +71,10 @@ export class Journey {
   if(state.local) {
    const {timezone,dayStartHour}=state.local.profile.timeContext;
    const dayBoundary=performanceSpan('refresh.nextDay',()=>nextLogicalDayAt(new Date(state.instant),timezone,dayStartHour));
+   // Task groups turn at civil midnight, independently of the logical day of habits (REQ-BRF-005a, R4-Q18).
+   const civilBoundary=nextGroupBoundaryAt(state.instant,timezone);
    const retryBoundary=state.sync.nextAttemptAt!==null&&state.sync.nextAttemptAt>state.instant?state.sync.nextAttemptAt:Infinity;
-   this.cancelClock=this.clock.schedule(Math.min(dayBoundary,retryBoundary)-state.instant,this.refresh);
+   this.cancelClock=this.clock.schedule(Math.min(dayBoundary,civilBoundary,retryBoundary)-state.instant,this.refresh);
   }
   if(this.snapshot&&state.key!==this.snapshot.key) {this.error=null;state.error=null;this.passwordRecovery.close();}
   this.snapshot=state;performanceMark('refresh.published');for(const listener of this.listeners) listener();performanceMark('refresh.finished');
@@ -86,6 +91,7 @@ export class Journey {
   if(error instanceof Error&&error.message==='logout_required') return pt.sameAccountRequired;
   if(error instanceof Error&&error.message==='duplicate_habit') return pt.duplicateHabit;
   if(error instanceof Error&&error.message==='habit_unavailable') return pt.habitUnavailable;
+  if(error instanceof Error&&error.message==='task_unavailable') return pt.taskUnavailable;
   if(error instanceof Error&&error.message==='vault_unavailable') return this.snapshot.gate==='logout'?pt.logoutVault:this.snapshot.local?pt.vault:pt.vaultLocked;
   return local?pt.localFailure:pt.genericError;
  }
@@ -181,6 +187,26 @@ export class Journey {
   return this.local(store=>{
    if(!store.presentation(this.snapshot.day!).managementHabits.some(habit=>habit.habitId===habitId)) throw new Error('habit_unavailable');
    store.enqueue({type:'habit.delete',habitId},this.nextId(),new Date(this.clock.now()).toISOString());
+  });
+ }
+ /** REQ-TAR-001: only the title is required; without a deadline the task goes to "Sem data". */
+ createTask(title:string) {
+  if(!taskTitleCounter(title).valid) {this.error=pt.invalidTask;this.refresh();return false;}
+  return this.local(store=>{
+   const at=new Date(this.clock.now()).toISOString();
+   store.enqueue({type:'task.create',taskId:this.nextId(),title:normalizeTaskTitle(title),notes:null,priority:'none',dueDate:null,dueAt:null,
+    parentId:null,tagIds:[],reminderEnabled:true,sortOrder:0,createdAt:at},this.nextId(),at);
+  });
+ }
+ /** Q97: the quick switch only alternates todo and done; `expectedDone` guards against a stale row. */
+ toggleTask(taskId:string,expectedDone:boolean) {
+  return this.local(store=>{
+   const context=store.profile().timeContext,now=this.clock.now(),at=new Date(now).toISOString();
+   const civil=getDayKey(new Date(now),context.timezone,0),day=getDayKey(new Date(now),context.timezone,context.dayStartHour);
+   const view=store.presentation(day,civil).tasks,task=[...view.groups.flatMap(group=>group.tasks),...view.done].find(item=>item.taskId===taskId);
+   if(!task) throw new Error('task_unavailable');
+   if((task.status==='done')!==expectedDone||task.status==='canceled') return;
+   store.enqueue(expectedDone?{type:'task.uncomplete',taskId}:{type:'task.complete',taskId,completedAt:at,dayKey:day,timeContext:context},this.nextId(),at);
   });
  }
  logout() {
