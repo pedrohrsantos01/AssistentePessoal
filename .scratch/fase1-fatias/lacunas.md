@@ -315,3 +315,5 @@ Numeração: G142–G158 = Q222–Q238.
 - G156. Tarefa na janela de desfazer de 5 s fica fora da busca, do arrastar e do lote.
 - G157. Cancelar a ocorrência aberta de uma série gera a próxima (como "pular esta").
 - G158. "Pular esta" tem desfazer de 5 s, como a exclusão.
+
+- G159 (= Q239, 16/11/2026). Política mantém legítimo interesse (art. 7º, IX) para uso do IP no limite de tentativas/abuso (Bucket4j).
