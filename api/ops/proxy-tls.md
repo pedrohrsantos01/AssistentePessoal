@@ -23,6 +23,21 @@ Nesse caso, `CF-Connecting-IP` precisa ser um único cabeçalho com um único IP
 
 A autenticidade de `CF-Connecting-IP` depende de a Cloudflare sobrescrever esse cabeçalho e de o firewall aceitar 80/443 somente das faixas. Provas locais: `ClientOriginsTests` (regra e startup), `TrustedProxyTests` (HTTP, spoofing, IPv6 equivalente, cabeçalhos ambíguos) e `ProxyTlsTests` (Traefik real e JAR empacotado, com um cliente no papel de borda Cloudflare, `CF-Connecting-IP` forjado por cliente fora das faixas e faixas inválidas recusadas no startup). A prova pela Internet é a issue 18 da publicação Android.
 
+### Divergência das faixas (Q212)
+
+O workflow [cloudflare-ranges](../../.github/workflows/cloudflare-ranges.yml) roda toda segunda-feira (e manualmente) [check_cloudflare_ranges.py](check_cloudflare_ranges.py), que compara a lista versionada com `https://www.cloudflare.com/ips-v4` e `ips-v6` como conjunto. Saída 0 = igual; 1 = divergência, com `+` para faixa nova publicada pela Cloudflare e `-` para faixa removida; 2 = lista ou resposta inválida/vazia ou falha de rede (nunca tratada como "igual"). O check só lê: não altera a lista, o ambiente nem o firewall. A falha do workflow é o alerta, pela notificação do GitHub. Ele só fica ativo depois que Pedro criar o remoto GitHub (issue 20). Execução local: `python3 api/ops/check_cloudflare_ranges.py`.
+
+Ao receber o alerta, Pedro:
+
+1. Reexecuta o workflow ou o comando local para descartar falha transitória (saída 2).
+2. Confere a divergência na página oficial `https://www.cloudflare.com/ips/`.
+3. Atualiza `api/deploy/cloudflare-ranges.txt` num commit próprio, com a data da captura no cabeçalho.
+4. Ajusta o grupo `cf-origin-lock` do firewall Hostinger para as mesmas faixas em TCP 80/443: acrescenta as novas antes de remover as retiradas.
+5. Atualiza `RITMO_CLOUDFLARE_RANGES` no Coolify com o valor gerado da lista e reimplanta a API; confere que ela iniciou (faixa inválida impede o startup).
+6. Reexecuta o workflow e confirma saída 0.
+
+Enquanto a lista estiver desatualizada, requisições por uma faixa nova caem no orçamento agregado do Traefik ou são bloqueadas pelo firewall; uma faixa removida continua confiável até o passo 5.
+
 ## Borda pública
 
 Na borda pública, `forwardedHeaders.insecure=false`, sem `trustedIPs` externos e sem PROXY protocol. Traefik elimina os valores de encaminhamento fornecidos pelo cliente e envia a origem observada. A confiança da API no peer do proxy só é segura com essa sanitização e com a ausência de bypass público. A Cloudflare na frente do Traefik segue o contrato da seção anterior; outro CDN, balanceador adicional ou proxy exigem nova avaliação antes de ativação.

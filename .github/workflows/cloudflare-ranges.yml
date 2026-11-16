@@ -1,0 +1,34 @@
+# Q212 (15/11/2026): weekly read-only comparison of api/deploy/cloudflare-ranges.txt with
+# https://www.cloudflare.com/ips-v4 and ips-v6. A failed run is the alert (GitHub notification).
+# Never updates the list, RITMO_CLOUDFLARE_RANGES or the cf-origin-lock firewall. No secrets.
+name: cloudflare-ranges
+
+on:
+  schedule:
+    - cron: "17 9 * * 1" # Mondays 09:17 UTC (06:17 America/Sao_Paulo)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloudflare-ranges
+  cancel-in-progress: false
+
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            api/deploy/cloudflare-ranges.txt
+            api/ops/check_cloudflare_ranges.py
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+      - name: Compare versioned list with cloudflare.com/ips
+        run: python -I api/ops/check_cloudflare_ranges.py api/deploy/cloudflare-ranges.txt

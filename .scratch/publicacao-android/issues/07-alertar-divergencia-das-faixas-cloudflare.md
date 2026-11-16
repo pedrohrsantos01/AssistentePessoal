@@ -1,6 +1,6 @@
 # 07 — Alertar divergência semanal das faixas Cloudflare
 
-Status: ready-for-agent
+Status: ready-for-human
 Blocked by: 06-confiar-cf-connecting-ip-das-faixas-cloudflare.md; remoto GitHub (Pedro) — só para ativação do agendamento (issue 20)
 
 Origem: Q186, Q212 (15/11/2026).
@@ -23,7 +23,14 @@ Origem: Q186, Q212 (15/11/2026).
 
 ## Resultado
 
-Concluída: não
+Concluída: sim para o agente (15/11/2026); ativação do agendamento bloqueada pelo remoto GitHub (issue 20, Pedro).
+
+- `api/deploy/cloudflare-ranges.txt`: 15 faixas IPv4 + 7 IPv6 (22, mesmo total do `cf-origin-lock` no inventário de 04/11), capturadas em 15/11/2026.
+- `api/ops/check_cloudflare_ranges.py` (stdlib; nome com `_` para ser importável pelo `unittest`): compara como conjunto; saída 0 igual, 1 divergência com `+`/`-`, 2 lista/resposta inválida ou vazia, ou falha de rede. Só lê.
+- `api/ops/test_cloudflare_ranges.py`: 7 testes (igual fora de ordem; faixa nova; faixa removida; resposta vazia/HTML/host bits/família errada → 2; falha de rede → 2; lista versionada inválida → 2; lista do repositório válida e canônica). `operationsTest` passou a descobrir `test_*.py` e tem a lista como input.
+- `.github/workflows/cloudflare-ranges.yml`: segunda 09:17 UTC + `workflow_dispatch`, `permissions: contents: read`, sem segredo, actions fixadas por SHA (checkout v4.4.0, setup-python v5.6.0), checkout esparso.
+- Roteiro do alerta para Pedro em `api/ops/proxy-tls.md` §"Divergência das faixas (Q212)".
+- Execução manual contra a fonte real, 15/11/2026: `python3 api/ops/check_cloudflare_ranges.py` → `equal: 22 ranges`, exit 0.
 
 ## Comments
 
