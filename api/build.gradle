@@ -72,8 +72,9 @@ tasks.named('processResources') {
 tasks.register('operationsTest', Exec) {
     workingDir 'ops'
     def python = providers.environmentVariable('RITMO_PYTHON').orElse(System.getProperty('os.name').toLowerCase().contains('windows') ? 'python' : 'python3')
-    commandLine python.get(), '-m', 'unittest', 'discover', '-p', 'test_operations.py', '-v'
+    commandLine python.get(), '-m', 'unittest', 'discover', '-p', 'test_*.py', '-v'
     environment 'PYTHONDONTWRITEBYTECODE', '1'
     inputs.files(fileTree('ops').matching { include '*.py' })
+    inputs.file('deploy/cloudflare-ranges.txt')
 }
 tasks.named('check') { dependsOn 'operationsTest' }
