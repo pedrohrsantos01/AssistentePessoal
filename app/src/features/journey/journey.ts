@@ -14,7 +14,9 @@ import {normalizeTaskTitle,taskTitleCounter} from '../tasks/domain/title.ts';
 import {reorderWithinGroup} from '../tasks/domain/reorder.ts';
 import {rescheduleToToday} from '../tasks/domain/reschedule.ts';
 import type {SearchHit} from '../tasks/domain/search-index.ts';
-import type {TimeContext,CreateHabit,Command,TaskPatch,TaskPriority} from '../../core/sync/protocol.ts';
+import type {TimeContext,CreateHabit,Command,Successor,TaskPatch,TaskPriority,TaskSeries} from '../../core/sync/protocol.ts';
+import {activeSeries,checkRule,occurrenceRule,plannedSuccessor} from '../tasks/domain/series.ts';
+import {anchorFor} from '../tasks/domain/rrule.ts';
 import {SUBTASK_LIMIT,TASK_TAG_LIMIT,tagNameCounter,tagNameTaken} from '../tasks/domain/tags.ts';
 import {pt} from '../../i18n/pt-BR.ts';
 import {titleKey} from '../habits/domain/title.ts';
@@ -27,7 +29,12 @@ export type JourneyState={gate:'entry'|'database'|'logout'|'initial'|'account';k
   /** Q98: a task deletion inside its 5 s local undo window; nothing is queued yet. */
   taskDeletion?:TaskDeletion|null};
 export type TaskDeletion={taskId:string;title:string;subtasks:number};
-export type TaskDraft={title:string;notes:string;status:'todo'|'doing'|'done'|'canceled';priority:TaskPriority;dueDate:string|null;dueAt:string|null;tagIds:string[]};
+/** `recurrence`: the canonical rule of the editor (null = não repete); absent when the form does not edit it. */
+export type TaskDraft={title:string;notes:string;status:'todo'|'doing'|'done'|'canceled';priority:TaskPriority;dueDate:string|null;dueAt:string|null;tagIds:string[];
+  recurrence?:string|null};
+/** Q103: an edit of an occurrence applies to it only ("só esta") or to it and the following ones (split). */
+export type SeriesScope='this'|'following';
+type SeriesPlan=Pick<TaskSeries,'rrule'|'anchorDate'|'endedAt'|'templateSubtasks'>;
 export const TASK_UNDO_WINDOW_MS=5000;
 export class Journey {
  readonly passwordRecovery:PasswordRecovery;
@@ -42,7 +49,7 @@ export class Journey {
  private localWhileBusy=false;
  private error:string|null=null;
  private snapshot!:JourneyState;
- private deletion:(TaskDeletion&{hidden:ReadonlySet<string>;at:string;cancel:()=>void})|null=null;
+ private deletion:(TaskDeletion&{hidden:ReadonlySet<string>;at:string;cancel:()=>void;seriesId:string|null})|null=null;
  constructor(private runtime:Runtime,private nextId:()=>string,private clock:SyncClock=systemClock) {
   this.passwordRecovery=new PasswordRecovery(()=>runtime.identity,()=>this.snapshot?.online??false,clock);
   if(!runtime.recovery()||runtime.recovery()?.scope==='account') {
@@ -103,6 +110,8 @@ export class Journey {
   if(error instanceof Error&&error.message==='duplicate_habit') return pt.duplicateHabit;
   if(error instanceof Error&&error.message==='habit_unavailable') return pt.habitUnavailable;
   if(error instanceof Error&&error.message==='task_unavailable') return pt.taskUnavailable;
+  if(error instanceof Error&&error.message==='recurrence_anchor_mismatch') return pt.recurrenceAnchorMismatch;
+  if(error instanceof Error&&error.message==='invalid_recurrence') return pt.invalidRecurrence;
   if(error instanceof Error&&error.message==='subtask_limit') return pt.subtaskLimit;
   if(error instanceof Error&&error.message==='duplicate_tag') return pt.tagNameTaken;
   if(error instanceof Error&&error.message==='tag_unavailable') return pt.tagUnavailable;
@@ -220,8 +229,8 @@ export class Journey {
    // Subtasks are toggled from the edit screen too (issue 04), so the lookup covers every visible task.
    const task=store.presentation(day,civil,this.deletion?.hidden).taskDetails.tasks.find(item=>item.taskId===taskId);
    if(!task) throw new Error('task_unavailable');
-   if((task.status==='done')!==expectedDone||task.status==='canceled') return;
-   store.enqueue(expectedDone?{type:'task.uncomplete',taskId}:{type:'task.complete',taskId,completedAt:at,dayKey:day,timeContext:context},this.nextId(),at);
+   if((task.status==='done')!==expectedDone||task.status==='canceled'||task.status==='skipped') return;
+   store.enqueue(expectedDone?{type:'task.uncomplete',taskId}:this.completion(store,taskId,at),this.nextId(),at);
   });
  }
  // --- Issue 05 (slice 6): search, manual order and batch reschedule of tasks ---
@@ -267,37 +276,76 @@ export class Journey {
   const context=store.profile().timeContext,now=this.clock.now();
   return store.presentation(getDayKey(new Date(now),context.timezone,context.dayStartHour),getDayKey(new Date(now),context.timezone,0),this.deletion?.hidden).taskDetails;
  }
- private completion(store:AccountStore,taskId:string,at:string):Command {
-  const context=store.profile().timeContext;
-  return {type:'task.complete',taskId,completedAt:at,dayKey:getDayKey(new Date(Date.parse(at)),context.timezone,context.dayStartHour),timeContext:context};
+ /**
+  * Issue 07 / Q194: completing or skipping an occurrence carries the client ids of the successor the engine projects
+  * (null when the series ends there). `planned` replaces the stored series when the same save splits it first.
+  */
+ private successor(store:AccountStore,taskId:string,at:string,planned?:{series:SeriesPlan;position:number}):Successor|null {
+  const context=store.profile().timeContext,details=this.details(store),task=details.tasks.find(item=>item.taskId===taskId);
+  if(!task) return null;
+  const series=planned?.series??activeSeries(task,details.series),position=planned?.position??task.seriesPosition;
+  if(!series||position===null) return null;
+  const next=plannedSuccessor(series,position,getDayKey(new Date(Date.parse(at)),context.timezone,0));
+  return next?{successorTaskId:this.nextId(),successorSubtaskIds:series.templateSubtasks.map(()=>this.nextId())}:{successorTaskId:null,successorSubtaskIds:[]};
+ }
+ private completion(store:AccountStore,taskId:string,at:string,planned?:{series:SeriesPlan;position:number}):Command {
+  const context=store.profile().timeContext,successor=this.successor(store,taskId,at,planned);
+  return {type:'task.complete',taskId,completedAt:at,dayKey:getDayKey(new Date(Date.parse(at)),context.timezone,context.dayStartHour),timeContext:context,...successor};
+ }
+ /** Q106 / Q177: "Pular esta" consumes the position without XP and generates the next occurrence. */
+ skipOccurrence(taskId:string) {
+  return this.local(store=>{
+   const task=this.details(store).tasks.find(item=>item.taskId===taskId);
+   if(!task||!activeSeries(task,this.details(store).series)) throw new Error('task_unavailable');
+   const at=new Date(this.clock.now()).toISOString(),successor=this.successor(store,taskId,at)??{successorTaskId:null,successorSubtaskIds:[]};
+   store.enqueue({type:'task.skipOccurrence',taskId,timeContext:store.profile().timeContext,...successor},this.nextId(),at);
+  });
  }
  /**
   * REQ-TAR-002: only changed fields become a `task.patch` (LWW per field). `done` is reached only by `task.complete` and
   * reopened to `todo` by `task.uncomplete`; `doing`/`canceled` are patches. `withSubtasks` completes the open subtasks
   * first when the parent is completed by edition (Q203).
   */
- saveTask(taskId:string,draft:TaskDraft,withSubtasks=false) {
+ saveTask(taskId:string,draft:TaskDraft,withSubtasks=false,scope:SeriesScope='this') {
   const counter=taskTitleCounter(draft.title),notes=draft.notes.normalize('NFC').trim();
   if(!counter.valid) {this.error=pt.invalidTask;this.refresh();return false;}
   if(Array.from(notes).length>5000) {this.error=pt.invalidNotes;this.refresh();return false;}
   if(draft.tagIds.length>TASK_TAG_LIMIT) {this.error=pt.tagLimit;this.refresh();return false;}
   return this.local(store=>{
-   const all=this.details(store).tasks,task=all.find(item=>item.taskId===taskId);
+   const details=this.details(store),all=details.tasks,task=all.find(item=>item.taskId===taskId);
    if(!task) throw new Error('task_unavailable');
    const subtask=task.parentId!==null,patch:TaskPatch={},title=normalizeTaskTitle(draft.title);
+   const context=store.profile().timeContext,now=this.clock.now(),today=getDayKey(new Date(now),context.timezone,0);
+   // Issue 07: the rule of the form against the rule seen from this occurrence (remaining COUNT, Q103).
+   const active=subtask?null:activeSeries(task,details.series),baseline=occurrenceRule(active,task.seriesPosition);
+   const recurrence=subtask||draft.recurrence===undefined?baseline:draft.recurrence;
+   const split=recurrence!==null&&(active===null||scope==='following'||recurrence!==baseline);
+   let deadline={dueDate:draft.dueDate,dueAt:draft.dueAt};
+   // Q105: a recurrence set on a task without deadline anchors on today, which becomes its date.
+   if(split&&deadline.dueDate===null&&deadline.dueAt===null) deadline={dueDate:today,dueAt:null};
    if(title!==task.title) patch.title=title;
    if((notes||null)!==task.notes) patch.notes=notes||null;
    if(draft.priority!==task.priority) patch.priority=draft.priority;
-   if(!subtask&&(draft.dueDate!==task.dueDate||draft.dueAt!==task.dueAt)) Object.assign(patch,{dueDate:draft.dueDate,dueAt:draft.dueAt});
+   if(!subtask&&(deadline.dueDate!==task.dueDate||deadline.dueAt!==task.dueAt)) Object.assign(patch,deadline);
    if([...draft.tagIds].sort().join()!==[...task.tagIds].sort().join()) patch.tagIds=[...draft.tagIds];
-   const at=new Date(this.clock.now()).toISOString(),intents:{command:Command;operationId:string;occurredAt:string}[]=[];
+   const at=new Date(now).toISOString(),intents:{command:Command;operationId:string;occurredAt:string}[]=[];
    const status=draft.status,previous=task.status;
    if(status!==previous&&status!=='done'&&!(previous==='done'&&status==='todo')) patch.status=status;
    if(Object.keys(patch).length) intents.push({command:{type:'task.patch',taskId,patch},operationId:this.nextId(),occurredAt:at});
+   let planned:{series:SeriesPlan;position:number}|undefined;
+   if(split) {
+    // Q103 / Q193: "esta e as próximas" (or a new rule) starts a series on this occurrence, as edited, and ends the old one.
+    const anchorDate=anchorFor(deadline,context.timezone,today),seriesId=this.nextId();
+    const verdict=checkRule(recurrence,anchorDate);
+    if(!verdict.ok) throw new Error(verdict.error==='anchor_mismatch'?'recurrence_anchor_mismatch':'invalid_recurrence');
+    intents.push({command:{type:'series.split',taskId,seriesId,rrule:recurrence,anchorDate},operationId:this.nextId(),occurredAt:at});
+    planned={series:{rrule:recurrence,anchorDate,endedAt:null,templateSubtasks:all.filter(child=>child.parentId===taskId)
+      .sort((a,b)=>a.sortOrder-b.sortOrder||a.createdAt.localeCompare(b.createdAt)).map(child=>child.title)},position:1};
+   } else if(recurrence===null&&active!==null) intents.push({command:{type:'series.end',seriesId:active.seriesId},operationId:this.nextId(),occurredAt:at});
    if(status!==previous&&status==='done') {
     if(withSubtasks) for(const child of all) if(child.parentId===taskId&&(child.status==='todo'||child.status==='doing'))
      intents.push({command:this.completion(store,child.taskId,at),operationId:this.nextId(),occurredAt:at});
-    intents.push({command:this.completion(store,taskId,at),operationId:this.nextId(),occurredAt:at});
+    intents.push({command:this.completion(store,taskId,at,planned),operationId:this.nextId(),occurredAt:at});
    }
    if(previous==='done'&&status==='todo') intents.push({command:{type:'task.uncomplete',taskId},operationId:this.nextId(),occurredAt:at});
    if(intents.length) store.enqueueBatch(intents);
@@ -330,14 +378,22 @@ export class Journey {
   * Q98/Q178: the deletion stays only in memory for 5 s, hiding the task and its subtasks; undoing sends nothing and
   * closing the app inside the window queues nothing. A second deletion first commits the previous one.
   */
- deleteTask(taskId:string) {
+ deleteTask(taskId:string) {return this.startDeletion(taskId,false);}
+ /**
+  * Q106: "Excluir a série" ends the series and deletes this open occurrence; completed occurrences stay in the history.
+  * It uses the same 5 s local undo (Q98): `series.end` and `task.delete` are queued together at the end of the window.
+  */
+ deleteSeries(taskId:string) {return this.startDeletion(taskId,true);}
+ private startDeletion(taskId:string,series:boolean) {
   if(this.deletion) this.commitDeletion();
   return this.local(store=>{
-   const all=this.details(store).tasks,task=all.find(item=>item.taskId===taskId);
+   const details=this.details(store),all=details.tasks,task=all.find(item=>item.taskId===taskId);
    if(!task) throw new Error('task_unavailable');
+   const owner=series?activeSeries(task,details.series):null;
+   if(series&&!owner) throw new Error('task_unavailable');
    const subtasks=all.filter(item=>item.parentId===taskId).length,at=new Date(this.clock.now()).toISOString();
    const cancel=this.clock.schedule(TASK_UNDO_WINDOW_MS,()=>this.commitDeletion());
-   this.deletion={taskId,title:task.title,subtasks,hidden:new Set([taskId]),at,cancel};
+   this.deletion={taskId,title:task.title,subtasks,hidden:new Set([taskId]),at,cancel,seriesId:owner?.seriesId??null};
    this.refresh();
   });
  }
@@ -350,7 +406,10 @@ export class Journey {
   const deletion=this.deletion;
   if(!deletion) return;
   this.dropDeletion();
-  if(!this.local(store=>store.enqueue({type:'task.delete',taskId:deletion.taskId},this.nextId(),deletion.at))) this.refresh();
+  const intents:{command:Command;operationId:string;occurredAt:string}[]=[];
+  if(deletion.seriesId!==null) intents.push({command:{type:'series.end',seriesId:deletion.seriesId},operationId:this.nextId(),occurredAt:deletion.at});
+  intents.push({command:{type:'task.delete',taskId:deletion.taskId},operationId:this.nextId(),occurredAt:deletion.at});
+  if(!this.local(store=>store.enqueueBatch(intents))) this.refresh();
  }
  createTag(name:string,colorToken:string|null) {
   const counter=tagNameCounter(name);

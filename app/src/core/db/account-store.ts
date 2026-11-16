@@ -10,7 +10,7 @@ import {presentTasks,type TaskPresentation} from '../../features/tasks/domain/pr
 import {PROVISIONAL_TASK_LIST_POLICY} from '../../features/tasks/domain/pending-policy.ts';
 import {searchQuery,searchRow,searchSource,searchText,type SearchHit} from '../../features/tasks/domain/search-index.ts';
 import {projectTags,type ProjectedTag} from '../../features/tasks/domain/tags.ts';
-import type {ProjectedTask} from '../../features/tasks/domain/project.ts';
+import type {ProjectedSeries,ProjectedTask} from '../../features/tasks/domain/project.ts';
 import { entityKey } from '../sync/protocol.ts';
 import type { Command, Entity, Operation, PushResult, Receipt, Pull } from '../sync/protocol.ts';
 
@@ -41,7 +41,7 @@ export type AccountPresentation = Omit<ReturnType<typeof project>, 'habits'> & {
   blockedCount: number;
   tasks: TaskPresentation;
   /** Every visible task (subtasks included) and the active tags, for the edit and tag screens (issue 04). */
-  taskDetails: {tasks:ProjectedTask[];tags:ProjectedTag[]};
+  taskDetails: {tasks:ProjectedTask[];tags:ProjectedTag[];series:ProjectedSeries[]};
 };
 const NO_HIDDEN_TASKS:ReadonlySet<string>=new Set();
 /** Entities an intent refers to (issue 04): a subtask needs its parent, a tagged task its tags. */
@@ -51,12 +51,23 @@ function references(command:Command):string[] {
   if('taskId' in command) refs.push('task:'+command.taskId);
   if('tagId' in command) refs.push('tag:'+command.tagId);
   if(command.type==='task.create'&&command.parentId!==null) refs.push('task:'+command.parentId);
+  if(command.type==='series.end') refs.push('series:'+command.seriesId);
   const tagIds=command.type==='task.create'?command.tagIds:command.type==='task.patch'?command.patch.tagIds??[]:[];
   for(const tag of tagIds) refs.push('tag:'+tag);
   return refs;
 }
-function owner(command:Command):string|null {
-  return 'habitId' in command?'habit:'+command.habitId:'taskId' in command?'task:'+command.taskId:'tagId' in command?'tag:'+command.tagId:null;
+/** Entities an intent creates or changes; issue 07 adds the series and the successor ids generated on the client (Q194). */
+function owners(command:Command):string[] {
+  const own='habitId' in command?['habit:'+command.habitId]:'taskId' in command?['task:'+command.taskId]:'tagId' in command?['tag:'+command.tagId]:[];
+  if(command.type==='task.create'&&command.series) own.push('series:'+command.series.seriesId);
+  if(command.type==='series.split'||command.type==='series.end') own.push('series:'+command.seriesId);
+  if((command.type==='task.complete'||command.type==='task.skipOccurrence')&&command.successorTaskId)
+    own.push('task:'+command.successorTaskId,...(command.successorSubtaskIds??[]).map(id=>'task:'+id));
+  return own;
+}
+function zoneOf(base:readonly Entity[]):string {
+  const profile=base.find(entity=>entity.kind==='profile');
+  return profile?.kind==='profile'?profile.value.timeContext.timezone:'UTC';
 }
 export class AccountStore {
   constructor(private db:LocalDatabase,readonly accountId:string,readonly deviceId:string,private shutdown:()=>void,private guard:(write?:boolean)=>void=()=>{}) {
@@ -152,7 +163,7 @@ export class AccountStore {
       &&this.cachedPresentation.hidden===hidden) {
       return this.cachedPresentation.value;
     }
-    const base=this.base(),pending=this.pending(),tasks=projectTasks(base,pending),view=this.composeView(day,base,pending,tasks.xpDelta);
+    const base=this.base(),pending=this.pending(),tasks=projectTasks(base,pending,zoneOf(base)),view=this.composeView(day,base,pending,tasks.xpDelta);
     // Q98: a deletion inside its 5 s local undo window is hidden from every surface without being queued.
     const visibleTasks=hidden.size?tasks.tasks.filter(task=>!hidden.has(task.taskId)&&!(task.parentId!==null&&hidden.has(task.parentId))):tasks.tasks;
     const metadata=new Map(base.flatMap(entity=>entity.kind==='habit'?[[entity.value.habitId,{iconKey:entity.value.iconKey,colorToken:entity.value.colorToken,sortOrder:entity.value.sortOrder}] as const]:[]));
@@ -174,7 +185,7 @@ export class AccountStore {
       habits:decorate(view.habits),managementHabits:decorate(project(base,pending,day,true).habits),
       blockedCount:this.recovery().filter(item=>!item.resolution).length,
       tasks:presentTasks(visibleTasks,civil,profile.timeContext.timezone,PROVISIONAL_TASK_LIST_POLICY),
-      taskDetails:{tasks:visibleTasks,tags:projectTags(base,pending)}};
+      taskDetails:{tasks:visibleTasks,tags:projectTags(base,pending),series:tasks.series}};
     this.cachedPresentation={day,civil,hidden,revision:this.mutationRevision,value};
     return value;
   }
@@ -204,7 +215,7 @@ export class AccountStore {
       if(!state||state.next_sequence>=Number.MAX_SAFE_INTEGER) throw new Error('sequence_exhausted');
       const previous=this.unconfirmed(tx);
       const refs=new Set(references(command));
-      const dependsOn=previous.filter(op=>{const own=owner(op.command);return own!==null&&refs.has(own);}).map(op=>op.operationId);
+      const dependsOn=previous.filter(op=>owners(op.command).some(own=>refs.has(own))).map(op=>op.operationId);
       const operation:Operation={operationId,deviceId:this.deviceId,clientSequence:state.next_sequence,occurredAt,dependsOn,command};
       tx.run(sql`insert into sync_mutations(account_id,operation_id,device_id,client_sequence,envelope,dependencies,status)
         values(${this.accountId},${operationId},${this.deviceId},${state.next_sequence},${JSON.stringify(operation)},${JSON.stringify(dependsOn)},'pending')`);
@@ -347,7 +358,7 @@ export class AccountStore {
     performanceSpan('store.dependencies',()=>this.blockDependents(db));
     const base=performanceSpan('store.base',()=>this.base(db)),pending=performanceSpan('store.pending',()=>this.pending(db));
     const projection=performanceSpan('store.project',()=>project(base,pending,'9999-12-31'));
-    const tasks=performanceSpan('store.projectTasks',()=>projectTasks(base,pending)),taskXp=tasks.xpDelta;
+    const tasks=performanceSpan('store.projectTasks',()=>projectTasks(base,pending,zoneOf(base))),taskXp=tasks.xpDelta;
     performanceSpan('store.projectionWrite',()=>{
     db.run(sql`delete from projected_views where account_id=${this.accountId}`);
     db.run(sql`insert into projected_views(account_id,kind,entity_key,payload) values(${this.accountId},'xp','total',${JSON.stringify({totalXp:projection.totalXp+taskXp})})`);
@@ -408,7 +419,7 @@ export class AccountStore {
   view(day:string) {
     this.guard();
     const base=this.base(),pending=this.pending();
-    return this.composeView(day,base,pending,projectTasks(base,pending).xpDelta);
+    return this.composeView(day,base,pending,projectTasks(base,pending,zoneOf(base)).xpDelta);
   }
   private composeView(day:string,base:Entity[],pending:Operation[],taskXp:number) {
     const rejected=this.db.get<{count:number}>(sql`select count(*) as count from sync_mutations where account_id=${this.accountId} and status='rejected' and json_extract(error,'$.resolution') is null`)?.count??0;

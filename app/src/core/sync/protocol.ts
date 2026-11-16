@@ -7,15 +7,22 @@ export type TaskPriority='none'|'low'|'medium'|'high';
 export type TaskStatus='todo'|'doing'|'done'|'canceled'|'skipped';
 /** Q94: the deadline is a single field; at most one of dueDate (civil date) and dueAt (instant). */
 type Deadline={dueDate:string;dueAt:null}|{dueDate:null;dueAt:string}|{dueDate:null;dueAt:null};
+/** Issue 07: the first occurrence of a new series carries its rule and anchor (Q101, Q105). */
+export type NewTaskSeries={seriesId:string;rrule:string;anchorDate:string};
 export type CreateTask={
   type:'task.create';taskId:string;title:string;notes:string|null;priority:TaskPriority;parentId:string|null;
-  tagIds:string[];reminderEnabled:boolean;sortOrder:number;createdAt:string;
+  tagIds:string[];reminderEnabled:boolean;sortOrder:number;createdAt:string;series?:NewTaskSeries|null;
 } & Deadline;
+/** Q194: client ids of the successor and of the copies of the template subtasks, in template order. */
+export type Successor={successorTaskId:string|null;successorSubtaskIds:string[]};
 export type TaskPatch={title?:string;notes?:string|null;status?:'todo'|'doing'|'canceled';priority?:TaskPriority;
   tagIds?:string[];reminderEnabled?:boolean;sortOrder?:number} & (Deadline|{dueDate?:never;dueAt?:never});
 export type TaskCommand=CreateTask
   | {type:'task.patch';taskId:string;patch:TaskPatch}
-  | {type:'task.complete';taskId:string;completedAt:string;dayKey:string;timeContext:TimeContext}
+  | {type:'task.complete';taskId:string;completedAt:string;dayKey:string;timeContext:TimeContext} & Partial<Successor>
+  | {type:'task.skipOccurrence';taskId:string;timeContext:TimeContext} & Successor
+  | {type:'series.split';taskId:string;seriesId:string;rrule:string;anchorDate:string}
+  | {type:'series.end';seriesId:string}
   | {type:'task.uncomplete';taskId:string}
   | {type:'task.delete';taskId:string}
   | {type:'tag.create';tagId:string;name:string;colorToken:string|null}
@@ -39,6 +46,12 @@ export type Task={
   seriesId:string|null;seriesPosition:number|null;generatedUntouched:boolean;reminderEnabled:boolean;tagIds:string[];
   completedAt:string|null;sortOrder:number;createdAt:string;updatedAt:string;deletedAt:string|null;revision:string;
 } & Deadline;
+/** Pull kind `taskSeries` (spec/06 §8.2): rule, anchor, end and the template of the successors (Q193). */
+export type TaskSeries={
+  seriesId:string;rrule:string;anchorDate:string;untilDate:string|null;count:number|null;endedAt:string|null;
+  templateTitle:string;templateNotes:string|null;templatePriority:TaskPriority;templateTagIds:string[];templateDueTime:string|null;
+  templateSubtasks:string[];createdAt:string;updatedAt:string;deletedAt:string|null;revision:string;
+};
 export type Tag={tagId:string;name:string;colorToken:string|null;createdAt:string;updatedAt:string;deletedAt:string|null;revision:string};
 type HabitSource={sourceType?:'habit_log';sourceId?:string;habitDayId:string};
 type TaskSource={sourceType:'task_completion';sourceId:string;habitDayId?:never};
@@ -52,6 +65,7 @@ export type Entity =
   | {kind:'xpGrant';value:XpGrant}
   | {kind:'xpDecision';value:XpDecision}
   | {kind:'task';value:Task}
+  | {kind:'taskSeries';value:TaskSeries}
   | {kind:'tag';value:Tag}
   | {kind:'xpBudget';value:{dayKey:string;module:'habits'|'tasks';consumed:number;dueHabitCount:number;limit:number;revision:string}}
   | {kind:'xpTransition';value:{operationId:string;grantId:string;kind:'grant'|'reverse'|'restore';acceptedAt:string;revision:string}}
@@ -75,6 +89,7 @@ export function entityKey(entity:Entity):string {
     case 'xpGrant': return value.grantId;
     case 'xpBudget': return value.dayKey+':'+value.module;
     case 'task': return value.taskId;
+    case 'taskSeries': return value.seriesId;
     case 'tag': return value.tagId;
     case 'xpTransition': return value.operationId + ':' + value.grantId;
     case 'tombstone': return value.entityId;

@@ -1,11 +1,15 @@
-import type {Entity,Operation,Task} from '../../../core/sync/protocol.ts';
+import type {Entity,Operation,Task,TaskSeries} from '../../../core/sync/protocol.ts';
 import {completeTaskXp,revertTaskXp,type TaskXpGrant} from './xp.ts';
 import {normalizeTaskTitle} from './title.ts';
+import {getDayKey} from '../../gamification/domain/day-key.ts';
+import {formatRRule,parseRRule} from './rrule.ts';
+import {localDueTime,plannedSuccessor,successorDeadline} from './series.ts';
 // Local task projection (spec/06 §8, ADR-015): canonical tasks plus pending intents, with the task XP of
 // module `tasks` projected offline from the pure rules. The server reconciles the valid total on pull.
 
 export type ProjectedTask=Task & {local:boolean;limitReached:boolean};
-export type TaskProjection={tasks:ProjectedTask[];xpDelta:number;xpDeltaByDay:ReadonlyMap<string,number>};
+export type ProjectedSeries=TaskSeries&{local:boolean};
+export type TaskProjection={tasks:ProjectedTask[];series:ProjectedSeries[];xpDelta:number;xpDeltaByDay:ReadonlyMap<string,number>};
 
 type Canonical={grant:TaskXpGrant|null;active:number;day:string|null};
 
@@ -66,13 +70,60 @@ function applyEdit(op:Operation,command:PatchOrDelete,tasks:Map<string,Projected
   tasks.set(task.taskId,next);
 }
 
-export function projectTasks(base:Entity[],pending:Operation[]):TaskProjection {
+type SeriesCommand=Extract<Operation['command'],{type:'task.complete'|'task.skipOccurrence'|'series.split'|'series.end'}>;
+
+/**
+ * Issue 07: a series is born from its first occurrence (Q193: the occurrence as it stands is the template). The
+ * successor of a completed or skipped occurrence is projected offline with the client ids of the command (Q194),
+ * exactly as the server generates it; a position already known stays as it is (the server reconciles).
+ */
+function applySeries(op:Operation,command:SeriesCommand,tasks:Map<string,ProjectedTask>,series:Map<string,ProjectedSeries>,timezone:string) {
+  const start=(task:ProjectedTask,seriesId:string,rrule:string,anchorDate:string)=>{
+    const rule=parseRRule(rrule),children=[...tasks.values()].filter(item=>item.parentId===task.taskId).sort((a,b)=>a.sortOrder-b.sortOrder||a.createdAt.localeCompare(b.createdAt));
+    series.set(seriesId,{seriesId,rrule:formatRRule(rule),anchorDate,untilDate:rule.until,count:rule.count,endedAt:null,templateTitle:task.title,templateNotes:task.notes,
+      templatePriority:task.priority,templateTagIds:[...task.tagIds].sort(),templateDueTime:localDueTime(task.dueAt,timezone),templateSubtasks:children.map(child=>child.title),
+      createdAt:op.occurredAt,updatedAt:op.occurredAt,deletedAt:null,revision:'0',local:true});
+    tasks.set(task.taskId,{...task,seriesId,seriesPosition:1});
+  };
+  const end=(seriesId:string)=>{const current=series.get(seriesId);if(current&&current.endedAt===null) series.set(seriesId,{...current,endedAt:op.occurredAt});};
+  if(command.type==='series.end') {end(command.seriesId);return;}
+  const task=tasks.get(command.taskId);
+  if(!task) return;
+  if(command.type==='series.split') {
+    if(task.parentId!==null||task.status!=='todo'&&task.status!=='doing') return;
+    if(task.seriesId!==null) end(task.seriesId);
+    start({...task,generatedUntouched:false},command.seriesId,command.rrule,command.anchorDate);
+    return;
+  }
+  const owner=task.seriesId===null?undefined:series.get(task.seriesId);
+  if(!owner||task.seriesPosition===null||command.successorTaskId===undefined||command.successorTaskId===null) return;
+  const at=command.type==='task.complete'?command.completedAt:op.occurredAt,zone=command.timeContext.timezone;
+  const next=plannedSuccessor(owner,task.seriesPosition,getDayKey(new Date(Date.parse(at)),zone,0));
+  if(!next||[...tasks.values()].some(item=>item.seriesId===owner.seriesId&&item.seriesPosition===next.position)||tasks.has(command.successorTaskId)) return;
+  const id=command.successorTaskId;
+  tasks.set(id,{taskId:id,title:owner.templateTitle,notes:owner.templateNotes,status:'todo',priority:owner.templatePriority,parentId:null,seriesId:owner.seriesId,
+    seriesPosition:next.position,generatedUntouched:true,reminderEnabled:task.reminderEnabled,tagIds:[...owner.templateTagIds],completedAt:null,sortOrder:0,
+    createdAt:at,updatedAt:op.occurredAt,deletedAt:null,revision:'0',local:true,limitReached:false,...successorDeadline(next.date,owner.templateDueTime,zone)});
+  // Q104: the template subtasks are copied reopened, with the client ids in template order.
+  owner.templateSubtasks.forEach((title,index)=>{
+    const child=command.successorSubtaskIds?.[index];
+    if(child===undefined||tasks.has(child)) return;
+    tasks.set(child,{taskId:child,title,notes:null,status:'todo',priority:'none',parentId:id,seriesId:null,seriesPosition:null,generatedUntouched:false,
+      reminderEnabled:true,tagIds:[],completedAt:null,sortOrder:index,createdAt:at,updatedAt:op.occurredAt,deletedAt:null,revision:'0',local:true,limitReached:false,
+      dueDate:null,dueAt:null});
+  });
+}
+
+/** `timezone` is the profile timezone: the local due time of a new template (Q193) is read in it. */
+export function projectTasks(base:Entity[],pending:Operation[],timezone='UTC'):TaskProjection {
   const deleted=new Set(base.flatMap(e=>e.kind==='tombstone'&&e.value.entityKind==='task'?[e.value.entityId]:[]));
   const deletedTags=new Set(base.flatMap(e=>e.kind==='tombstone'&&e.value.entityKind==='tag'?[e.value.entityId]:[]));
   const tasks=new Map<string,ProjectedTask>();
   for(const entity of base) if(entity.kind==='task'&&!entity.value.deletedAt&&!deleted.has(entity.value.taskId))
     tasks.set(entity.value.taskId,{...entity.value,local:false,limitReached:false});
   const canonical=new Map<string,Task>([...tasks].map(([id,task])=>[id,task]));
+  const series=new Map<string,ProjectedSeries>();
+  for(const entity of base) if(entity.kind==='taskSeries'&&!entity.value.deletedAt) series.set(entity.value.seriesId,{...entity.value,local:false});
   const index=indexXp(base),consumed=new Map<string,number>();
   for(const entity of base) if(entity.kind==='xpBudget'&&entity.value.module==='tasks') consumed.set(entity.value.dayKey,entity.value.consumed);
   const xp=new Map<string,XpState>();
@@ -89,7 +140,20 @@ export function projectTasks(base:Entity[],pending:Operation[]):TaskProjection {
         dueDate:command.dueDate,dueAt:command.dueAt,parentId:command.parentId,seriesId:null,seriesPosition:null,generatedUntouched:false,
         reminderEnabled:command.reminderEnabled,tagIds:command.tagIds,completedAt:null,sortOrder:command.sortOrder,createdAt:command.createdAt,
         updatedAt:op.occurredAt,deletedAt:null,revision:'0',local:true,limitReached:false} as ProjectedTask);
+      const created=tasks.get(command.taskId);
+      if(command.series&&created&&command.parentId===null&&!series.has(command.series.seriesId))
+        applySeries(op,{type:'series.split',taskId:command.taskId,seriesId:command.series.seriesId,rrule:command.series.rrule,anchorDate:command.series.anchorDate},tasks,series,timezone);
       continue;
+    }
+    if(command.type==='series.split'||command.type==='series.end') {
+      if(command.type==='series.split'&&series.has(command.seriesId)) continue;
+      applySeries(op,command,tasks,series,timezone);continue;
+    }
+    if(command.type==='task.skipOccurrence') {
+      const task=tasks.get(command.taskId);
+      if(!task||task.seriesId===null||task.status!=='todo'&&task.status!=='doing') continue;
+      tasks.set(task.taskId,{...task,status:'skipped'});
+      applySeries(op,command,tasks,series,timezone);continue;
     }
     if(command.type==='tag.delete') {deletedTags.add(command.tagId);continue;}
     if(command.type==='task.patch'||command.type==='task.delete') {applyEdit(op,command,tasks,deleted,state);continue;}
@@ -99,7 +163,10 @@ export function projectTasks(base:Entity[],pending:Operation[]):TaskProjection {
     const xpState=state(command.taskId);
     if(command.type==='task.complete') {
       if(task.status==='skipped') continue;
-      if(task.status!=='done') tasks.set(task.taskId,{...task,status:'done',completedAt:command.completedAt});
+      if(task.status!=='done') {
+        tasks.set(task.taskId,{...task,status:'done',completedAt:command.completedAt});
+        applySeries(op,command,tasks,series,timezone);
+      }
       const result=completeTaskXp(xpState.current,{priority:task.priority,subtask:task.parentId!==null,createdAt:Date.parse(task.createdAt),
         completedAt:Date.parse(command.completedAt),dayKey:command.dayKey,consumed:consumed.get(command.dayKey)??0});
       if(result.consumption) consumed.set(command.dayKey,(consumed.get(command.dayKey)??0)+result.consumption);
@@ -122,5 +189,8 @@ export function projectTasks(base:Entity[],pending:Operation[]):TaskProjection {
   }
   // Spec/06 §8.3: a deleted tag leaves every set, even when a pending patch still names it.
   for(const [taskId,task] of tasks) if(task.tagIds.some(tag=>deletedTags.has(tag))) tasks.set(taskId,{...task,tagIds:task.tagIds.filter(tag=>!deletedTags.has(tag))});
-  return {tasks:[...tasks.values()],xpDelta,xpDeltaByDay};
+  // Spec/06 §8.3 also holds for the templates: a deleted tag never reaches a successor.
+  for(const [seriesId,item] of series) if(item.templateTagIds.some(tag=>deletedTags.has(tag)))
+    series.set(seriesId,{...item,templateTagIds:item.templateTagIds.filter(tag=>!deletedTags.has(tag))});
+  return {tasks:[...tasks.values()],series:[...series.values()],xpDelta,xpDeltaByDay};
 }
