@@ -32,19 +32,53 @@ S['PatchHabitCommand'] = obj({'type':{'const':'habit.patchMetadata'},'habitId':r
 S['MarkCommand'] = obj({'type':{'const':'habit.mark'},'habitId':ref('Id'),'dayKey':ref('Day'),'timeContext':ref('TimeContext'),'observedUndoIds':arr(ref('Id'),4096,unique=True)})
 S['UnmarkCommand'] = obj({'type':{'const':'habit.unmark'},'habitId':ref('Id'),'dayKey':ref('Day'),'timeContext':ref('TimeContext')})
 S['DeleteHabitCommand'] = obj({'type':{'const':'habit.delete'},'habitId':ref('Id')})
-S['Command'] = {'oneOf':[ref(x) for x in ('OnboardingCommand','CreateHabitCommand','PatchHabitCommand','MarkCommand','UnmarkCommand','DeleteHabitCommand')]}
+# Slice 6 tasks foundation (spec/06 §8, REQ-TAR-008b): additive commands; series commands arrive with issue 07.
+S['Priority'] = enum('none','low','medium','high')
+S['TaskTitle'] = text(500)
+S['TaskNotes'] = nullable(text(5000))
+S['TagIds'] = arr(ref('Id'),20,unique=True)
+S['TagName'] = text(40)
+# Q94: the deadline is one field: dueDate (civil date) XOR dueAt (instant), never both.
+ONE_DEADLINE = {'not':{'properties':{'dueDate':{'type':'string'},'dueAt':{'type':'string'}},'required':['dueDate','dueAt']}}
+S['CreateTaskCommand'] = {**obj({'type':{'const':'task.create'},'taskId':ref('Id'),'title':ref('TaskTitle'),'notes':ref('TaskNotes'),'priority':ref('Priority'),
+    'dueDate':nullable(ref('Day')),'dueAt':nullable(ref('Instant')),'parentId':nullable(ref('Id')),'tagIds':ref('TagIds'),
+    'reminderEnabled':{'type':'boolean'},'sortOrder':integer(0,1000000),'createdAt':ref('Instant')}),**ONE_DEADLINE}
+S['TaskPatch'] = {**obj({'title':ref('TaskTitle'),'notes':ref('TaskNotes'),'status':enum('todo','doing','canceled'),'priority':ref('Priority'),
+    'dueDate':nullable(ref('Day')),'dueAt':nullable(ref('Instant')),'tagIds':ref('TagIds'),'reminderEnabled':{'type':'boolean'},'sortOrder':integer(0,1000000)},
+    ('title','notes','status','priority','dueDate','dueAt','tagIds','reminderEnabled','sortOrder')),'minProperties':1,
+    'dependentRequired':{'dueDate':['dueAt'],'dueAt':['dueDate']},**ONE_DEADLINE}
+S['PatchTaskCommand'] = obj({'type':{'const':'task.patch'},'taskId':ref('Id'),'patch':ref('TaskPatch')})
+S['CompleteTaskCommand'] = obj({'type':{'const':'task.complete'},'taskId':ref('Id'),'completedAt':ref('Instant'),'dayKey':ref('Day'),'timeContext':ref('TimeContext')})
+S['UncompleteTaskCommand'] = obj({'type':{'const':'task.uncomplete'},'taskId':ref('Id')})
+S['DeleteTaskCommand'] = obj({'type':{'const':'task.delete'},'taskId':ref('Id')})
+S['CreateTagCommand'] = obj({'type':{'const':'tag.create'},'tagId':ref('Id'),'name':ref('TagName'),'colorToken':nullable(text(64))})
+S['TagPatch'] = {**obj({'name':ref('TagName'),'colorToken':nullable(text(64))},('name','colorToken')),'minProperties':1}
+S['PatchTagCommand'] = obj({'type':{'const':'tag.patch'},'tagId':ref('Id'),'patch':ref('TagPatch')})
+S['DeleteTagCommand'] = obj({'type':{'const':'tag.delete'},'tagId':ref('Id')})
+TASK_COMMANDS = ('CreateTaskCommand','PatchTaskCommand','CompleteTaskCommand','UncompleteTaskCommand','DeleteTaskCommand','CreateTagCommand','PatchTagCommand','DeleteTagCommand')
+S['Command'] = {'oneOf':[ref(x) for x in ('OnboardingCommand','CreateHabitCommand','PatchHabitCommand','MarkCommand','UnmarkCommand','DeleteHabitCommand')+TASK_COMMANDS]}
 S['Operation'] = obj({'operationId':ref('Id'),'deviceId':ref('Id'),'clientSequence':integer(1,9007199254740991),'occurredAt':ref('Instant'),'dependsOn':arr(ref('Id'),4096,unique=True),'supersedesOperationId':nullable(ref('Id')),'command':ref('Command')},('supersedesOperationId',))
 S['AccountProfile'] = obj({'accountId':ref('Id'),'displayName':text(80),'timeContext':ref('TimeContext'),'plan':{'const':'free'},'onboardedAt':nullable(ref('Instant')),'analyticsConsentAt':nullable(ref('Instant')),'revision':ref('Revision')})
 S['Habit'] = obj({'habitId':ref('Id'),'title':text(),'habitType':{'const':'binary'},'scheduleKind':{'const':'daily'},'startDayKey':ref('Day'),'creationTimeContext':ref('TimeContext'),'iconKey':nullable(text(64)),'colorToken':nullable(text(64)),'sortOrder':integer(0,1000000),'createdAt':ref('Instant'),'updatedAt':ref('Instant'),'deletedAt':nullable(ref('Instant')),'revision':ref('Revision')})
 S['HabitDay'] = obj({'habitDayId':ref('Id'),'habitId':ref('Id'),'dayKey':ref('Day'),'done':{'type':'boolean'},'knownUndoIds':arr(ref('Id'),4096,unique=True),'revision':ref('Revision')})
-S['XpGrant'] = obj({'grantId':ref('Id'),'habitDayId':ref('Id'),'amount':{'type':'integer','const':10},'dayKey':ref('Day'),'module':{'const':'habits'},'budgetCost':{'type':'integer','const':10},'active':{'type':'boolean'},'revision':ref('Revision')})
+# sourceType/sourceId are additive: optional on habit grants/decisions (habitDayId keeps the M1 identity), required on task ones.
+S['XpGrant'] = {'oneOf':[
+    obj({'grantId':ref('Id'),'sourceType':{'const':'habit_log'},'sourceId':ref('Id'),'habitDayId':ref('Id'),'amount':{'type':'integer','const':10},'dayKey':ref('Day'),'module':{'const':'habits'},'budgetCost':{'type':'integer','const':10},'active':{'type':'boolean'},'revision':ref('Revision')},('sourceType','sourceId')),
+    obj({'grantId':ref('Id'),'sourceType':{'const':'task_completion'},'sourceId':ref('Id'),'amount':{'type':'integer','enum':[5,8,12]},'dayKey':ref('Day'),'module':{'const':'tasks'},'budgetCost':{'type':'integer','enum':[5,8,10,12,16,24]},'active':{'type':'boolean'},'revision':ref('Revision')})]}
 S['XpDecision'] = {'oneOf':[
-    obj({'habitDayId':ref('Id'),'outcome':{'const':'granted'},'grantId':ref('Id'),'revision':ref('Revision')}),
-    obj({'habitDayId':ref('Id'),'outcome':{'const':'limit_reached'},'grantId':{'type':'null'},'revision':ref('Revision')})]}
+    obj({'sourceType':{'const':'habit_log'},'sourceId':ref('Id'),'habitDayId':ref('Id'),'outcome':{'const':'granted'},'grantId':ref('Id'),'revision':ref('Revision')},('sourceType','sourceId')),
+    obj({'sourceType':{'const':'habit_log'},'sourceId':ref('Id'),'habitDayId':ref('Id'),'outcome':{'const':'limit_reached'},'grantId':{'type':'null'},'revision':ref('Revision')},('sourceType','sourceId')),
+    obj({'sourceType':{'const':'task_completion'},'sourceId':ref('Id'),'outcome':{'const':'granted'},'grantId':ref('Id'),'revision':ref('Revision')}),
+    obj({'sourceType':{'const':'task_completion'},'sourceId':ref('Id'),'outcome':{'const':'limit_reached'},'grantId':{'type':'null'},'revision':ref('Revision')})]}
 S['XpTransition'] = obj({'operationId':ref('Id'),'grantId':ref('Id'),'kind':enum('grant','reverse','restore'),'acceptedAt':ref('Instant'),'revision':ref('Revision')})
-S['XpBudget'] = obj({'dayKey':ref('Day'),'module':{'const':'habits'},'consumed':integer(),'dueHabitCount':integer(),'limit':integer(150),'revision':ref('Revision')})
-S['Tombstone'] = obj({'entityKind':enum('habit'),'entityId':ref('Id'),'deletedAt':ref('Instant'),'revision':ref('Revision')})
-KINDS = {'profile':'AccountProfile','habit':'Habit','habitDay':'HabitDay','xpGrant':'XpGrant','xpDecision':'XpDecision','xpTransition':'XpTransition','xpBudget':'XpBudget','tombstone':'Tombstone'}
+S['XpBudget'] = obj({'dayKey':ref('Day'),'module':enum('habits','tasks'),'consumed':integer(),'dueHabitCount':integer(),'limit':integer(150),'revision':ref('Revision')})
+S['Task'] = {**obj({'taskId':ref('Id'),'title':ref('TaskTitle'),'notes':ref('TaskNotes'),'status':enum('todo','doing','done','canceled','skipped'),'priority':ref('Priority'),
+    'dueDate':nullable(ref('Day')),'dueAt':nullable(ref('Instant')),'parentId':nullable(ref('Id')),'seriesId':nullable(ref('Id')),'seriesPosition':nullable(integer(1)),
+    'generatedUntouched':{'type':'boolean'},'reminderEnabled':{'type':'boolean'},'tagIds':ref('TagIds'),'completedAt':nullable(ref('Instant')),'sortOrder':integer(0,1000000),
+    'createdAt':ref('Instant'),'updatedAt':ref('Instant'),'deletedAt':nullable(ref('Instant')),'revision':ref('Revision')}),**ONE_DEADLINE}
+S['Tag'] = obj({'tagId':ref('Id'),'name':ref('TagName'),'colorToken':nullable(text(64)),'createdAt':ref('Instant'),'updatedAt':ref('Instant'),'deletedAt':nullable(ref('Instant')),'revision':ref('Revision')})
+S['Tombstone'] = obj({'entityKind':enum('habit','task','tag'),'entityId':ref('Id'),'deletedAt':ref('Instant'),'revision':ref('Revision')})
+KINDS = {'profile':'AccountProfile','habit':'Habit','habitDay':'HabitDay','xpGrant':'XpGrant','xpDecision':'XpDecision','xpTransition':'XpTransition','xpBudget':'XpBudget','task':'Task','tag':'Tag','tombstone':'Tombstone'}
 S['Entity'] = {'oneOf':[obj({'kind':{'const':kind},'value':ref(schema)}) for kind,schema in KINDS.items()]}
 S['FieldError'] = obj({'path':text(200),'code':enum('required','invalid','too_long','out_of_range','not_unique')})
 BUSINESS = ('validation_failed','title_unavailable','resource_inaccessible','day_invalid','id_content_conflict','dependency_rejected','dependency_cycle','context_limit_reached')
@@ -153,6 +187,54 @@ example('reject-empty-batch','PushRequest',{'operations':[]},False)
 example('reject-large-batch','PushRequest',{'operations':[OP]*51},False)
 bad=copy.deepcopy(OP); bad['command']['type']='xp.setTotal'; example('reject-unknown-command','Operation',bad,False)
 example('reject-unknown-result','PushResponse',{'results':[{'status':'success'}],'serverTime':TIME},False)
+TASK={'taskId':ID(40),'title':'Pagar conta','notes':None,'status':'todo','priority':'high','dueDate':'2026-09-26','dueAt':None,'parentId':None,'seriesId':None,'seriesPosition':None,
+    'generatedUntouched':False,'reminderEnabled':True,'tagIds':[ID(41)],'completedAt':None,'sortOrder':0,'createdAt':TIME,'updatedAt':TIME,'deletedAt':None,'revision':'4'}
+TAG={'tagId':ID(41),'name':'Casa','colorToken':None,'createdAt':TIME,'updatedAt':TIME,'deletedAt':None,'revision':'4'}
+TASK_CREATE={'type':'task.create','taskId':ID(40),'title':'Pagar conta','notes':None,'priority':'high','dueDate':'2026-09-26','dueAt':None,'parentId':None,'tagIds':[ID(41)],'reminderEnabled':True,'sortOrder':0,'createdAt':TIME}
+for name,command in [('task-create',TASK_CREATE),('task-create-timed',{**TASK_CREATE,'dueDate':None,'dueAt':'2026-09-26T12:00:00Z'}),
+        ('task-create-subtask',{**TASK_CREATE,'taskId':ID(42),'dueDate':None,'parentId':ID(40),'tagIds':[]}),
+        ('task-create-title-500',{**TASK_CREATE,'title':'\U0001F600'*500}),
+        ('task-patch',{'type':'task.patch','taskId':ID(40),'patch':{'title':'Pagar a conta','tagIds':[]}}),
+        ('task-patch-deadline',{'type':'task.patch','taskId':ID(40),'patch':{'dueDate':None,'dueAt':'2026-09-27T12:00:00Z'}}),
+        ('task-patch-status',{'type':'task.patch','taskId':ID(40),'patch':{'status':'doing'}}),
+        ('task-complete',{'type':'task.complete','taskId':ID(40),'completedAt':TIME,'dayKey':'2026-09-25','timeContext':TC}),
+        ('task-uncomplete',{'type':'task.uncomplete','taskId':ID(40)}),('task-delete',{'type':'task.delete','taskId':ID(40)}),
+        ('tag-create',{'type':'tag.create','tagId':ID(41),'name':'Casa','colorToken':None}),
+        ('tag-patch',{'type':'tag.patch','tagId':ID(41),'patch':{'colorToken':'accent'}}),('tag-delete',{'type':'tag.delete','tagId':ID(41)})]:
+    op=copy.deepcopy(OP); op['command']=command; example(name,'Operation',op)
+for name,command in [('reject-task-both-deadlines',{**TASK_CREATE,'dueAt':'2026-09-26T12:00:00Z'}),('reject-task-title-501',{**TASK_CREATE,'title':'a'*501}),
+        ('reject-task-unknown-field',{**TASK_CREATE,'xp':12}),('reject-task-empty-title',{**TASK_CREATE,'title':''}),
+        ('reject-task-notes-5001',{**TASK_CREATE,'notes':'n'*5001}),('reject-task-21-tags',{**TASK_CREATE,'tagIds':[ID(100+i) for i in range(21)]}),
+        ('reject-task-missing-created-at',{k:v for k,v in TASK_CREATE.items() if k!='createdAt'}),
+        ('reject-task-patch-empty',{'type':'task.patch','taskId':ID(40),'patch':{}}),
+        ('reject-task-patch-half-deadline',{'type':'task.patch','taskId':ID(40),'patch':{'dueDate':'2026-09-27'}}),
+        ('reject-task-patch-both-deadlines',{'type':'task.patch','taskId':ID(40),'patch':{'dueDate':'2026-09-27','dueAt':'2026-09-27T12:00:00Z'}}),
+        ('reject-task-patch-done',{'type':'task.patch','taskId':ID(40),'patch':{'status':'done'}}),
+        ('reject-task-patch-unknown-field',{'type':'task.patch','taskId':ID(40),'patch':{'generatedUntouched':True}}),
+        ('reject-task-complete-without-day',{'type':'task.complete','taskId':ID(40),'completedAt':TIME,'timeContext':TC}),
+        ('reject-task-uncomplete-unknown-field',{'type':'task.uncomplete','taskId':ID(40),'dayKey':'2026-09-25'}),
+        ('reject-task-delete-unknown-field',{'type':'task.delete','taskId':ID(40),'cascade':False}),
+        ('reject-tag-name-41',{'type':'tag.create','tagId':ID(41),'name':'t'*41,'colorToken':None}),
+        ('reject-tag-empty-name',{'type':'tag.create','tagId':ID(41),'name':'','colorToken':None}),
+        ('reject-tag-patch-empty',{'type':'tag.patch','tagId':ID(41),'patch':{}}),
+        ('reject-tag-delete-unknown-field',{'type':'tag.delete','tagId':ID(41),'tasks':[]}),
+        ('reject-series-command-before-issue-07',{'type':'series.end','seriesId':ID(43)})]:
+    op=copy.deepcopy(OP); op['command']=command; example(name,'Operation',op,False)
+TASK_GRANT={'grantId':ID(44),'sourceType':'task_completion','sourceId':ID(40),'amount':12,'dayKey':'2026-09-25','module':'tasks','budgetCost':24,'active':True,'revision':'5'}
+TASK_ENTITIES=[{'kind':'task','value':{**TASK,'status':'done','completedAt':TIME,'revision':'5'}},{'kind':'tag','value':{**TAG,'revision':'5'}},
+    {'kind':'xpGrant','value':TASK_GRANT},{'kind':'xpGrant','value':{**GRANT,'sourceType':'habit_log','sourceId':ID(4),'revision':'5'}},
+    {'kind':'xpDecision','value':{'sourceType':'task_completion','sourceId':ID(40),'outcome':'granted','grantId':ID(44),'revision':'5'}},
+    {'kind':'xpDecision','value':{**DECISION,'sourceType':'habit_log','sourceId':ID(4),'revision':'5'}},
+    {'kind':'xpBudget','value':{'dayKey':'2026-09-25','module':'tasks','consumed':24,'dueHabitCount':0,'limit':150,'revision':'5'}},
+    {'kind':'tombstone','value':{'entityKind':'task','entityId':ID(45),'deletedAt':TIME,'revision':'5'}},
+    {'kind':'tombstone','value':{'entityKind':'tag','entityId':ID(46),'deletedAt':TIME,'revision':'5'}}]
+example('pull-tasks','PullResponse',{'changes':[{'revision':'5','operationResults':[{**RECEIPT,'acceptedRevision':'5'}],'entities':TASK_ENTITIES}],'nextCursor':'fixture_cursor_after_5','hasMore':False,'highWaterRevision':'5','serverTime':TIME})
+example('task-entity','Task',TASK)
+example('reject-task-entity-both-deadlines','Task',{**TASK,'dueAt':'2026-09-26T12:00:00Z'},False)
+example('reject-task-grant-habit-amount','XpGrant',{**TASK_GRANT,'amount':10,'budgetCost':10},False)
+example('reject-task-grant-habit-module','XpGrant',{**TASK_GRANT,'module':'habits'},False)
+example('reject-budget-achievements','XpBudget',{'dayKey':'2026-09-25','module':'achievements','consumed':0,'dueHabitCount':0,'limit':150,'revision':'5'},False)
+example('reject-tombstone-series','Tombstone',{'entityKind':'taskSeries','entityId':ID(45),'deletedAt':TIME,'revision':'5'},False)
 example('reject-unsupported-habit','CreateHabitCommand',{'type':'habit.create','habitId':ID(3),'title':'Beber','habitType':'quantitative','scheduleKind':'daily','startDayKey':'2026-09-25','timeContext':TC,'iconKey':None,'colorToken':None,'sortOrder':0},False)
 # Legacy examples deliberately omit the optional proof; current API fixtures include it.
 PROOF='672c1f30d1f6b4e70bd791cfb00e90a2a75aa80205fcaaf895794e376db15629'

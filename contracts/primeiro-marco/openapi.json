@@ -1579,6 +1579,389 @@
         ],
         "additionalProperties": false
       },
+      "Priority": {
+        "type": "string",
+        "enum": [
+          "none",
+          "low",
+          "medium",
+          "high"
+        ]
+      },
+      "TaskTitle": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 500
+      },
+      "TaskNotes": {
+        "anyOf": [
+          {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 5000
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "TagIds": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/Id"
+        },
+        "minItems": 0,
+        "maxItems": 20,
+        "uniqueItems": true
+      },
+      "TagName": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 40
+      },
+      "CreateTaskCommand": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "const": "task.create"
+          },
+          "taskId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "title": {
+            "$ref": "#/components/schemas/TaskTitle"
+          },
+          "notes": {
+            "$ref": "#/components/schemas/TaskNotes"
+          },
+          "priority": {
+            "$ref": "#/components/schemas/Priority"
+          },
+          "dueDate": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Day"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "dueAt": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Instant"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "parentId": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Id"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tagIds": {
+            "$ref": "#/components/schemas/TagIds"
+          },
+          "reminderEnabled": {
+            "type": "boolean"
+          },
+          "sortOrder": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000
+          },
+          "createdAt": {
+            "$ref": "#/components/schemas/Instant"
+          }
+        },
+        "required": [
+          "type",
+          "taskId",
+          "title",
+          "notes",
+          "priority",
+          "dueDate",
+          "dueAt",
+          "parentId",
+          "tagIds",
+          "reminderEnabled",
+          "sortOrder",
+          "createdAt"
+        ],
+        "additionalProperties": false,
+        "not": {
+          "properties": {
+            "dueDate": {
+              "type": "string"
+            },
+            "dueAt": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "dueDate",
+            "dueAt"
+          ]
+        }
+      },
+      "TaskPatch": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "$ref": "#/components/schemas/TaskTitle"
+          },
+          "notes": {
+            "$ref": "#/components/schemas/TaskNotes"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "todo",
+              "doing",
+              "canceled"
+            ]
+          },
+          "priority": {
+            "$ref": "#/components/schemas/Priority"
+          },
+          "dueDate": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Day"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "dueAt": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Instant"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tagIds": {
+            "$ref": "#/components/schemas/TagIds"
+          },
+          "reminderEnabled": {
+            "type": "boolean"
+          },
+          "sortOrder": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000
+          }
+        },
+        "required": [],
+        "additionalProperties": false,
+        "minProperties": 1,
+        "dependentRequired": {
+          "dueDate": [
+            "dueAt"
+          ],
+          "dueAt": [
+            "dueDate"
+          ]
+        },
+        "not": {
+          "properties": {
+            "dueDate": {
+              "type": "string"
+            },
+            "dueAt": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "dueDate",
+            "dueAt"
+          ]
+        }
+      },
+      "PatchTaskCommand": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "const": "task.patch"
+          },
+          "taskId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "patch": {
+            "$ref": "#/components/schemas/TaskPatch"
+          }
+        },
+        "required": [
+          "type",
+          "taskId",
+          "patch"
+        ],
+        "additionalProperties": false
+      },
+      "CompleteTaskCommand": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "const": "task.complete"
+          },
+          "taskId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "completedAt": {
+            "$ref": "#/components/schemas/Instant"
+          },
+          "dayKey": {
+            "$ref": "#/components/schemas/Day"
+          },
+          "timeContext": {
+            "$ref": "#/components/schemas/TimeContext"
+          }
+        },
+        "required": [
+          "type",
+          "taskId",
+          "completedAt",
+          "dayKey",
+          "timeContext"
+        ],
+        "additionalProperties": false
+      },
+      "UncompleteTaskCommand": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "const": "task.uncomplete"
+          },
+          "taskId": {
+            "$ref": "#/components/schemas/Id"
+          }
+        },
+        "required": [
+          "type",
+          "taskId"
+        ],
+        "additionalProperties": false
+      },
+      "DeleteTaskCommand": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "const": "task.delete"
+          },
+          "taskId": {
+            "$ref": "#/components/schemas/Id"
+          }
+        },
+        "required": [
+          "type",
+          "taskId"
+        ],
+        "additionalProperties": false
+      },
+      "CreateTagCommand": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "const": "tag.create"
+          },
+          "tagId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "name": {
+            "$ref": "#/components/schemas/TagName"
+          },
+          "colorToken": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "tagId",
+          "name",
+          "colorToken"
+        ],
+        "additionalProperties": false
+      },
+      "TagPatch": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "$ref": "#/components/schemas/TagName"
+          },
+          "colorToken": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [],
+        "additionalProperties": false,
+        "minProperties": 1
+      },
+      "PatchTagCommand": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "const": "tag.patch"
+          },
+          "tagId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "patch": {
+            "$ref": "#/components/schemas/TagPatch"
+          }
+        },
+        "required": [
+          "type",
+          "tagId",
+          "patch"
+        ],
+        "additionalProperties": false
+      },
+      "DeleteTagCommand": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "const": "tag.delete"
+          },
+          "tagId": {
+            "$ref": "#/components/schemas/Id"
+          }
+        },
+        "required": [
+          "type",
+          "tagId"
+        ],
+        "additionalProperties": false
+      },
       "Command": {
         "oneOf": [
           {
@@ -1598,6 +1981,30 @@
           },
           {
             "$ref": "#/components/schemas/DeleteHabitCommand"
+          },
+          {
+            "$ref": "#/components/schemas/CreateTaskCommand"
+          },
+          {
+            "$ref": "#/components/schemas/PatchTaskCommand"
+          },
+          {
+            "$ref": "#/components/schemas/CompleteTaskCommand"
+          },
+          {
+            "$ref": "#/components/schemas/UncompleteTaskCommand"
+          },
+          {
+            "$ref": "#/components/schemas/DeleteTaskCommand"
+          },
+          {
+            "$ref": "#/components/schemas/CreateTagCommand"
+          },
+          {
+            "$ref": "#/components/schemas/PatchTagCommand"
+          },
+          {
+            "$ref": "#/components/schemas/DeleteTagCommand"
           }
         ]
       },
@@ -1831,52 +2238,125 @@
         "additionalProperties": false
       },
       "XpGrant": {
-        "type": "object",
-        "properties": {
-          "grantId": {
-            "$ref": "#/components/schemas/Id"
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "grantId": {
+                "$ref": "#/components/schemas/Id"
+              },
+              "sourceType": {
+                "const": "habit_log"
+              },
+              "sourceId": {
+                "$ref": "#/components/schemas/Id"
+              },
+              "habitDayId": {
+                "$ref": "#/components/schemas/Id"
+              },
+              "amount": {
+                "type": "integer",
+                "const": 10
+              },
+              "dayKey": {
+                "$ref": "#/components/schemas/Day"
+              },
+              "module": {
+                "const": "habits"
+              },
+              "budgetCost": {
+                "type": "integer",
+                "const": 10
+              },
+              "active": {
+                "type": "boolean"
+              },
+              "revision": {
+                "$ref": "#/components/schemas/Revision"
+              }
+            },
+            "required": [
+              "grantId",
+              "habitDayId",
+              "amount",
+              "dayKey",
+              "module",
+              "budgetCost",
+              "active",
+              "revision"
+            ],
+            "additionalProperties": false
           },
-          "habitDayId": {
-            "$ref": "#/components/schemas/Id"
-          },
-          "amount": {
-            "type": "integer",
-            "const": 10
-          },
-          "dayKey": {
-            "$ref": "#/components/schemas/Day"
-          },
-          "module": {
-            "const": "habits"
-          },
-          "budgetCost": {
-            "type": "integer",
-            "const": 10
-          },
-          "active": {
-            "type": "boolean"
-          },
-          "revision": {
-            "$ref": "#/components/schemas/Revision"
+          {
+            "type": "object",
+            "properties": {
+              "grantId": {
+                "$ref": "#/components/schemas/Id"
+              },
+              "sourceType": {
+                "const": "task_completion"
+              },
+              "sourceId": {
+                "$ref": "#/components/schemas/Id"
+              },
+              "amount": {
+                "type": "integer",
+                "enum": [
+                  5,
+                  8,
+                  12
+                ]
+              },
+              "dayKey": {
+                "$ref": "#/components/schemas/Day"
+              },
+              "module": {
+                "const": "tasks"
+              },
+              "budgetCost": {
+                "type": "integer",
+                "enum": [
+                  5,
+                  8,
+                  10,
+                  12,
+                  16,
+                  24
+                ]
+              },
+              "active": {
+                "type": "boolean"
+              },
+              "revision": {
+                "$ref": "#/components/schemas/Revision"
+              }
+            },
+            "required": [
+              "grantId",
+              "sourceType",
+              "sourceId",
+              "amount",
+              "dayKey",
+              "module",
+              "budgetCost",
+              "active",
+              "revision"
+            ],
+            "additionalProperties": false
           }
-        },
-        "required": [
-          "grantId",
-          "habitDayId",
-          "amount",
-          "dayKey",
-          "module",
-          "budgetCost",
-          "active",
-          "revision"
-        ],
-        "additionalProperties": false
+        ]
       },
       "XpDecision": {
         "oneOf": [
           {
             "type": "object",
             "properties": {
+              "sourceType": {
+                "const": "habit_log"
+              },
+              "sourceId": {
+                "$ref": "#/components/schemas/Id"
+              },
               "habitDayId": {
                 "$ref": "#/components/schemas/Id"
               },
@@ -1901,6 +2381,12 @@
           {
             "type": "object",
             "properties": {
+              "sourceType": {
+                "const": "habit_log"
+              },
+              "sourceId": {
+                "$ref": "#/components/schemas/Id"
+              },
               "habitDayId": {
                 "$ref": "#/components/schemas/Id"
               },
@@ -1916,6 +2402,62 @@
             },
             "required": [
               "habitDayId",
+              "outcome",
+              "grantId",
+              "revision"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "sourceType": {
+                "const": "task_completion"
+              },
+              "sourceId": {
+                "$ref": "#/components/schemas/Id"
+              },
+              "outcome": {
+                "const": "granted"
+              },
+              "grantId": {
+                "$ref": "#/components/schemas/Id"
+              },
+              "revision": {
+                "$ref": "#/components/schemas/Revision"
+              }
+            },
+            "required": [
+              "sourceType",
+              "sourceId",
+              "outcome",
+              "grantId",
+              "revision"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "sourceType": {
+                "const": "task_completion"
+              },
+              "sourceId": {
+                "$ref": "#/components/schemas/Id"
+              },
+              "outcome": {
+                "const": "limit_reached"
+              },
+              "grantId": {
+                "type": "null"
+              },
+              "revision": {
+                "$ref": "#/components/schemas/Revision"
+              }
+            },
+            "required": [
+              "sourceType",
+              "sourceId",
               "outcome",
               "grantId",
               "revision"
@@ -1964,7 +2506,11 @@
             "$ref": "#/components/schemas/Day"
           },
           "module": {
-            "const": "habits"
+            "type": "string",
+            "enum": [
+              "habits",
+              "tasks"
+            ]
           },
           "consumed": {
             "type": "integer",
@@ -1995,13 +2541,225 @@
         ],
         "additionalProperties": false
       },
+      "Task": {
+        "type": "object",
+        "properties": {
+          "taskId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "title": {
+            "$ref": "#/components/schemas/TaskTitle"
+          },
+          "notes": {
+            "$ref": "#/components/schemas/TaskNotes"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "todo",
+              "doing",
+              "done",
+              "canceled",
+              "skipped"
+            ]
+          },
+          "priority": {
+            "$ref": "#/components/schemas/Priority"
+          },
+          "dueDate": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Day"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "dueAt": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Instant"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "parentId": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Id"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "seriesId": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Id"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "seriesPosition": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 2147483647
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "generatedUntouched": {
+            "type": "boolean"
+          },
+          "reminderEnabled": {
+            "type": "boolean"
+          },
+          "tagIds": {
+            "$ref": "#/components/schemas/TagIds"
+          },
+          "completedAt": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Instant"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sortOrder": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000
+          },
+          "createdAt": {
+            "$ref": "#/components/schemas/Instant"
+          },
+          "updatedAt": {
+            "$ref": "#/components/schemas/Instant"
+          },
+          "deletedAt": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Instant"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "revision": {
+            "$ref": "#/components/schemas/Revision"
+          }
+        },
+        "required": [
+          "taskId",
+          "title",
+          "notes",
+          "status",
+          "priority",
+          "dueDate",
+          "dueAt",
+          "parentId",
+          "seriesId",
+          "seriesPosition",
+          "generatedUntouched",
+          "reminderEnabled",
+          "tagIds",
+          "completedAt",
+          "sortOrder",
+          "createdAt",
+          "updatedAt",
+          "deletedAt",
+          "revision"
+        ],
+        "additionalProperties": false,
+        "not": {
+          "properties": {
+            "dueDate": {
+              "type": "string"
+            },
+            "dueAt": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "dueDate",
+            "dueAt"
+          ]
+        }
+      },
+      "Tag": {
+        "type": "object",
+        "properties": {
+          "tagId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "name": {
+            "$ref": "#/components/schemas/TagName"
+          },
+          "colorToken": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "createdAt": {
+            "$ref": "#/components/schemas/Instant"
+          },
+          "updatedAt": {
+            "$ref": "#/components/schemas/Instant"
+          },
+          "deletedAt": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Instant"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "revision": {
+            "$ref": "#/components/schemas/Revision"
+          }
+        },
+        "required": [
+          "tagId",
+          "name",
+          "colorToken",
+          "createdAt",
+          "updatedAt",
+          "deletedAt",
+          "revision"
+        ],
+        "additionalProperties": false
+      },
       "Tombstone": {
         "type": "object",
         "properties": {
           "entityKind": {
             "type": "string",
             "enum": [
-              "habit"
+              "habit",
+              "task",
+              "tag"
             ]
           },
           "entityId": {
@@ -2128,6 +2886,38 @@
               },
               "value": {
                 "$ref": "#/components/schemas/XpBudget"
+              }
+            },
+            "required": [
+              "kind",
+              "value"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "task"
+              },
+              "value": {
+                "$ref": "#/components/schemas/Task"
+              }
+            },
+            "required": [
+              "kind",
+              "value"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "tag"
+              },
+              "value": {
+                "$ref": "#/components/schemas/Tag"
               }
             },
             "required": [
