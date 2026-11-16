@@ -43,3 +43,24 @@ cd api && ./gradlew check
 15/11/2026 (planejamento): `needs-info` porque limites de campo entravam em CHECKs imutáveis da V7 e o comportamento de builds antigos estava aberto.
 
 15/11/2026: lacunas resolvidas por Pedro (rodada 13 de `lacunas.md`, G113–G129 = Q193–Q209). Marcadores `[Lx]` substituídos pelas decisões. Limites de campo da V7 seguem Q201 (15/11/2026) (notas ≤ 5.000; etiqueta 1–40 única entre ativas por `title_key`; `colorToken`; ≤ 20 etiquetas por tarefa; ≤ 50 subtarefas por pai); builds antigos seguem Q206 (15/11/2026). Passa a `ready-for-agent`.
+
+## Resultado
+
+16/11/2026, branch `fatia06-issue01-fundacao`: commits `21dc748` (contrato), `6b9118a` (app/Drizzle 0001), `1d28cfd` (V7/API/specs).
+
+Concluída: não. Todo o escopo está implementado e os testes do escopo passam. Falta a confirmação de dois critérios, que dependem do `./gradlew check` completo e serializado (o coordenador roda depois do merge, por causa da carga da máquina): `RetentionLifecycleTests`/`RestoreTests` verdes sobre V7.
+
+Evidência:
+- `validate.py` do primeiro-marco: 71 schemas, 96 fixtures (57 positivas, 39 negativas), incluindo `dueDate`+`dueAt`, título 501, campo desconhecido e os negativos de cada comando novo. O `pwa-m1` foi regenerado e o `validate.py` dele passa. Ambiente: jsonschema 4.26.0, openapi-spec-validator 0.7.2, pglast 7.23 (a 7.10 não estava disponível no índice), Unicode 15.0.0.
+- App: `pnpm typecheck` e `pnpm lint` com exit 0. `test:domain`: 218 testes, 217 passam, 0 falhas, 1 ignorado (já existia). `test:components`: 51 testes, 50 passam; o único que falhou (`journey.test.tsx` "discard confirms only…") estourou o timeout de 5 s com load ~90 e passou isolado em 1,6 s.
+- API (JDK 21, só as classes do escopo): `TaskFoundationUnitTests` (2), `TasksIsolationTests` (4: RLS/dono/FK composta, CHECKs/triggers/XP/`sync_deleted_ids`, contrato + `validation_failed`, 426 de Q206), `TasksMigrationTests` (1: V6 para V7 com replay de recibo antigo) e `ModularityTests`, todos verdes em 2 min 14 s. O `./gradlew check` completo não foi rodado, a pedido do coordenador.
+
+Decisões de forma tomadas nesta issue, registradas em spec/00 §13.1 e spec/06 §8.2.1:
+- `tags.name_key`: coluna com índice único parcial, no padrão de `habits.title_key`, para Q201.
+- O prazo do patch é atômico: `dueDate` e `dueAt` vêm sempre juntos.
+- `status` no patch aceita só `todo`, `doing` e `canceled`.
+- A chave de `xpDecision` passa a ser `sourceId` nas decisões de tarefa.
+- `taskSeries` já entra no CHECK local.
+- `notes` é nula ou tem 1–5.000 pontos de código.
+
+Pendência operacional (Q206): o deploy da fatia precisa subir `app_compatibility.min_supported_version` e a versão do app.
