@@ -4,6 +4,7 @@ import {SafeAreaView} from 'react-native-safe-area-context';
 import {pt} from '../../i18n/pt-BR.ts';
 import {useTheme} from '../../theme/theme.tsx';
 import {Banner,Button,Card,Sheet,Touch,Type} from '../../ui/primitives.tsx';
+import {TestEnvironmentBanner} from '../../ui/TestEnvironmentBanner.tsx';
 import type {Journey,JourneyState} from '../journey/journey.ts';
 import {itemStatus} from '../journey/sync-state.tsx';
 import {habitGlyph} from './catalog.ts';
@@ -27,7 +28,7 @@ export function HabitManagement({journey,state,footer,notice,create,edit}:{journ
     <Button compact secondary displayLabel={pt.down} label={pt.moveLabel(habit.title,1)} disabled={!state.writable||index===habits.length-1} onPress={()=>journey.move(habit.habitId,1)} style={{width:t.metrics.touch,paddingHorizontal:t.space.none,borderWidth:t.metrics.border}}/>
    </View></View>;
  };
- return <SafeAreaView style={{flex:1,backgroundColor:t.bg.base}}><View style={{flex:1,width:t.metrics.full,maxWidth:t.metrics.contentMaxWidth,alignSelf:'center',paddingHorizontal:t.space.briefing,paddingTop:t.space.controlGap,paddingBottom:t.space.form,gap:t.space.inputInset}}>{notice}<View style={{flexDirection:'row',alignItems:'center',gap:t.space.controlGap,paddingTop:t.space.micro,paddingHorizontal:t.space.tiny}}><Type size="title" semibold header style={{flex:1}}>{pt.habits}</Type><Button compact textSize="label" label={pt.newHabit} displayLabel={pt.newShort} disabled={!state.writable} onPress={create} style={{paddingHorizontal:t.space.inputInset}}/></View>
+ return <SafeAreaView style={{flex:1,backgroundColor:t.bg.base}}><TestEnvironmentBanner/><View style={{flex:1,width:t.metrics.full,maxWidth:t.metrics.contentMaxWidth,alignSelf:'center',paddingHorizontal:t.space.briefing,paddingTop:t.space.controlGap,paddingBottom:t.space.form,gap:t.space.inputInset}}>{notice}<View style={{flexDirection:'row',alignItems:'center',gap:t.space.controlGap,paddingTop:t.space.micro,paddingHorizontal:t.space.tiny}}><Type size="title" semibold header style={{flex:1}}>{pt.habits}</Type><Button compact textSize="label" label={pt.newHabit} displayLabel={pt.newShort} disabled={!state.writable} onPress={create} style={{paddingHorizontal:t.space.inputInset}}/></View>
   {state.error&&<Banner message={state.error} error/>}
   {habits.length?<Card decorated={false} style={{flexShrink:1,paddingVertical:t.space.tiny,paddingHorizontal:t.space.inputInset,gap:t.space.none}}><FlatList data={habits} keyExtractor={habit=>habit.habitId} renderItem={render} extraData={state} style={{flexGrow:0}} contentContainerStyle={{flexGrow:0}}/></Card>:<View style={{paddingVertical:t.space.form,paddingHorizontal:t.space.micro,gap:t.space.controlGap}}><Type size="tile" semibold header>{pt.emptyManagement}</Type><Type size="context" tone="secondary">{pt.managementHelp}</Type></View>}
  </View>{footer}</SafeAreaView>;
