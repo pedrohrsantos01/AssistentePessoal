@@ -13,6 +13,8 @@ import {useNavigation,type Surface} from './navigation.ts';
 import type {Journey,JourneyState,HabitDraft} from './journey.ts';
 import checkIcon from '../../../assets/icons/check.png';
 import {DialogFocusScope} from '../../ui/dialog-focus.tsx';
+import {openBrowserAsync} from 'expo-web-browser';
+import {legalPageUrl,productOrigin} from '../../core/legal/legal-pages.ts';
 import {DeleteConfirmation,HabitManagement} from '../habits/management.tsx';
 import {SyncPill,SyncPanel,InitialCopy,itemStatus} from './sync-state.tsx';
 import {SessionNotice,OpeningFailure} from './session-state.tsx';
@@ -114,10 +116,16 @@ function Dashboard({state,journey,surface}:{state:JourneyState;journey:Journey;s
   {state.error&&<Banner message={state.error} error/>}
  </Page>;
 }
+function LegalLinks() {
+ const [failed,setFailed]=useState(false),origin=productOrigin();
+ const links=([['privacidade',pt.openPrivacyPolicy],['termos',pt.openTerms]] as const).map(([page,label])=>[legalPageUrl(origin,page),label] as const).filter((link):link is readonly [string,string]=>link[0]!==null);
+ if(!links.length)return null;
+ return <>{links.map(([url,label])=><Button key={url} secondary label={label} onPress={()=>{setFailed(false);openBrowserAsync(url).catch(()=>setFailed(true));}}/>)}{failed&&<Banner message={pt.legalOpenFailure} error/>}</>;
+}
 function Sheets({journey}:{journey:Journey}) {
  const nav=useNavigation(),open=nav.privacy||nav.logout;
  return <Sheet visible={open} onClose={()=>{nav.setPrivacy(false);nav.setLogout(false);}} label={nav.privacy?pt.privacyTitle:pt.logoutTitle}><Type tone="secondary">{nav.privacy?pt.privacyBody:pt.logoutBody}</Type>
-  {nav.privacy?<Button label={pt.close} onPress={()=>nav.setPrivacy(false)}/>:<><Button label={pt.logout} onPress={()=>{nav.setLogout(false);void journey.logout();}}/><Button label={pt.cancel} secondary onPress={()=>nav.setLogout(false)}/></>}
+  {nav.privacy?<><LegalLinks/><Button label={pt.close} onPress={()=>nav.setPrivacy(false)}/></>:<><Button label={pt.logout} onPress={()=>{nav.setLogout(false);void journey.logout();}}/><Button label={pt.cancel} secondary onPress={()=>nav.setLogout(false)}/></>}
  </Sheet>;
 }
 
