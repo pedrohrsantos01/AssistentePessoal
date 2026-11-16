@@ -174,9 +174,7 @@ class TasksRuntimeTests {
         Instant early=Instant.parse("2026-11-16T05:00:00Z");
         assertThat(error(push(client,client.op(Json.id(),T0,complete(task,early,"2026-11-16"))))).isEqualTo("day_invalid");
         assertThat(status(push(client,client.op(Json.id(),T0,complete(task,early,"2026-11-15"))))).isEqualTo("accepted");
-        // Subtasks and tags arrive with issue 04.
-        String sub=create(Json.id(),"none",T0).replace("\"parentId\":null","\"parentId\":\""+task+"\"");
-        assertThat(error(push(client,client.op(Json.id(),T0,sub)))).isEqualTo("validation_failed");
+        // Subtask rules are covered by TasksEditingTests (issue 04); an unknown tag is inaccessible.
         String tagged=create(Json.id(),"none",T0).replace("\"tagIds\":[]","\"tagIds\":[\""+Json.id()+"\"]");
         assertThat(error(push(client,client.op(Json.id(),T0,tagged)))).isEqualTo("resource_inaccessible");
         // A reused id is a definitive conflict, never an overwrite.
