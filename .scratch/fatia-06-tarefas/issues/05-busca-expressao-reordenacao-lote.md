@@ -38,3 +38,23 @@ cd api && ./gradlew check
 Sem mudança de API prevista (usa `task.patch` da 04). Se a 04 ainda não tiver mergeado `task.patch` no servidor, testar o lote só no app e completar a convergência após o rebase.
 
 15/11/2026: lacunas resolvidas por Pedro (rodada 13 de `lacunas.md`, G113–G129 = Q193–Q209). Marcadores `[Lx]` substituídos pelas decisões. Continua `ready-for-agent`.
+
+## Resultado
+
+16/11/2026, branch `fatia06-issue05` (base `feat/fatia-06-tarefas`), commits `929149d` (núcleo local + domínio) e `9baf357` (telas).
+
+Entregue:
+
+- **Índice de busca (Q204).** Migration Drizzle `0002_task_search.sql`: `task_search_documents` + tabela FTS5 `task_search` com tokenizer `trigram`, de conteúdo externo, mantida por gatilhos. O `expo-sqlite` 57 compila com `SQLITE_ENABLE_FTS5`. O `AccountStore` atualiza o índice na mesma transação da projeção e só renormaliza tarefas cujo conteúdo mudou. A busca cobre título, notas e nomes de etiquetas de toda tarefa não excluída. Subtarefas aparecem sob o pai. Consultas com menos de 3 pontos de código usam `LIKE` sobre o mesmo texto normalizado. spec/00 §13.7 foi atualizado.
+- **Expressão (REQ-TAR-008a).** `TaskTitle` mostra `= 269,70` ao lado do título intacto, na lista, no card e no rótulo acessível. A issue 04 pode reutilizá-lo na edição. O ESLint passou a recusar `no-eval`, `no-implied-eval` e `no-new-func`, e um teste varre `src/`.
+- **Ordem manual (Q207).** `domain/reorder.ts` recusa movimentos fora do slot de mesma prioridade e mesmo instante (ou ambos sem hora). Q144 não afeta quais tarefas compartilham um slot. A alça usa Gesture Handler e Reanimated e tem ações acessíveis "Mover para cima/baixo". A recusa vibra por 12 ms com o `Vibration` do RN: não foi adicionada nenhuma dependência de haptics. As posições são persistidas por `task.patch {sortOrder}` num `enqueueBatch`.
+- **Lote (Q199).** `domain/reschedule.ts`: data → hoje; hora → mesmo horário local hoje, inclusive em DST. Gera um `enqueueBatch` com N `task.patch`. O `enqueueBatch` agora reconstrói a projeção uma única vez. `applyTaskPatch` local limpa `generated_untouched`.
+- **Lista.** `SectionList` virtualizada.
+
+Verificação: `typecheck` e `lint` limpos. `test:domain`: 284 testes, 281 passam, 0 falham, 1 ignorado e 2 todo. `test:components`: 66/66. Desempenho com 5.000 tarefas: a pior consulta levou 54 ms (limite de 200 ms) e a atualização incremental, 180 ms. Lote de 500 atrasadas: cerca de 0,7 s. A API não mudou, então o gradle não foi rodado.
+
+Pendente / para o revisor:
+
+- A convergência do `sort_order` e do lote no segundo cliente depende do `task.patch` no servidor (issue 04). O teste foi feito só no app.
+- A ordem dos resultados de busca é uma escolha de apresentação: abertas primeiro, depois por título. Tocar num resultado só alterna `todo`↔`done` se a tarefa estiver na lista ou na aba de 30 dias. Nos outros casos, o resultado fica somente leitura.
+- O arrasto não foi verificado no emulador (fica para a issue 09).
