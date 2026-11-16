@@ -74,6 +74,10 @@ class ProxyTlsTests {
             .withCommand("node","-e","console.log('fixture_ready');setInterval(()=>{},1000)")
             .waitingFor(Wait.forLogMessage(".*fixture_ready.*\\n",1));
     }
+    private static GenericContainer<?> started(GenericContainer<?> container) {container.start();return container;}
+    private static String address(GenericContainer<?> container) {
+        return container.getContainerInfo().getNetworkSettings().getNetworks().values().iterator().next().getIpAddress();
+    }
     private JsonNode request(GenericContainer<?> client,JsonNode options) throws Exception {
         var result=client.execInContainer("node","/fixture/client.mjs",options.toString());
         assertThat(result.getExitCode()).as(result.getStderr()).isZero();return Json.read(result.getStdout());
@@ -104,9 +108,11 @@ class ProxyTlsTests {
                     edge.start();
                     String peer=edge.getContainerInfo().getNetworkSettings().getNetworks().values().iterator().next().getIpAddress();
                     docker(root,logs.resolve("proxy-network.log"),"network","connect","--alias","api.example.test",front.getId(),edge.getContainerId());
-                    try(var api=api(image,backend,peer,Map.of("RITMO_RECOVERY_QUARANTINE","false","RITMO_REQUIRE_WAL","false"));
-                        var a=client(front,fixture);var b=client(front,fixture);var direct=client(backend,fixture)) {
-                        api.start();a.start();b.start();direct.start();
+                    try(var a=started(client(front,fixture));var b=started(client(front,fixture));var direct=started(client(backend,fixture));
+                        // Q210: client a plays the Cloudflare edge; b is any other Internet client.
+                        var api=api(image,backend,peer,Map.of("RITMO_RECOVERY_QUARANTINE","false","RITMO_REQUIRE_WAL","false",
+                            "RITMO_CLOUDFLARE_RANGES",address(a)+"/32"))) {
+                        api.start();
                         assertThat(api.getContainerInfo().getHostConfig().getPortBindings().getBindings()).isNullOrEmpty();
                         assertThat(db.getContainerInfo().getHostConfig().getPortBindings().getBindings()).isNullOrEmpty();
                         assertThat(request(a,Json.object().put("scheme","http").put("hostname","ritmo-api").put("port",8080)).path("error").asString()).isEqualTo("ENOTFOUND");
@@ -137,6 +143,12 @@ class ProxyTlsTests {
                         assertThat(request(direct,privateOptions).path("status").asInt()).isEqualTo(429);
                         status(request(b,Json.object()),401);
                         status(request(b,Json.object().put("get",true).put("path","/api/v1/sync/pull")),401);
+                        // Edge a already spent its own budget: a fresh 401 proves CF-Connecting-IP names the client.
+                        var viaEdge=Json.object().set("headers",Json.object().put("CF-Connecting-IP","203.0.113.70"));
+                        status(request(a,viaEdge),401);status(request(a,viaEdge),401);status(request(a,viaEdge),429);
+                        // Spoofing: b is outside the ranges, so each forged value still spends b's budget.
+                        status(request(b,Json.object().set("headers",Json.object().put("CF-Connecting-IP","203.0.113.71"))),401);
+                        status(request(b,Json.object().set("headers",Json.object().put("CF-Connecting-IP","203.0.113.72"))),429);
                     }
                     try(var quarantined=api(image,backend,peer,Map.of());var c=client(front,fixture)) {
                         c.start();var unavailable=request(c,Json.object());
@@ -148,14 +160,16 @@ class ProxyTlsTests {
                 }
                 for(var invalid:List.of(Map.of("SERVER_TOMCAT_REMOTEIP_REMOTE_IP_HEADER","X-Forwarded-For"),
                         Map.of("SERVER_TOMCAT_REMOTEIP_PROTOCOL_HEADER","X-Forwarded-Proto"),Map.of("RITMO_TRUSTED_PROXY_PEERS","172.16.0.0/12"),
-                        Map.of("RITMO_TRUSTED_PROXY_PEERS","proxy.example.test"),Map.of("SERVER_FORWARD_HEADERS_STRATEGY","native"))) {
+                        Map.of("RITMO_TRUSTED_PROXY_PEERS","proxy.example.test"),Map.of("SERVER_FORWARD_HEADERS_STRATEGY","native"),
+                        Map.of("RITMO_CLOUDFLARE_RANGES","173.245.48.0/33"),Map.of("RITMO_CLOUDFLARE_RANGES","cloudflare.example.test/20"))) {
                     try(var api=api(image,backend,"",invalid)) {
-                        String marker=invalid.containsKey("RITMO_TRUSTED_PROXY_PEERS")?"invalid_trusted_proxy_peer":"generic_forwarding_forbidden";
+                        String marker=invalid.containsKey("RITMO_TRUSTED_PROXY_PEERS")?"invalid_trusted_proxy_peer"
+                            :invalid.containsKey("RITMO_CLOUDFLARE_RANGES")?"invalid_cloudflare_range":"generic_forwarding_forbidden";
                         var refusal=new java.util.concurrent.CompletableFuture<Boolean>();
                         api.withLogConsumer(frame->{if(frame.getUtf8String().contains(marker)) refusal.complete(true);});
                         api.waitingFor(Wait.forLogMessage(".*Started RitmoApplication.*\\n",1).withStartupTimeout(Duration.ofSeconds(20)));
                         assertThatThrownBy(api::start).isInstanceOf(org.testcontainers.containers.ContainerLaunchException.class);
-                        assertThat(refusal.get(5,TimeUnit.SECONDS)).isTrue();
+                        assertThat(refusal.get(5,TimeUnit.SECONDS)).as(invalid.toString()).isTrue();
                     }
                 }
             }
