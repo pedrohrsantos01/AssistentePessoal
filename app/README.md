@@ -75,7 +75,7 @@ O roteiro usa controles do produto, SQLite/SecureStore/HTTP reais e uma API desc
 
 ## Jornada visível de tarefas — issue 09 da fatia 6
 
-`test/integration/android-tasks.test.ts` percorre as tarefas no emulador com a API descartável de `RuntimeTests.androidProductTasksJourneyWorksOfflineAndConverges`. Ela é opt-in e só roda com `RITMO_ANDROID_JOURNEY_SERIAL`. Os screenshots para a Q99 vão para `docs/design/evidencias/2026-11-20/tarefas-android`, a menos que `-EvidenceDirectory` indique outra pasta. Rode antes das 22:00 UTC: a tarefa com hora vence hoje às 23:00 UTC.
+`test/integration/android-tasks.test.ts` percorre as tarefas no emulador com a API descartável de `RuntimeTests.androidProductTasksJourneyWorksOfflineAndConverges`. Ela é opt-in e só roda com `RITMO_ANDROID_JOURNEY_SERIAL`. Os screenshots para a Q99 vão para `docs/design/evidencias/2026-11-20/tarefas-android`, a menos que `-EvidenceDirectory` indique outra pasta.
 
 ```powershell
 .\scripts\verify-android-journey.ps1 -Suite tasks -FreshTestInstall

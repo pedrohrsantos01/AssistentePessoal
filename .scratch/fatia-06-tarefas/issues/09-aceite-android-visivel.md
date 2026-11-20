@@ -80,4 +80,4 @@ Cenários, em ordem:
 
 São 35 screenshots, mais `native-targets.json`.
 
-Verificado sem emulador: `pnpm typecheck`, `pnpm lint`, `./gradlew compileTestJava` (JDK 21) e a suíte marcada como `skipped` sem a variável. Limites conhecidos: o TalkBack não é exercitado, só os alvos medidos. O arrasto usa `input swipe` sobre a alça.
+Verificado sem emulador: `pnpm typecheck`, `pnpm lint`, `./gradlew compileTestJava` (JDK 21) e a suíte marcada como `skipped` sem a variável. Limites conhecidos: o TalkBack não é exercitado, só os alvos medidos. A tarefa com hora vence às agora + 1 h, limitada ao fim do dia civil; com menos de 45 min de margem, só o cenário de ordem com hora (Q224) é pulado, com registro no log. O arrasto usa `input swipe` sobre a alça.

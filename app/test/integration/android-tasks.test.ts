@@ -87,8 +87,6 @@ test('visible Android tasks journey: Briefing in two taps offline, groups, searc
  {skip:!serial,timeout:1800000},async()=>{
  assert.ok(origin&&/^http:\/\/127[.]0[.]0[.]1:[0-9]+$/.test(origin));assert.match(serial!,/^emulator-[0-9]+$/);assert.equal(adb('shell','getprop','ro.kernel.qemu'),'1');
  assert.equal(adb('reverse','--list').includes(devicePort),false,'reserved test port already owned');
- // The "with time" fixture is due today at 23:00 UTC; after 22:00 UTC it could become overdue during the run.
- assert.ok(new Date().getUTCHours()<22,'run_before_22h_utc_so_today_23h_stays_in_today');
  const density=Number(adb('shell','wm','density').match(/(?:Override|Physical) density: ([0-9]+)/g)!.at(-1)!.split(':').pop()!.trim())/160;
  const targets:{label:string;widthPixels:number;heightPixels:number;density:number;scale:string}[]=[];let scale='100%';
  // Android exposes integer pixel rectangles; floor is the native lower rounding bound.
@@ -153,16 +151,23 @@ test('visible Android tasks journey: Briefing in two taps offline, groups, searc
 
   // 3. Groups (Q223) and order (Q224), seeded by the independent client.
   seed('Atrasada',onDate(civilPlus(civil,-1)));
-  seed('Sem horario',onDate(civil),{sortOrder:0});seed('Com horario',{dueDate:null,dueAt:civil+'T23:00:00.000Z'});seed('Prioridade alta',onDate(civil),{priority:'high'});
+  // Q224 "with time" fixture: due now + 1 h in the profile zone (UTC, set in onboarding), capped at the end of the civil day.
+  // Without 45 min of margin before midnight it could turn overdue mid-run, so only that scenario is skipped.
+  assert.equal(time.timezone,'UTC');
+  const timedAt=Math.min(Date.now()+3600000,Date.parse(civil+'T23:59:00.000Z')),timed=timedAt-Date.now()>=45*60000;
+  if(timed) seed('Com horario',{dueDate:null,dueAt:new Date(timedAt).toISOString()});
+  else console.log(JSON.stringify({phase:'timed_order_q224',skipped:true,reason:'less_than_45_minutes_before_civil_midnight'}));
+  const todayBase=timed?3:2,todayOrder=[row('Prioridade alta'),...(timed?[row('Com horario')]:[]),row('Sem horario')];
+  seed('Sem horario',onDate(civil),{sortOrder:0});seed('Prioridade alta',onDate(civil),{priority:'high'});
   seed('Amanha tarefa',onDate(civilPlus(civil,1)));seed('Semana tarefa',onDate(civilPlus(civil,3)));seed('Distante',onDate(civilPlus(civil,10)));
   // Quick creation uses sortOrder 0, so these start at 1 and "Comprar pao"/"Ligar banco" stay adjacent.
   seed('Comprar pao',noDate,{sortOrder:1});seed('Ligar banco',noDate,{sortOrder:2});seed('Revisão do orçamento',noDate,{sortOrder:3,notes:'Conferir o café'});
   await syncOther();launch();await synced();await tap(pt.tasks);await find(row('Atrasada'));capture('07-lista-grupos-atrasadas');
   const groupLabels=Object.values(pt.taskGroups);
   assert.deepEqual(await scan(label=>groupLabels.some(group=>label.startsWith(group+', '))),[
-   pt.groupCount(pt.taskGroups.overdue,1),pt.groupCount(pt.taskGroups.today,3),pt.groupCount(pt.taskGroups.tomorrow,1),
+   pt.groupCount(pt.taskGroups.overdue,1),pt.groupCount(pt.taskGroups.today,todayBase),pt.groupCount(pt.taskGroups.tomorrow,1),
    pt.groupCount(pt.taskGroups.nextDays,1),pt.groupCount(pt.taskGroups.later,1),pt.groupCount(pt.taskGroups.noDate,3)]);
-  assert.deepEqual(await scan(label=>[row('Prioridade alta'),row('Com horario'),row('Sem horario')].includes(label)),[row('Prioridade alta'),row('Com horario'),row('Sem horario')]);
+  assert.deepEqual(await scan(label=>todayOrder.includes(label)),todayOrder);
   await find(pt.groupCount(pt.taskGroups.later,1),true);capture('08-lista-grupos-mais-tarde');top();report('groups_and_order');
 
   // 4. REQ-TAR-009: search ignores accents and covers notes.
@@ -212,7 +217,7 @@ test('visible Android tasks journey: Briefing in two taps offline, groups, searc
   // 10. REQ-TAR-005: a daily series due today; completing generates tomorrow's successor.
   await fill(pt.taskTitle,'Regar plantas');await tap(pt.saveTask);await tap(pt.editTaskLabel('Regar plantas'),true);
   await tap(pt.deadlineToday,true);await tap(pt.recurrenceKinds.daily,true);await find(pt.recurrenceEnd,true);capture('23-editor-repeticao');await assertTarget(pt.recurrenceKinds.daily);
-  await tap(pt.saveTaskChanges,true);await find(pt.groupCount(pt.taskGroups.today,4),true);top();
+  await tap(pt.saveTaskChanges,true);await find(pt.groupCount(pt.taskGroups.today,todayBase+1),true);top();
   await tap(row('Regar plantas'),true);await find(pt.groupCount(pt.taskGroups.tomorrow,2),true);await find(row('Regar plantas'),true);capture('24-recorrente-sucessora');
   await tap(pt.briefing);await find(pt.totalXp(18),true);await tap(pt.tasks);report('series_successor');
   // Q106: deleting an occurrence offers "Pular esta" / "Excluir a série"; the series dialog is cancelled.
@@ -223,7 +228,7 @@ test('visible Android tasks journey: Briefing in two taps offline, groups, searc
   await find(row('Regar plantas'),true);await find(pt.groupCount(pt.taskGroups.tomorrow,2),true);top();report('skip_undone');
   // REQ-TAR-005b: reopening the completed occurrence withdraws the untouched successor; completing again restores it.
   await tap(pt.showDoneTasks,true);await tap(row('Regar plantas',true),true);await tap(pt.back);
-  await find(pt.groupCount(pt.taskGroups.tomorrow,1),true);await find(pt.groupCount(pt.taskGroups.today,4),true);top();
+  await find(pt.groupCount(pt.taskGroups.tomorrow,1),true);await find(pt.groupCount(pt.taskGroups.today,todayBase+1),true);top();
   await tap(row('Regar plantas'),true);await find(pt.groupCount(pt.taskGroups.tomorrow,2),true);top();report('undo_with_untouched_successor');
   // Q242: "Esta e as próximas" edits the successor; reopening the previous occurrence is then refused.
   await tap(pt.editTaskLabel('Regar plantas'),true);await tap(pt.taskPriorities.high,true);await tap(pt.saveTaskChanges,true);
