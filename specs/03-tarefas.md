@@ -32,13 +32,13 @@ Campos: título, notas, status, prioridade, prazo (data + hora opcional), lembre
 
 ### REQ-TAR-003 — Listagem e agrupamento
 **Critérios de aceite**
-- Grupos padrão: Atrasadas, Hoje, Amanhã, Próximos 7 dias, Sem data
+- Grupos padrão: Atrasadas, Hoje, Amanhã, Próximos 7 dias, Sem data. Q223 (16/11/2026): a ordem é Atrasadas, Hoje, Amanhã, Próximos 7 dias (hoje+2 … hoje+7), Mais tarde (> hoje+7), Sem data
 - Os grupos usam a data civil no fuso do perfil e mudam à meia-noite local; não esperam a virada do dia lógico de hábitos/XP (R4-Q18)
 - "Atrasadas" aparece **primeiro** e com destaque, mas sem cor de alarme agressiva
 - Concluídas saem da lista principal e ficam em aba própria dos últimos 30 dias
 - Q202 (15/11/2026): tarefa `canceled` sai da lista principal e aparece na aba Concluídas com o rótulo "Cancelada" pelos mesmos 30 dias
-- Ordenação dentro do grupo: prioridade, depois horário, depois `sort_order` manual
-- Reordenação por arrastar persiste em `sort_order`. Q207 (15/11/2026): arrastar só entre tarefas do mesmo grupo, mesma prioridade e mesmo horário; fora disso o arrasto é recusado com háptico leve
+- Ordenação dentro do grupo: prioridade, depois horário, depois `sort_order` manual. Q224 (16/11/2026): na mesma prioridade, tarefas com hora vêm primeiro, pelo instante; as sem hora vêm depois, por `sort_order`
+- Reordenação por arrastar persiste em `sort_order`. Q207 (15/11/2026): arrastar só entre tarefas do mesmo grupo, mesma prioridade e mesmo horário; fora disso o arrasto é recusado com háptico leve. Q234 (16/11/2026): com filtro por etiqueta ativo, o arrastar fica desligado. Q236 (16/11/2026): tarefa na janela de desfazer de 5 s fica fora da busca, do arrastar e do lote
 
 ### REQ-TAR-004 — Conclusão
 **Critérios de aceite**
@@ -65,9 +65,12 @@ Q208 (15/11/2026): `BYDAY` só com `WEEKLY` e sem ordinais (`2TU`, `-1FR` são r
 - Q104 (15/11/2026): a sucessora herda título, notas, prioridade, etiquetas, hora do prazo e subtarefas (reabertas). Mudanças feitas com "só esta" numa ocorrência não se propagam para as sucessoras. Q193 (15/11/2026): a herança vem dos campos-modelo de `task_series` (título, notas, prioridade, etiquetas, hora do prazo, subtarefas-modelo); "esta e as próximas" atualiza o modelo, "só esta" só a ocorrência
 - Q194 (15/11/2026): `task.complete` leva o `successorTaskId` e os IDs das subtarefas copiadas, gerados no cliente, para projetar a sucessora offline. Se outro aparelho já gerou a mesma posição, a conclusão é `reconciled`: a sucessora local é trocada pela canônica e operações pendentes sobre o ID local viram rejeição recuperável (REQ-SYN-017)
 - Q105 (15/11/2026): recorrência criada em tarefa sem prazo ancora em hoje (só data); a âncora é editável no formulário
+- Q222 (16/11/2026): âncora que não casa com a regra não é erro: a posição 1 é a primeira data ≥ âncora que casa com a regra, e o prazo da ocorrência aberta passa a ser essa data (mesma hora local, se houver). A série guarda essa data como âncora. Regra sem nenhuma data a partir da âncora (`UNTIL` antes da primeira) é `validation_failed`
 - Editar uma ocorrência pergunta: "só esta" ou "esta e as próximas". Q103 (15/11/2026): "só esta" altera apenas a ocorrência aberta. "Esta e as próximas" **divide a série**: a série antiga é encerrada antes da posição atual; uma nova série começa nessa ocorrência com a regra editada e o `COUNT` restante
 - Q106 (15/11/2026): excluir uma ocorrência recorrente oferece duas opções: **"Pular esta"** consome a posição sem XP e gera a próxima; **"Excluir a série"** encerra a série
 - Q177 (15/11/2026): a ocorrência pulada fica com `status = skipped` e a posição preservada; não conta como concluída, não aparece em "Concluídas" e não gera XP
+- Q238 (16/11/2026): "Pular esta" tem desfazer de 5 s como a exclusão (Q98): a ocorrência fica oculta só no aparelho e nada entra na fila; ao fim da janela enfileira `task.skipOccurrence` com o instante do toque
+- Q237 (16/11/2026): cancelar a ocorrência aberta de uma série gera a próxima, como "pular esta". Reabrir uma ocorrência `done` ou `canceled` (para `todo`/`doing`, por `task.uncomplete` ou `task.patch`) segue REQ-TAR-005b: retira a sucessora intocada ou é recusado com `successor_in_use`; a série nunca fica com duas ocorrências abertas (correção de 20/11/2026, issue 10)
 - Excluir a série exige confirmação explícita e informa quantas ocorrências concluídas serão preservadas no histórico
 - Ocorrência não concluída **não** acumula: se o usuário some por 10 dias numa tarefa diária, ele volta e encontra **uma** ocorrência atrasada, não dez
 - `FREQ=MONTHLY;BYMONTHDAY=31` em fevereiro cai no **último dia do mês**, nunca pula o mês
@@ -112,7 +115,7 @@ Expressão entre `=` no título é avaliada e o resultado exibido ao lado: "comp
 - Suporta `+ - * / ( )`, vírgula ou ponto como decimal
 - Expressão inválida não quebra nada: mostra o texto como está, sem erro
 - Avaliação é **local e sem `eval`** — parser restrito, porque título de tarefa é entrada do usuário
-- Q200 (15/11/2026): a expressão vai do primeiro `=` até o próximo `=` ou o fim do título; só a primeira é avaliada. `.` e `,` são separadores decimais (um por número), sem separador de milhar. Divisão por zero = inválida. Resultado em pt-BR: inteiro sem casas, não inteiro com 2 casas ("269,70")
+- Q200 (15/11/2026): a expressão vai do primeiro `=` até o próximo `=` ou o fim do título; só a primeira é avaliada. `.` e `,` são separadores decimais (um por número), sem separador de milhar. Divisão por zero = inválida. Resultado em pt-BR: inteiro sem casas, não inteiro com 2 casas ("269,70"). Q225 (16/11/2026): o resultado também não tem separador de milhar ("12500", "1234567,89")
 
 ### REQ-TAR-008 — Etiquetas
 Criar, renomear, cor, filtrar por uma etiqueta. Excluir etiqueta remove a associação, nunca as tarefas.
@@ -136,6 +139,8 @@ Busca por título e notas, com resultado em ≤ 200 ms sobre 5.000 tarefas (índ
 
 Q204 (15/11/2026): a busca cobre todas as tarefas não excluídas, inclusive concluídas de qualquer idade, canceladas, puladas e subtarefas (exibidas com o pai). O índice local de texto normalizado usa FTS5 se o `expo-sqlite` empacotado suportar; é representação somente local (spec/00 §13.7).
 
+Q231 (16/11/2026): resultados com as abertas primeiro, depois concluídas, canceladas e puladas; ordem alfabética dentro de cada bloco. Q232 (16/11/2026): resultado fora da lista e da aba de 30 dias abre só para leitura. Q233 (16/11/2026): com texto na busca, o filtro por etiqueta fica oculto e volta ao limpar.
+
 ### REQ-TAR-010 — Lembretes locais
 Mesmas regras gerais do REQ-HAB-008 (orçamento global de 64 pendentes, reagendamento ao abrir o app, ação rápida de concluir pela notificação sujeita à spike REQ-HAB-008b).
 
@@ -154,7 +159,7 @@ Mesmas regras gerais do REQ-HAB-008 (orçamento global de 64 pendentes, reagenda
 | Carregando | skeleton de 3 linhas |
 | Vazio total | ilustração + "criar primeira tarefa" |
 | Tudo concluído hoje | mensagem de conclusão do dia — este é o momento de reforço positivo, use-o. Q209 (15/11/2026): vale quando não há tarefa aberta em Atrasadas e Hoje e pelo menos uma foi concluída hoje (data civil do perfil); sem conclusão hoje e sem tarefas, vale "Vazio total" ou a lista dos próximos grupos |
-| Muitas atrasadas (>20) | oferecer ação em lote "reagendar todas para hoje". Q199 (15/11/2026): prazo só com data → hoje; prazo com hora → mesmo horário hoje; em ocorrência recorrente conta como "só esta" e intervenção do usuário (limpa `generated_untouched`) |
+| Muitas atrasadas (>20) | oferecer ação em lote "reagendar todas para hoje". Q199 (15/11/2026): prazo só com data → hoje; prazo com hora → mesmo horário hoje; em ocorrência recorrente conta como "só esta" e intervenção do usuário (limpa `generated_untouched`). Q235 (16/11/2026): com filtro ativo, reagenda só as atrasadas visíveis ("reagendar estas N"); sem filtro, todas |
 
 Q99 (15/11/2026): as telas de Tarefas (lista, edição, concluídas e ação em lote) são compostas com os componentes Ritmo-App existentes (spec/11), sem definição visual nova. A aprovação é por screenshot do emulador antes do merge da fatia.
 
