@@ -138,10 +138,14 @@ public class Gamification {
     }
     public List<Entity> projections(String user) {
         var result=new ArrayList<Entity>();
+        // Issue 11 / Q196: task grants carry the anchor of their 24 h window, so the app reverts exactly like the server.
+        // Read through to_jsonb so that this projection also runs on a pre-V7.1 schema (migration replay tests).
         db.rows("""
             select jsonb_build_object('grantId',id,'sourceType',source_type,'sourceId',source_id,'amount',amount,'dayKey',day_key,'module',module,
             'budgetCost',budget_cost,'active',active,'revision',revision::text)
-            || case when source_type='habit_log' then jsonb_build_object('habitDayId',source_id) else '{}'::jsonb end from xp_events where user_id=?::uuid
+            || case when source_type='habit_log' then jsonb_build_object('habitDayId',source_id)
+            else jsonb_build_object('anchorAt',to_char((to_jsonb(x)->>'anchor_at')::timestamptz at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')) end
+            from xp_events x where user_id=?::uuid
             """,user).forEach(v->result.add(new Entity("xpGrant",v)));
         db.rows("""
             select jsonb_build_object('sourceType',source_type,'sourceId',source_id,'outcome',outcome,'grantId',xp_event_id,'revision',revision::text)

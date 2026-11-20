@@ -3447,6 +3447,40 @@
     }
   },
   {
+    "name": "task-grant-anchor",
+    "schema": "XpGrant",
+    "valid": true,
+    "value": {
+      "grantId": "01996300-0000-7000-8000-000000000044",
+      "sourceType": "task_completion",
+      "sourceId": "01996300-0000-7000-8000-000000000040",
+      "amount": 12,
+      "dayKey": "2026-09-25",
+      "module": "tasks",
+      "budgetCost": 24,
+      "active": true,
+      "revision": "5",
+      "anchorAt": "2026-09-25T13:00:00Z"
+    }
+  },
+  {
+    "name": "reject-task-grant-anchor-date",
+    "schema": "XpGrant",
+    "valid": false,
+    "value": {
+      "grantId": "01996300-0000-7000-8000-000000000044",
+      "sourceType": "task_completion",
+      "sourceId": "01996300-0000-7000-8000-000000000040",
+      "amount": 12,
+      "dayKey": "2026-09-25",
+      "module": "tasks",
+      "budgetCost": 24,
+      "active": true,
+      "revision": "5",
+      "anchorAt": "2026-09-25"
+    }
+  },
+  {
     "name": "reject-task-grant-habit-amount",
     "schema": "XpGrant",
     "valid": false,

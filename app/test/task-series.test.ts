@@ -216,3 +216,17 @@ test('a deleted tag leaves the template of the projected successors (spec/06 §8
   assert.deepEqual(details(store).series[0]?.templateTagIds,[]);
   assert.deepEqual(task(store,second)?.tagIds,[]);
 }));
+
+// Q241 (20/11/2026, issue 11 criterion 1): completing a canceled occurrence whose successor already exists marks it
+// done with normal XP and generates no new successor; the series keeps one open occurrence.
+test('Q241: completing a canceled occurrence keeps its successor and generates no other',()=>{
+  const at='2026-11-30T15:00:00.000Z';
+  const op=(n:number,command:Command,occurredAt=T0)=>({operationId:id(30+n),deviceId:device,clientSequence:n,occurredAt,dependsOn:[],command});
+  const view=projectTasks([],[op(1,create(first,{dueDate:day,series:{seriesId:series,rrule:'FREQ=WEEKLY',anchorDate:day}})),
+    op(2,{type:'task.patch',taskId:first,patch:{status:'canceled'},timeContext:TC,successorTaskId:second,successorSubtaskIds:[]}),
+    op(3,{type:'task.complete',taskId:first,completedAt:at,dayKey:'2026-11-30',timeContext:TC,successorTaskId:third,successorSubtaskIds:[]},at)],'America/Sao_Paulo');
+  assert.equal(view.tasks.find(item=>item.taskId===first)?.status,'done');
+  assert.equal(view.tasks.find(item=>item.taskId===third),undefined);
+  assert.equal(view.tasks.filter(item=>item.seriesId===series&&(item.status==='todo'||item.status==='doing')).length,1);
+  assert.ok(view.xpDelta>0);
+});

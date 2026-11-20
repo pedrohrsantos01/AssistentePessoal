@@ -126,3 +126,40 @@ test('a late successor_in_use rejection is recoverable and the canonical complet
     assert.ok(pt.rejectionReasons.successor_in_use.length>0);
   } finally {store.close();rmSync(directory,{recursive:true,force:true});}
 });
+
+// Issue 11 of slice 6 (review findings): the projection reaches the same result as the server.
+
+// Criterion 2 (BLOQUEIO, issue 11): after "esta e as próximas" the successor lives in the new series; the undo of the
+// previous occurrence must still find it. The model has no link from the moved occurrence to the old series yet.
+test('undo after a split finds the moved successor and refuses it (REQ-TAR-005b, issue 11 criterion 2)',{todo:'BLOQUEIO issue 11 critério 2: falta vínculo entre a ocorrência movida e a série antiga'},()=>{
+  const view=projectTasks([],[...completed(),op(5,{type:'task.patch',taskId:second,patch:{title:'Regar e adubar'}}),
+    op(6,{type:'series.split',taskId:second,seriesId:id(60),rrule:'FREQ=WEEKLY',anchorDate:'2026-11-17'}),op(7,uncomplete(first),later)],'America/Sao_Paulo');
+  assert.equal(find(view.tasks,first)?.status,'done');
+  assert.ok(view.undoBlocked.has(first));
+});
+
+// Criterion 3 (Q196): the 24 h window counts from the completion that produced the grant, carried by the pull as
+// `anchorAt`, never from the completedAt of a later re-completion.
+test('the 24 h window of a re-completed task counts from the grant anchor, as on the server (Q196, issue 11 criterion 3)',()=>{
+  const anchor='2026-11-16T15:00:00.000Z',redo='2026-11-17T10:00:00.000Z',grant=id(70),task=id(71);
+  const base:Entity[]=[canonical({taskId:task,seriesId:null,seriesPosition:null,status:'done',completedAt:redo}),
+    {kind:'xpDecision',value:{sourceType:'task_completion',sourceId:task,outcome:'granted',grantId:grant,revision:'3'}},
+    {kind:'xpGrant',value:{sourceType:'task_completion',sourceId:task,grantId:grant,amount:12,dayKey:day,module:'tasks',budgetCost:12,active:true,anchorAt:anchor,revision:'3'}}];
+  // More than 24 h after the anchor, less than 24 h after the re-completion: the server preserves the grant.
+  const view=projectTasks(base,[op(1,uncomplete(task),'2026-11-17T16:00:00.000Z')],'America/Sao_Paulo');
+  assert.equal(find(view.tasks,task)?.status,'todo');
+  assert.equal(view.xpDelta,0);
+  // Within 24 h of the anchor the grant is reverted.
+  assert.equal(projectTasks(base,[op(1,uncomplete(task),'2026-11-17T14:00:00.000Z')],'America/Sao_Paulo').xpDelta,-12);
+});
+
+// Criterion 4: a successor deleted on another device (known from the pull) refuses the undo, as the server does.
+test('a canonically deleted successor blocks the undo like the server (successor_in_use, issue 11 criterion 4)',()=>{
+  const base:Entity[]=[seriesEntity,canonical({taskId:first,status:'done',completedAt:T0}),
+    canonical({taskId:second,seriesPosition:2,dueDate:'2026-11-17',generatedUntouched:true,revision:'4'}),
+    {kind:'tombstone',value:{entityKind:'task',entityId:second,deletedAt:later,revision:'5'}}];
+  assert.ok(projectTasks(base,[],'America/Sao_Paulo').undoBlocked.has(first));
+  const view=projectTasks(base,[op(1,uncomplete(first),later)],'America/Sao_Paulo');
+  assert.equal(find(view.tasks,first)?.status,'done');
+  assert.equal(find(view.tasks,second),undefined);
+});

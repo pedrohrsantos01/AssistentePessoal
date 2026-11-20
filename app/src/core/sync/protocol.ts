@@ -60,7 +60,9 @@ type HabitSource={sourceType?:'habit_log';sourceId?:string;habitDayId:string};
 type TaskSource={sourceType:'task_completion';sourceId:string;habitDayId?:never};
 export type XpGrant=
   | HabitSource & {grantId:string;amount:10;dayKey:string;module:'habits';budgetCost:10;active:boolean;revision:string}
-  | TaskSource & {grantId:string;amount:5|8|12;dayKey:string;module:'tasks';budgetCost:number;active:boolean;revision:string};
+  | TaskSource & {grantId:string;amount:5|8|12;dayKey:string;module:'tasks';budgetCost:number;active:boolean;revision:string;
+    /** Q196 (issue 11): completedAt of the completion that produced the grant; anchors the 24 h window. */
+    anchorAt?:string};
 export type XpDecision=(HabitSource|TaskSource) & {outcome:'granted'|'limit_reached';grantId:string|null;revision:string};
 export type Entity =
   | {kind:'habit';value:Habit}

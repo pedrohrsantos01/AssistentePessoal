@@ -130,6 +130,8 @@ class TasksRuntimeTests {
         assertThat(grant.path("sourceId").asString()).isEqualTo(task);
         assertThat(grant.path("module").asString()).isEqualTo("tasks");
         assertThat(grant.path("amount").asInt()).isEqualTo(12);
+        // Q196 (issue 11 criterion 3): the pull carries the anchor so the projection reverts exactly like the server.
+        assertThat(Instant.parse(grant.path("anchorAt").asString())).isEqualTo(T0.minusSeconds(60));
         assertThat(grant.path("budgetCost").asInt()).isEqualTo(12);
         assertThat(kind(done,"xpBudget").getFirst().path("consumed").asInt()).isEqualTo(12);
         assertThat(kind(done,"xpDecision").getFirst().path("outcome").asString()).isEqualTo("granted");
@@ -144,6 +146,7 @@ class TasksRuntimeTests {
         var restored=kind(redone,"xpGrant").getFirst();
         assertThat(restored.path("grantId").asString()).isEqualTo(grant.path("grantId").asString());
         assertThat(restored.path("active").asBoolean()).isTrue();
+        assertThat(Instant.parse(restored.path("anchorAt").asString())).isEqualTo(T0.minusSeconds(60));
         assertThat(kind(redone,"xpBudget")).isEmpty();
         var again=push(client,client.op(Json.id(),T0.plusSeconds(90),complete(task,T0.plusSeconds(90),"2026-11-16")));
         assertThat(kind(again,"xpGrant")).isEmpty();

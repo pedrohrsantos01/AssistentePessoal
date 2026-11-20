@@ -78,7 +78,9 @@ S['HabitDay'] = obj({'habitDayId':ref('Id'),'habitId':ref('Id'),'dayKey':ref('Da
 # sourceType/sourceId are additive: optional on habit grants/decisions (habitDayId keeps the M1 identity), required on task ones.
 S['XpGrant'] = {'oneOf':[
     obj({'grantId':ref('Id'),'sourceType':{'const':'habit_log'},'sourceId':ref('Id'),'habitDayId':ref('Id'),'amount':{'type':'integer','const':10},'dayKey':ref('Day'),'module':{'const':'habits'},'budgetCost':{'type':'integer','const':10},'active':{'type':'boolean'},'revision':ref('Revision')},('sourceType','sourceId')),
-    obj({'grantId':ref('Id'),'sourceType':{'const':'task_completion'},'sourceId':ref('Id'),'amount':{'type':'integer','enum':[5,8,12]},'dayKey':ref('Day'),'module':{'const':'tasks'},'budgetCost':{'type':'integer','enum':[5,8,10,12,16,24]},'active':{'type':'boolean'},'revision':ref('Revision')})]}
+    obj({'grantId':ref('Id'),'sourceType':{'const':'task_completion'},'sourceId':ref('Id'),'amount':{'type':'integer','enum':[5,8,12]},'dayKey':ref('Day'),'module':{'const':'tasks'},'budgetCost':{'type':'integer','enum':[5,8,10,12,16,24]},'active':{'type':'boolean'},
+        # Issue 11 / Q196: anchor of the 24 h window (completedAt of the granting completion), so the app reverts like the server.
+        'anchorAt':ref('Instant'),'revision':ref('Revision')},('anchorAt',))]}
 S['XpDecision'] = {'oneOf':[
     obj({'sourceType':{'const':'habit_log'},'sourceId':ref('Id'),'habitDayId':ref('Id'),'outcome':{'const':'granted'},'grantId':ref('Id'),'revision':ref('Revision')},('sourceType','sourceId')),
     obj({'sourceType':{'const':'habit_log'},'sourceId':ref('Id'),'habitDayId':ref('Id'),'outcome':{'const':'limit_reached'},'grantId':{'type':'null'},'revision':ref('Revision')},('sourceType','sourceId')),
@@ -277,6 +279,8 @@ example('pull-task-withdrawn','PullResponse',{'changes':[{'revision':'6','operat
     'nextCursor':'fixture_cursor_after_6','hasMore':False,'highWaterRevision':'6','serverTime':TIME})
 example('reject-task-entity-withdrawn-date','Task',{**TASK,'withdrawnAt':'2026-09-26'},False)
 example('reject-task-entity-both-deadlines','Task',{**TASK,'dueAt':'2026-09-26T12:00:00Z'},False)
+example('task-grant-anchor','XpGrant',{**TASK_GRANT,'anchorAt':TIME})
+example('reject-task-grant-anchor-date','XpGrant',{**TASK_GRANT,'anchorAt':'2026-09-25'},False)
 example('reject-task-grant-habit-amount','XpGrant',{**TASK_GRANT,'amount':10,'budgetCost':10},False)
 example('reject-task-grant-habit-module','XpGrant',{**TASK_GRANT,'module':'habits'},False)
 example('reject-budget-achievements','XpBudget',{'dayKey':'2026-09-25','module':'achievements','consumed':0,'dueHabitCount':0,'limit':150,'revision':'5'},False)

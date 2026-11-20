@@ -46,10 +46,12 @@ function canonicalXp(index:XpIndex,task:Task|undefined,taskId:string):Canonical 
   if(decision.outcome==='limit_reached') return {grant:{decision:'limit_reached',amount:0,dayKey:'',budgetCost:0,anchor:0,active:false},active:0,day:null};
   const grant=decision.grantId?index.grants.get(decision.grantId):undefined;
   if(!grant) return {grant:null,active:0,day:null};
-  // The anchor (Q196) is server-internal. Approximate it: the completion of a done task with an active grant;
-  // an active grant on a reopened task was preserved after 24 h and is definitive; otherwise the grant instant.
+  // The anchor (Q196) comes with the grant (issue 11), so a re-completion never moves it. Without it (older server),
+  // approximate: the completion of a done task with an active grant; an active grant on a reopened task was preserved
+  // after 24 h and is definitive; otherwise the grant instant.
   const granted=index.granted.get(grant.grantId);
-  const anchor=task?.status==='done'&&task.completedAt&&grant.active?Date.parse(task.completedAt)
+  const anchor=grant.module==='tasks'&&grant.anchorAt?Date.parse(grant.anchorAt)
+    :task?.status==='done'&&task.completedAt&&grant.active?Date.parse(task.completedAt)
     :grant.active||!granted?Number.NEGATIVE_INFINITY:Date.parse(granted);
   return {grant:{decision:'granted',amount:grant.amount,dayKey:grant.dayKey,budgetCost:grant.budgetCost,anchor,active:grant.active},active:grant.active?grant.amount:0,day:grant.dayKey};
 }
@@ -149,6 +151,11 @@ export function projectTasks(base:Entity[],pending:Operation[],timezone='UTC'):T
   const tasks=new Map<string,ProjectedTask>();
   for(const entity of base) if(entity.kind==='task'&&!entity.value.deletedAt&&!deleted.has(entity.value.taskId))
     tasks.set(entity.value.taskId,{...entity.value,local:false,limitReached:false});
+  // Issue 11: an occurrence deleted canonically (another device) still holds its position; the server refuses the undo
+  // of the previous one with successor_in_use, so the projection does too.
+  for(const entity of base) if(entity.kind==='task'&&(entity.value.deletedAt||deleted.has(entity.value.taskId))&&entity.value.parentId===null
+    &&entity.value.seriesId!==null&&entity.value.seriesPosition!==null)
+    used.set(entity.value.seriesId,[...used.get(entity.value.seriesId)??[],entity.value.seriesPosition]);
   const canonical=new Map<string,Task>([...tasks].map(([id,task])=>[id,task]));
   const series=new Map<string,ProjectedSeries>();
   for(const entity of base) if(entity.kind==='taskSeries'&&!entity.value.deletedAt) series.set(entity.value.seriesId,{...entity.value,local:false});
@@ -214,7 +221,8 @@ export function projectTasks(base:Entity[],pending:Operation[],timezone='UTC'):T
       if(task.status!=='done') {
         tasks.set(task.taskId,{...task,status:'done',completedAt:command.completedAt,generatedUntouched:false});
         touchParent(tasks,task);
-        applySeries(op,command,tasks,series,timezone);
+        // Q241 (20/11/2026): a canceled occurrence already generated its successor (Q237); completing it adds none.
+        if(task.status!=='canceled') applySeries(op,command,tasks,series,timezone);
       }
       const result=completeTaskXp(xpState.current,{priority:task.priority,subtask:task.parentId!==null,createdAt:Date.parse(task.createdAt),
         completedAt:Date.parse(command.completedAt),dayKey:command.dayKey,consumed:consumed.get(command.dayKey)??0});

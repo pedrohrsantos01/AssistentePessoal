@@ -122,6 +122,8 @@ public class Tasks {
         if(!current.path("seriesId").isString()) return false;
         // Q194: the occurrence was completed by another device first, which generated the successor already.
         if(current.path("status").asString().equals("done")) return true;
+        // Q241 (20/11/2026): a canceled occurrence already generated its successor (Q237); completing it adds none.
+        if(current.path("status").asString().equals("canceled")) return false;
         // REQ-TAR-005 / Q102 / Q104: the successor in the same transaction. "Today" is the civil date of the completion
         // in the context of the command, the same input the client projects with (Q198).
         var zone=Series.zone(command.path("timeContext"));
