@@ -322,3 +322,6 @@ Numeração: G142–G158 = Q222–Q238.
 - G161 (= Q241, 20/11/2026). Concluir uma ocorrência `canceled` que já tem sucessora marca `done` com XP normal, sem gerar nova sucessora.
 
 - G162 (= Q242, 20/11/2026). Desfazer a conclusão da anterior é recusado (`successor_in_use`, com explicação) quando a série dela foi encerrada por `series.split` depois da conclusão; o split é edição da sucessora (REQ-TAR-005b). Sem migration nova.
+
+- G163 (= Q243, 20/11/2026). Split reconhecido por coluna explícita `task_series.end_reason` (`split` | `ended`, text + check), migration V9, gravada pelo comando; substitui a comparação `created_at = ended_at`.
+- G164 (= Q244, 20/11/2026). "Excluir a série" visto após snapshot: aceita-se a divergência transitória (projeção reabre, servidor recusa, REQ-SYN-017 reconcilia); tombstone não muda.
