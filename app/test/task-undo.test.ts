@@ -140,14 +140,30 @@ test('undo after a split finds the moved successor and refuses it (Q242, REQ-TAR
   assert.equal(projectTasks([],[...split,op(7,{type:'task.patch',taskId:first,patch:{status:'todo'}},later)],'America/Sao_Paulo').tasks.find(item=>item.taskId===first)?.status,'done');
   // The same from the pull: the old series ended at the instant the new one was created.
   const ended='2026-11-16T15:05:00.000Z';
-  const pulled:Entity[]=[{kind:'taskSeries',value:{...seriesEntity.value as TaskSeries,endedAt:ended}},
+  const pulled:Entity[]=[{kind:'taskSeries',value:{...seriesEntity.value as TaskSeries,endedAt:ended,endReason:'split'}},
     {kind:'taskSeries',value:{...seriesEntity.value as TaskSeries,seriesId:id(60),rrule:'FREQ=WEEKLY',anchorDate:'2026-11-17',createdAt:ended}},
     canonical({taskId:first,status:'done',completedAt:T0}),canonical({taskId:second,seriesId:id(60),seriesPosition:1,dueDate:'2026-11-17'})];
   assert.ok(projectTasks(pulled,[],'America/Sao_Paulo').undoBlocked.has(first));
   // "Não repete" then completing: the series ended without a split, the undo is the plain one.
-  const alone:Entity[]=[{kind:'taskSeries',value:{...seriesEntity.value as TaskSeries,endedAt:ended}},canonical({taskId:first,status:'done',completedAt:later})];
+  const alone:Entity[]=[{kind:'taskSeries',value:{...seriesEntity.value as TaskSeries,endedAt:ended,endReason:'ended'}},canonical({taskId:first,status:'done',completedAt:later})];
   assert.equal(projectTasks(alone,[],'America/Sao_Paulo').undoBlocked.has(first),false);
   assert.equal(find(projectTasks(alone,[op(1,uncomplete(first),later)],'America/Sao_Paulo').tasks,first)?.status,'todo');
+});
+
+// Q243 (20/11/2026): the split is the explicit `endReason` of the old series, never an equality of instants. A series
+// ended by series.end while another series was created at the same instant is not a split.
+test('an end and a new series at the same instant are not a split (Q243)',()=>{
+  const at='2026-11-16T15:05:00.000Z';
+  const base:Entity[]=[{kind:'taskSeries',value:{...seriesEntity.value as TaskSeries,endedAt:at,endReason:'ended'}},
+    {kind:'taskSeries',value:{...seriesEntity.value as TaskSeries,seriesId:id(61),createdAt:at}},
+    canonical({taskId:first,status:'done',completedAt:later}),canonical({taskId:id(62),seriesId:id(61),seriesPosition:1})];
+  assert.equal(projectTasks(base,[],'America/Sao_Paulo').undoBlocked.has(first),false);
+  assert.equal(find(projectTasks(base,[op(1,uncomplete(first),later)],'America/Sao_Paulo').tasks,first)?.status,'todo');
+  // The local intents record the reason too.
+  const split=projectTasks([],[...completed(),op(5,{type:'series.split',taskId:second,seriesId:id(60),rrule:'FREQ=WEEKLY',anchorDate:'2026-11-17'})],'America/Sao_Paulo');
+  assert.equal(split.series.find(item=>item.seriesId===series)?.endReason,'split');
+  const ended=projectTasks([],[...completed(),op(5,{type:'series.end',seriesId:series})],'America/Sao_Paulo');
+  assert.equal(ended.series.find(item=>item.seriesId===series)?.endReason,'ended');
 });
 
 // Criterion 3 (Q196): the 24 h window counts from the completion that produced the grant, carried by the pull as

@@ -27,15 +27,14 @@ function setWithdrawn(tasks:Map<string,ProjectedTask>,successorId:string,at:stri
 }
 
 /**
- * Issue 11: the successor of `task` left its series without a trace in the tasks. Q242 (20/11/2026): its series was
- * ended by series.split, which creates the new series at the instant the old one ends (an edit of the successor,
- * REQ-TAR-005b). Criterion 4: a series still generating has no later occurrence although the rule planned one at the
+ * Issue 11: the successor of `task` left its series without a trace in the tasks. Q242/Q243 (20/11/2026): its series
+ * was ended by series.split (`endReason`), an edit of the successor (REQ-TAR-005b). Criterion 4: a series still generating has no later occurrence although the rule planned one at the
  * closing of `task`, so it was deleted (after a snapshot only its tombstone is known). The server refuses both undos.
  */
 function successorGone(series:Map<string,ProjectedSeries>,task:ProjectedTask,timezone:string):boolean {
   const owner=task.seriesId===null?undefined:series.get(task.seriesId);
   if(!owner||task.seriesPosition===null) return false;
-  if(owner.endedAt!==null) return [...series.values()].some(item=>item.seriesId!==owner.seriesId&&item.createdAt===owner.endedAt);
+  if(owner.endedAt!==null) return owner.endReason==='split';
   const closed=task.status==='done'&&task.completedAt?task.completedAt:task.updatedAt;
   return plannedSuccessor(owner,task.seriesPosition,getDayKey(new Date(Date.parse(closed)),timezone,0))!==null;
 }
@@ -112,8 +111,13 @@ type SeriesCommand=Extract<Operation['command'],{type:'task.complete'|'task.skip
  * exactly as the server generates it; a position already known stays as it is (the server reconciles).
  */
 function applySeries(op:Operation,command:SeriesCommand,tasks:Map<string,ProjectedTask>,series:Map<string,ProjectedSeries>,timezone:string) {
-  const end=(seriesId:string)=>{const current=series.get(seriesId);if(current&&current.endedAt===null) series.set(seriesId,{...current,endedAt:op.occurredAt});};
-  if(command.type==='series.end') {end(command.seriesId);return;}
+  // Q243: the reason mirrors the server; a split of the occurrence left by "Não repete" still records `split`.
+  const end=(seriesId:string,reason:'split'|'ended')=>{
+    const current=series.get(seriesId);
+    if(current&&current.endedAt===null) series.set(seriesId,{...current,endedAt:op.occurredAt,endReason:reason});
+    else if(current&&reason==='split') series.set(seriesId,{...current,endReason:'split'});
+  };
+  if(command.type==='series.end') {end(command.seriesId,'ended');return;}
   const task=tasks.get(command.taskId);
   if(!task) return;
   if(command.type==='series.split') {
@@ -124,7 +128,7 @@ function applySeries(op:Operation,command:SeriesCommand,tasks:Map<string,Project
     let rule:Recurrence,first:string|null;
     try {rule=parseRRule(command.rrule);first=dateOf(command.anchorDate,rule,1);} catch {return;}
     if(first===null) return;
-    if(task.seriesId!==null) end(task.seriesId);
+    if(task.seriesId!==null) end(task.seriesId,'split');
     const children=[...tasks.values()].filter(item=>item.parentId===task.taskId).sort((a,b)=>a.sortOrder-b.sortOrder||a.createdAt.localeCompare(b.createdAt));
     const dueTime=localDueTime(task.dueAt,timezone);
     series.set(command.seriesId,{seriesId:command.seriesId,rrule:formatRRule(rule),anchorDate:first,untilDate:rule.until,count:rule.count,endedAt:null,

@@ -3130,6 +3130,62 @@
     }
   },
   {
+    "name": "task-series-entity-split",
+    "schema": "TaskSeries",
+    "valid": true,
+    "value": {
+      "seriesId": "01996300-0000-7000-8000-000000000043",
+      "rrule": "FREQ=WEEKLY;BYDAY=MO,TH;COUNT=10",
+      "anchorDate": "2026-09-26",
+      "untilDate": null,
+      "count": 10,
+      "endedAt": "2026-09-25T13:00:00Z",
+      "templateTitle": "Pagar conta",
+      "templateNotes": null,
+      "templatePriority": "high",
+      "templateTagIds": [
+        "01996300-0000-7000-8000-000000000041"
+      ],
+      "templateDueTime": "09:30",
+      "templateSubtasks": [
+        "Separar boleto"
+      ],
+      "createdAt": "2026-09-25T13:00:00Z",
+      "updatedAt": "2026-09-25T13:00:00Z",
+      "deletedAt": null,
+      "revision": "5",
+      "endReason": "split"
+    }
+  },
+  {
+    "name": "reject-task-series-entity-end-reason",
+    "schema": "TaskSeries",
+    "valid": false,
+    "value": {
+      "seriesId": "01996300-0000-7000-8000-000000000043",
+      "rrule": "FREQ=WEEKLY;BYDAY=MO,TH;COUNT=10",
+      "anchorDate": "2026-09-26",
+      "untilDate": null,
+      "count": 10,
+      "endedAt": "2026-09-25T13:00:00Z",
+      "templateTitle": "Pagar conta",
+      "templateNotes": null,
+      "templatePriority": "high",
+      "templateTagIds": [
+        "01996300-0000-7000-8000-000000000041"
+      ],
+      "templateDueTime": "09:30",
+      "templateSubtasks": [
+        "Separar boleto"
+      ],
+      "createdAt": "2026-09-25T13:00:00Z",
+      "updatedAt": "2026-09-25T13:00:00Z",
+      "deletedAt": null,
+      "revision": "5",
+      "endReason": "deleted"
+    }
+  },
+  {
     "name": "reject-task-series-entity-seconds",
     "schema": "TaskSeries",
     "valid": false,

@@ -2821,6 +2821,20 @@
               }
             ]
           },
+          "endReason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "split",
+                  "ended"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "templateTitle": {
             "$ref": "#/components/schemas/TaskTitle"
           },

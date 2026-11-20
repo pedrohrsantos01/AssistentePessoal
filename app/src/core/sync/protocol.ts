@@ -52,6 +52,8 @@ export type Task={
 /** Pull kind `taskSeries` (spec/06 §8.2): rule, anchor, end and the template of the successors (Q193). */
 export type TaskSeries={
   seriesId:string;rrule:string;anchorDate:string;untilDate:string|null;count:number|null;endedAt:string|null;
+  /** Q243 (issue 11): `split` ("esta e as próximas") or `ended` (series.end); null while active or ended before V9. */
+  endReason?:'split'|'ended'|null;
   templateTitle:string;templateNotes:string|null;templatePriority:TaskPriority;templateTagIds:string[];templateDueTime:string|null;
   templateSubtasks:string[];createdAt:string;updatedAt:string;deletedAt:string|null;revision:string;
 };

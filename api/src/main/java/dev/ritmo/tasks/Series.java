@@ -76,11 +76,21 @@ final class Series {
             rule.count()==null?null:rule.count().toString(),dueTime,now,now,revision,user,task);
         db.execute("update tasks set series_id=?::uuid,series_position=1 where user_id=?::uuid and id=?::uuid",series,user,task);
     }
-    /** Q103 / Q106: the series stops generating; its occurrences stay. Returns false when it was already ended. */
-    boolean end(String user,String series,String now,String revision) {
+    /**
+     * Q103 / Q106: the series stops generating; its occurrences stay. Returns false when it was already ended. Q243: the
+     * reason is {@code split} ("esta e as próximas") or {@code ended} (series.end). A split of the occurrence left in a
+     * series already ended by "Não repete" still moves it out, so the reason becomes {@code split} (ended_at stays).
+     */
+    boolean end(String user,String series,String reason,String now,String revision) {
         var ended=db.one("select to_jsonb(ended_at is not null) from task_series where user_id=?::uuid and id=?::uuid and deleted_at is null",user,series);
-        if(ended.asBoolean()) return false;
-        db.execute("update task_series set ended_at=?::timestamptz,updated_at=?::timestamptz,revision=?::bigint where user_id=?::uuid and id=?::uuid",now,now,revision,user,series);
+        if(ended.asBoolean()) {
+            if(reason.equals("split")) db.execute("""
+                update task_series set end_reason='split',updated_at=?::timestamptz,revision=?::bigint
+                where user_id=?::uuid and id=?::uuid and end_reason is distinct from 'split'
+                """,now,revision,user,series);
+            return false;
+        }
+        db.execute("update task_series set ended_at=?::timestamptz,end_reason=?,updated_at=?::timestamptz,revision=?::bigint where user_id=?::uuid and id=?::uuid",now,reason,now,revision,user,series);
         return true;
     }
     /**
@@ -157,7 +167,7 @@ final class Series {
         String[] args=revision==null?new String[]{user}:new String[]{user,revision};
         return db.rows("""
             select jsonb_build_object('seriesId',s.id,'rrule',s.rrule,'anchorDate',s.anchor_date,'untilDate',s.until_date,'count',s.count,
-            'endedAt',to_char(s.ended_at at time zone 'UTC',%1$s),'templateTitle',s.template_title,'templateNotes',s.template_notes,
+            'endedAt',to_char(s.ended_at at time zone 'UTC',%1$s),'endReason',s.end_reason,'templateTitle',s.template_title,'templateNotes',s.template_notes,
             'templatePriority',s.template_priority,'templateTagIds',to_jsonb(s.template_tag_ids),'templateDueTime',to_char(s.template_due_time,'HH24:MI'),
             'templateSubtasks',s.template_subtasks,'createdAt',to_char(s.created_at at time zone 'UTC',%1$s),
             'updatedAt',to_char(s.updated_at at time zone 'UTC',%1$s),'deletedAt',null,'revision',s.revision::text)

@@ -47,7 +47,7 @@ public class Tasks {
             case "task.delete" -> {delete(user,operation,revision,acceptedAt);yield false;}
             case "task.skipOccurrence" -> skip(user,operation,revision,acceptedAt);
             case "series.split" -> {split(user,command,revision,profileTimeContext,acceptedAt);yield false;}
-            case "series.end" -> !series.end(user,command.path("seriesId").asString(),acceptedAt.toString(),revision);
+            case "series.end" -> !series.end(user,command.path("seriesId").asString(),"ended",acceptedAt.toString(),revision);
             case "tag.create" -> {createTag(user,command,revision,acceptedAt);yield false;}
             case "tag.patch" -> {patchTag(user,command,revision,acceptedAt);yield false;}
             case "tag.delete" -> {deleteTag(user,command,revision,acceptedAt);yield false;}
@@ -167,7 +167,7 @@ public class Tasks {
             """,user,task);
         var zone=Series.zone(profileTimeContext);
         String time=Series.dueTime(nullable(due,"dueDate"),nullable(due,"dueAt"),anchor,zone);
-        if(current.path("seriesId").isString()) series.end(user,current.path("seriesId").asString(),now,revision);
+        if(current.path("seriesId").isString()) series.end(user,current.path("seriesId").asString(),"split",now,revision);
         series.create(user,id,anchor,rule,task,time,zone,now,revision);
         db.execute("update tasks set generated_untouched=false,updated_at=?::timestamptz,revision=?::bigint where user_id=?::uuid and id=?::uuid",now,revision,user,task);
     }
@@ -185,12 +185,10 @@ public class Tasks {
             where user_id=?::uuid and series_id=?::uuid and series_position>?::int and withdrawn_at is null order by series_position limit 1 for update
             """,user,current.path("seriesId").asString(),Integer.toString(current.path("position").asInt()));
         if(later.isEmpty()) {
-            // Q242 (20/11/2026): series.split moved the successor to a new series created at the instant the old one ended
-            // (same command). The split is an edit of the successor, so reopening the previous occurrence is refused.
-            if(!db.rows("""
-                select to_jsonb(t.id) from task_series s join task_series t on t.user_id=s.user_id and t.id<>s.id and t.created_at=s.ended_at
-                where s.user_id=?::uuid and s.id=?::uuid limit 1
-                """,user,current.path("seriesId").asString()).isEmpty()) throw new BusinessFailure("successor_in_use");
+            // Q242 / Q243 (20/11/2026): series.split moved the successor to a new series and recorded end_reason 'split'.
+            // The split is an edit of the successor, so reopening the previous occurrence is refused.
+            if(db.one("select to_jsonb(end_reason is not distinct from 'split') from task_series where user_id=?::uuid and id=?::uuid",
+                user,current.path("seriesId").asString()).asBoolean()) throw new BusinessFailure("successor_in_use");
             return;
         }
         if(!later.getFirst().path("free").asBoolean()) throw new BusinessFailure("successor_in_use");

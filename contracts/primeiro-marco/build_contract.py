@@ -94,9 +94,11 @@ S['Task'] = {**obj({'taskId':ref('Id'),'title':ref('TaskTitle'),'notes':ref('Tas
     'withdrawnAt':nullable(ref('Instant')),'createdAt':ref('Instant'),'updatedAt':ref('Instant'),'deletedAt':nullable(ref('Instant')),'revision':ref('Revision')},
     ('withdrawnAt',)),**ONE_DEADLINE}
 S['TaskSeries'] = obj({'seriesId':ref('Id'),'rrule':ref('RRule'),'anchorDate':ref('Day'),'untilDate':nullable(ref('Day')),'count':nullable(integer(1)),
-    'endedAt':nullable(ref('Instant')),'templateTitle':ref('TaskTitle'),'templateNotes':ref('TaskNotes'),'templatePriority':ref('Priority'),
+    'endedAt':nullable(ref('Instant')),
+    # Issue 11 / Q243: why the series stopped (split = "esta e as próximas", ended = series.end); null while active or before V9.
+    'endReason':nullable(enum('split','ended')),'templateTitle':ref('TaskTitle'),'templateNotes':ref('TaskNotes'),'templatePriority':ref('Priority'),
     'templateTagIds':ref('TagIds'),'templateDueTime':nullable(ref('LocalTime')),'templateSubtasks':arr(ref('TaskTitle'),50),
-    'createdAt':ref('Instant'),'updatedAt':ref('Instant'),'deletedAt':nullable(ref('Instant')),'revision':ref('Revision')})
+    'createdAt':ref('Instant'),'updatedAt':ref('Instant'),'deletedAt':nullable(ref('Instant')),'revision':ref('Revision')},('endReason',))
 S['Tag'] = obj({'tagId':ref('Id'),'name':ref('TagName'),'colorToken':nullable(text(64)),'createdAt':ref('Instant'),'updatedAt':ref('Instant'),'deletedAt':nullable(ref('Instant')),'revision':ref('Revision')})
 S['Tombstone'] = obj({'entityKind':enum('habit','task','tag'),'entityId':ref('Id'),'deletedAt':ref('Instant'),'revision':ref('Revision')})
 KINDS = {'profile':'AccountProfile','habit':'Habit','habitDay':'HabitDay','xpGrant':'XpGrant','xpDecision':'XpDecision','xpTransition':'XpTransition','xpBudget':'XpBudget','task':'Task','taskSeries':'TaskSeries','tag':'Tag','tombstone':'Tombstone'}
@@ -267,6 +269,8 @@ SERIES={'seriesId':ID(43),'rrule':'FREQ=WEEKLY;BYDAY=MO,TH;COUNT=10','anchorDate
     'templateTitle':'Pagar conta','templateNotes':None,'templatePriority':'high','templateTagIds':[ID(41)],'templateDueTime':'09:30',
     'templateSubtasks':['Separar boleto'],'createdAt':TIME,'updatedAt':TIME,'deletedAt':None,'revision':'5'}
 example('task-series-entity','TaskSeries',SERIES)
+example('task-series-entity-split','TaskSeries',{**SERIES,'endedAt':TIME,'endReason':'split'})
+example('reject-task-series-entity-end-reason','TaskSeries',{**SERIES,'endedAt':TIME,'endReason':'deleted'},False)
 example('reject-task-series-entity-seconds','TaskSeries',{**SERIES,'templateDueTime':'09:30:00'},False)
 example('reject-task-series-entity-51-subtasks','TaskSeries',{**SERIES,'templateSubtasks':['s']*51},False)
 example('pull-task-series','PullResponse',{'changes':[{'revision':'5','operationResults':[{**RECEIPT,'status':'reconciled','acceptedRevision':'5'}],

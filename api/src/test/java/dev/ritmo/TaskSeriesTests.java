@@ -410,6 +410,7 @@ class TaskSeriesTests {
         assertThat(error(push(client,client.op(Json.id(),T0,patch(first,"\"status\":\"todo\""))))).isEqualTo("successor_in_use");
         assertThat(count("select count(*) from tasks where user_id='"+client.user()+"' and id='"+first+"' and status='done'")).isEqualTo(1);
         assertThat(count("select count(*) from xp_events where user_id='"+client.user()+"' and active")).isEqualTo(1);
+        assertThat(count("select count(*) from task_series where user_id='"+client.user()+"' and id='"+series+"' and end_reason='split'")).isEqualTo(1);
         // "Não repete" on the open occurrence, then completing it: no split, so the undo is the plain one.
         String alone=Json.id(),aloneSeries=Json.id();
         CLOCK.now=T0.plusSeconds(60);
@@ -419,6 +420,18 @@ class TaskSeriesTests {
         CLOCK.now=T0.plusSeconds(180);
         push(client,client.op(Json.id(),CLOCK.now,complete(alone,CLOCK.now,"2026-11-16",Json.id())));
         assertThat(status(push(client,client.op(Json.id(),CLOCK.now,"{\"type\":\"task.uncomplete\",\"taskId\":\""+alone+"\"}")))).isEqualTo("accepted");
+    }
+
+    // Q243 (20/11/2026): the split is recorded as task_series.end_reason, never inferred from instants. series.end and
+    // the creation of another series at the very same instant is not a split: the undo stays the plain one.
+    @Test void anEndAndANewSeriesAtTheSameInstantAreNotASplit() throws Exception {
+        var client=account("series-q243");String alone=Json.id(),aloneSeries=Json.id(),other=Json.id(),otherSeries=Json.id();
+        push(client,client.op(Json.id(),T0,occurrence(alone,aloneSeries,"FREQ=DAILY","2026-11-16","2026-11-16",T0)));
+        push(client,client.op(Json.id(),T0,end(aloneSeries)),client.op(Json.id(),T0,occurrence(other,otherSeries,"FREQ=WEEKLY","2026-11-16","2026-11-16",T0)));
+        push(client,client.op(Json.id(),T0,complete(alone,T0,"2026-11-16",Json.id())));
+        assertThat(status(push(client,client.op(Json.id(),T0,"{\"type\":\"task.uncomplete\",\"taskId\":\""+alone+"\"}")))).isEqualTo("accepted");
+        assertThat(count("select count(*) from tasks where user_id='"+client.user()+"' and id='"+alone+"' and status='todo'")).isEqualTo(1);
+        assertThat(count("select count(*) from task_series where user_id='"+client.user()+"' and id='"+aloneSeries+"' and end_reason='ended'")).isEqualTo(1);
     }
 
     // A tag deleted in the account leaves the template, so successors never carry it (spec/06 §8.3).
