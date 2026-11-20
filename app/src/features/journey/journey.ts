@@ -10,7 +10,7 @@ import {systemClock} from '../../core/sync/scheduler.ts';
 import {IdentityHttpError} from '../../core/identity/http-identity.ts';
 import {getDayKey,nextLogicalDayAt} from '../gamification/domain/day-key.ts';
 import {nextGroupBoundaryAt} from '../tasks/domain/groups.ts';
-import {normalizeTaskTitle,taskTitleCounter} from '../tasks/domain/title.ts';
+import {TASK_NOTES_MAX,normalizeTaskTitle,taskTitleCounter} from '../tasks/domain/title.ts';
 import {reorderWithinGroup} from '../tasks/domain/reorder.ts';
 import {rescheduleToToday} from '../tasks/domain/reschedule.ts';
 import type {SearchHit} from '../tasks/domain/search-index.ts';
@@ -333,7 +333,7 @@ export class Journey {
  saveTask(taskId:string,draft:TaskDraft,withSubtasks=false,scope:SeriesScope='this') {
   const counter=taskTitleCounter(draft.title),notes=draft.notes.normalize('NFC').trim();
   if(!counter.valid) {this.error=pt.invalidTask;this.refresh();return false;}
-  if(Array.from(notes).length>5000) {this.error=pt.invalidNotes;this.refresh();return false;}
+  if(Array.from(notes).length>TASK_NOTES_MAX) {this.error=pt.invalidNotes;this.refresh();return false;}
   if(draft.tagIds.length>TASK_TAG_LIMIT) {this.error=pt.tagLimit;this.refresh();return false;}
   return this.local(store=>{
    const details=this.details(store),all=details.tasks,task=all.find(item=>item.taskId===taskId);

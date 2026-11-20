@@ -86,7 +86,7 @@ export const pt={
  manyOverdueTitle:(count:number)=>`${count} tarefas atrasadas`,manyOverdueBody:'Prazo só com data vai para hoje; prazo com hora fica no mesmo horário, hoje.',
  rescheduleOverdue:'Reagendar todas para hoje',rescheduleFiltered:(count:number)=>`Reagendar estas ${count} para hoje`,
  // Issue 04 of slice 6: task edition, deletion with undo, subtasks and tags.
- editTask:'Editar tarefa',editTaskLabel:(title:string)=>`Editar tarefa ${title}`,taskNotes:'Notas',notesCount:(count:number)=>`${count}/5000`,
+ editTask:'Editar tarefa',editTaskLabel:(title:string)=>`Editar tarefa ${title}`,taskNotes:'Notas',notesCount:(count:number,limit:number)=>`${count}/${limit}`,
  invalidNotes:'As notas aceitam até 5.000 caracteres.',taskStatusLabel:'Status',taskPriorityLabel:'Prioridade',
  taskStatuses:{todo:'Aberta',doing:'Em andamento',done:'Concluída',canceled:'Cancelada'},taskPriorities:{none:'Nenhuma',low:'Baixa',medium:'Média',high:'Alta'},
  taskDeadline:'Prazo',deadlineDate:'Data (DD/MM/AAAA)',deadlineTime:'Hora (HH:MM, opcional)',deadlineToday:'Hoje',deadlineTomorrow:'Amanhã',deadlineNone:'Sem data',

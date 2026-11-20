@@ -5,7 +5,8 @@ import {getDayKey} from '../src/features/gamification/domain/day-key.ts';
 import {civilDueDate,nextGroupBoundaryAt,taskGroup} from '../src/features/tasks/domain/groups.ts';
 import {compareTasks,type OrderedTask} from '../src/features/tasks/domain/order.ts';
 import {TASK_XP_CAP,completeTaskXp,revertTaskXp,taskBudgetCost,taskXpAmount,type TaskPriority,type TaskXpGrant} from '../src/features/tasks/domain/xp.ts';
-import {TASK_TITLE_MAX,normalizeTaskTitle,taskTitleCounter} from '../src/features/tasks/domain/title.ts';
+import {TASK_NOTES_MAX,TASK_TITLE_MAX,normalizeTaskTitle,taskTitleCounter} from '../src/features/tasks/domain/title.ts';
+import {pt} from '../src/i18n/pt-BR.ts';
 import {evaluateTitleExpression} from '../src/features/tasks/domain/expression.ts';
 import {matchesTaskSearch,normalizeSearchText} from '../src/features/tasks/domain/search.ts';
 
@@ -68,6 +69,13 @@ test('consumption never exceeds the cap even when the day is already over it',()
   const outcome=completeTaskXp(null,{priority:'none',subtask:false,createdAt:0,completedAt:60000,dayKey:'2026-11-12',consumed:151});
   assert.equal(outcome.transition,'limit_reached');
   assert.equal(outcome.consumption,0);
+});
+
+// ---- Notes (Q201, issue 11 criterion 5): one domain limit, shown by the edit screen counter.
+
+test('notes accept up to 5,000 code points through a single domain constant',()=>{
+  assert.equal(TASK_NOTES_MAX,5000);
+  assert.equal(pt.notesCount(12,TASK_NOTES_MAX),'12/5000');
 });
 
 // ---- Title (shared fixtures, edge case 7)

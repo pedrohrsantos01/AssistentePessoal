@@ -7,7 +7,7 @@ import {getDayKey} from '../gamification/domain/day-key.ts';
 import type {Journey,JourneyState,SeriesScope,TaskDeletion,TaskDraft} from '../journey/journey.ts';
 import type {TaskPriority} from '../../core/sync/protocol.ts';
 import {civilPlus,draftOf,formatCivilDate,parseDeadline,type DeadlineDraft} from './domain/deadline.ts';
-import {taskTitleCounter} from './domain/title.ts';
+import {TASK_NOTES_MAX,taskTitleCounter} from './domain/title.ts';
 import type {ProjectedSeries,ProjectedTask} from './domain/project.ts';
 import {anchorFor} from './domain/rrule.ts';
 import {activeSeries,formOfSeries,occurrenceRule,ruleOf,type RecurrenceForm} from './domain/series.ts';
@@ -108,8 +108,8 @@ function TaskForm({journey,state,initial,baseline,timezone,status,footer,notice,
   <Input label={pt.taskTitle} caption={pt.taskCount(counter.length)} value={form.title} onChangeText={value=>set('title',value)} editable={writable}/>
   {counter.length>0&&!counter.valid&&<Type size="status" tone="error">{pt.invalidTask}</Type>}
   <ExpressionResult title={form.title}/>
-  <Input label={pt.taskNotes} caption={pt.notesCount(notesLength)} value={form.notes} onChangeText={value=>set('notes',value)} editable={writable} multiline/>
-  {notesLength>5000&&<Type size="status" tone="error">{pt.invalidNotes}</Type>}
+  <Input label={pt.taskNotes} caption={pt.notesCount(notesLength,TASK_NOTES_MAX)} value={form.notes} onChangeText={value=>set('notes',value)} editable={writable} multiline/>
+  {notesLength>TASK_NOTES_MAX&&<Type size="status" tone="error">{pt.invalidNotes}</Type>}
   <Section title={pt.taskStatusLabel}><View style={{flexDirection:'row',flexWrap:'wrap',gap:t.space.small}}>
    {STATUSES.map(value=><Choice key={value} label={pt.taskStatuses[value]} display={pt.taskStatuses[value]} selected={form.status===value} disabled={!writable} onPress={()=>set('status',value)}/>)}
   </View></Section>
@@ -132,7 +132,7 @@ function TaskForm({journey,state,initial,baseline,timezone,status,footer,notice,
   {!available&&<Banner message={pt.taskUnavailable} error/>}
   {fieldError&&<Banner message={fieldError} error/>}
   {state.error&&<Banner message={state.error} error/>}
-  <Button label={pt.saveTaskChanges} disabled={!writable||!counter.valid||notesLength>5000||!dirty} onPress={save}/>
+  <Button label={pt.saveTaskChanges} disabled={!writable||!counter.valid||notesLength>TASK_NOTES_MAX||!dirty} onPress={save}/>
   <Button secondary label={pt.deleteTask} disabled={!writable} onPress={remove}/>
  </TaskShell>
  {leaving&&<Sheet onClose={()=>setLeaving(false)} label={pt.discardTitle}><Type tone="secondary">{pt.discardBody}</Type>
