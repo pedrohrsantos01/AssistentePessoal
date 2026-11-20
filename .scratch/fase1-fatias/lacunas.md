@@ -293,3 +293,27 @@ Numeração: G130–G141 = Q210–Q221. Lacunas L1–L12 de `.scratch/publicacao
 - G139 (L10). Controlador: Pedro pessoa física; contato `privacidade@phsdev.com` (caixa criada por Pedro, MX Hostinger).
 - G140 (L11). Teste interno sem exclusão no app; página `/excluir-conta` com pedido por e-mail atendido manualmente; REQ-CTA-011 obrigatório antes de faixa fechada/aberta.
 - G141 (L12). Backup R2 sintético com retenção de 7 dias e uma restauração de prova no primeiro backup.
+
+## Rodada 15 — bloqueios da implementação, respondida por Pedro em 16/11/2026 (todas = recomendação)
+
+Numeração: G142–G158 = Q222–Q238.
+
+- G142. Âncora fora da regra: posição 1 = primeira data ≥ âncora que casa com a regra; prazo da ocorrência aberta vira essa data.
+- G143. Grupos: Atrasadas, Hoje, Amanhã, Próximos 7 dias (hoje+2 … hoje+7), Mais tarde (> hoje+7), Sem data.
+- G144. Mesma prioridade: com hora primeiro por instante; sem hora depois por `sort_order`.
+- G145. Resultado da expressão sem separador de milhar.
+- G146. Controlador na política: Pedro Henrique Rodrigues dos Santos (pessoa física), contato `privacidade@phsdev.com`.
+- G147. Pedidos de exclusão pela página `/excluir-conta` atendidos em até 15 dias.
+- G148. Foro dos termos: domicílio do usuário.
+- G149. Bases legais: consentimento; execução de contrato (art. 7º, V) para conta/sync; legítimo interesse (art. 7º, IX) para Sentry.
+- G150. Backup do ambiente sintético pelo backup S3 nativo do Coolify para o R2, conferindo que o `pg_dump` não usa `--no-acl`; restauração de prova confirma GRANTs.
+- G151. Busca: abertas primeiro, depois concluídas/canceladas/puladas; alfabética dentro de cada bloco.
+- G152. Resultado de busca fora da lista e da aba de 30 dias abre só para leitura.
+- G153. Com texto na busca, o filtro por etiqueta fica oculto; volta ao limpar.
+- G154. Arrastar desligado com filtro por etiqueta ativo.
+- G155. Reagendar em lote respeita o filtro ativo ("reagendar estas N"); sem filtro, todas as atrasadas.
+- G156. Tarefa na janela de desfazer de 5 s fica fora da busca, do arrastar e do lote.
+- G157. Cancelar a ocorrência aberta de uma série gera a próxima (como "pular esta").
+- G158. "Pular esta" tem desfazer de 5 s, como a exclusão.
+
+- G159 (= Q239, 16/11/2026). Política mantém legítimo interesse (art. 7º, IX) para uso do IP no limite de tentativas/abuso (Bucket4j).
