@@ -40,3 +40,16 @@ pwsh scripts/verify-android-journey.ps1
 Merge em `main` pelo agente com relatório após aprovação dos screenshots; Pedro valida no aparelho ao fim da fatia (G4).
 
 15/11/2026: lacunas resolvidas por Pedro (rodada 13 de `lacunas.md`, G113–G129 = Q193–Q209). Marcadores `[Lx]` substituídos pelas decisões. Continua `ready-for-agent`.
+
+## Resultado
+
+20/11/2026 — **BLOQUEIO de ambiente; nenhuma jornada executada, nenhum código alterado.**
+
+```
+BLOQUEIO: issue 09 (jornada Android visível de tarefas, screenshots Q99)
+Ambiguidade: o agente roda no WSL sem acesso ao emulador. A interoperabilidade WSL→Windows está desligada nesta sessão (`cmd.exe`/`powershell.exe` falham com "Exec format error"; `/proc/sys/fs/binfmt_misc/WSLInterop` não está registrado). Sem `sudo`, o agente não reativa. O SDK Linux (`~/Android/Sdk`) não tem `emulator` e não existe `/dev/kvm`. Os AVDs `Pixel_9` e `Pixel_9_Pro_Push` existem só no Windows, e não há emulador/adb do Windows escutando em 127.0.0.1:5037/5555.
+Opções: (a) Pedro reativa a interop (`sudo sh -c 'echo ":WSLInterop:M::MZ::/init:PF" > /proc/sys/fs/binfmt_misc/register'` ou `wsl --shutdown` e reabrir) e o agente roda `scripts/verify-android-journey.ps1` via `powershell.exe`, como nas fatias anteriores; (b) Pedro roda o harness direto no PowerShell do Windows depois que o agente preparar a suíte `tasks` sem poder executá-la.
+Recomendo: (a), porque o aceite exige jornada observada e screenshots reais; código de jornada escrito sem execução não prova nada.
+```
+
+Observação: a suíte de tarefas ainda não existe no harness (`RuntimeTests` só tem os métodos `androidProduct*` de hábitos/sessão/sync/recuperação/aparência; `android-journey.test.ts` não cobre tarefas). Ela será criada e validada na mesma sessão em que o emulador estiver acessível. O agente não contornou a falta de `sudo`, por exemplo com contêiner privilegiado. Nenhum processo foi iniciado.
