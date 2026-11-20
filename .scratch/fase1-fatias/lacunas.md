@@ -317,3 +317,11 @@ Numeração: G142–G158 = Q222–Q238.
 - G158. "Pular esta" tem desfazer de 5 s, como a exclusão.
 
 - G159 (= Q239, 16/11/2026). Política mantém legítimo interesse (art. 7º, IX) para uso do IP no limite de tentativas/abuso (Bucket4j).
+
+- G160 (= Q240, 20/11/2026). `done → canceled` numa série mantém a sucessora; a regra de retirar/recusar (REQ-TAR-005b) vale só ao reabrir (`todo`/`doing`).
+- G161 (= Q241, 20/11/2026). Concluir uma ocorrência `canceled` que já tem sucessora marca `done` com XP normal, sem gerar nova sucessora.
+
+- G162 (= Q242, 20/11/2026). Desfazer a conclusão da anterior é recusado (`successor_in_use`, com explicação) quando a série dela foi encerrada por `series.split` depois da conclusão; o split é edição da sucessora (REQ-TAR-005b). Sem migration nova.
+
+- G163 (= Q243, 20/11/2026). Split reconhecido por coluna explícita `task_series.end_reason` (`split` | `ended`, text + check), migration V9, gravada pelo comando; substitui a comparação `created_at = ended_at`.
+- G164 (= Q244, 20/11/2026). "Excluir a série" visto após snapshot: aceita-se a divergência transitória (projeção reabre, servidor recusa, REQ-SYN-017 reconcilia); tombstone não muda.
