@@ -208,6 +208,13 @@ Contrato executável em `contracts/primeiro-marco/build_contract.py` (schemas `C
   - `series.end` (`seriesId`): grava `endedAt`; repetir é `reconciled`. A ocorrência aberta não é excluída pelo comando: "Excluir a série" envia `series.end` e `task.delete` da ocorrência no mesmo lote.
   - `taskSeries` no pull/snapshot: `seriesId`, `rrule` canônica, `anchorDate`, `untilDate`, `count`, `endedAt`, `templateTitle`, `templateNotes`, `templatePriority`, `templateTagIds`, `templateDueTime` (`HH:MM`), `templateSubtasks` e datas/revisão. Sem tombstone: série não é excluída, só encerrada.
   - Regra fora do subconjunto Q208 e âncora fora da regra (`anchor_mismatch`, Q142 pendente) são `validation_failed`.
+- Issue 08 (16/11/2026), desfazer com sucessora (REQ-TAR-005b, Q102, Q195). Código de negócio novo `successor_in_use` e campo opcional `withdrawnAt` em `Task`.
+  - `task.uncomplete` de ocorrência `done` cuja série tem posição posterior não retirada: aceito só se essa sucessora ainda tem `generatedUntouched`, está `todo` e não foi excluída. Então a sucessora e as subtarefas dela recebem `withdrawnAt` (sem tombstone nem `sync_deleted_ids`) e a anterior reabre, na mesma transação; XP segue REQ-TAR-004/Q196. Senão, rejeição definitiva recuperável `successor_in_use`, sem efeito. Sem sucessora (série encerrada ou esgotada), é o desfazer comum.
+  - Marca limpa por ação do usuário: `task.patch`, `task.complete`, `task.uncomplete` (de `done`), `task.skipOccurrence`, `task.delete` e `series.split` na própria tarefa, e qualquer criação, edição, conclusão ou exclusão de subtarefa dela. Geração, sync e `tag.delete` não limpam.
+  - Tarefa retirada fica fora de alcance: comandos sobre ela ou suas subtarefas recebem `resource_inaccessible`. O pull/snapshot a envia com `withdrawnAt` preenchido; o cliente a oculta das listas e a guarda para o refazer.
+  - Refazer (`task.complete` ou `task.skipOccurrence` da anterior) com série ativa restaura a sucessora retirada: mesma linha, ID e posição, ainda `generatedUntouched`. `successorTaskId` igual ao restaurado é `accepted`; outro ID é `reconciled` e fica sem uso. Nunca gera posição nova nesse caso.
+  - A verificação usa `SELECT … FOR UPDATE` na sucessora e na tarefa do comando; o push já é serializado por conta (`sync_account_state FOR UPDATE`). Na corrida, quem chega primeiro vence; o outro aparelho recebe `successor_in_use` (desfazer) ou `resource_inaccessible` (edição/conclusão da sucessora retirada) e incorpora o estado canônico.
+  - App: a projeção aplica a mesma regra; a pré-verificação local recusa o desfazer com explicação, sem enfileirar, quando a sucessora já foi usada no aparelho. "Corrigir" fica indisponível para `successor_in_use`; resta descartar.
 
 ### 8.3 Autoridade e conflitos
 

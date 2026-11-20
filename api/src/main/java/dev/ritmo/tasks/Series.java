@@ -79,6 +79,20 @@ final class Series {
             from task_series where user_id=?::uuid and id=?::uuid
             """,user,series);
         if(row.path("ended").asBoolean()) return false;
+        // Q195 (issue 08): redoing the completion after an accepted undo restores the withdrawn successor, same row,
+        // id and position, still untouched; never a second position. A client id other than the restored one is reconciled.
+        var withdrawn=db.rows("""
+            select to_jsonb(id) from tasks where user_id=?::uuid and series_id=?::uuid and series_position>?::int and parent_id is null
+            and withdrawn_at is not null and deleted_at is null order by series_position limit 1 for update
+            """,user,series,Integer.toString(position));
+        if(!withdrawn.isEmpty()) {
+            String restored=withdrawn.getFirst().asString();
+            db.execute("""
+                update tasks set withdrawn_at=null,updated_at=?::timestamptz,revision=?::bigint
+                where user_id=?::uuid and (id=?::uuid or parent_id=?::uuid) and withdrawn_at is not null
+                """,now,revision,user,restored,restored);
+            return !(successorId.isString()&&successorId.asString().equals(restored));
+        }
         var anchor=LocalDate.parse(row.path("anchor").asString());
         var next=Recurrence.next(anchor,Recurrence.parse(row.path("rrule").asString()),position,today);
         if(next.isEmpty()) return false;

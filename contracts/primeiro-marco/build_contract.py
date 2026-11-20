@@ -86,7 +86,8 @@ S['XpBudget'] = obj({'dayKey':ref('Day'),'module':enum('habits','tasks'),'consum
 S['Task'] = {**obj({'taskId':ref('Id'),'title':ref('TaskTitle'),'notes':ref('TaskNotes'),'status':enum('todo','doing','done','canceled','skipped'),'priority':ref('Priority'),
     'dueDate':nullable(ref('Day')),'dueAt':nullable(ref('Instant')),'parentId':nullable(ref('Id')),'seriesId':nullable(ref('Id')),'seriesPosition':nullable(integer(1)),
     'generatedUntouched':{'type':'boolean'},'reminderEnabled':{'type':'boolean'},'tagIds':ref('TagIds'),'completedAt':nullable(ref('Instant')),'sortOrder':integer(0,1000000),
-    'createdAt':ref('Instant'),'updatedAt':ref('Instant'),'deletedAt':nullable(ref('Instant')),'revision':ref('Revision')}),**ONE_DEADLINE}
+    'withdrawnAt':nullable(ref('Instant')),'createdAt':ref('Instant'),'updatedAt':ref('Instant'),'deletedAt':nullable(ref('Instant')),'revision':ref('Revision')},
+    ('withdrawnAt',)),**ONE_DEADLINE}
 S['TaskSeries'] = obj({'seriesId':ref('Id'),'rrule':ref('RRule'),'anchorDate':ref('Day'),'untilDate':nullable(ref('Day')),'count':nullable(integer(1)),
     'endedAt':nullable(ref('Instant')),'templateTitle':ref('TaskTitle'),'templateNotes':ref('TaskNotes'),'templatePriority':ref('Priority'),
     'templateTagIds':ref('TagIds'),'templateDueTime':nullable(ref('LocalTime')),'templateSubtasks':arr(ref('TaskTitle'),50),
@@ -96,7 +97,7 @@ S['Tombstone'] = obj({'entityKind':enum('habit','task','tag'),'entityId':ref('Id
 KINDS = {'profile':'AccountProfile','habit':'Habit','habitDay':'HabitDay','xpGrant':'XpGrant','xpDecision':'XpDecision','xpTransition':'XpTransition','xpBudget':'XpBudget','task':'Task','taskSeries':'TaskSeries','tag':'Tag','tombstone':'Tombstone'}
 S['Entity'] = {'oneOf':[obj({'kind':{'const':kind},'value':ref(schema)}) for kind,schema in KINDS.items()]}
 S['FieldError'] = obj({'path':text(200),'code':enum('required','invalid','too_long','out_of_range','not_unique')})
-BUSINESS = ('validation_failed','title_unavailable','resource_inaccessible','day_invalid','id_content_conflict','dependency_rejected','dependency_cycle','context_limit_reached')
+BUSINESS = ('validation_failed','title_unavailable','resource_inaccessible','day_invalid','id_content_conflict','dependency_rejected','dependency_cycle','context_limit_reached','successor_in_use')
 S['OperationHash'] = {'type':'string','pattern':'^[0-9a-f]{64}$'}
 S['IdentityConflict'] = obj({'kind':enum('operation','sequence'),'originalOperationId':ref('Id'),'originalOperationHash':ref('OperationHash')})
 S['BusinessError'] = obj({'code':enum(*BUSINESS),'fields':arr(ref('FieldError'),50),'dependencyIds':arr(ref('Id'),4096,unique=True),'identityConflict':ref('IdentityConflict')},('identityConflict',))
@@ -180,7 +181,7 @@ example('refreshed-session','RefreshResponse',{k:v for k,v in SESSION.items() if
 example('push','PushRequest',{'operations':[OP]})
 example('ack','PushResponse',{'results':[{'receipt':RECEIPT,'replayed':False,'projections':ENTITIES}],'serverTime':TIME})
 example('retry','PushResponse',{'results':[{'receipt':RECEIPT,'replayed':True,'projections':ENTITIES}],'serverTime':TIME})
-for code in ('title_unavailable','dependency_rejected','id_content_conflict'):
+for code in ('title_unavailable','dependency_rejected','id_content_conflict','successor_in_use'):
     example(code,'PushResponse',{'results':[{'receipt':{'operationId':ID(10),'status':'rejected','error':{'code':code,'fields':[],'dependencyIds':[ID(9)] if code=='dependency_rejected' else []}},'replayed':False}],'serverTime':TIME})
 example('deferred','PushResponse',{'results':[{'operationId':ID(10),'status':'deferred','missingDependencyIds':[ID(9)]}],'serverTime':TIME})
 example('pull','PullResponse',{'changes':[{'revision':'3','operationResults':[RECEIPT],'entities':ENTITIES}],'nextCursor':'fixture_cursor_after_3','hasMore':False,'highWaterRevision':'3','serverTime':TIME})
@@ -266,6 +267,11 @@ example('pull-task-series','PullResponse',{'changes':[{'revision':'5','operation
     'entities':[{'kind':'taskSeries','value':SERIES},{'kind':'task','value':{**TASK,'seriesId':ID(43),'seriesPosition':2,'generatedUntouched':True,'revision':'5'}}]}],
     'nextCursor':'fixture_cursor_after_5','hasMore':False,'highWaterRevision':'5','serverTime':TIME})
 example('task-entity','Task',TASK)
+# Issue 08 / Q195: the undo of a completion withdraws the untouched successor (no tombstone); redo restores it.
+example('pull-task-withdrawn','PullResponse',{'changes':[{'revision':'6','operationResults':[{**RECEIPT,'acceptedRevision':'6'}],
+    'entities':[{'kind':'task','value':{**TASK,'seriesId':ID(43),'seriesPosition':2,'generatedUntouched':True,'withdrawnAt':TIME,'revision':'6'}}]}],
+    'nextCursor':'fixture_cursor_after_6','hasMore':False,'highWaterRevision':'6','serverTime':TIME})
+example('reject-task-entity-withdrawn-date','Task',{**TASK,'withdrawnAt':'2026-09-26'},False)
 example('reject-task-entity-both-deadlines','Task',{**TASK,'dueAt':'2026-09-26T12:00:00Z'},False)
 example('reject-task-grant-habit-amount','XpGrant',{**TASK_GRANT,'amount':10,'budgetCost':10},False)
 example('reject-task-grant-habit-module','XpGrant',{**TASK_GRANT,'module':'habits'},False)

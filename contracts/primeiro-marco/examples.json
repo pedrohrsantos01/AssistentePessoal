@@ -347,6 +347,28 @@
     }
   },
   {
+    "name": "successor_in_use",
+    "schema": "PushResponse",
+    "valid": true,
+    "value": {
+      "results": [
+        {
+          "receipt": {
+            "operationId": "01996300-0000-7000-8000-000000000010",
+            "status": "rejected",
+            "error": {
+              "code": "successor_in_use",
+              "fields": [],
+              "dependencyIds": []
+            }
+          },
+          "replayed": false
+        }
+      ],
+      "serverTime": "2026-09-25T13:00:00Z"
+    }
+  },
+  {
     "name": "deferred",
     "schema": "PushResponse",
     "valid": true,
@@ -3288,6 +3310,87 @@
       "updatedAt": "2026-09-25T13:00:00Z",
       "deletedAt": null,
       "revision": "4"
+    }
+  },
+  {
+    "name": "pull-task-withdrawn",
+    "schema": "PullResponse",
+    "valid": true,
+    "value": {
+      "changes": [
+        {
+          "revision": "6",
+          "operationResults": [
+            {
+              "operationId": "01996300-0000-7000-8000-000000000010",
+              "status": "accepted",
+              "acceptedRevision": "6"
+            }
+          ],
+          "entities": [
+            {
+              "kind": "task",
+              "value": {
+                "taskId": "01996300-0000-7000-8000-000000000040",
+                "title": "Pagar conta",
+                "notes": null,
+                "status": "todo",
+                "priority": "high",
+                "dueDate": "2026-09-26",
+                "dueAt": null,
+                "parentId": null,
+                "seriesId": "01996300-0000-7000-8000-000000000043",
+                "seriesPosition": 2,
+                "generatedUntouched": true,
+                "reminderEnabled": true,
+                "tagIds": [
+                  "01996300-0000-7000-8000-000000000041"
+                ],
+                "completedAt": null,
+                "sortOrder": 0,
+                "createdAt": "2026-09-25T13:00:00Z",
+                "updatedAt": "2026-09-25T13:00:00Z",
+                "deletedAt": null,
+                "revision": "6",
+                "withdrawnAt": "2026-09-25T13:00:00Z"
+              }
+            }
+          ]
+        }
+      ],
+      "nextCursor": "fixture_cursor_after_6",
+      "hasMore": false,
+      "highWaterRevision": "6",
+      "serverTime": "2026-09-25T13:00:00Z"
+    }
+  },
+  {
+    "name": "reject-task-entity-withdrawn-date",
+    "schema": "Task",
+    "valid": false,
+    "value": {
+      "taskId": "01996300-0000-7000-8000-000000000040",
+      "title": "Pagar conta",
+      "notes": null,
+      "status": "todo",
+      "priority": "high",
+      "dueDate": "2026-09-26",
+      "dueAt": null,
+      "parentId": null,
+      "seriesId": null,
+      "seriesPosition": null,
+      "generatedUntouched": false,
+      "reminderEnabled": true,
+      "tagIds": [
+        "01996300-0000-7000-8000-000000000041"
+      ],
+      "completedAt": null,
+      "sortOrder": 0,
+      "createdAt": "2026-09-25T13:00:00Z",
+      "updatedAt": "2026-09-25T13:00:00Z",
+      "deletedAt": null,
+      "revision": "4",
+      "withdrawnAt": "2026-09-26"
     }
   },
   {

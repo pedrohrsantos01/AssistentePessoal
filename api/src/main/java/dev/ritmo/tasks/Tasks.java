@@ -70,6 +70,7 @@ public class Tasks {
             nullable(command,"dueDate"),nullable(command,"dueAt"),parent,Boolean.toString(command.path("reminderEnabled").asBoolean()),
             command.path("sortOrder").asString(),created.toString(),now,revision);
         tags(user,task,command.path("tagIds"));
+        if(parent!=null) parentTouched(user,task,now,revision);
         var data=command.path("series");
         if(data.isObject()) {
             // REQ-TAR-005 / Q105: the first occurrence of a new series, due on the anchor; the template is this task (Q193).
@@ -85,8 +86,18 @@ public class Tasks {
         return db.one("""
             select jsonb_build_object('status',status,'priority',priority,'subtask',parent_id is not null,'seriesId',series_id,'position',series_position,
             'reminder',reminder_enabled,'createdAt',to_char(created_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'))
-            from tasks where user_id=?::uuid and id=?::uuid and deleted_at is null
+            from tasks where user_id=?::uuid and id=?::uuid and deleted_at is null and withdrawn_at is null for update
             """,user,task);
+    }
+    /**
+     * Q102 / REQ-TAR-005b (issue 08): a user change to a subtask is a change to its parent, so a generated successor
+     * whose subtask was created, edited, completed or deleted is no longer untouched.
+     */
+    private void parentTouched(String user,String task,String now,String revision) {
+        db.execute("""
+            update tasks p set generated_untouched=false,updated_at=?::timestamptz,revision=?::bigint from tasks c
+            where c.user_id=?::uuid and c.id=?::uuid and p.user_id=c.user_id and p.id=c.parent_id and p.generated_untouched
+            """,now,revision,user,task);
     }
     private boolean complete(String user,JsonNode operation,String revision,JsonNode profileTimeContext,Instant acceptedAt) {
         var command=operation.path("command");
@@ -101,9 +112,10 @@ public class Tasks {
             ||LocalDate.parse(day).isAfter(LogicalDay.of(acceptedAt,profileTimeContext).plusDays(1))) throw new BusinessFailure("day_invalid");
         // A second completion of a done task (another device) keeps the first completed_at: one completion, one decision.
         db.execute("""
-            update tasks set completed_at=case when status='done' then completed_at else ?::timestamptz end,status='done',
+            update tasks set completed_at=case when status='done' then completed_at else ?::timestamptz end,status='done',generated_untouched=false,
             updated_at=?::timestamptz,revision=?::bigint where user_id=?::uuid and id=?::uuid
             """,completed.toString(),now,revision,user,task);
+        parentTouched(user,task,now,revision);
         events.publishEvent(new TaskCompletionChanged(user,task,current.path("priority").asString(),current.path("subtask").asBoolean(),
             Instant.parse(current.path("createdAt").asString()),completed,day,true,completed,revision,operation.path("operationId").asString(),now));
         if(!current.path("seriesId").isString()) return false;
@@ -127,7 +139,7 @@ public class Tasks {
         if(!current.path("seriesId").isString()) throw new BusinessFailure("validation_failed");
         if(status.equals("skipped")) return true;
         if(!status.equals("todo")&&!status.equals("doing")) throw new BusinessFailure("validation_failed");
-        db.execute("update tasks set status='skipped',updated_at=?::timestamptz,revision=?::bigint where user_id=?::uuid and id=?::uuid",now,revision,user,task);
+        db.execute("update tasks set status='skipped',generated_untouched=false,updated_at=?::timestamptz,revision=?::bigint where user_id=?::uuid and id=?::uuid",now,revision,user,task);
         Instant at=Instant.parse(operation.path("occurredAt").asString());
         if(at.isAfter(acceptedAt)) at=acceptedAt;
         var zone=Series.zone(command.path("timeContext"));
@@ -155,14 +167,37 @@ public class Tasks {
         series.create(user,id,anchor,rule,task,time,now,revision);
         db.execute("update tasks set generated_untouched=false,updated_at=?::timestamptz,revision=?::bigint where user_id=?::uuid and id=?::uuid",now,revision,user,task);
     }
+    /**
+     * REQ-TAR-005b / Q195 (issue 08): undoing the completion of an occurrence whose successor was generated is accepted
+     * only while the server still sees the successor untouched (Q102); the successor and its subtasks are then withdrawn
+     * ({@code withdrawn_at}, no tombstone) in the same transaction. Otherwise the undo is refused with
+     * {@code successor_in_use} and nothing changes: neither the later work nor the XP of the previous occurrence.
+     */
     private void uncomplete(String user,JsonNode operation,String revision,Instant acceptedAt) {
         String task=operation.at("/command/taskId").asString(),now=acceptedAt.toString();
         var current=existing(user,task);
+        boolean done=current.path("status").asString().equals("done");
+        if(done&&current.path("seriesId").isString()) {
+            // The row lock serializes this check with a concurrent edit or completion of the successor.
+            var later=db.rows("""
+                select jsonb_build_object('id',id,'free',generated_untouched and deleted_at is null and status='todo') from tasks
+                where user_id=?::uuid and series_id=?::uuid and series_position>?::int and withdrawn_at is null order by series_position limit 1 for update
+                """,user,current.path("seriesId").asString(),Integer.toString(current.path("position").asInt()));
+            if(!later.isEmpty()) {
+                if(!later.getFirst().path("free").asBoolean()) throw new BusinessFailure("successor_in_use");
+                String successor=later.getFirst().path("id").asString();
+                db.execute("""
+                    update tasks set withdrawn_at=?::timestamptz,updated_at=?::timestamptz,revision=?::bigint
+                    where user_id=?::uuid and (id=?::uuid or parent_id=?::uuid) and deleted_at is null
+                    """,now,now,revision,user,successor,successor);
+            }
+        }
         db.execute("""
             update tasks set status=case when status='done' then 'todo' else status end,completed_at=case when status='done' then null else completed_at end,
-            updated_at=?::timestamptz,revision=?::bigint where user_id=?::uuid and id=?::uuid
+            generated_untouched=case when status='done' then false else generated_untouched end,updated_at=?::timestamptz,revision=?::bigint where user_id=?::uuid and id=?::uuid
             """,now,revision,user,task);
-        if(!current.path("status").asString().equals("done")) return;
+        if(!done) return;
+        parentTouched(user,task,now,revision);
         events.publishEvent(new TaskCompletionChanged(user,task,current.path("priority").asString(),current.path("subtask").asBoolean(),
             Instant.parse(current.path("createdAt").asString()),null,null,false,Instant.parse(operation.path("occurredAt").asString()),
             revision,operation.path("operationId").asString(),now));
@@ -170,7 +205,7 @@ public class Tasks {
     // ---- Issue 04: subtasks, edition, deletion and tags (REQ-TAR-002/007/008, Q95, Q178, Q201). ----
     /** REQ-TAR-007/Q108/Q201: the parent is an active root task of the account, the subtask has no deadline, at most 50 per parent. */
     private void subtaskOf(String user,String parent,boolean due) {
-        var found=db.rows("select to_jsonb(parent_id is not null) from tasks where user_id=?::uuid and id=?::uuid and deleted_at is null",user,parent);
+        var found=db.rows("select to_jsonb(parent_id is not null) from tasks where user_id=?::uuid and id=?::uuid and deleted_at is null and withdrawn_at is null",user,parent);
         if(found.isEmpty()) throw new BusinessFailure("resource_inaccessible");
         if(found.getFirst().asBoolean()||due) throw new BusinessFailure("validation_failed");
         if(db.one("select to_jsonb(count(*)) from tasks where user_id=?::uuid and parent_id=?::uuid and deleted_at is null",user,parent).asInt()>=50)
@@ -228,8 +263,9 @@ public class Tasks {
             // Canceling or reopening a done task never grants and reverts within 24 h (Q95).
             reopened(user,task,current,operation,revision,now);
         }
-        // Q102: any user change clears generated_untouched.
+        // Q102: any user change clears generated_untouched, of the task and of the parent of a subtask (issue 08).
         db.execute("update tasks set generated_untouched=false,updated_at=?::timestamptz,revision=?::bigint where user_id=?::uuid and id=?::uuid",now,revision,user,task);
+        parentTouched(user,task,now,revision);
     }
     /** Q178: the parent and its subtasks leave in the same revision, each with its tombstone; Q95 reverts the XP within 24 h. */
     private void delete(String user,JsonNode operation,String revision,Instant acceptedAt) {
@@ -241,6 +277,7 @@ public class Tasks {
             db.execute("update tasks set deleted_at=?::timestamptz,updated_at=?::timestamptz,revision=?::bigint where user_id=?::uuid and id=?::uuid",now,now,revision,user,id);
             db.execute("insert into sync_deleted_ids(user_id,entity_kind,entity_id,deleted_revision) values(?::uuid,'task',?::uuid,?::bigint)",user,id,revision);
         }
+        parentTouched(user,task,now,revision);
         reopened(user,task,current,operation,revision,now);
     }
     private static String tagName(String name) {
@@ -301,7 +338,7 @@ public class Tasks {
             'dueDate',t.due_date,'dueAt',to_char(t.due_at at time zone 'UTC',%1$s),'parentId',t.parent_id,'seriesId',t.series_id,
             'seriesPosition',t.series_position,'generatedUntouched',t.generated_untouched,'reminderEnabled',t.reminder_enabled,
             'tagIds',coalesce((select jsonb_agg(g.tag_id order by g.tag_id) from task_tags g where g.user_id=t.user_id and g.task_id=t.id),'[]'::jsonb),
-            'completedAt',to_char(t.completed_at at time zone 'UTC',%1$s),'sortOrder',t.sort_order,
+            'completedAt',to_char(t.completed_at at time zone 'UTC',%1$s),'withdrawnAt',to_char(t.withdrawn_at at time zone 'UTC',%1$s),'sortOrder',t.sort_order,
             'createdAt',to_char(t.created_at at time zone 'UTC',%1$s),'updatedAt',to_char(t.updated_at at time zone 'UTC',%1$s),
             'deletedAt',null,'revision',t.revision::text)
             from tasks t where t.user_id=?::uuid and t.deleted_at is null%2$s

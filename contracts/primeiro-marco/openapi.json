@@ -2795,6 +2795,16 @@
             "minimum": 0,
             "maximum": 1000000
           },
+          "withdrawnAt": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Instant"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "createdAt": {
             "$ref": "#/components/schemas/Instant"
           },
@@ -3293,7 +3303,8 @@
               "id_content_conflict",
               "dependency_rejected",
               "dependency_cycle",
-              "context_limit_reached"
+              "context_limit_reached",
+              "successor_in_use"
             ]
           },
           "fields": {
