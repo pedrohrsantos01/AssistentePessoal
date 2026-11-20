@@ -92,7 +92,7 @@ function TaskForm({journey,state,initial,baseline,timezone,status,footer,notice,
   if(!deadline.ok) {setFieldError(deadline.error==='date'?pt.invalidDate:pt.invalidTime);return;}
   // Q105: the series anchors on the deadline date, or on today without one.
   const rule=subtask?{ok:true as const,rrule:null}:ruleOf(form.recurrence,anchorFor(deadline.value,timezone,today));
-  if(!rule.ok) {setFieldError(rule.error==='anchor_mismatch'?pt.recurrenceAnchorMismatch:pt.invalidRecurrence);return;}
+  if(!rule.ok) {setFieldError(pt.invalidRecurrence);return;}
   setFieldError(null);
   const draft:TaskDraft={title:form.title,notes:form.notes,status:form.status,priority:form.priority,...deadline.value,tagIds:form.tagIds,
    ...(subtask?{}:{recurrence:rule.rrule})};

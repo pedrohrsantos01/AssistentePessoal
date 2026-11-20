@@ -2141,6 +2141,31 @@
     }
   },
   {
+    "name": "task-cancel-occurrence",
+    "schema": "Operation",
+    "valid": true,
+    "value": {
+      "operationId": "01996300-0000-7000-8000-000000000010",
+      "deviceId": "01996300-0000-7000-8000-000000000002",
+      "clientSequence": 3,
+      "occurredAt": "2026-09-25T13:00:00Z",
+      "dependsOn": [],
+      "command": {
+        "type": "task.patch",
+        "taskId": "01996300-0000-7000-8000-000000000040",
+        "patch": {
+          "status": "canceled"
+        },
+        "timeContext": {
+          "timezone": "America/Sao_Paulo",
+          "dayStartHour": 4
+        },
+        "successorTaskId": "01996300-0000-7000-8000-000000000047",
+        "successorSubtaskIds": []
+      }
+    }
+  },
+  {
     "name": "task-skip-occurrence",
     "schema": "Operation",
     "valid": true,

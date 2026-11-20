@@ -112,7 +112,6 @@ export class Journey {
   if(error instanceof Error&&error.message==='habit_unavailable') return pt.habitUnavailable;
   if(error instanceof Error&&error.message==='task_unavailable') return pt.taskUnavailable;
   if(error instanceof Error&&error.message==='successor_in_use') return pt.undoSuccessorInUse;
-  if(error instanceof Error&&error.message==='recurrence_anchor_mismatch') return pt.recurrenceAnchorMismatch;
   if(error instanceof Error&&error.message==='invalid_recurrence') return pt.invalidRecurrence;
   if(error instanceof Error&&error.message==='subtask_limit') return pt.subtaskLimit;
   if(error instanceof Error&&error.message==='duplicate_tag') return pt.tagNameTaken;
@@ -337,15 +336,19 @@ export class Journey {
    if(!subtask&&(deadline.dueDate!==task.dueDate||deadline.dueAt!==task.dueAt)) Object.assign(patch,deadline);
    if([...draft.tagIds].sort().join()!==[...task.tagIds].sort().join()) patch.tagIds=[...draft.tagIds];
    const at=new Date(now).toISOString(),intents:{command:Command;operationId:string;occurredAt:string}[]=[];
-   const status=draft.status,previous=task.status;
-   if(status!==previous&&status!=='done'&&!(previous==='done'&&status==='todo')) patch.status=status;
+   const status=draft.status,previous=task.status,closed=previous==='done'||previous==='canceled';
+   // REQ-TAR-005b: reopening a closed occurrence whose successor was already used is refused before anything is queued.
+   if(closed&&(status==='todo'||status==='doing')&&details.undoBlocked.has(taskId)) throw new Error('successor_in_use');
+   // Q237: canceling the open occurrence of a series generates the next one; it goes after the rule change, if any.
+   const cancel=status==='canceled'&&!closed&&task.seriesId!==null;
+   if(status!==previous&&status!=='done'&&!(previous==='done'&&status==='todo')&&!cancel) patch.status=status;
    if(Object.keys(patch).length) intents.push({command:{type:'task.patch',taskId,patch},operationId:this.nextId(),occurredAt:at});
    let planned:{series:SeriesPlan;position:number}|undefined;
    if(split) {
     // Q103 / Q193: "esta e as próximas" (or a new rule) starts a series on this occurrence, as edited, and ends the old one.
     const anchorDate=anchorFor(deadline,context.timezone,today),seriesId=this.nextId();
     const verdict=checkRule(recurrence,anchorDate);
-    if(!verdict.ok) throw new Error(verdict.error==='anchor_mismatch'?'recurrence_anchor_mismatch':'invalid_recurrence');
+    if(!verdict.ok) throw new Error('invalid_recurrence');
     intents.push({command:{type:'series.split',taskId,seriesId,rrule:recurrence,anchorDate},operationId:this.nextId(),occurredAt:at});
     planned={series:{rrule:recurrence,anchorDate,endedAt:null,templateSubtasks:all.filter(child=>child.parentId===taskId)
       .sort((a,b)=>a.sortOrder-b.sortOrder||a.createdAt.localeCompare(b.createdAt)).map(child=>child.title)},position:1};
@@ -355,7 +358,10 @@ export class Journey {
      intents.push({command:this.completion(store,child.taskId,at),operationId:this.nextId(),occurredAt:at});
     intents.push({command:this.completion(store,taskId,at,planned),operationId:this.nextId(),occurredAt:at});
    }
-   if(previous==='done'&&status==='todo'&&details.undoBlocked.has(taskId)) throw new Error('successor_in_use');
+   if(cancel) {
+    const successor=recurrence===null?null:this.successor(store,taskId,at,planned);
+    intents.push({command:{type:'task.patch',taskId,patch:{status:'canceled'},...(successor?{timeContext:context,...successor}:{})},operationId:this.nextId(),occurredAt:at});
+   }
    if(previous==='done'&&status==='todo') intents.push({command:{type:'task.uncomplete',taskId},operationId:this.nextId(),occurredAt:at});
    if(intents.length) store.enqueueBatch(intents);
   });

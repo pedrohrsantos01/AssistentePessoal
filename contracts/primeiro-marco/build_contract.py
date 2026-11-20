@@ -54,7 +54,10 @@ S['TaskPatch'] = {**obj({'title':ref('TaskTitle'),'notes':ref('TaskNotes'),'stat
     'dueDate':nullable(ref('Day')),'dueAt':nullable(ref('Instant')),'tagIds':ref('TagIds'),'reminderEnabled':{'type':'boolean'},'sortOrder':integer(0,1000000)},
     ('title','notes','status','priority','dueDate','dueAt','tagIds','reminderEnabled','sortOrder')),'minProperties':1,
     'dependentRequired':{'dueDate':['dueAt'],'dueAt':['dueDate']},**ONE_DEADLINE}
-S['PatchTaskCommand'] = obj({'type':{'const':'task.patch'},'taskId':ref('Id'),'patch':ref('TaskPatch')})
+# Q237 (16/11/2026): canceling the open occurrence of a series generates the next one like "pular esta", so the patch
+# may carry the time context and the client ids of that successor (optional, older builds send none).
+S['PatchTaskCommand'] = obj({'type':{'const':'task.patch'},'taskId':ref('Id'),'patch':ref('TaskPatch'),'timeContext':ref('TimeContext'),**SUCCESSOR},
+    ('timeContext',)+tuple(SUCCESSOR))
 S['CompleteTaskCommand'] = obj({'type':{'const':'task.complete'},'taskId':ref('Id'),'completedAt':ref('Instant'),'dayKey':ref('Day'),'timeContext':ref('TimeContext'),**SUCCESSOR},tuple(SUCCESSOR))
 S['UncompleteTaskCommand'] = obj({'type':{'const':'task.uncomplete'},'taskId':ref('Id')})
 S['DeleteTaskCommand'] = obj({'type':{'const':'task.delete'},'taskId':ref('Id')})
@@ -217,6 +220,7 @@ for name,command in [('task-create',TASK_CREATE),('task-create-timed',{**TASK_CR
         ('task-complete',TASK_COMPLETE),
         ('task-create-series',{**TASK_CREATE,'series':{'seriesId':ID(43),'rrule':'FREQ=WEEKLY;BYDAY=MO,TH;COUNT=10','anchorDate':'2026-09-26'}}),
         ('task-complete-successor',{**TASK_COMPLETE,'successorTaskId':ID(47),'successorSubtaskIds':[ID(48)]}),
+        ('task-cancel-occurrence',{'type':'task.patch','taskId':ID(40),'patch':{'status':'canceled'},'timeContext':TC,'successorTaskId':ID(47),'successorSubtaskIds':[]}),
         ('task-skip-occurrence',{'type':'task.skipOccurrence','taskId':ID(40),'timeContext':TC,'successorTaskId':ID(47),'successorSubtaskIds':[]}),
         ('task-skip-last-occurrence',{'type':'task.skipOccurrence','taskId':ID(40),'timeContext':TC,'successorTaskId':None,'successorSubtaskIds':[]}),
         ('series-split',{'type':'series.split','taskId':ID(40),'seriesId':ID(49),'rrule':'FREQ=DAILY;INTERVAL=2;COUNT=3','anchorDate':'2026-09-26'}),

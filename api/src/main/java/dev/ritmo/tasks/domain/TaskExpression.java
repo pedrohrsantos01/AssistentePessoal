@@ -9,7 +9,7 @@ import java.util.regex.Pattern;
  * Title expression (REQ-TAR-008a, Q200), mirrored by app/src/features/tasks/domain/expression.ts:
  * first "=" to the next "=" or the end, restricted recursive-descent parser over + - * / ( ),
  * "." or "," as single decimal separator, exact rationals, no eval. Invalid input gives empty.
- * Result in pt-BR: integer without decimals, otherwise 2 decimals half away from zero, no grouping.
+ * Result in pt-BR: integer without decimals, otherwise 2 decimals half away from zero, no thousands separator (Q225).
  */
 public final class TaskExpression {
     private TaskExpression() {}

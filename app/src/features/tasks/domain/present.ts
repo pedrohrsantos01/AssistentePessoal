@@ -6,11 +6,17 @@ import type {ProjectedTask} from './project.ts';
 // timezone, independent of the logical XP day.
 
 /**
- * Inputs that spec/03 does not fix yet. They are always passed explicitly; never assume a default.
- * - `nextDaysThrough`: last civil distance of "Próximos 7 dias" (Q143 pending); larger distances go to `later`.
- * - `untimed`: placement of date-only tasks against timed ones in the same priority (Q144 pending).
+ * List policy, passed explicitly so the rules stay testable.
+ * - `nextDaysThrough`: last civil distance of "Próximos 7 dias"; larger distances go to "Mais tarde".
+ * - `untimed`: placement of date-only tasks against timed ones in the same priority.
  */
 export type TaskListPolicy={nextDaysThrough:number;untimed:UntimedPlacement};
+/**
+ * The decided policy of spec/03 §2. Q223 (16/11/2026): Atrasadas, Hoje, Amanhã, Próximos 7 dias (today+2 … today+7),
+ * Mais tarde (> today+7), Sem data. Q224 (16/11/2026): in the same priority, timed tasks first by instant, then
+ * date-only tasks by `sort_order`.
+ */
+export const TASK_LIST_POLICY:TaskListPolicy={nextDaysThrough:7,untimed:'timedFirst'};
 export type TaskGroupKey='overdue'|'today'|'tomorrow'|'nextDays'|'later'|'noDate';
 export const TASK_GROUP_ORDER:readonly TaskGroupKey[]=['overdue','today','tomorrow','nextDays','later','noDate'];
 export const DONE_WINDOW_DAYS=30;

@@ -60,7 +60,7 @@ test('the recurrence editor offers Diária, Semanal (dias), Mensal (dia), interv
  } finally {f.close();}
 });
 
-test('an anchor outside the rule shows the validation message and saves nothing (Q142 pending)',async()=>{
+test('an anchor outside the rule saves the series and moves the occurrence to the first matching date (Q222)',async()=>{
  const f=fixture();try {
   await f.session.login('a@example.test','password');f.journey.skip();f.journey.createTask('Regar plantas');
   await mount(f);await fireEvent.press(screen.getByRole('tab',{name:pt.tasks}));
@@ -70,8 +70,11 @@ test('an anchor outside the rule shows the validation message and saves nothing 
   await fireEvent.press(screen.getByRole('radio',{name:pt.recurrenceKinds.weekly}));
   await fireEvent.press(screen.getByRole('checkbox',{name:pt.weekdayNames.MO}));
   await fireEvent.press(screen.getByRole('button',{name:pt.saveTaskChanges}));
-  expect(screen.getByText(pt.recurrenceAnchorMismatch)).toBeOnTheScreen();
-  expect(commands(f).length).toBe(before);
+  expect(screen.queryByText(pt.invalidRecurrence)).toBeNull();
+  expect(commands(f).slice(before).map(command=>command.type)).toEqual(['task.patch','series.split']);
+  const task=f.journey.state().local!.taskDetails.tasks[0]!;
+  expect(task.seriesPosition).toBe(1);
+  expect(new Date(task.dueDate+'T12:00:00Z').getUTCDay()).toBe(1);
  } finally {f.close();}
 });
 

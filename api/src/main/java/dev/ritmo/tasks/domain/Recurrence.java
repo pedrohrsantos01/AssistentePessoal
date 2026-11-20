@@ -162,14 +162,16 @@ public final class Recurrence {
     @FunctionalInterface
     private interface Visitor { boolean stop(int position, LocalDate day); }
 
-    /** Visits positions 1..COUNT in order, bounded by UNTIL and 9999-12-31; the anchor must be position 1. */
+    /**
+     * Visits positions 1..COUNT in order, bounded by UNTIL and 9999-12-31. Q222 (16/11/2026): position 1 is the first
+     * date on or after the anchor that matches the rule, which is the anchor itself when it matches.
+     */
     private static void walk(LocalDate anchor, Rule rule, Visitor visitor) {
         if(rule.until()!=null&&rule.until().isBefore(anchor)) throw invalid();
         LocalDate limit=rule.until()==null?LAST_DAY:rule.until();
         int[] position={0};
         Visitor counted=(ignored,day)->{
             position[0]+=1;
-            if(position[0]==1&&!day.equals(anchor)) throw new RecurrenceException("anchor_mismatch");
             if(rule.count()!=null&&position[0]>rule.count()) return true;
             return visitor.stop(position[0],day);
         };

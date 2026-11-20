@@ -22,13 +22,28 @@ final class Series {
     private final Sql db;
     Series(Sql db) {this.db=db;}
 
-    /** Engine failures are validation failures of the command; `anchor_mismatch` stays a refusal until Q142 is decided. */
+    /** Engine failures are validation failures of the command. */
     static Recurrence.Rule rule(String rrule,LocalDate anchor) {
         try {
             var rule=Recurrence.parse(rrule);
-            Recurrence.dateOf(anchor,rule,1);
+            first(anchor,rule);
             return rule;
         } catch(Recurrence.RecurrenceException e) {throw new BusinessFailure("validation_failed");}
+    }
+    /**
+     * Q222 (16/11/2026): position 1 is the first date on or after the anchor that matches the rule. A rule without any
+     * such date (UNTIL before it) cannot start a series.
+     */
+    static LocalDate first(LocalDate anchor,Recurrence.Rule rule) {
+        return Recurrence.dateOf(anchor,rule,1).orElseThrow(()->new BusinessFailure("validation_failed"));
+    }
+    /**
+     * Q222: when the anchor does not match the rule, the open occurrence becomes position 1 and its deadline moves to
+     * that date, keeping the local due time of the template ({@code null} for a date-only deadline).
+     */
+    void moveDue(String user,String task,LocalDate date,String dueTime,ZoneId zone) {
+        String dueDate=dueTime==null?date.toString():null,dueAt=dueTime==null?null:Recurrence.dueAt(date,LocalTime.parse(dueTime),zone).toString();
+        db.execute("update tasks set due_date=?::date,due_at=?::timestamptz where user_id=?::uuid and id=?::uuid",dueDate,dueAt,user,task);
     }
     static ZoneId zone(JsonNode timeContext) {
         try {return Recurrence.zone(timeContext.path("timezone").asString());}
@@ -45,7 +60,10 @@ final class Series {
         if(!db.rows("select to_jsonb(id) from task_series where user_id=?::uuid and id=?::uuid",user,series).isEmpty()) throw new BusinessFailure("id_content_conflict");
     }
     /** Creates the series whose template is the occurrence as it stands now (Q193): fields, tags and active subtasks. */
-    void create(String user,String series,LocalDate anchor,Recurrence.Rule rule,String task,String dueTime,String now,String revision) {
+    void create(String user,String series,LocalDate anchor,Recurrence.Rule rule,String task,String dueTime,ZoneId zone,String now,String revision) {
+        // Q222: the series is stored from its position 1, so the anchor is always an occurrence of the rule.
+        var first=first(anchor,rule);
+        if(!first.equals(anchor)) {moveDue(user,task,first,dueTime,zone);anchor=first;}
         db.execute("""
             insert into task_series(user_id,id,rrule,anchor_date,until_date,count,template_title,template_notes,template_priority,template_tag_ids,
             template_due_time,template_subtasks,created_at,updated_at,revision)

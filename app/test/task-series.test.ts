@@ -6,7 +6,7 @@ import {join} from 'node:path';
 import {openTestStore} from './support/store.ts';
 import type {Command,Entity,Task,TaskSeries} from '../src/core/sync/protocol.ts';
 import {projectTasks} from '../src/features/tasks/domain/project.ts';
-import {NO_RECURRENCE,formOfSeries,occurrenceRule,plannedSuccessor,remainingCount,ruleOf,activeSeries} from '../src/features/tasks/domain/series.ts';
+import {NO_RECURRENCE,firstDate,formOfSeries,occurrenceRule,plannedSuccessor,remainingCount,ruleOf,activeSeries} from '../src/features/tasks/domain/series.ts';
 // Issue 07 of slice 6: recurring series in the app (REQ-TAR-005/005a, Q103–Q106, Q177, Q193, Q194, Q208).
 
 const id=(n:number)=>'01996300-0000-7000-8000-'+String(n).padStart(12,'0');
@@ -38,12 +38,67 @@ test('the editor form produces the canonical Q208 rule anchored on the deadline'
   assert.deepEqual(ruleOf({...NO_RECURRENCE,kind:'daily',end:'count',count:''},day),{ok:false,error:'invalid'});
 });
 
-test('an anchor outside the rule is refused while Q142 is pending',()=>{
+test('Q222: an anchor outside the rule is valid; position 1 is the first matching date on or after it',()=>{
   // 2026-11-15 is a Sunday; BYMONTHDAY=31 anchored on the 16th.
-  assert.deepEqual(ruleOf({...NO_RECURRENCE,kind:'weekly',byDay:['MO']},'2026-11-15'),{ok:false,error:'anchor_mismatch'});
-  assert.deepEqual(ruleOf({...NO_RECURRENCE,kind:'monthly',monthDay:'31'},day),{ok:false,error:'anchor_mismatch'});
+  assert.deepEqual(ruleOf({...NO_RECURRENCE,kind:'weekly',byDay:['MO']},'2026-11-15'),{ok:true,rrule:'FREQ=WEEKLY;BYDAY=MO'});
+  assert.deepEqual(ruleOf({...NO_RECURRENCE,kind:'monthly',monthDay:'31'},day),{ok:true,rrule:'FREQ=MONTHLY;BYMONTHDAY=31'});
+  assert.equal(firstDate('FREQ=WEEKLY;BYDAY=MO','2026-11-15'),'2026-11-16');
+  assert.equal(firstDate('FREQ=MONTHLY;BYMONTHDAY=31',day),'2026-11-30');
+  assert.equal(firstDate('FREQ=DAILY',day),day);
+  // A rule without any date on or after the anchor cannot start a series.
+  assert.deepEqual(ruleOf({...NO_RECURRENCE,kind:'weekly',byDay:['MO'],end:'until',until:'15/11/2026'},'2026-11-15'),{ok:false,error:'invalid'});
 });
-test.todo('Q142: position 1 of a series whose anchor is outside the rule (the anchor itself, or the first matching date after it)');
+
+test('Q222: offline, the open occurrence moves to position 1 keeping its local time, as the server does',()=>withStore('q222',store=>{
+  store.enqueue(create(first,{dueDate:'2026-11-15',series:{seriesId:series,rrule:'FREQ=WEEKLY;BYDAY=MO',anchorDate:'2026-11-15'}}),id(20),T0);
+  assert.deepEqual([task(store,first)?.dueDate,task(store,first)?.seriesPosition],['2026-11-16',1]);
+  assert.equal(details(store).series.find(item=>item.seriesId===series)?.anchorDate,'2026-11-16');
+  store.enqueue(complete(first,second),id(21),T0);
+  assert.equal(task(store,second)?.dueDate,'2026-11-23');
+  // Timed: Sunday 09:30 in São Paulo becomes the 20th at 09:30.
+  store.enqueue(create(third,{dueAt:'2026-11-15T12:30:00.000Z'}),id(22),T0);
+  store.enqueue({type:'series.split',taskId:third,seriesId:id(40),rrule:'FREQ=MONTHLY;BYMONTHDAY=20',anchorDate:'2026-11-15'},id(23),T0);
+  assert.deepEqual([task(store,third)?.dueDate,task(store,third)?.dueAt],[null,'2026-11-20T12:30:00.000Z']);
+  // A rule without position 1 is refused by the server: the projection keeps the task as it was.
+  store.enqueue(create(id(41),{dueDate:'2026-11-15'}),id(24),T0);
+  store.enqueue({type:'series.split',taskId:id(41),seriesId:id(42),rrule:'FREQ=WEEKLY;BYDAY=MO;UNTIL=20261115',anchorDate:'2026-11-15'},id(25),T0);
+  assert.deepEqual([task(store,id(41))?.seriesId,task(store,id(41))?.dueDate],[null,'2026-11-15']);
+}));
+
+test('Q237: canceling the open occurrence projects the next one; reopening it follows the undo rule',()=>withStore('q237',store=>{
+  store.enqueue(create(first,{dueDate:day,series:{seriesId:series,rrule:'FREQ=WEEKLY',anchorDate:day}}),id(20),T0);
+  store.enqueue({type:'task.patch',taskId:first,patch:{status:'canceled'},timeContext:TC,successorTaskId:second,successorSubtaskIds:[]},id(21),T0);
+  assert.equal(task(store,first)?.status,'canceled');
+  assert.deepEqual([task(store,second)?.dueDate,task(store,second)?.seriesPosition,task(store,second)?.generatedUntouched],['2026-11-23',2,true]);
+  // Reopening withdraws the untouched successor; canceling again restores the same one.
+  store.enqueue({type:'task.patch',taskId:first,patch:{status:'todo'}},id(22),T0);
+  assert.equal(task(store,second),undefined);
+  assert.equal(details(store).tasks.filter(item=>item.seriesId===series&&(item.status==='todo'||item.status==='doing')).length,1);
+  store.enqueue({type:'task.patch',taskId:first,patch:{status:'canceled'},timeContext:TC,successorTaskId:second,successorSubtaskIds:[]},id(23),T0);
+  assert.equal(task(store,second)?.status,'todo');
+  // Used successor: reopening the canceled occurrence changes nothing and is blocked for the pre-check.
+  store.enqueue({type:'task.patch',taskId:second,patch:{title:'Usada'}},id(24),T0);
+  assert.equal(details(store).undoBlocked.has(first),true);
+  store.enqueue({type:'task.patch',taskId:first,patch:{status:'doing',title:'Outra'}},id(25),T0);
+  assert.deepEqual([task(store,first)?.status,task(store,first)?.title],['canceled','Regar plantas']);
+}));
+
+test('leaving done by patch follows the successor rule: never two open occurrences (REQ-TAR-005b)',()=>withStore('reopen',store=>{
+  store.enqueue(create(first,{dueDate:day,series:{seriesId:series,rrule:'FREQ=DAILY',anchorDate:day}}),id(20),T0);
+  store.enqueue(complete(first,second),id(21),T0);
+  store.enqueue({type:'task.patch',taskId:first,patch:{status:'doing'}},id(22),T0);
+  assert.equal(task(store,first)?.status,'doing');assert.equal(task(store,second),undefined);
+  assert.equal(details(store).withdrawn.some(item=>item.taskId===second),true);
+  store.enqueue(complete(first,second),id(23),T0);
+  store.enqueue(complete(second,third),id(24),T0);
+  assert.equal(details(store).undoBlocked.has(first),true);
+  store.enqueue({type:'task.patch',taskId:first,patch:{status:'todo'}},id(25),T0);
+  assert.equal(task(store,first)?.status,'done');
+  // done -> canceled keeps the successor: it already is the next occurrence.
+  store.enqueue({type:'task.patch',taskId:first,patch:{status:'canceled'}},id(26),T0);
+  assert.equal(task(store,first)?.status,'canceled');
+  assert.equal(details(store).tasks.filter(item=>item.seriesId===series&&(item.status==='todo'||item.status==='doing')).length,1);
+}));
 
 test('the form of an occurrence shows the COUNT that remains (Q103) and an ended series edits as no recurrence',()=>{
   const value={rrule:'FREQ=WEEKLY;BYDAY=MO,TH;COUNT=10',endedAt:null};

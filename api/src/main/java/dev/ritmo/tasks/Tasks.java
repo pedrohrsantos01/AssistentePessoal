@@ -43,7 +43,7 @@ public class Tasks {
             case "task.create" -> {create(user,command,revision,profileTimeContext,acceptedAt);yield false;}
             case "task.complete" -> complete(user,operation,revision,profileTimeContext,acceptedAt);
             case "task.uncomplete" -> {uncomplete(user,operation,revision,acceptedAt);yield false;}
-            case "task.patch" -> {patch(user,operation,revision,acceptedAt);yield false;}
+            case "task.patch" -> patch(user,operation,revision,profileTimeContext,acceptedAt);
             case "task.delete" -> {delete(user,operation,revision,acceptedAt);yield false;}
             case "task.skipOccurrence" -> skip(user,operation,revision,acceptedAt);
             case "series.split" -> {split(user,command,revision,profileTimeContext,acceptedAt);yield false;}
@@ -78,8 +78,9 @@ public class Tasks {
             String id=data.path("seriesId").asString();var anchor=LocalDate.parse(data.path("anchorDate").asString());
             series.requireNewId(user,id);
             var rule=Series.rule(data.path("rrule").asString(),anchor);
-            String time=Series.dueTime(nullable(command,"dueDate"),nullable(command,"dueAt"),anchor,Series.zone(profileTimeContext));
-            series.create(user,id,anchor,rule,task,time,now,revision);
+            var zone=Series.zone(profileTimeContext);
+            String time=Series.dueTime(nullable(command,"dueDate"),nullable(command,"dueAt"),anchor,zone);
+            series.create(user,id,anchor,rule,task,time,zone,now,revision);
         }
     }
     private JsonNode existing(String user,String task) {
@@ -162,10 +163,32 @@ public class Tasks {
             select jsonb_build_object('dueDate',due_date,'dueAt',to_char(due_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'))
             from tasks where user_id=?::uuid and id=?::uuid
             """,user,task);
-        String time=Series.dueTime(nullable(due,"dueDate"),nullable(due,"dueAt"),anchor,Series.zone(profileTimeContext));
+        var zone=Series.zone(profileTimeContext);
+        String time=Series.dueTime(nullable(due,"dueDate"),nullable(due,"dueAt"),anchor,zone);
         if(current.path("seriesId").isString()) series.end(user,current.path("seriesId").asString(),now,revision);
-        series.create(user,id,anchor,rule,task,time,now,revision);
+        series.create(user,id,anchor,rule,task,time,zone,now,revision);
         db.execute("update tasks set generated_untouched=false,updated_at=?::timestamptz,revision=?::bigint where user_id=?::uuid and id=?::uuid",now,revision,user,task);
+    }
+    /**
+     * The successor rule of REQ-TAR-005b / Q195 for every way a closed occurrence becomes open again (uncomplete, or a
+     * {@code task.patch} of the status from {@code done}/{@code canceled} to {@code todo}/{@code doing}): an untouched
+     * successor is withdrawn with its subtasks; a used one refuses with {@code successor_in_use}. A series never has two
+     * open occurrences. Without a series or a successor nothing happens.
+     */
+    private void releaseSuccessor(String user,JsonNode current,String now,String revision) {
+        if(!current.path("seriesId").isString()) return;
+        // The row lock serializes this check with a concurrent edit or completion of the successor.
+        var later=db.rows("""
+            select jsonb_build_object('id',id,'free',generated_untouched and deleted_at is null and status='todo') from tasks
+            where user_id=?::uuid and series_id=?::uuid and series_position>?::int and withdrawn_at is null order by series_position limit 1 for update
+            """,user,current.path("seriesId").asString(),Integer.toString(current.path("position").asInt()));
+        if(later.isEmpty()) return;
+        if(!later.getFirst().path("free").asBoolean()) throw new BusinessFailure("successor_in_use");
+        String successor=later.getFirst().path("id").asString();
+        db.execute("""
+            update tasks set withdrawn_at=?::timestamptz,updated_at=?::timestamptz,revision=?::bigint
+            where user_id=?::uuid and (id=?::uuid or parent_id=?::uuid) and deleted_at is null
+            """,now,now,revision,user,successor,successor);
     }
     /**
      * REQ-TAR-005b / Q195 (issue 08): undoing the completion of an occurrence whose successor was generated is accepted
@@ -177,21 +200,7 @@ public class Tasks {
         String task=operation.at("/command/taskId").asString(),now=acceptedAt.toString();
         var current=existing(user,task);
         boolean done=current.path("status").asString().equals("done");
-        if(done&&current.path("seriesId").isString()) {
-            // The row lock serializes this check with a concurrent edit or completion of the successor.
-            var later=db.rows("""
-                select jsonb_build_object('id',id,'free',generated_untouched and deleted_at is null and status='todo') from tasks
-                where user_id=?::uuid and series_id=?::uuid and series_position>?::int and withdrawn_at is null order by series_position limit 1 for update
-                """,user,current.path("seriesId").asString(),Integer.toString(current.path("position").asInt()));
-            if(!later.isEmpty()) {
-                if(!later.getFirst().path("free").asBoolean()) throw new BusinessFailure("successor_in_use");
-                String successor=later.getFirst().path("id").asString();
-                db.execute("""
-                    update tasks set withdrawn_at=?::timestamptz,updated_at=?::timestamptz,revision=?::bigint
-                    where user_id=?::uuid and (id=?::uuid or parent_id=?::uuid) and deleted_at is null
-                    """,now,now,revision,user,successor,successor);
-            }
-        }
+        if(done) releaseSuccessor(user,current,now,revision);
         db.execute("""
             update tasks set status=case when status='done' then 'todo' else status end,completed_at=case when status='done' then null else completed_at end,
             generated_untouched=case when status='done' then false else generated_untouched end,updated_at=?::timestamptz,revision=?::bigint where user_id=?::uuid and id=?::uuid
@@ -232,12 +241,21 @@ public class Tasks {
             Instant.parse(current.path("createdAt").asString()),null,null,false,Instant.parse(operation.path("occurredAt").asString()),
             revision,operation.path("operationId").asString(),now));
     }
-    /** Only the fields present change (LWW per field, edge case 9); a deleted or foreign task is inaccessible (edge case 10). */
-    private void patch(String user,JsonNode operation,String revision,Instant acceptedAt) {
+    /**
+     * Only the fields present change (LWW per field, edge case 9); a deleted or foreign task is inaccessible (edge case 10).
+     * Returns true when the successor of a canceled occurrence was already generated by another device (Q194).
+     */
+    private boolean patch(String user,JsonNode operation,String revision,JsonNode profileTimeContext,Instant acceptedAt) {
         var command=operation.path("command");var patch=command.path("patch");
         String task=command.path("taskId").asString(),now=acceptedAt.toString();
         var current=existing(user,task);
-        boolean subtask=current.path("subtask").asBoolean();
+        boolean subtask=current.path("subtask").asBoolean(),reconciled=false;
+        String previous=current.path("status").asString(),status=patch.has("status")?patch.path("status").asString():previous;
+        // Skipped occurrences belong to the series flow of issue 07.
+        if(patch.has("status")&&previous.equals("skipped")) throw new BusinessFailure("validation_failed");
+        boolean closed=previous.equals("done")||previous.equals("canceled"),open=status.equals("todo")||status.equals("doing");
+        // Reopening a closed occurrence follows the undo rule before any field changes (REQ-TAR-005b, spec invariant).
+        if(closed&&open) releaseSuccessor(user,current,now,revision);
         if(patch.has("title")) {
             if(!TaskTitle.counter(patch.path("title").asString()).valid()) throw new BusinessFailure("validation_failed");
             db.execute("update tasks set title=? where user_id=?::uuid and id=?::uuid",TaskTitle.normalize(patch.path("title").asString()),user,task);
@@ -254,18 +272,25 @@ public class Tasks {
         }
         if(patch.has("tagIds")) tags(user,task,patch.path("tagIds"));
         if(patch.has("status")) {
-            String status=patch.path("status").asString(),previous=current.path("status").asString();
-            // Skipped occurrences belong to the series flow of issue 07.
-            if(previous.equals("skipped")) throw new BusinessFailure("validation_failed");
             db.execute("""
                 update tasks set status=?,completed_at=case when ?='done' then null else completed_at end where user_id=?::uuid and id=?::uuid
                 """,status,previous,user,task);
             // Canceling or reopening a done task never grants and reverts within 24 h (Q95).
             reopened(user,task,current,operation,revision,now);
+            // Q237 (16/11/2026): canceling the open occurrence of a series generates the next one, like "pular esta"
+            // (Q177): at the instant of the intent, with the client ids and the time context of the command.
+            if(status.equals("canceled")&&!closed&&current.path("seriesId").isString()) {
+                Instant at=Instant.parse(operation.path("occurredAt").asString());
+                if(at.isAfter(acceptedAt)) at=acceptedAt;
+                var zone=Series.zone(command.path("timeContext").isObject()?command.path("timeContext"):profileTimeContext);
+                reconciled=series.successor(user,current.path("seriesId").asString(),current.path("position").asInt(),current.path("reminder").asBoolean(),
+                    LocalDate.ofInstant(at,zone),zone,command.path("successorTaskId"),command.path("successorSubtaskIds"),at.toString(),now,revision);
+            }
         }
         // Q102: any user change clears generated_untouched, of the task and of the parent of a subtask (issue 08).
         db.execute("update tasks set generated_untouched=false,updated_at=?::timestamptz,revision=?::bigint where user_id=?::uuid and id=?::uuid",now,revision,user,task);
         parentTouched(user,task,now,revision);
+        return reconciled;
     }
     /** Q178: the parent and its subtasks leave in the same revision, each with its tombstone; Q95 reverts the XP within 24 h. */
     private void delete(String user,JsonNode operation,String revision,Instant acceptedAt) {

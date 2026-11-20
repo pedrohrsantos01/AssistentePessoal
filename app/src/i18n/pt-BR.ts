@@ -118,7 +118,6 @@ export const pt={
  recurrenceCount:'Número de vezes',recurrenceUntil:'Última data (DD/MM/AAAA)',
  recurrenceAnchor:(date:string)=>`Começa em ${date}. Para mudar o início, altere a data do prazo.`,recurrenceAnchorToday:'Sem prazo, a repetição começa hoje.',
  invalidRecurrence:'Revise a repetição: intervalo, dia do mês e fim precisam ser números ou datas válidas.',
- recurrenceAnchorMismatch:'O início não cai num dia desta repetição. Escolha um prazo que siga a regra.',
  scopeTitle:'Alterar só esta ou as próximas?',scopeBody:'Esta tarefa se repete. "Só esta" muda apenas esta ocorrência; "Esta e as próximas" muda também as seguintes.',
  scopeThis:'Só esta',scopeFollowing:'Esta e as próximas',
  deleteOccurrenceTitle:'Excluir tarefa que se repete',deleteOccurrenceBody:'Você pode pular só esta ocorrência ou excluir a série inteira.',

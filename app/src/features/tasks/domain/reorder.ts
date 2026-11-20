@@ -1,7 +1,7 @@
 import type {TaskPriority} from './xp.ts';
 // Manual order (REQ-TAR-003, Q207): `sort_order` only decides between tasks that the group order already ties,
 // i.e. same group, same priority and same due time (the `dueAt` instant compared by order.ts, or both without
-// time). A move outside that slot is refused. The placement of date-only against timed tasks (Q144, pending) only
+// time). A move outside that slot is refused. The placement of date-only against timed tasks (Q224) only
 // changes where the slots are, never which tasks share one, so it does not affect this rule.
 export type ReorderableTask={taskId:string;priority:TaskPriority;dueAt:string|null;sortOrder:number};
 export type ReorderResult={kind:'moved';patches:{taskId:string;sortOrder:number}[]}|{kind:'unchanged'}|{kind:'refused'};

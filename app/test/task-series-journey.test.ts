@@ -74,15 +74,53 @@ test('"só esta" patches only the occurrence; "esta e as próximas" also splits 
  } finally {journey.dispose();s.close();}
 });
 
-test('an anchor outside the rule is a validation message while Q142 is pending',async()=>{
+test('Q222: an anchor outside the rule saves the series; the occurrence moves to the first matching date',async()=>{
  const s=setup(),journey=s.make();
  try {
   await ready(s,journey);
   journey.createTask('Regar plantas');const task=tasks(journey)[0]!.taskId;const before=commands(s).length;
-  // 2026-09-25 is a Friday.
-  assert.equal(journey.saveTask(task,{...draftOf(journey,task),dueDate:'2026-09-25',recurrence:'FREQ=WEEKLY;BYDAY=MO'}),false);
-  assert.equal(journey.state().error,pt.recurrenceAnchorMismatch);
-  assert.equal(commands(s).length,before);
+  // 2026-09-25 is a Friday: the first Monday is the 28th.
+  assert.equal(journey.saveTask(task,{...draftOf(journey,task),dueDate:'2026-09-25',recurrence:'FREQ=WEEKLY;BYDAY=MO'}),true);
+  assert.equal(journey.state().error,null);
+  const sent=commands(s).slice(before);
+  assert.deepEqual(sent.map(command=>command.type),['task.patch','series.split']);
+  assert.equal(sent[1]?.type==='series.split'&&sent[1].anchorDate,'2026-09-25');
+  const occurrence=tasks(journey).find(item=>item.taskId===task)!;
+  assert.deepEqual([occurrence.dueDate,occurrence.seriesPosition],['2026-09-28',1]);
+  // A rule without any date on or after the anchor is the usual validation message and queues nothing.
+  const other=commands(s).length;
+  assert.equal(journey.saveTask(task,{...draftOf(journey,task),recurrence:'FREQ=WEEKLY;BYDAY=TU;UNTIL=20260928'},false,'following'),false);
+  assert.equal(journey.state().error,pt.invalidRecurrence);
+  assert.equal(commands(s).length,other);
+ } finally {journey.dispose();s.close();}
+});
+
+test('Q237: canceling an occurrence by edition carries the successor ids and projects the next one',async()=>{
+ const s=setup(),journey=s.make();
+ try {
+  await ready(s,journey);
+  journey.createTask('Regar plantas');const task=tasks(journey)[0]!.taskId;
+  journey.saveTask(task,{...draftOf(journey,task),dueDate:'2026-09-25',recurrence:'FREQ=DAILY'});
+  const before=commands(s).length;
+  assert.equal(journey.saveTask(task,{...draftOf(journey,task),status:'canceled'},false,'this'),true);
+  const sent=commands(s).slice(before);
+  assert.equal(sent.length,1);
+  const cancel=sent[0]!;
+  assert.equal(cancel.type==='task.patch'&&cancel.patch.status,'canceled');
+  if(cancel.type!=='task.patch') return;
+  assert.deepEqual(cancel.timeContext,{timezone:'UTC',dayStartHour:4});
+  const next=tasks(journey).find(item=>item.taskId===cancel.successorTaskId)!;
+  assert.deepEqual([next.dueDate,next.seriesPosition,next.status],['2026-09-26',2,'todo']);
+  // Reopening the canceled occurrence withdraws the untouched successor (one open occurrence).
+  assert.equal(journey.saveTask(task,{...draftOf(journey,task),status:'todo'},false,'this'),true);
+  assert.equal(tasks(journey).some(item=>item.taskId===next.taskId),false);
+  // Canceled again (restores it), then the successor is used: reopening is refused locally, nothing queued.
+  journey.saveTask(task,{...draftOf(journey,task),status:'canceled'},false,'this');
+  journey.saveTask(next.taskId,{...draftOf(journey,next.taskId),title:'Usada'},false,'this');
+  const queued=commands(s).length;
+  assert.equal(journey.saveTask(task,{...draftOf(journey,task),status:'doing'},false,'this'),false);
+  assert.equal(journey.state().error,pt.undoSuccessorInUse);
+  assert.equal(commands(s).length,queued);
  } finally {journey.dispose();s.close();}
 });
 

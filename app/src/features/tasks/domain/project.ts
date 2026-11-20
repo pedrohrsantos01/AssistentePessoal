@@ -2,7 +2,7 @@ import type {Entity,Operation,Task,TaskSeries} from '../../../core/sync/protocol
 import {completeTaskXp,revertTaskXp,type TaskXpGrant} from './xp.ts';
 import {normalizeTaskTitle} from './title.ts';
 import {getDayKey} from '../../gamification/domain/day-key.ts';
-import {formatRRule,parseRRule} from './rrule.ts';
+import {dateOf,formatRRule,parseRRule,type Recurrence} from './rrule.ts';
 import {localDueTime,plannedSuccessor,successorDeadline} from './series.ts';
 import {undoOutcome,withdrawnSuccessor} from './undo.ts';
 // Local task projection (spec/06 §8, ADR-015): canonical tasks plus pending intents, with the task XP of
@@ -12,7 +12,7 @@ export type ProjectedTask=Task & {local:boolean;limitReached:boolean};
 export type ProjectedSeries=TaskSeries&{local:boolean};
 /**
  * `tasks` are the visible tasks; `withdrawn` the successors withdrawn by an undo and their subtasks (Q195), kept for
- * the redo; `undoBlocked` the done occurrences whose undo is refused because the successor was used (REQ-TAR-005b).
+ * the redo; `undoBlocked` the done (or canceled) occurrences whose reopening is refused because the successor was used (REQ-TAR-005b).
  */
 export type TaskProjection={tasks:ProjectedTask[];withdrawn:ProjectedTask[];undoBlocked:ReadonlySet<string>;series:ProjectedSeries[];xpDelta:number;xpDeltaByDay:ReadonlyMap<string,number>};
 
@@ -96,21 +96,26 @@ type SeriesCommand=Extract<Operation['command'],{type:'task.complete'|'task.skip
  * exactly as the server generates it; a position already known stays as it is (the server reconciles).
  */
 function applySeries(op:Operation,command:SeriesCommand,tasks:Map<string,ProjectedTask>,series:Map<string,ProjectedSeries>,timezone:string) {
-  const start=(task:ProjectedTask,seriesId:string,rrule:string,anchorDate:string)=>{
-    const rule=parseRRule(rrule),children=[...tasks.values()].filter(item=>item.parentId===task.taskId).sort((a,b)=>a.sortOrder-b.sortOrder||a.createdAt.localeCompare(b.createdAt));
-    series.set(seriesId,{seriesId,rrule:formatRRule(rule),anchorDate,untilDate:rule.until,count:rule.count,endedAt:null,templateTitle:task.title,templateNotes:task.notes,
-      templatePriority:task.priority,templateTagIds:[...task.tagIds].sort(),templateDueTime:localDueTime(task.dueAt,timezone),templateSubtasks:children.map(child=>child.title),
-      createdAt:op.occurredAt,updatedAt:op.occurredAt,deletedAt:null,revision:'0',local:true});
-    tasks.set(task.taskId,{...task,seriesId,seriesPosition:1});
-  };
   const end=(seriesId:string)=>{const current=series.get(seriesId);if(current&&current.endedAt===null) series.set(seriesId,{...current,endedAt:op.occurredAt});};
   if(command.type==='series.end') {end(command.seriesId);return;}
   const task=tasks.get(command.taskId);
   if(!task) return;
   if(command.type==='series.split') {
     if(task.parentId!==null||task.status!=='todo'&&task.status!=='doing') return;
+    // Q222 (16/11/2026): position 1 is the first date on or after the anchor that matches the rule; the open occurrence
+    // is due there (same local time) and the series is kept from that date, as the server stores it. A rule without
+    // any such date is refused by the server, so nothing changes.
+    let rule:Recurrence,first:string|null;
+    try {rule=parseRRule(command.rrule);first=dateOf(command.anchorDate,rule,1);} catch {return;}
+    if(first===null) return;
     if(task.seriesId!==null) end(task.seriesId);
-    start({...task,generatedUntouched:false},command.seriesId,command.rrule,command.anchorDate);
+    const children=[...tasks.values()].filter(item=>item.parentId===task.taskId).sort((a,b)=>a.sortOrder-b.sortOrder||a.createdAt.localeCompare(b.createdAt));
+    const dueTime=localDueTime(task.dueAt,timezone);
+    series.set(command.seriesId,{seriesId:command.seriesId,rrule:formatRRule(rule),anchorDate:first,untilDate:rule.until,count:rule.count,endedAt:null,
+      templateTitle:task.title,templateNotes:task.notes,templatePriority:task.priority,templateTagIds:[...task.tagIds].sort(),templateDueTime:dueTime,
+      templateSubtasks:children.map(child=>child.title),createdAt:op.occurredAt,updatedAt:op.occurredAt,deletedAt:null,revision:'0',local:true});
+    tasks.set(task.taskId,{...task,generatedUntouched:false,seriesId:command.seriesId,seriesPosition:1,
+      ...(first===command.anchorDate?{}:successorDeadline(first,dueTime,timezone))});
     return;
   }
   const owner=task.seriesId===null?undefined:series.get(task.seriesId);
@@ -180,6 +185,25 @@ export function projectTasks(base:Entity[],pending:Operation[],timezone='UTC'):T
       applySeries(op,command,tasks,series,timezone);continue;
     }
     if(command.type==='tag.delete') {deletedTags.add(command.tagId);continue;}
+    if(command.type==='task.patch'&&command.patch.status!==undefined) {
+      const task=tasks.get(command.taskId);
+      if(task&&!task.withdrawnAt&&task.status!=='skipped') {
+        const closed=task.status==='done'||task.status==='canceled',reopening=closed&&(command.patch.status==='todo'||command.patch.status==='doing');
+        // Spec invariant (REQ-TAR-005b): reopening a closed occurrence follows the undo rule, so a series never has two
+        // open occurrences. A used successor refuses the whole patch on the server; nothing changes here either.
+        if(reopening) {
+          const outcome=undoOutcome(tasks.values(),task,task.seriesId===null?[]:used.get(task.seriesId)??[]);
+          if(outcome.kind==='blocked') continue;
+          if(outcome.kind==='withdraw') setWithdrawn(tasks,outcome.successorId,op.occurredAt);
+        }
+        applyEdit(op,command,tasks,deleted,state,used);
+        // Q237 (16/11/2026): canceling the open occurrence generates the next one like "pular esta".
+        if(!closed&&command.patch.status==='canceled'&&task.seriesId!==null)
+          applySeries(op,{type:'task.skipOccurrence',taskId:task.taskId,timeContext:command.timeContext??{timezone,dayStartHour:0},
+            successorTaskId:command.successorTaskId??null,successorSubtaskIds:command.successorSubtaskIds??[]},tasks,series,timezone);
+        continue;
+      }
+    }
     if(command.type==='task.patch'||command.type==='task.delete') {applyEdit(op,command,tasks,deleted,state,used);continue;}
     if(command.type!=='task.complete'&&command.type!=='task.uncomplete') continue;
     const task=tasks.get(command.taskId);
@@ -223,6 +247,6 @@ export function projectTasks(base:Entity[],pending:Operation[],timezone='UTC'):T
   for(const [seriesId,item] of series) if(item.templateTagIds.some(tag=>deletedTags.has(tag)))
     series.set(seriesId,{...item,templateTagIds:item.templateTagIds.filter(tag=>!deletedTags.has(tag))});
   const all=[...tasks.values()],visible=all.filter(task=>!task.withdrawnAt),undoBlocked=new Set<string>();
-  for(const task of visible) if(task.status==='done'&&task.seriesId!==null&&undoOutcome(visible,task,used.get(task.seriesId)??[]).kind==='blocked') undoBlocked.add(task.taskId);
+  for(const task of visible) if((task.status==='done'||task.status==='canceled')&&task.seriesId!==null&&undoOutcome(visible,task,used.get(task.seriesId)??[]).kind==='blocked') undoBlocked.add(task.taskId);
   return {tasks:visible,withdrawn:all.filter(task=>task.withdrawnAt),undoBlocked,series:[...series.values()],xpDelta,xpDeltaByDay};
 }

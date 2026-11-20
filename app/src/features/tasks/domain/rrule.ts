@@ -13,7 +13,7 @@ export type Recurrence={
   readonly until:string|null;
 };
 export type Occurrence={readonly position:number;readonly date:string};
-export type RecurrenceErrorCode='validation_failed'|'anchor_mismatch';
+export type RecurrenceErrorCode='validation_failed';
 
 export class RecurrenceError extends Error {
   readonly code:RecurrenceErrorCode;
@@ -142,14 +142,16 @@ function* calendar(anchor:number,rule:Recurrence):Generator<number,void,void> {
   }
 }
 
-/** Positions 1..COUNT; the anchor must be position 1. */
+/**
+ * Positions 1..COUNT. Q222 (16/11/2026): position 1 is the first date on or after the anchor that matches the rule,
+ * which is the anchor itself when it matches.
+ */
 function* positions(anchorText:string,rule:Recurrence):Generator<[number,number],void,void> {
   const anchor=toDay(anchorText);
   if(rule.until!==null&&toDay(rule.until)<anchor) invalid();
   let position=0;
   for(const day of calendar(anchor,rule)) {
     position+=1;
-    if(position===1&&day!==anchor) throw new RecurrenceError('anchor_mismatch');
     if(rule.count!==null&&position>rule.count) return;
     yield [position,day];
   }

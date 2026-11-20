@@ -1,8 +1,8 @@
 import {getDayKey,nextLogicalDayAt} from '../../gamification/domain/day-key.ts';
 // Due-date groups (REQ-TAR-003, REQ-TAR-006, R4-Q18): civil date in the profile timezone,
 // changing at local midnight, independent of the logical XP day.
-// The cut-off of "Próximos 7 dias" and the group of dues beyond it are not defined by spec/03:
-// every civil date after tomorrow is returned as `future` with its distance (BLOQUEIO in issue 02).
+// "Próximos 7 dias" and "Mais tarde" (Q223) are cut in present.ts: every civil date after tomorrow is returned
+// here as `future` with its distance.
 export type TaskDue={dueDate?:string|null;dueAt?:number|null};
 export type TaskGroup={group:'overdue'|'today'|'tomorrow'|'noDate'}|{group:'future';daysAhead:number};
 

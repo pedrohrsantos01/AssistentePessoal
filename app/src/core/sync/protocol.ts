@@ -18,7 +18,8 @@ export type Successor={successorTaskId:string|null;successorSubtaskIds:string[]}
 export type TaskPatch={title?:string;notes?:string|null;status?:'todo'|'doing'|'canceled';priority?:TaskPriority;
   tagIds?:string[];reminderEnabled?:boolean;sortOrder?:number} & (Deadline|{dueDate?:never;dueAt?:never});
 export type TaskCommand=CreateTask
-  | {type:'task.patch';taskId:string;patch:TaskPatch}
+  /** Q237: canceling the open occurrence of a series carries the context and successor ids, like "pular esta". */
+  | {type:'task.patch';taskId:string;patch:TaskPatch;timeContext?:TimeContext} & Partial<Successor>
   | {type:'task.complete';taskId:string;completedAt:string;dayKey:string;timeContext:TimeContext} & Partial<Successor>
   | {type:'task.skipOccurrence';taskId:string;timeContext:TimeContext} & Successor
   | {type:'series.split';taskId:string;seriesId:string;rrule:string;anchorDate:string}

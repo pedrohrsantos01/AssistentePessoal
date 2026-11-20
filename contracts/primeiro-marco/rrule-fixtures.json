@@ -535,6 +535,73 @@
     "2027-02-28"
    ],
    "ends": false
+  },
+  {
+   "name": "Q222: ancora fora do BYDAY comeca na primeira segunda",
+   "rule": "FREQ=WEEKLY;BYDAY=MO",
+   "anchor": "2026-11-15",
+   "take": 3,
+   "dates": [
+    "2026-11-16",
+    "2026-11-23",
+    "2026-11-30"
+   ],
+   "ends": false
+  },
+  {
+   "name": "Q222: ancora fora do BYMONTHDAY comeca no fim do mes",
+   "rule": "FREQ=MONTHLY;BYMONTHDAY=31",
+   "anchor": "2026-11-15",
+   "take": 3,
+   "dates": [
+    "2026-11-30",
+    "2026-12-31",
+    "2027-01-31"
+   ],
+   "ends": false
+  },
+  {
+   "name": "Q222: ancora fora do BYMONTHDAY em fevereiro vai a marco",
+   "rule": "FREQ=MONTHLY;BYMONTHDAY=27",
+   "anchor": "2027-02-28",
+   "take": 3,
+   "dates": [
+    "2027-03-27",
+    "2027-04-27",
+    "2027-05-27"
+   ],
+   "ends": false
+  },
+  {
+   "name": "Q222: ancora num domingo com INTERVAL=2 mantem a fase da semana da ancora",
+   "rule": "FREQ=WEEKLY;INTERVAL=2;BYDAY=MO",
+   "anchor": "2026-11-15",
+   "take": 3,
+   "dates": [
+    "2026-11-23",
+    "2026-12-07",
+    "2026-12-21"
+   ],
+   "ends": false
+  },
+  {
+   "name": "Q222: COUNT conta a partir da primeira data da regra",
+   "rule": "FREQ=WEEKLY;BYDAY=MO;COUNT=2",
+   "anchor": "2026-11-15",
+   "take": 2,
+   "dates": [
+    "2026-11-16",
+    "2026-11-23"
+   ],
+   "ends": true
+  },
+  {
+   "name": "Q222: UNTIL antes da primeira data da regra nao tem posicao 1",
+   "rule": "FREQ=WEEKLY;BYDAY=MO;UNTIL=20261115",
+   "anchor": "2026-11-15",
+   "take": 0,
+   "dates": [],
+   "ends": true
   }
  ],
  "nonMembers": [
@@ -570,24 +637,6 @@
   }
  ],
  "seriesErrors": [
-  {
-   "name": "ancora fora do BYDAY",
-   "rule": "FREQ=WEEKLY;BYDAY=MO",
-   "anchor": "2026-11-15",
-   "error": "anchor_mismatch"
-  },
-  {
-   "name": "ancora fora do BYMONTHDAY",
-   "rule": "FREQ=MONTHLY;BYMONTHDAY=31",
-   "anchor": "2026-11-15",
-   "error": "anchor_mismatch"
-  },
-  {
-   "name": "ancora fora do BYMONTHDAY em fevereiro",
-   "rule": "FREQ=MONTHLY;BYMONTHDAY=27",
-   "anchor": "2027-02-28",
-   "error": "anchor_mismatch"
-  },
   {
    "name": "UNTIL antes da ancora",
    "rule": "FREQ=DAILY;UNTIL=20261114",
@@ -778,6 +827,17 @@
    "expected": {
     "position": 3,
     "date": "2026-12-03"
+   }
+  },
+  {
+   "name": "Q222: ancora fora da regra, a posicao 1 e a primeira segunda",
+   "rule": "FREQ=WEEKLY;BYDAY=MO",
+   "anchor": "2026-11-15",
+   "scheduledPosition": 1,
+   "today": "2026-11-16",
+   "expected": {
+    "position": 2,
+    "date": "2026-11-23"
    }
   }
  ],

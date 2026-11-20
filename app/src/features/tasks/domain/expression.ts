@@ -2,7 +2,7 @@
 // first one. Restricted recursive-descent parser over + - * / ( ), "." or "," as the single decimal
 // separator of a number, exact rational arithmetic (BigInt), never eval. Division by zero and any
 // other invalid input give no result and never throw. Result in pt-BR: integer without decimals,
-// otherwise 2 decimals rounded half away from zero, no thousands grouping.
+// otherwise 2 decimals rounded half away from zero, no thousands separator (Q225, 16/11/2026).
 // The expression is bounded by the title limit (500), which also bounds recursion depth.
 export const EXPRESSION_MAX=500;
 

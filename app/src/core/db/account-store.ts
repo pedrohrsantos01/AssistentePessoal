@@ -6,8 +6,7 @@ import {retryDelay,retryAfterDelay} from '../sync/retry.ts';
 import type { BaseSQLiteDatabase } from 'drizzle-orm/sqlite-core';
 import { project } from '../../features/habits/domain/project.ts';
 import {projectTasks} from '../../features/tasks/domain/project.ts';
-import {presentTasks,type TaskPresentation} from '../../features/tasks/domain/present.ts';
-import {PROVISIONAL_TASK_LIST_POLICY} from '../../features/tasks/domain/pending-policy.ts';
+import {presentTasks,TASK_LIST_POLICY,type TaskPresentation} from '../../features/tasks/domain/present.ts';
 import {searchQuery,searchRow,searchSource,searchText,type SearchHit} from '../../features/tasks/domain/search-index.ts';
 import {projectTags,type ProjectedTag} from '../../features/tasks/domain/tags.ts';
 import type {ProjectedSeries,ProjectedTask} from '../../features/tasks/domain/project.ts';
@@ -63,7 +62,7 @@ function owners(command:Command):string[] {
   const own='habitId' in command?['habit:'+command.habitId]:'taskId' in command?['task:'+command.taskId]:'tagId' in command?['tag:'+command.tagId]:[];
   if(command.type==='task.create'&&command.series) own.push('series:'+command.series.seriesId);
   if(command.type==='series.split'||command.type==='series.end') own.push('series:'+command.seriesId);
-  if((command.type==='task.complete'||command.type==='task.skipOccurrence')&&command.successorTaskId)
+  if((command.type==='task.complete'||command.type==='task.skipOccurrence'||command.type==='task.patch')&&command.successorTaskId)
     own.push('task:'+command.successorTaskId,...(command.successorSubtaskIds??[]).map(id=>'task:'+id));
   return own;
 }
@@ -186,7 +185,7 @@ export class AccountStore {
     const value={...view,profile,step:this.onboardingStep(),todayXp:project(today,todayPending,day).totalXp+(tasks.xpDeltaByDay.get(day)??0),
       habits:decorate(view.habits),managementHabits:decorate(project(base,pending,day,true).habits),
       blockedCount:this.recovery().filter(item=>!item.resolution).length,
-      tasks:presentTasks(visibleTasks,civil,profile.timeContext.timezone,PROVISIONAL_TASK_LIST_POLICY),
+      tasks:presentTasks(visibleTasks,civil,profile.timeContext.timezone,TASK_LIST_POLICY),
       taskDetails:{tasks:visibleTasks,tags:projectTags(base,pending),series:tasks.series,withdrawn:tasks.withdrawn,undoBlocked:tasks.undoBlocked}};
     this.cachedPresentation={day,civil,hidden,revision:this.mutationRevision,value};
     return value;

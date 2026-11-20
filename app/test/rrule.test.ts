@@ -44,7 +44,7 @@ test('dateOf and positionOf walk the shared calendar fixtures (month end, leap y
   for(const {rule,anchor,date} of fixtures.nonMembers) assert.equal(positionOf(anchor,parseRRule(rule),date),null,`${rule} ${date}`);
 });
 
-test('series anchor must be a valid occurrence of its rule',()=>{
+test('a series needs a valid anchor and UNTIL on or after it (Q222: an anchor outside the rule is not an error)',()=>{
   for(const {name,rule,anchor,error} of fixtures.seriesErrors) {
     rejects(()=>dateOf(anchor,parseRRule(rule),1),error,name);
     rejects(()=>nextOccurrence(anchor,parseRRule(rule),1,anchor),error,name);

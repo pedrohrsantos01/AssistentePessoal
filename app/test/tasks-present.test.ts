@@ -1,8 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {presentTasks,type TaskListPolicy} from '../src/features/tasks/domain/present.ts';
+import {presentTasks,TASK_LIST_POLICY,type TaskListPolicy} from '../src/features/tasks/domain/present.ts';
 import {projectTasks,type ProjectedTask} from '../src/features/tasks/domain/project.ts';
-import {PROVISIONAL_TASK_LIST_POLICY} from '../src/features/tasks/domain/pending-policy.ts';
 import type {Entity,Operation,Task} from '../src/core/sync/protocol.ts';
 
 const id=(n:number)=>'01996300-0000-7000-8000-'+String(n).padStart(12,'0');
@@ -64,11 +63,19 @@ test('the list policy is explicit: the cut-off of the next days decides what is 
   assert.equal(narrow.groups[0]!.key,'later');
 });
 
-test('BLOQUEIO Q143: exact range of "Próximos 7 dias" and existence of "Mais tarde"',{todo:'pending decision by Pedro; provisional nextDaysThrough=7 with a "Mais tarde" group'},()=>{
-  assert.equal(PROVISIONAL_TASK_LIST_POLICY.nextDaysThrough,7);
+test('Q223: Atrasadas, Hoje, Amanhã, Próximos 7 dias (today+2 … today+7), Mais tarde (> today+7), Sem data',()=>{
+  const view=presentTasks([task(1,{dueDate:'2026-11-24'}),task(2,{dueDate:'2026-11-23'}),task(3,{dueDate:'2026-11-18'}),task(4,{dueDate:'2026-11-17'}),
+    task(5,{dueDate:'2026-11-16'}),task(6,{dueDate:'2026-11-15'}),task(7),task(8,{dueAt:'2026-11-24T02:30:00.000Z'}),task(9,{dueAt:'2026-11-24T03:30:00.000Z'})],
+    '2026-11-16','America/Sao_Paulo',TASK_LIST_POLICY);
+  // 02:30Z on the 24th is still the 23rd (today+7) in São Paulo; 03:30Z is already the 24th (today+8).
+  assert.deepEqual(view.groups.map(group=>[group.key,ids(group.tasks)]),[['overdue',[id(6)]],['today',[id(5)]],['tomorrow',[id(4)]],
+    ['nextDays',[id(8),id(2),id(3)]],['later',[id(9),id(1)]],['noDate',[id(7)]]]);
 });
-test('BLOQUEIO Q144: order of timed and date-only tasks in the same priority',{todo:'pending decision by Pedro; provisional timedFirst'},()=>{
-  assert.equal(PROVISIONAL_TASK_LIST_POLICY.untimed,'timedFirst');
+test('Q224: in the same priority, timed tasks first by instant, then date-only tasks by sort_order',()=>{
+  const view=presentTasks([task(1,{dueDate:'2026-11-16',sortOrder:0}),task(2,{dueDate:'2026-11-16',sortOrder:5}),task(3,{dueAt:'2026-11-16T22:00:00.000Z',sortOrder:0}),
+    task(4,{dueAt:'2026-11-16T12:00:00.000Z',sortOrder:9}),task(5,{dueDate:'2026-11-16',sortOrder:1,priority:'low'}),task(6,{dueAt:'2026-11-16T23:00:00.000Z',priority:'low'})],
+    '2026-11-16','America/Sao_Paulo',TASK_LIST_POLICY);
+  assert.deepEqual(ids(view.groups[0]!.tasks),[id(6),id(5),id(4),id(3),id(1),id(2)]);
 });
 
 const TC={timezone:'America/Sao_Paulo',dayStartHour:4};

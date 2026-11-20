@@ -68,7 +68,7 @@ class RecurrenceTests {
     }
 
     @Test
-    void seriesAnchorMustBeAValidOccurrenceOfItsRule() {
+    void seriesNeedsAValidAnchorAndUntilOnOrAfterItQ222() {
         for(JsonNode item:FIXTURES.path("seriesErrors")) {
             String name=text(item,"name"),code=text(item,"error");
             rejects(()->{

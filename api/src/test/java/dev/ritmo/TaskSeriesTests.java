@@ -122,6 +122,11 @@ class TaskSeriesTests {
     static String split(String task,String series,String rrule,String anchor) {
         return "{\"type\":\"series.split\",\"taskId\":\""+task+"\",\"seriesId\":\""+series+"\",\"rrule\":\""+rrule+"\",\"anchorDate\":\""+anchor+"\"}";
     }
+    /** Q237: canceling an occurrence carries the time context and the successor id, like "pular esta". */
+    static String cancel(String task,String successor) {
+        return "{\"type\":\"task.patch\",\"taskId\":\""+task+"\",\"patch\":{\"status\":\"canceled\"},\"timeContext\":"+CONTEXT
+            +",\"successorTaskId\":\""+successor+"\",\"successorSubtaskIds\":[]}";
+    }
     static String end(String series) {return "{\"type\":\"series.end\",\"seriesId\":\""+series+"\"}";}
     static String patch(String task,String fields) {return "{\"type\":\"task.patch\",\"taskId\":\""+task+"\",\"patch\":{"+fields+"}}";}
     static String ids(String... values) {
@@ -140,7 +145,7 @@ class TaskSeriesTests {
         try(var connection=owner();var statement=connection.createStatement();var rows=statement.executeQuery(query)) {rows.next();return rows.getInt(1);}
     }
     private int open(String user,String series) throws SQLException {
-        return count("select count(*) from tasks where user_id='"+user+"' and series_id='"+series+"' and status in ('todo','doing') and deleted_at is null");
+        return count("select count(*) from tasks where user_id='"+user+"' and series_id='"+series+"' and status in ('todo','doing') and deleted_at is null and withdrawn_at is null");
     }
     private List<JsonNode> snapshot(Client client,String kind) throws Exception {
         var manifest=call("POST","sync/snapshots",client.token(),Json.id(),"{}",201);
@@ -291,17 +296,90 @@ class TaskSeriesTests {
         assertThat(open(client.user(),series)).isZero();
     }
 
-    // Q142 pending (issue 06): an anchor outside the rule is refused; a deadline off the anchor and a subtask series too.
+    // A rule without any date (Q222), a deadline off the anchor, a rule outside Q208 and a subtask series are refused.
     @Test void invalidSeriesAreRefused() throws Exception {
         var client=account("series-invalid");String parent=Json.id();
-        // 2026-11-15 is a Sunday.
-        assertThat(error(push(client,client.op(Json.id(),T0,occurrence(Json.id(),Json.id(),"FREQ=WEEKLY;BYDAY=MO","2026-11-15","2026-11-15",T0)))))
+        // 2026-11-15 is a Sunday: the first Monday is after UNTIL, so the series has no position 1.
+        assertThat(error(push(client,client.op(Json.id(),T0,occurrence(Json.id(),Json.id(),"FREQ=WEEKLY;BYDAY=MO;UNTIL=20261115","2026-11-15","2026-11-15",T0)))))
             .isEqualTo("validation_failed");
         assertThat(error(push(client,client.op(Json.id(),T0,occurrence(Json.id(),Json.id(),"FREQ=DAILY","2026-11-16","2026-11-17",T0))))).isEqualTo("validation_failed");
         assertThat(error(push(client,client.op(Json.id(),T0,occurrence(Json.id(),Json.id(),"FREQ=MONTHLY;BYDAY=MO","2026-11-16","2026-11-16",T0))))).isEqualTo("validation_failed");
         push(client,client.op(Json.id(),T0,create(parent,T0)));
         assertThat(error(push(client,client.op(Json.id(),T0,split(parent,Json.id(),"FREQ=DAILY","2026-11-16"))))).isEqualTo("validation_failed");
         assertThat(error(push(client,client.op(Json.id(),T0,skip(parent,Json.id()))))).isEqualTo("validation_failed");
+    }
+
+    // Q222 (16/11/2026): an anchor outside the rule starts the series on the first matching date on or after it; the
+    // open occurrence becomes position 1 and its deadline moves there (date-only, or the same local time).
+    @Test void anAnchorOutsideTheRuleMovesTheOpenOccurrenceToTheFirstMatchingDate() throws Exception {
+        var client=account("series-q222");String dated=Json.id(),datedSeries=Json.id(),timed=Json.id(),timedSeries=Json.id(),next=Json.id();
+        // 2026-11-15 is a Sunday.
+        var made=push(client,client.op(Json.id(),T0,occurrence(dated,datedSeries,"FREQ=WEEKLY;BYDAY=MO","2026-11-15","2026-11-15",T0)));
+        assertThat(status(made)).isEqualTo("accepted");
+        assertThat(task(made,dated).path("dueDate").asString()).isEqualTo("2026-11-16");
+        assertThat(task(made,dated).path("seriesPosition").asInt()).isEqualTo(1);
+        assertThat(kind(made,"taskSeries").getFirst().path("anchorDate").asString()).isEqualTo("2026-11-16");
+        var done=push(client,client.op(Json.id(),T0,complete(dated,T0,"2026-11-16",next)));
+        assertThat(task(done,next).path("dueDate").asString()).isEqualTo("2026-11-23");
+        // Timed, set on an existing task: Sunday 09:30 in São Paulo becomes the 20th at 09:30.
+        push(client,client.op(Json.id(),T0,create(timed,T0).replace("\"dueAt\":null","\"dueAt\":\"2026-11-15T12:30:00Z\"")));
+        var split=push(client,client.op(Json.id(),T0,split(timed,timedSeries,"FREQ=MONTHLY;BYMONTHDAY=20","2026-11-15")));
+        assertThat(status(split)).isEqualTo("accepted");
+        assertThat(task(split,timed).path("dueAt").asString()).startsWith("2026-11-20T12:30:00");
+        assertThat(kind(split,"taskSeries").getFirst().path("anchorDate").asString()).isEqualTo("2026-11-20");
+    }
+
+    // Q237 (16/11/2026): canceling the open occurrence generates the next one, like "pular esta". Reopening the canceled
+    // occurrence follows the undo rule (REQ-TAR-005b): the untouched successor is withdrawn, canceling again restores it,
+    // and a used successor refuses with successor_in_use. One open occurrence at all times.
+    @Test void cancelingTheOpenOccurrenceGeneratesTheNextAndReopeningFollowsTheUndoRule() throws Exception {
+        var client=account("series-cancel");var other=device(client);String first=Json.id(),series=Json.id(),next=Json.id();
+        push(client,client.op(Json.id(),T0.minusSeconds(60),occurrence(first,series,"FREQ=WEEKLY","2026-11-16","2026-11-16",T0.minusSeconds(60))));
+        var canceled=push(client,client.op(Json.id(),T0,cancel(first,next)));
+        assertThat(status(canceled)).isEqualTo("accepted");
+        assertThat(task(canceled,first).path("status").asString()).isEqualTo("canceled");
+        assertThat(task(canceled,next).path("dueDate").asString()).isEqualTo("2026-11-23");
+        assertThat(task(canceled,next).path("generatedUntouched").asBoolean()).isTrue();
+        assertThat(open(client.user(),series)).isEqualTo(1);
+        // The same cancel from another device finds the occurrence already closed: no second successor.
+        push(other,other.op(Json.id(),T0,cancel(first,Json.id())));
+        assertThat(open(client.user(),series)).isEqualTo(1);
+        // Reopening withdraws the untouched successor; canceling again restores the same row.
+        var reopened=push(client,client.op(Json.id(),T0,patch(first,"\"status\":\"todo\"")));
+        assertThat(status(reopened)).isEqualTo("accepted");
+        assertThat(task(reopened,next).path("withdrawnAt").isString()).isTrue();
+        assertThat(open(client.user(),series)).isEqualTo(1);
+        var again=push(client,client.op(Json.id(),T0,cancel(first,next)));
+        assertThat(status(again)).isEqualTo("accepted");
+        assertThat(task(again,next).path("withdrawnAt").isNull()).isTrue();
+        assertThat(open(client.user(),series)).isEqualTo(1);
+        // Once the successor is used, reopening the canceled occurrence is refused and nothing changes.
+        push(client,client.op(Json.id(),T0,patch(next,"\"title\":\"Usada\"")));
+        assertThat(error(push(client,client.op(Json.id(),T0,patch(first,"\"status\":\"doing\",\"title\":\"Outra\""))))).isEqualTo("successor_in_use");
+        assertThat(count("select count(*) from tasks where user_id='"+client.user()+"' and id='"+first+"' and status='canceled' and title='Regar plantas'")).isEqualTo(1);
+        assertThat(open(client.user(),series)).isEqualTo(1);
+    }
+
+    // Spec invariant (REQ-TAR-005b, Q102): leaving done by task.patch goes through the undo rule like task.uncomplete,
+    // so a series never has two open occurrences; done -> canceled keeps the successor (Q237: it already is the next one).
+    @Test void leavingDoneByPatchFollowsTheSuccessorRule() throws Exception {
+        var client=account("series-patch-done");String first=Json.id(),series=Json.id(),next=Json.id(),third=Json.id();
+        push(client,client.op(Json.id(),T0.minusSeconds(60),occurrence(first,series,"FREQ=DAILY","2026-11-16","2026-11-16",T0.minusSeconds(60))));
+        push(client,client.op(Json.id(),T0,complete(first,T0,"2026-11-16",next)));
+        var doing=push(client,client.op(Json.id(),T0,patch(first,"\"status\":\"doing\"")));
+        assertThat(status(doing)).isEqualTo("accepted");
+        assertThat(task(doing,next).path("withdrawnAt").isString()).isTrue();
+        assertThat(open(client.user(),series)).isEqualTo(1);
+        // The redo restores the withdrawn successor; once it is used, leaving done is refused.
+        push(client,client.op(Json.id(),T0,complete(first,T0,"2026-11-16",next)));
+        assertThat(open(client.user(),series)).isEqualTo(1);
+        push(client,client.op(Json.id(),T0,complete(next,T0,"2026-11-16",third)));
+        assertThat(error(push(client,client.op(Json.id(),T0,patch(first,"\"status\":\"todo\""))))).isEqualTo("successor_in_use");
+        assertThat(count("select count(*) from tasks where user_id='"+client.user()+"' and id='"+first+"' and status='done'")).isEqualTo(1);
+        // done -> canceled closes the occurrence again: the successor stays, still one open occurrence.
+        var canceled=push(client,client.op(Json.id(),T0,patch(first,"\"status\":\"canceled\"")));
+        assertThat(status(canceled)).isEqualTo("accepted");
+        assertThat(open(client.user(),series)).isEqualTo(1);
     }
 
     // A tag deleted in the account leaves the template, so successors never carry it (spec/06 §8.3).

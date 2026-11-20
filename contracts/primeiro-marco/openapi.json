@@ -1841,6 +1841,28 @@
           },
           "patch": {
             "$ref": "#/components/schemas/TaskPatch"
+          },
+          "timeContext": {
+            "$ref": "#/components/schemas/TimeContext"
+          },
+          "successorTaskId": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Id"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "successorSubtaskIds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Id"
+            },
+            "minItems": 0,
+            "maxItems": 50,
+            "uniqueItems": true
           }
         },
         "required": [

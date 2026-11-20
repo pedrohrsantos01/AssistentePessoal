@@ -1,7 +1,6 @@
 import type {TaskSeries} from '../../../core/sync/protocol.ts';
-import {dateOf,dueAtFor,formatRRule,nextOccurrence,parseRRule,RecurrenceError,type Occurrence,type Recurrence,type Weekday} from './rrule.ts';
+import {dateOf,dueAtFor,formatRRule,nextOccurrence,parseRRule,type Occurrence,type Recurrence,type Weekday} from './rrule.ts';
 import {formatCivilDate,parseCivilDate} from './deadline.ts';
-import {anchorOutsideRule} from './pending-policy.ts';
 // Task series in the app (REQ-TAR-005/005a, Q101, Q103–Q106, Q193, Q194, Q208): the recurrence editor form, the
 // rule it produces, and the successor the client projects offline with the same engine the server runs.
 
@@ -9,7 +8,7 @@ export type RecurrenceKind='none'|'daily'|'weekly'|'monthly';
 export type RecurrenceEnd='never'|'count'|'until';
 /** Q208: Diária / Semanal (dias) / Mensal (dia), interval and end (never, after N, until a date). */
 export type RecurrenceForm={kind:RecurrenceKind;interval:string;byDay:Weekday[];monthDay:string;end:RecurrenceEnd;count:string;until:string};
-export type RuleResult={ok:true;rrule:string|null}|{ok:false;error:'invalid'|'anchor_mismatch'};
+export type RuleResult={ok:true;rrule:string|null}|{ok:false;error:'invalid'};
 
 export const WEEKDAYS:readonly Weekday[]=['MO','TU','WE','TH','FR','SA','SU'];
 export const NO_RECURRENCE:RecurrenceForm={kind:'none',interval:'1',byDay:[],monthDay:'',end:'never',count:'',until:''};
@@ -33,8 +32,8 @@ function positive(text:string):number|null {
 }
 
 /**
- * The canonical rule of the form for a series anchored on `anchor` (Q105), or why it cannot be saved.
- * The engine refuses an anchor outside the rule (`anchor_mismatch`); what to do then is pending (Q142).
+ * The canonical rule of the form for a series anchored on `anchor` (Q105), or why it cannot be saved. An anchor
+ * outside the rule is valid (Q222): the series starts on the first matching date on or after it.
  */
 export function ruleOf(form:RecurrenceForm,anchor:string):RuleResult {
   if(form.kind==='none') return {ok:true,rrule:null};
@@ -54,16 +53,25 @@ export function ruleOf(form:RecurrenceForm,anchor:string):RuleResult {
   return checkRule(formatRRule(rule),anchor);
 }
 
-/** A rule text checked by the engine for a series anchored on `anchor`; the canonical text when it is valid. */
+/**
+ * A rule text checked by the engine for a series anchored on `anchor`; the canonical text when it is valid. A rule
+ * without any date on or after the anchor (UNTIL before the first match) cannot start a series (Q222).
+ */
 export function checkRule(text:string,anchor:string):RuleResult {
   try {
     const rrule=formatRRule(parseRRule(text));
-    dateOf(anchor,parseRRule(rrule),1);
-    return {ok:true,rrule};
-  } catch(error) {
-    if(error instanceof RecurrenceError&&error.code==='anchor_mismatch') return anchorOutsideRule();
+    return firstDate(rrule,anchor)===null?{ok:false,error:'invalid'}:{ok:true,rrule};
+  } catch {
     return {ok:false,error:'invalid'};
   }
+}
+
+/**
+ * Q222 (16/11/2026): position 1 of a series anchored on `anchor`, the first date on or after it that matches the rule
+ * (the anchor itself when it matches); null when the rule has none. The open occurrence is due on that date.
+ */
+export function firstDate(rrule:string,anchor:string):string|null {
+  return dateOf(anchor,parseRRule(rrule),1);
 }
 
 const wall=(timezone:string)=>new Intl.DateTimeFormat('en-US-u-ca-iso8601-nu-latn',{timeZone:timezone,hour:'2-digit',minute:'2-digit',hourCycle:'h23'});

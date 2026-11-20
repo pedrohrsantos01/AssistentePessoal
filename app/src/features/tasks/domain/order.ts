@@ -1,7 +1,7 @@
 import type {TaskPriority} from './xp.ts';
 // Order within a group (REQ-TAR-003): priority high→none, due time, sort_order, then id (stable).
-// Placement of date-only tasks relative to timed ones is not defined by spec/03: callers pass it
-// explicitly until the decision is recorded (BLOQUEIO in issue 02).
+// Q224 (16/11/2026): in the same priority, timed tasks come first by instant and date-only tasks after them by
+// sort_order (`timedFirst`, see TASK_LIST_POLICY in present.ts).
 export type OrderedTask={id:string;priority:TaskPriority;dueAt:number|null;sortOrder:number};
 export type UntimedPlacement='timedFirst'|'untimedFirst';
 
