@@ -24,26 +24,30 @@ Fora do escopo (registrado, sem refatorar agora — mudança cirúrgica): escrit
 
 ## Resultado
 
-Concluída: parcialmente (critérios 1, 3, 4, 5 e 6; o critério 2 está em BLOQUEIO). 20/11/2026, branch `fatia06-issue11` (base `feat/fatia-06-tarefas`). Commits: `925516a` (critério 6), `df40f7b` (critério 5) e `deb1ac6` (critérios 1, 3 e 4, mais os testes do critério 2).
+Concluída: sim, com um BLOQUEIO residual no critério 4 (abaixo). 20/11/2026, branch `fatia06-issue11` (base `feat/fatia-06-tarefas`, integrada por fast-forward até `bbf812c`). Commits: `925516a` (critério 6, revertido pela integração em `bbf812c`), `df40f7b` (critério 5), `deb1ac6` (critérios 1, 3 e 4) e `f88fca5` (critério 2, Q242, e o resíduo do critério 4).
 
 Vermelho → verde, critério a critério. O vermelho foi observado com o teste novo rodando sobre o código anterior à correção.
 
-1. **Q241 (20/11/2026, = Q161).** Servidor: `TaskSeriesTests.completingACanceledOccurrenceKeepsItsSuccessorAndGeneratesNoOther`. Vermelho: `expected: 0 but was: 1`, porque a conclusão em 30/11 gerava outra sucessora. Projeção: o teste `Q241` de `task-series.test.ts`. Vermelho: a sucessora `third` aparecia na posição 3. Correção: `Tasks.complete` e `projectTasks` não geram sucessora quando a ocorrência estava `canceled`. Verde.
-2. **BLOQUEIO** (abaixo). Os testes `TaskSeriesTests.undoAfterASplitFindsTheMovedSuccessor` e o teste do critério 2 em `task-undo.test.ts` foram rodados. Vermelho: o servidor dava `expected "successor_in_use" but was ""` (aceitou o desfazer), e a projeção reabria a anterior. Ficam como `@Disabled` e `todo`.
-3. **Q196.** Servidor: `TasksRuntimeTests` agora confere `anchorAt` no `xpGrant`, na concessão e na restauração. Vermelho: o campo não existia. Projeção: teste do critério 3 em `task-undo.test.ts`. Vermelho: `xpDelta -12`, esperado `0`. Correção: `anchorAt` opcional no contrato (`XpGrant` de tarefa, mais duas fixtures) e sempre enviado por `Gamification.projections`, lido via `to_jsonb` para o replay em V6 de `TasksMigrationTests` continuar funcionando. `canonicalXp` usa esse campo. spec/00 e spec/06 foram atualizados. Verde.
-4. **Sucessora excluída.** O servidor já recusava, coberto pelo caso `delete` de `TaskUndoConcurrencyTests.anyTouchOnTheSuccessorRefusesTheUndo`. Projeção: teste do critério 4 em `task-undo.test.ts`. Vermelho: `undoBlocked` vazio e a anterior reabria. Correção: a posição de uma ocorrência excluída canonicamente (tombstone ou `deletedAt` sobre a entidade incorporada) passa a contar como usada. Limite registrado em spec/06: depois de um snapshot completo a excluída não chega ao aparelho, e o servidor decide (REQ-SYN-017). Verde.
-5. **Notas.** Teste em `tasks-domain.test.ts`. Vermelho: `does not provide an export named 'TASK_NOTES_MAX'`. Correção: `TASK_NOTES_MAX` em `domain/title.ts`, usado por `edit.tsx`, por `journey.ts` e por `pt.notesCount(count,limit)`. Verde.
-6. **pwa-m1.** Revertido para o estado de `main`. O build do contrato não exige a regeneração. O `validate.py` de pwa-m1 já falhava no branch (`AssertionError: Command`, cópia divergente da base) e continua falhando com a versão de `main`. Realinhar fica para quando a PWA for retomada (Q80).
+1. **Q241 (20/11/2026, = Q161).** Servidor: `TaskSeriesTests.completingACanceledOccurrenceKeepsItsSuccessorAndGeneratesNoOther`. Vermelho: `expected: 0 but was: 1`, porque nascia uma segunda sucessora. Projeção: o teste `Q241` de `task-series.test.ts`. Vermelho: a sucessora `third` aparecia na posição 3. Correção: `Tasks.complete` e `projectTasks` não geram sucessora quando a ocorrência estava `canceled`. Verde.
+2. **Q242 (20/11/2026).** Servidor: `TaskSeriesTests.undoAfterASplitFindsTheMovedSuccessor`, reativado. Vermelho: `expected "successor_in_use" but was ""`. Projeção: teste Q242 de `task-undo.test.ts`, reativado e ampliado com estado vindo do pull. Vermelho: `'todo' !== 'done'`. Correção sem migration: o split encerra a série antiga e cria a nova no mesmo instante de aceitação. Sem ocorrência posterior, `releaseSuccessor` recusa com `successor_in_use` quando existe outra série da conta com `created_at` igual ao `ended_at` da série. A projeção aplica a mesma regra com `taskSeries`. O contra-exemplo "Não repete", seguido de conclusão, continua com o desfazer comum, coberto nos dois lados. Verde.
+3. **Q196.** Servidor: `TasksRuntimeTests` confere `anchorAt` no `xpGrant`. Vermelho: o campo não existia. Projeção: teste do critério 3 em `task-undo.test.ts`. Vermelho: `xpDelta -12`, esperado `0`. Correção: `anchorAt` opcional no contrato, sempre enviado por `Gamification.projections` e lido via `to_jsonb` para o replay em V6 de `TasksMigrationTests`. `canonicalXp` usa esse campo. Verde.
+4. **Sucessora excluída.** O servidor já recusava (caso `delete` de `TaskUndoConcurrencyTests.anyTouchOnTheSuccessorRefusesTheUndo`).
+   - Com a entidade incorporada: o teste do critério 4 era vermelho (`undoBlocked` vazio). Correção: a posição excluída conta como usada. Verde.
+   - Depois de um snapshot completo, só o tombstone chega. O teste "after a snapshot…" era vermelho (`undoBlocked` falso). Correção: numa série não encerrada, a ausência de posterior quando a regra previa sucessora no fechamento da anterior conta como sucessora excluída. Série esgotada e posições vencidas além de UNTIL continuam com o desfazer comum. Verde.
+5. **Notas.** Vermelho: `does not provide an export named 'TASK_NOTES_MAX'`. Correção: `TASK_NOTES_MAX` usado pela edição, pela jornada e por `pt.notesCount`. Verde.
+6. **pwa-m1.** Revertido em `925516a`. A integração `bbf812c` regenerou o pwa-m1 de novo, porque o `validate.py` exige o contrato de domínio igual, e o `validate.py` passa. Não foi revertido outra vez.
 
-Q240 (20/11/2026) foi citada em spec/03 e spec/06: `done → canceled` mantém a sucessora. O comportamento já existia.
+Q240 (20/11/2026) foi citada em spec/03 e spec/06. Q242 foi citada em spec/03 e spec/06.
 
 Checks:
 
-- App: `typecheck` e `lint` limpos. `test:domain`: 328 testes, 326 passam, 0 falham, 1 ignorado (já existia) e 1 todo (critério 2). `test:components`: 79/79.
-- API (JDK 21): `Task*`, `RecurrenceTests` e `ModularityTests` rodaram 56 testes, com 0 falhas e 1 ignorado (critério 2).
-- Contrato: `build_contract.py` + `validate.py` com 117 fixtures (69 positivas, 48 negativas). `pnpm contracts:generate` regenerou `validate.cjs`.
+- App: `typecheck` e `lint` limpos. `test:domain`: 329 testes, 328 passam, 0 falham, 1 ignorado (já existia), 0 todo. `test:components`: 79/79.
+- API (JDK 21): `Task*`, `RecurrenceTests` e `ModularityTests` rodaram 56 testes, com 0 falhas e 0 ignorados.
+- Contrato: `validate.py` de primeiro-marco deu 117/117 em `deb1ac6`, sem mudança depois. O de pwa-m1 passa.
 
-BLOQUEIO: REQ-TAR-005b, critério 2 (desfazer depois de `series.split`)
-Ambiguidade: o modelo não liga a ocorrência movida pelo split à série antiga. `series.split` move a sucessora para a posição 1 da série nova e libera a posição na antiga, e nenhuma coluna guarda de onde ela veio. As inferências possíveis falham em casos reais: `createdAt` da sucessora igual ao `completedAt` da anterior quebra depois de desfazer/refazer e não cobre a anterior `canceled`. "Série encerrada sem posição posterior" confunde o split com "Não repete" seguido de conclusão, e comparar relógios falha offline. Como o split limpa `generated_untouched`, o resultado correto é sempre `successor_in_use`; falta só localizar a sucessora.
-Opções: (a) migration V9 com `task_series.split_from_series_id` + `split_from_position`, gravados pelo `series.split` e expostos no `taskSeries` do pull. `releaseSuccessor` e `laterOccurrence` passam a procurar também na série dividida a partir da posição posterior. (b) Recusar o desfazer de qualquer ocorrência `done` de série encerrada sem posição posterior, aceitando recusa indevida depois de "Não repete". (c) Aceitar que, depois do split, cada série tenha a sua aberta (invariante por série) e documentar.
-Recomendo: (a), porque é o único caminho exato no servidor e na projeção offline. Mudança de schema exige a aprovação de Pedro (regra 3).
+Suposição: a regra Q242 reconhece o split pela igualdade entre `ended_at` da série antiga e `created_at` de outra série. Um `series.end` e a criação de outra série no mesmo instante de aceitação, exato no microssegundo e em comandos distintos, seriam confundidos com um split.
+
+BLOQUEIO: REQ-TAR-005b, critério 4 (série encerrada por "Excluir a série", depois de um snapshot)
+Ambiguidade: "Excluir a série" grava `series.end` e `task.delete` da ocorrência aberta. Depois de um snapshot, o aparelho só tem a série encerrada e um tombstone sem série nem posição. O mesmo estado aparece em "Não repete" seguido da conclusão da aberta, em que o desfazer é o comum. O servidor recusa o primeiro caso; a projeção reabre e recebe a rejeição recuperável (REQ-SYN-017).
+Opções: (a) incluir `seriesId`/`seriesPosition` no tombstone de tarefa (contrato). (b) Manter a divergência: o servidor decide e o aparelho incorpora a recusa.
+Recomendo: (b), porque é um caso raro, sem perda de dado, e já coberto por REQ-SYN-017. (a) muda o contrato.
