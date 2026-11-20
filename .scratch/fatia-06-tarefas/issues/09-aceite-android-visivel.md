@@ -53,3 +53,31 @@ Recomendo: (a), porque o aceite exige jornada observada e screenshots reais; có
 ```
 
 Observação: a suíte de tarefas ainda não existe no harness (`RuntimeTests` só tem os métodos `androidProduct*` de hábitos/sessão/sync/recuperação/aparência; `android-journey.test.ts` não cobre tarefas). Ela será criada e validada na mesma sessão em que o emulador estiver acessível. O agente não contornou a falta de `sudo`, por exemplo com contêiner privilegiado. Nenhum processo foi iniciado.
+
+### Suíte escrita, ainda não executada (20/11/2026)
+
+A pedido do coordenador, a suíte de tarefas foi escrita enquanto a interop está desligada. Ela **não foi executada** e não prova nada até rodar no emulador.
+
+- `app/test/integration/android-tasks.test.ts`: jornada opt-in, que só roda com `RITMO_ANDROID_JOURNEY_SERIAL` (sem a variável, `node --test` a marca como `skipped`).
+- `RuntimeTests.androidProductTasksJourneyWorksOfflineAndConverges`: sobe a API descartável e roda a jornada, com limite de 1.830 s.
+- `scripts/verify-android-journey.ps1 -Suite tasks` e o painel `watch-android-journey.ps1`. As evidências vão por padrão para `docs/design/evidencias/2026-11-20/tarefas-android`.
+
+Cenários, em ordem:
+
+1. Estados vazios da lista e do card do Briefing.
+2. Criação offline pelo Briefing com contagem de exatamente 2 toques. Conclusão com 5 XP, "Tudo concluído hoje", reabertura do app, desmarcar e refazer, convergência com o cliente HTTP independente.
+3. Grupos na ordem Q223, inclusive Mais tarde, e ordenação Q224 em Hoje.
+4. Busca sem acento ("orcamento"), busca nas notas e busca vazia.
+5. Expressão `=10+5` com o resultado 15.
+6. Arrastar entre irmãs, com a ordem persistida após reiniciar e sincronizada.
+7. Etiqueta com cor.
+8. Edição com diálogo de descarte, notas, prioridade, prazo, etiqueta e subtarefa (progresso 0/1), filtro por etiqueta e diálogo do pai (Q203).
+9. Exclusão com desfazer em 5 s, depois exclusão que expira.
+10. Série diária: sucessora, diálogos de ocorrência e de série, "Pular esta" com desfazer (Q238), desfazer com sucessora intocada (retirar e restaurar), "Esta e as próximas" e desfazer recusado com `successor_in_use` (Q242), convergência dos campos, da etiqueta e do XP.
+11. Conclusão offline, reinício e convergência.
+12. Mais de 20 atrasadas e lote filtrado "Reagendar estas 21" (Q235).
+13. Alvos ≥ 44 pt medidos a 200%, mais screenshots em modo escuro e claro.
+
+São 35 screenshots, mais `native-targets.json`.
+
+Verificado sem emulador: `pnpm typecheck`, `pnpm lint`, `./gradlew compileTestJava` (JDK 21) e a suíte marcada como `skipped` sem a variável. Limites conhecidos: o TalkBack não é exercitado, só os alvos medidos. O arrasto usa `input swipe` sobre a alça.

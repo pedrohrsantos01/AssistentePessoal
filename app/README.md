@@ -73,6 +73,14 @@ A pílula e a entrada em Ajustes abrem o painel inferior da referência M1. Cont
 
 O roteiro usa controles do produto, SQLite/SecureStore/HTTP reais e uma API descartável. A fábrica da variante de teste injeta respostas 429/503/426, interrupção de página e colisão no limite HTTP; a própria API calcula a prova da colisão. Esses modos não são controles do produto nem devem ser usados com contas reais. O lançador fecha o emulador/painel que abriu, inclusive em falha, e preserva processos preexistentes.
 
+## Jornada visível de tarefas — issue 09 da fatia 6
+
+`test/integration/android-tasks.test.ts` percorre as tarefas no emulador com a API descartável de `RuntimeTests.androidProductTasksJourneyWorksOfflineAndConverges`. Ela é opt-in e só roda com `RITMO_ANDROID_JOURNEY_SERIAL`. Os screenshots para a Q99 vão para `docs/design/evidencias/2026-11-20/tarefas-android`, a menos que `-EvidenceDirectory` indique outra pasta. Rode antes das 22:00 UTC: a tarefa com hora vence hoje às 23:00 UTC.
+
+```powershell
+.\scripts\verify-android-journey.ps1 -Suite tasks -FreshTestInstall
+```
+
 ## Sincronização automática
 
 `openExpoRuntime(origin)` compõe identidade HTTP, sessão, SQLite/SecureStore e scheduler. A entrada do produto mantém uma instância por processo, encerrada com o dono da jornada. `runtime.sync.status()` expõe o estado de sync e revogações; `runtime.sync.retry()` retoma falhas transitórias esgotadas preservando os IDs. A variante HTTP do harness usa essa fábrica; o harness básico de armazenamento mantém seu transporte fictício.

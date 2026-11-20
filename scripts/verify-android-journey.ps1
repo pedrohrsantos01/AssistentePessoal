@@ -1,5 +1,5 @@
 param(
- [ValidateSet('journey','session','sync','recovery','appearance')][string]$Suite='journey',
+ [ValidateSet('journey','session','sync','recovery','appearance','tasks')][string]$Suite='journey',
  [ValidatePattern('^emulator-[0-9]+$')][string]$Serial='emulator-5560',
  [string]$Avd='Pixel_9',
  [string]$EvidenceDirectory='docs/design/evidencias/2026-10-09/gestao-android',
@@ -8,6 +8,8 @@ param(
 )
 $ErrorActionPreference='Stop'
 $taskRoot=Split-Path $PSScriptRoot -Parent
+# Tasks evidence (issue 09, Q99) gets its own folder unless one is given.
+if($Suite -eq 'tasks' -and -not $PSBoundParameters.ContainsKey('EvidenceDirectory')) {$EvidenceDirectory='docs/design/evidencias/2026-11-20/tarefas-android'}
 if(-not $env:JAVA_HOME -or -not $env:ANDROID_HOME) {throw 'Configure JAVA_HOME (Java 21) e ANDROID_HOME.'}
 $taskAdb=Join-Path $env:ANDROID_HOME 'platform-tools/adb.exe'
 $taskEmulator=Join-Path $env:ANDROID_HOME 'emulator/emulator.exe'
@@ -72,7 +74,7 @@ try {
  $taskPanel=Start-Process -FilePath 'pwsh.exe' -ArgumentList @('-NoProfile','-File',('"'+$taskWatcher+'"'),'-Suite',$Suite,'-Log',('"'+$taskNativeLog+'"'),'-CompletionPath',('"'+$taskCompletion+'"')) -WindowStyle Normal -PassThru
  Push-Location (Join-Path $taskRoot 'api')
  try {
-  $taskMethod=if($Suite -eq 'appearance') {'dev.ritmo.RuntimeTests.androidProductAppearancePersistsAcrossSessions'} elseif($Suite -eq 'recovery') {'dev.ritmo.RuntimeTests.androidProductPasswordRecoveryPreservesPendingWork'} elseif($Suite -eq 'sync') {'dev.ritmo.RuntimeTests.androidProductSynchronizationShowsRecoverableAndUncertainIntent'} elseif($Suite -eq 'session') {'dev.ritmo.RuntimeTests.androidProductSessionRecoveryPreservesAccountIsolation'} else {'dev.ritmo.RuntimeTests.androidProductJourneyWorksOfflineAndSynchronizesAfterRestart'}
+  $taskMethod=if($Suite -eq 'tasks') {'dev.ritmo.RuntimeTests.androidProductTasksJourneyWorksOfflineAndConverges'} elseif($Suite -eq 'appearance') {'dev.ritmo.RuntimeTests.androidProductAppearancePersistsAcrossSessions'} elseif($Suite -eq 'recovery') {'dev.ritmo.RuntimeTests.androidProductPasswordRecoveryPreservesPendingWork'} elseif($Suite -eq 'sync') {'dev.ritmo.RuntimeTests.androidProductSynchronizationShowsRecoverableAndUncertainIntent'} elseif($Suite -eq 'session') {'dev.ritmo.RuntimeTests.androidProductSessionRecoveryPreservesAccountIsolation'} else {'dev.ritmo.RuntimeTests.androidProductJourneyWorksOfflineAndSynchronizesAfterRestart'}
   & '.\gradlew.bat' test --tests $taskMethod --no-daemon *> $taskTestLog
   $taskResult=$LASTEXITCODE
   Get-Content -LiteralPath $taskNativeLog

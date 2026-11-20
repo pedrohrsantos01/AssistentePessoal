@@ -1,8 +1,11 @@
-param([ValidateSet('journey','session','sync','recovery','appearance','accessibility','reader-matrix','performance')][string]$Suite='journey',[Parameter(Mandatory=$true)][string]$Log,[Parameter(Mandatory=$true)][string]$CompletionPath)
+param([ValidateSet('journey','session','sync','recovery','appearance','accessibility','reader-matrix','performance','tasks')][string]$Suite='journey',[Parameter(Mandatory=$true)][string]$Log,[Parameter(Mandatory=$true)][string]$CompletionPath)
 $Host.UI.RawUI.WindowTitle='Ritmo — jornada visível no Android'
-$taskDeadline=(Get-Date).AddMinutes($(if($Suite -in @('reader-matrix','performance')){30}else{15}))
+$taskDeadline=(Get-Date).AddMinutes($(if($Suite -in @('reader-matrix','performance','tasks')){30}else{15}))
 $taskPosition=0
-if($Suite -eq 'performance') {
+if($Suite -eq 'tasks') {
+ Write-Host 'RITMO | TAREFAS NO ANDROID' -ForegroundColor Cyan
+ Write-Host 'Briefing offline em 2 toques → grupos → busca → arrastar → etiquetas → edição → desfazer → série → lote → convergência'
+} elseif($Suite -eq 'performance') {
  Write-Host 'RITMO | MEDIDAS NATIVAS: ABERTURA, CARDS E FEEDBACK' -ForegroundColor Cyan
  Write-Host 'Preparação real → dez processos frios offline → vinte marcações/desmarcações → convergência'
 } elseif($Suite -eq 'reader-matrix') {
