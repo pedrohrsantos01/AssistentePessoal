@@ -184,7 +184,15 @@ public class Tasks {
             select jsonb_build_object('id',id,'free',generated_untouched and deleted_at is null and status='todo') from tasks
             where user_id=?::uuid and series_id=?::uuid and series_position>?::int and withdrawn_at is null order by series_position limit 1 for update
             """,user,current.path("seriesId").asString(),Integer.toString(current.path("position").asInt()));
-        if(later.isEmpty()) return;
+        if(later.isEmpty()) {
+            // Q242 (20/11/2026): series.split moved the successor to a new series created at the instant the old one ended
+            // (same command). The split is an edit of the successor, so reopening the previous occurrence is refused.
+            if(!db.rows("""
+                select to_jsonb(t.id) from task_series s join task_series t on t.user_id=s.user_id and t.id<>s.id and t.created_at=s.ended_at
+                where s.user_id=?::uuid and s.id=?::uuid limit 1
+                """,user,current.path("seriesId").asString()).isEmpty()) throw new BusinessFailure("successor_in_use");
+            return;
+        }
         if(!later.getFirst().path("free").asBoolean()) throw new BusinessFailure("successor_in_use");
         String successor=later.getFirst().path("id").asString();
         db.execute("""

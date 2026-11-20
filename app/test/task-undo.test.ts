@@ -129,13 +129,25 @@ test('a late successor_in_use rejection is recoverable and the canonical complet
 
 // Issue 11 of slice 6 (review findings): the projection reaches the same result as the server.
 
-// Criterion 2 (BLOQUEIO, issue 11): after "esta e as próximas" the successor lives in the new series; the undo of the
-// previous occurrence must still find it. The model has no link from the moved occurrence to the old series yet.
-test('undo after a split finds the moved successor and refuses it (REQ-TAR-005b, issue 11 criterion 2)',{todo:'BLOQUEIO issue 11 critério 2: falta vínculo entre a ocorrência movida e a série antiga'},()=>{
-  const view=projectTasks([],[...completed(),op(5,{type:'task.patch',taskId:second,patch:{title:'Regar e adubar'}}),
-    op(6,{type:'series.split',taskId:second,seriesId:id(60),rrule:'FREQ=WEEKLY',anchorDate:'2026-11-17'}),op(7,uncomplete(first),later)],'America/Sao_Paulo');
+// Q242 (20/11/2026, issue 11 criterion 2): "esta e as próximas" is an edit of the successor (REQ-TAR-005b), so the undo
+// of the previous completion is refused once its series was ended by series.split after it; "não repete" is not a split.
+test('undo after a split finds the moved successor and refuses it (Q242, REQ-TAR-005b, issue 11 criterion 2)',()=>{
+  const split=[...completed(),op(5,{type:'task.patch',taskId:second,patch:{title:'Regar e adubar'}}),
+    op(6,{type:'series.split',taskId:second,seriesId:id(60),rrule:'FREQ=WEEKLY',anchorDate:'2026-11-17'})];
+  const view=projectTasks([],[...split,op(7,uncomplete(first),later)],'America/Sao_Paulo');
   assert.equal(find(view.tasks,first)?.status,'done');
   assert.ok(view.undoBlocked.has(first));
+  assert.equal(projectTasks([],[...split,op(7,{type:'task.patch',taskId:first,patch:{status:'todo'}},later)],'America/Sao_Paulo').tasks.find(item=>item.taskId===first)?.status,'done');
+  // The same from the pull: the old series ended at the instant the new one was created.
+  const ended='2026-11-16T15:05:00.000Z';
+  const pulled:Entity[]=[{kind:'taskSeries',value:{...seriesEntity.value as TaskSeries,endedAt:ended}},
+    {kind:'taskSeries',value:{...seriesEntity.value as TaskSeries,seriesId:id(60),rrule:'FREQ=WEEKLY',anchorDate:'2026-11-17',createdAt:ended}},
+    canonical({taskId:first,status:'done',completedAt:T0}),canonical({taskId:second,seriesId:id(60),seriesPosition:1,dueDate:'2026-11-17'})];
+  assert.ok(projectTasks(pulled,[],'America/Sao_Paulo').undoBlocked.has(first));
+  // "Não repete" then completing: the series ended without a split, the undo is the plain one.
+  const alone:Entity[]=[{kind:'taskSeries',value:{...seriesEntity.value as TaskSeries,endedAt:ended}},canonical({taskId:first,status:'done',completedAt:later})];
+  assert.equal(projectTasks(alone,[],'America/Sao_Paulo').undoBlocked.has(first),false);
+  assert.equal(find(projectTasks(alone,[op(1,uncomplete(first),later)],'America/Sao_Paulo').tasks,first)?.status,'todo');
 });
 
 // Criterion 3 (Q196): the 24 h window counts from the completion that produced the grant, carried by the pull as
@@ -162,4 +174,22 @@ test('a canonically deleted successor blocks the undo like the server (successor
   const view=projectTasks(base,[op(1,uncomplete(first),later)],'America/Sao_Paulo');
   assert.equal(find(view.tasks,first)?.status,'done');
   assert.equal(find(view.tasks,second),undefined);
+});
+
+// Criterion 4 after a full snapshot: the deleted successor is only a tombstone (no position). In a series that is not
+// ended the completion of the previous occurrence always generated a successor when the rule still had one, so its
+// absence means it was deleted: the undo is refused like on the server.
+test('after a snapshot a deleted successor still blocks the undo (issue 11 criterion 4)',()=>{
+  const base:Entity[]=[seriesEntity,canonical({taskId:first,status:'done',completedAt:T0}),
+    {kind:'tombstone',value:{entityKind:'task',entityId:second,deletedAt:later,revision:'5'}}];
+  assert.ok(projectTasks(base,[],'America/Sao_Paulo').undoBlocked.has(first));
+  assert.equal(find(projectTasks(base,[op(1,uncomplete(first),later)],'America/Sao_Paulo').tasks,first)?.status,'done');
+  // An exhausted series generated nothing: the undo is the plain one.
+  const exhausted:Entity[]=[{kind:'taskSeries',value:{...seriesEntity.value as TaskSeries,rrule:'FREQ=DAILY;COUNT=1',count:1}},
+    canonical({taskId:first,status:'done',completedAt:T0})];
+  assert.equal(projectTasks(exhausted,[],'America/Sao_Paulo').undoBlocked.has(first),false);
+  // Overdue positions past UNTIL are skipped: nothing was generated either.
+  const overdue:Entity[]=[{kind:'taskSeries',value:{...seriesEntity.value as TaskSeries,rrule:'FREQ=DAILY;UNTIL=20261117',untilDate:'2026-11-17'}},
+    canonical({taskId:first,status:'done',completedAt:'2026-11-20T15:00:00.000Z'})];
+  assert.equal(projectTasks(overdue,[],'America/Sao_Paulo').undoBlocked.has(first),false);
 });

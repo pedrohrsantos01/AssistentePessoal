@@ -26,6 +26,20 @@ function setWithdrawn(tasks:Map<string,ProjectedTask>,successorId:string,at:stri
   for(const [id,item] of tasks) if(id===successorId||item.parentId===successorId) tasks.set(id,{...item,withdrawnAt:at});
 }
 
+/**
+ * Issue 11: the successor of `task` left its series without a trace in the tasks. Q242 (20/11/2026): its series was
+ * ended by series.split, which creates the new series at the instant the old one ends (an edit of the successor,
+ * REQ-TAR-005b). Criterion 4: a series still generating has no later occurrence although the rule planned one at the
+ * closing of `task`, so it was deleted (after a snapshot only its tombstone is known). The server refuses both undos.
+ */
+function successorGone(series:Map<string,ProjectedSeries>,task:ProjectedTask,timezone:string):boolean {
+  const owner=task.seriesId===null?undefined:series.get(task.seriesId);
+  if(!owner||task.seriesPosition===null) return false;
+  if(owner.endedAt!==null) return [...series.values()].some(item=>item.seriesId!==owner.seriesId&&item.createdAt===owner.endedAt);
+  const closed=task.status==='done'&&task.completedAt?task.completedAt:task.updatedAt;
+  return plannedSuccessor(owner,task.seriesPosition,getDayKey(new Date(Date.parse(closed)),timezone,0))!==null;
+}
+
 type Canonical={grant:TaskXpGrant|null;active:number;day:string|null};
 
 type XpIndex={decisions:Map<string,Extract<Entity,{kind:'xpDecision'}>['value']>;grants:Map<string,Extract<Entity,{kind:'xpGrant'}>['value']>;granted:Map<string,string>};
@@ -199,7 +213,7 @@ export function projectTasks(base:Entity[],pending:Operation[],timezone='UTC'):T
         // Spec invariant (REQ-TAR-005b): reopening a closed occurrence follows the undo rule, so a series never has two
         // open occurrences. A used successor refuses the whole patch on the server; nothing changes here either.
         if(reopening) {
-          const outcome=undoOutcome(tasks.values(),task,task.seriesId===null?[]:used.get(task.seriesId)??[]);
+          const outcome=undoOutcome(tasks.values(),task,task.seriesId===null?[]:used.get(task.seriesId)??[],successorGone(series,task,timezone));
           if(outcome.kind==='blocked') continue;
           if(outcome.kind==='withdraw') setWithdrawn(tasks,outcome.successorId,op.occurredAt);
         }
@@ -230,7 +244,7 @@ export function projectTasks(base:Entity[],pending:Operation[],timezone='UTC'):T
       xpState.current=result.grant;
     } else if(task.status==='done') {
       // REQ-TAR-005b: a used successor refuses the undo (no reopening, no XP change); an untouched one is withdrawn.
-      const outcome=undoOutcome(tasks.values(),task,task.seriesId===null?[]:used.get(task.seriesId)??[]);
+      const outcome=undoOutcome(tasks.values(),task,task.seriesId===null?[]:used.get(task.seriesId)??[],successorGone(series,task,timezone));
       if(outcome.kind==='blocked') continue;
       if(outcome.kind==='withdraw') setWithdrawn(tasks,outcome.successorId,op.occurredAt);
       tasks.set(task.taskId,{...task,status:'todo',completedAt:null,generatedUntouched:false});
@@ -255,6 +269,6 @@ export function projectTasks(base:Entity[],pending:Operation[],timezone='UTC'):T
   for(const [seriesId,item] of series) if(item.templateTagIds.some(tag=>deletedTags.has(tag)))
     series.set(seriesId,{...item,templateTagIds:item.templateTagIds.filter(tag=>!deletedTags.has(tag))});
   const all=[...tasks.values()],visible=all.filter(task=>!task.withdrawnAt),undoBlocked=new Set<string>();
-  for(const task of visible) if((task.status==='done'||task.status==='canceled')&&task.seriesId!==null&&undoOutcome(visible,task,used.get(task.seriesId)??[]).kind==='blocked') undoBlocked.add(task.taskId);
+  for(const task of visible) if((task.status==='done'||task.status==='canceled')&&task.seriesId!==null&&undoOutcome(visible,task,used.get(task.seriesId)??[],successorGone(series,task,timezone)).kind==='blocked') undoBlocked.add(task.taskId);
   return {tasks:visible,withdrawn:all.filter(task=>task.withdrawnAt),undoBlocked,series:[...series.values()],xpDelta,xpDeltaByDay};
 }

@@ -398,17 +398,27 @@ class TaskSeriesTests {
         assertThat(count("select count(*) from xp_events where user_id='"+client.user()+"' and active")).isEqualTo(1);
     }
 
-    // Issue 11 criterion 2 (BLOQUEIO): after "esta e as próximas" the successor lives in the new series; undoing the
-    // previous completion must still find it (REQ-TAR-005b). The model has no link from the moved occurrence back to
-    // the old series, so the behavior waits for a decision.
-    @org.junit.jupiter.api.Disabled("BLOQUEIO issue 11 critério 2: falta vínculo entre a ocorrência movida e a série antiga")
+    // Q242 (20/11/2026, issue 11 criterion 2): "esta e as próximas" is an edit of the successor (REQ-TAR-005b), so once
+    // the series of the previous occurrence was ended by series.split after its completion, undoing that completion is
+    // refused with successor_in_use and nothing changes. "Não repete" (series.end alone) keeps the plain undo.
     @Test void undoAfterASplitFindsTheMovedSuccessor() throws Exception {
         var client=account("series-split-undo");String first=Json.id(),series=Json.id(),second=Json.id(),fresh=Json.id();
         push(client,client.op(Json.id(),T0.minusSeconds(60),occurrence(first,series,"FREQ=DAILY","2026-11-16","2026-11-16",T0.minusSeconds(60))));
         push(client,client.op(Json.id(),T0,complete(first,T0,"2026-11-16",second)));
         push(client,client.op(Json.id(),T0,patch(second,"\"title\":\"Regar e adubar\"")),client.op(Json.id(),T0,split(second,fresh,"FREQ=WEEKLY","2026-11-17")));
         assertThat(error(push(client,client.op(Json.id(),T0,"{\"type\":\"task.uncomplete\",\"taskId\":\""+first+"\"}")))).isEqualTo("successor_in_use");
+        assertThat(error(push(client,client.op(Json.id(),T0,patch(first,"\"status\":\"todo\""))))).isEqualTo("successor_in_use");
         assertThat(count("select count(*) from tasks where user_id='"+client.user()+"' and id='"+first+"' and status='done'")).isEqualTo(1);
+        assertThat(count("select count(*) from xp_events where user_id='"+client.user()+"' and active")).isEqualTo(1);
+        // "Não repete" on the open occurrence, then completing it: no split, so the undo is the plain one.
+        String alone=Json.id(),aloneSeries=Json.id();
+        CLOCK.now=T0.plusSeconds(60);
+        push(client,client.op(Json.id(),CLOCK.now,occurrence(alone,aloneSeries,"FREQ=DAILY","2026-11-16","2026-11-16",T0)));
+        CLOCK.now=T0.plusSeconds(120);
+        push(client,client.op(Json.id(),CLOCK.now,end(aloneSeries)));
+        CLOCK.now=T0.plusSeconds(180);
+        push(client,client.op(Json.id(),CLOCK.now,complete(alone,CLOCK.now,"2026-11-16",Json.id())));
+        assertThat(status(push(client,client.op(Json.id(),CLOCK.now,"{\"type\":\"task.uncomplete\",\"taskId\":\""+alone+"\"}")))).isEqualTo("accepted");
     }
 
     // A tag deleted in the account leaves the template, so successors never carry it (spec/06 §8.3).
