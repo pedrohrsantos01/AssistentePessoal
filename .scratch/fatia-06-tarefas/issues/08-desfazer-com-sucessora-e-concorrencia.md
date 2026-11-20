@@ -33,6 +33,34 @@ cd app && pnpm contracts:generate && pnpm typecheck && pnpm lint && pnpm test &&
 cd api && ./gradlew check
 ```
 
+## Resultado
+
+20/11/2026, branch `fatia06-issue08` (base `feat/fatia-06-tarefas`): commits `9e1f0a2` (contrato, API, spec/00 e spec/06) e `4441447` (app).
+
+O que foi entregue:
+
+- **Contrato.** Código de negócio novo `successor_in_use` (nome fixado nesta issue). Campo opcional `withdrawnAt` em `Task`. Fixtures `pull-task-withdrawn` e a negativa correspondente. `validate.py`: 114 fixtures.
+- **API.** `task.uncomplete` de uma ocorrência `done` procura a primeira posição posterior não retirada da série, com `FOR UPDATE`:
+  - Se ela está intocada (`generated_untouched`, `todo` e não excluída), a sucessora e as subtarefas dela recebem `withdrawn_at`, sem tombstone. A anterior reabre e o XP segue Q196.
+  - Senão, o comando é rejeitado com `successor_in_use` e nada muda.
+- **API, efeitos em volta.** Concluir, pular e desfazer também limpam a marca. Qualquer ação sobre uma subtarefa limpa a marca do pai. Uma tarefa retirada responde `resource_inaccessible` a qualquer comando. `Series.successor` restaura a sucessora retirada antes de gerar outra: com o mesmo ID, o recibo é `accepted`; com outro ID, `reconciled`. Sem migration nova: V8 já tem a coluna.
+- **App.** `domain/undo.ts` é puro. `projectTasks` retira e restaura a sucessora e expõe `withdrawn` e `undoBlocked`. A `Journey` recusa o desfazer localmente com `pt.undoSuccessorInUse`, sem enfileirar nada, e o refazer reenvia os IDs da sucessora retirada. "Corrigir" fica indisponível para `successor_in_use`.
+
+Verificação:
+
+- API (JDK 21): `TaskUndoConcurrencyTests` 6/6. Cobre as duas ordens de chegada para edição e para conclusão, 3 rodadas paralelas reais, 8 tipos de intervenção, 24 h, replay e vazamento A/B. Também passaram `TaskSeriesTests` 9, `TasksEditingTests` 7, `TasksRuntimeTests` 7, `TasksIsolationTests` 4, `ModularityTests` e `RetentionLifecycleTests` 3. O `./gradlew check` completo não rodou, por restrição da máquina.
+- App: `typecheck` e `lint` limpos. `test:domain`: 319 testes, 315 passam, 0 falham, 1 ignorado, 3 todo. `test:components`: 77/77.
+- `test/integration/task-undo.test.ts` foi escrito, mas não executado: depende de `RITMO_TEST_API`.
+
+Continuam pendentes, sem mudança: Q142, Q143/Q144, `canceled` em ocorrência recorrente e "Pular esta" com desfazer de 5 s.
+
+Escolhas para o revisor:
+
+- Pular a anterior depois de um desfazer aceito também restaura a sucessora retirada, em vez de gerar outra.
+- Sair de `done` por patch (`doing`/`canceled`) não passa pela regra REQ-TAR-005b, porque não é "desfazer". Isso mantém o comportamento das issues 04/07.
+- A exclusão da sucessora feita em outro aparelho só é detectada pelo servidor. Localmente, só a exclusão pendente bloqueia o desfazer.
+- `tag.delete` e `series.end` não limpam a marca.
+
 ## Comments
 
 Sequencial depois da 07: mesmos arquivos de série e conclusão.
