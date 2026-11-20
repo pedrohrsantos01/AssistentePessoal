@@ -41,7 +41,9 @@ export type AccountPresentation = Omit<ReturnType<typeof project>, 'habits'> & {
   blockedCount: number;
   tasks: TaskPresentation;
   /** Every visible task (subtasks included) and the active tags, for the edit and tag screens (issue 04). */
-  taskDetails: {tasks:ProjectedTask[];tags:ProjectedTag[];series:ProjectedSeries[]};
+  taskDetails: {tasks:ProjectedTask[];tags:ProjectedTag[];series:ProjectedSeries[];
+    /** Issue 08: successors withdrawn by an undo (Q195), for the redo, and done occurrences whose undo is refused (REQ-TAR-005b). */
+    withdrawn:ProjectedTask[];undoBlocked:ReadonlySet<string>};
 };
 const NO_HIDDEN_TASKS:ReadonlySet<string>=new Set();
 /** Entities an intent refers to (issue 04): a subtask needs its parent, a tagged task its tags. */
@@ -185,7 +187,7 @@ export class AccountStore {
       habits:decorate(view.habits),managementHabits:decorate(project(base,pending,day,true).habits),
       blockedCount:this.recovery().filter(item=>!item.resolution).length,
       tasks:presentTasks(visibleTasks,civil,profile.timeContext.timezone,PROVISIONAL_TASK_LIST_POLICY),
-      taskDetails:{tasks:visibleTasks,tags:projectTags(base,pending),series:tasks.series}};
+      taskDetails:{tasks:visibleTasks,tags:projectTags(base,pending),series:tasks.series,withdrawn:tasks.withdrawn,undoBlocked:tasks.undoBlocked}};
     this.cachedPresentation={day,civil,hidden,revision:this.mutationRevision,value};
     return value;
   }

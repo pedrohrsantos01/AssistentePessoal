@@ -1,0 +1,128 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtempSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {openTestStore} from './support/store.ts';
+import {operationHash} from '../src/core/sync/operation-hash.ts';
+import type {Command,Entity,Operation,Task,TaskSeries} from '../src/core/sync/protocol.ts';
+import {projectTasks} from '../src/features/tasks/domain/project.ts';
+import {undoOutcome} from '../src/features/tasks/domain/undo.ts';
+import {pt} from '../src/i18n/pt-BR.ts';
+// Issue 08 of slice 6: undoing the completion of an occurrence whose successor exists (REQ-TAR-005b, Q102, Q195).
+
+const id=(n:number)=>'01996300-0000-7000-8000-'+String(n).padStart(12,'0');
+const account=id(1),device=id(2),first=id(3),series=id(4),second=id(5),child=id(6),secondChild=id(7),third=id(8);
+const TC={timezone:'America/Sao_Paulo',dayStartHour:4};
+const T0='2026-11-16T15:00:00.000Z',later='2026-11-16T15:10:00.000Z',day='2026-11-16';
+const op=(n:number,command:Command,at=T0):Operation=>({operationId:id(100+n),deviceId:device,clientSequence:n,occurredAt:at,dependsOn:[],command});
+const create=(taskId:string,extra:Partial<Extract<Command,{type:'task.create'}>>={}):Command=>({type:'task.create',taskId,title:'Regar plantas',notes:null,
+  priority:'high',dueDate:null,dueAt:null,parentId:null,tagIds:[],reminderEnabled:true,sortOrder:0,createdAt:T0,...extra} as Command);
+const complete=(taskId:string,successorTaskId:string|null,successorSubtaskIds:string[]=[],at=T0):Command=>({type:'task.complete',taskId,completedAt:at,dayKey:day,timeContext:TC,
+  successorTaskId,successorSubtaskIds});
+const uncomplete=(taskId:string):Command=>({type:'task.uncomplete',taskId});
+/** A daily series whose template has one subtask, the first occurrence completed with `second` (+ `secondChild`). */
+const completed=():Operation[]=>[op(1,create(first,{dueDate:day})),op(2,create(child,{parentId:first,priority:'none'})),
+  op(3,{type:'series.split',taskId:first,seriesId:series,rrule:'FREQ=DAILY',anchorDate:day}),op(4,complete(first,second,[secondChild]))];
+const find=(tasks:readonly Task[],taskId:string)=>tasks.find(item=>item.taskId===taskId);
+
+test('an untouched successor is withdrawn with its subtasks and the previous occurrence reopens (REQ-TAR-005b, Q195)',()=>{
+  const view=projectTasks([],[...completed(),op(5,uncomplete(first),later)],'America/Sao_Paulo');
+  assert.equal(find(view.tasks,first)?.status,'todo');
+  assert.equal(find(view.tasks,second),undefined);
+  assert.equal(find(view.tasks,secondChild),undefined);
+  assert.deepEqual(view.withdrawn.map(item=>[item.taskId,item.withdrawnAt]).sort(),[[second,later],[secondChild,later]].sort());
+  // At most one open occurrence, and the XP of the first is reverted within 24 h.
+  assert.equal(view.tasks.filter(item=>item.seriesId===series&&item.status==='todo').length,1);
+  assert.equal(view.xpDelta,0);
+});
+
+test('redo restores the same successor, id and position, without a new grant (Q195, REQ-GAM-003a)',()=>{
+  const view=projectTasks([],[...completed(),op(5,uncomplete(first),later),op(6,complete(first,second,[secondChild],later),later)],'America/Sao_Paulo');
+  assert.equal(find(view.tasks,second)?.seriesPosition,2);
+  assert.equal(find(view.tasks,second)?.generatedUntouched,true);
+  assert.equal(find(view.tasks,second)?.withdrawnAt,null);
+  assert.equal(find(view.tasks,secondChild)?.parentId,second);
+  assert.equal(view.withdrawn.length,0);
+  assert.equal(view.tasks.filter(item=>item.seriesId===series).length,2);
+  // A redo with another successor id (another device) still restores the withdrawn row: no second position.
+  const foreign=projectTasks([],[...completed(),op(5,uncomplete(first),later),op(6,complete(first,third,[],later),later)],'America/Sao_Paulo');
+  assert.equal(find(foreign.tasks,third),undefined);
+  assert.equal(find(foreign.tasks,second)?.seriesPosition,2);
+  // Repeating the undo/redo pair never duplicates a position.
+  const twice=projectTasks([],[...completed(),op(5,uncomplete(first),later),op(6,complete(first,second,[secondChild],later),later),op(7,uncomplete(first),later),
+    op(8,complete(first,second,[secondChild],later),later)],'America/Sao_Paulo');
+  assert.equal(twice.tasks.filter(item=>item.seriesId===series).length,2);
+});
+
+test('any use of the successor on this device blocks the undo: nothing reopens, no XP changes (edge case 13, Q102)',()=>{
+  const touches:[string,Command][]=[
+    ['title',{type:'task.patch',taskId:second,patch:{title:'Regar só hoje'}}],
+    ['status',{type:'task.patch',taskId:second,patch:{status:'doing'}}],
+    ['complete',complete(second,third)],
+    ['skip',{type:'task.skipOccurrence',taskId:second,timeContext:TC,successorTaskId:third,successorSubtaskIds:[]}],
+    ['delete',{type:'task.delete',taskId:second}],
+    ['subtask complete',complete(secondChild,null)],
+    ['subtask patch',{type:'task.patch',taskId:secondChild,patch:{title:'Outra'}}],
+    ['subtask create',create(id(50),{parentId:second,priority:'none'})]];
+  const before=projectTasks([],completed(),'America/Sao_Paulo').xpDelta;
+  for(const [name,touch] of touches) {
+    const used=projectTasks([],[...completed(),op(5,touch)],'America/Sao_Paulo');
+    assert.ok(used.undoBlocked.has(first),name);
+    const view=projectTasks([],[...completed(),op(5,touch),op(6,uncomplete(first),later)],'America/Sao_Paulo');
+    assert.equal(find(view.tasks,first)?.status,'done',name);
+    assert.equal(view.withdrawn.length,0,name);
+    assert.equal(view.xpDelta,used.xpDelta,name);
+  }
+  assert.ok(before>0);
+  assert.equal(projectTasks([],completed(),'America/Sao_Paulo').undoBlocked.has(first),false);
+});
+
+test('the undo outcome is plain without a successor and follows the canonical mark (G22)',()=>{
+  const occurrence={taskId:first,parentId:null,seriesId:series,seriesPosition:1,status:'done' as const,generatedUntouched:false,withdrawnAt:null};
+  const successor={...occurrence,taskId:second,seriesPosition:2,status:'todo' as const,generatedUntouched:true};
+  assert.deepEqual(undoOutcome([occurrence],occurrence),{kind:'plain'});
+  assert.deepEqual(undoOutcome([occurrence,successor],occurrence),{kind:'withdraw',successorId:second});
+  assert.deepEqual(undoOutcome([occurrence,{...successor,generatedUntouched:false}],occurrence),{kind:'blocked'});
+  assert.deepEqual(undoOutcome([occurrence,{...successor,withdrawnAt:T0}],occurrence),{kind:'plain'});
+  assert.deepEqual(undoOutcome([occurrence],occurrence,[2]),{kind:'blocked'});
+});
+
+const canonical=(task:Partial<Task>&{taskId:string}):Entity=>({kind:'task',value:{title:'Regar plantas',notes:null,status:'todo',priority:'high',dueDate:day,dueAt:null,
+  parentId:null,seriesId:series,seriesPosition:1,generatedUntouched:false,reminderEnabled:true,tagIds:[],completedAt:null,sortOrder:0,createdAt:T0,updatedAt:T0,
+  deletedAt:null,revision:'3',withdrawnAt:null,...task} as Task});
+const seriesEntity:Entity={kind:'taskSeries',value:{seriesId:series,rrule:'FREQ=DAILY',anchorDate:day,untilDate:null,count:null,endedAt:null,templateTitle:'Regar plantas',
+  templateNotes:null,templatePriority:'high',templateTagIds:[],templateDueTime:null,templateSubtasks:[],createdAt:T0,updatedAt:T0,deletedAt:null,revision:'3'} as TaskSeries};
+
+test('a canonical withdrawn successor is hidden and a pending redo restores it',()=>{
+  const base=[seriesEntity,canonical({taskId:first}),canonical({taskId:second,seriesPosition:2,dueDate:'2026-11-17',generatedUntouched:true,withdrawnAt:later})];
+  const view=projectTasks(base,[],'America/Sao_Paulo');
+  assert.equal(find(view.tasks,second),undefined);
+  assert.equal(view.withdrawn[0]?.taskId,second);
+  const redo=projectTasks(base,[op(1,complete(first,second,[],later),later)],'America/Sao_Paulo');
+  assert.equal(find(redo.tasks,second)?.seriesPosition,2);
+  // Intents on the withdrawn successor do not apply (the server answers resource_inaccessible).
+  const edited=projectTasks(base,[op(1,{type:'task.patch',taskId:second,patch:{title:'Outra'}})],'America/Sao_Paulo');
+  assert.equal(edited.withdrawn[0]?.title,'Regar plantas');
+});
+
+test('a late successor_in_use rejection is recoverable and the canonical completion stays (REQ-SYN-017)',()=>{
+  const directory=mkdtempSync(join(tmpdir(),'ritmo-task-undo-'));
+  const store=openTestStore(join(directory,'account.db'),account,device);
+  try {
+    store.seedProfile({accountId:account,displayName:'Pessoa',timeContext:TC,plan:'free',onboardedAt:'2026-11-01T12:00:00.000Z',analyticsConsentAt:null,revision:'1'});
+    for(const item of completed()) store.enqueue(item.command,item.operationId,item.occurredAt);
+    const xp=store.view(day).totalXp;
+    // The undo is projected offline (the successor is untouched here) ...
+    const undo=store.enqueue(uncomplete(first),id(120),later);
+    assert.equal(store.presentation(day).taskDetails.tasks.find(item=>item.taskId===first)?.status,'todo');
+    // ... and the server refuses it because another device used the successor: no apparent acceptance.
+    store.applyAck([{receipt:{operationId:undo.operationId,operationHash:operationHash(undo),status:'rejected',error:{code:'successor_in_use',fields:[],dependencyIds:[]}},replayed:false}]);
+    assert.equal(store.presentation(day).taskDetails.tasks.find(item=>item.taskId===first)?.status,'done');
+    assert.ok(store.presentation(day).taskDetails.tasks.some(item=>item.taskId===second));
+    assert.equal(store.view(day).totalXp,xp);
+    const item=store.recovery().find(entry=>entry.operation.operationId===undo.operationId);
+    assert.equal(item?.error.code,'successor_in_use');
+    assert.ok(pt.rejectionReasons.successor_in_use.length>0);
+  } finally {store.close();rmSync(directory,{recursive:true,force:true});}
+});

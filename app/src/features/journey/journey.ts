@@ -17,6 +17,7 @@ import type {SearchHit} from '../tasks/domain/search-index.ts';
 import type {TimeContext,CreateHabit,Command,Successor,TaskPatch,TaskPriority,TaskSeries} from '../../core/sync/protocol.ts';
 import {activeSeries,checkRule,occurrenceRule,plannedSuccessor} from '../tasks/domain/series.ts';
 import {anchorFor} from '../tasks/domain/rrule.ts';
+import {withdrawnSuccessor} from '../tasks/domain/undo.ts';
 import {SUBTASK_LIMIT,TASK_TAG_LIMIT,tagNameCounter,tagNameTaken} from '../tasks/domain/tags.ts';
 import {pt} from '../../i18n/pt-BR.ts';
 import {titleKey} from '../habits/domain/title.ts';
@@ -110,6 +111,7 @@ export class Journey {
   if(error instanceof Error&&error.message==='duplicate_habit') return pt.duplicateHabit;
   if(error instanceof Error&&error.message==='habit_unavailable') return pt.habitUnavailable;
   if(error instanceof Error&&error.message==='task_unavailable') return pt.taskUnavailable;
+  if(error instanceof Error&&error.message==='successor_in_use') return pt.undoSuccessorInUse;
   if(error instanceof Error&&error.message==='recurrence_anchor_mismatch') return pt.recurrenceAnchorMismatch;
   if(error instanceof Error&&error.message==='invalid_recurrence') return pt.invalidRecurrence;
   if(error instanceof Error&&error.message==='subtask_limit') return pt.subtaskLimit;
@@ -230,6 +232,8 @@ export class Journey {
    const task=store.presentation(day,civil,this.deletion?.hidden).taskDetails.tasks.find(item=>item.taskId===taskId);
    if(!task) throw new Error('task_unavailable');
    if((task.status==='done')!==expectedDone||task.status==='canceled'||task.status==='skipped') return;
+   // REQ-TAR-005b: the successor was already used on this device; nothing is queued and the reason is shown.
+   if(expectedDone&&store.presentation(day,civil,this.deletion?.hidden).taskDetails.undoBlocked.has(taskId)) throw new Error('successor_in_use');
    store.enqueue(expectedDone?{type:'task.uncomplete',taskId}:this.completion(store,taskId,at),this.nextId(),at);
   });
  }
@@ -285,6 +289,10 @@ export class Journey {
   if(!task) return null;
   const series=planned?.series??activeSeries(task,details.series),position=planned?.position??task.seriesPosition;
   if(!series||position===null) return null;
+  // Q195 (issue 08): redoing after an accepted undo restores the withdrawn successor with its own ids.
+  const restored=planned?null:withdrawnSuccessor(details.withdrawn,task);
+  if(restored) return {successorTaskId:restored.taskId,successorSubtaskIds:details.withdrawn.filter(child=>child.parentId===restored.taskId)
+   .sort((a,b)=>a.sortOrder-b.sortOrder||a.createdAt.localeCompare(b.createdAt)).map(child=>child.taskId)};
   const next=plannedSuccessor(series,position,getDayKey(new Date(Date.parse(at)),context.timezone,0));
   return next?{successorTaskId:this.nextId(),successorSubtaskIds:series.templateSubtasks.map(()=>this.nextId())}:{successorTaskId:null,successorSubtaskIds:[]};
  }
@@ -347,6 +355,7 @@ export class Journey {
      intents.push({command:this.completion(store,child.taskId,at),operationId:this.nextId(),occurredAt:at});
     intents.push({command:this.completion(store,taskId,at,planned),operationId:this.nextId(),occurredAt:at});
    }
+   if(previous==='done'&&status==='todo'&&details.undoBlocked.has(taskId)) throw new Error('successor_in_use');
    if(previous==='done'&&status==='todo') intents.push({command:{type:'task.uncomplete',taskId},operationId:this.nextId(),occurredAt:at});
    if(intents.length) store.enqueueBatch(intents);
   });

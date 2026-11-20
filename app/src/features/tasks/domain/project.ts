@@ -4,12 +4,27 @@ import {normalizeTaskTitle} from './title.ts';
 import {getDayKey} from '../../gamification/domain/day-key.ts';
 import {formatRRule,parseRRule} from './rrule.ts';
 import {localDueTime,plannedSuccessor,successorDeadline} from './series.ts';
+import {undoOutcome,withdrawnSuccessor} from './undo.ts';
 // Local task projection (spec/06 §8, ADR-015): canonical tasks plus pending intents, with the task XP of
 // module `tasks` projected offline from the pure rules. The server reconciles the valid total on pull.
 
 export type ProjectedTask=Task & {local:boolean;limitReached:boolean};
 export type ProjectedSeries=TaskSeries&{local:boolean};
-export type TaskProjection={tasks:ProjectedTask[];series:ProjectedSeries[];xpDelta:number;xpDeltaByDay:ReadonlyMap<string,number>};
+/**
+ * `tasks` are the visible tasks; `withdrawn` the successors withdrawn by an undo and their subtasks (Q195), kept for
+ * the redo; `undoBlocked` the done occurrences whose undo is refused because the successor was used (REQ-TAR-005b).
+ */
+export type TaskProjection={tasks:ProjectedTask[];withdrawn:ProjectedTask[];undoBlocked:ReadonlySet<string>;series:ProjectedSeries[];xpDelta:number;xpDeltaByDay:ReadonlyMap<string,number>};
+
+/** Q102 (issue 08): a user change to a subtask is a change to its parent, which stops being an untouched successor. */
+function touchParent(tasks:Map<string,ProjectedTask>,task:ProjectedTask) {
+  const parent=task.parentId===null?undefined:tasks.get(task.parentId);
+  if(parent?.generatedUntouched) tasks.set(parent.taskId,{...parent,generatedUntouched:false});
+}
+/** Q195: the successor and its subtasks leave (or come back) together. */
+function setWithdrawn(tasks:Map<string,ProjectedTask>,successorId:string,at:string|null) {
+  for(const [id,item] of tasks) if(id===successorId||item.parentId===successorId) tasks.set(id,{...item,withdrawnAt:at});
+}
 
 type Canonical={grant:TaskXpGrant|null;active:number;day:string|null};
 
@@ -46,12 +61,15 @@ type PatchOrDelete=Extract<Operation['command'],{type:'task.patch'|'task.delete'
  * Issue 04: a patch changes only its fields (LWW per field); leaving `done` by edition reopens the task and reverts
  * its XP within 24 h like an uncompletion (Q95). A deletion removes the task and its subtasks (Q178).
  */
-function applyEdit(op:Operation,command:PatchOrDelete,tasks:Map<string,ProjectedTask>,deleted:Set<string>,state:(taskId:string)=>XpState) {
+function applyEdit(op:Operation,command:PatchOrDelete,tasks:Map<string,ProjectedTask>,deleted:Set<string>,state:(taskId:string)=>XpState,used:Map<string,number[]>) {
   const task=tasks.get(command.taskId);
-  if(!task) return;
+  // A withdrawn successor is out of reach (the server answers resource_inaccessible).
+  if(!task||task.withdrawnAt) return;
+  touchParent(tasks,task);
   const reopen=()=>{const xpState=state(task.taskId);xpState.current=revertTaskXp(xpState.current,Date.parse(op.occurredAt)).grant;};
   if(command.type==='task.delete') {
     if(task.status==='done') reopen();
+    if(task.seriesId!==null&&task.seriesPosition!==null) used.set(task.seriesId,[...used.get(task.seriesId)??[],task.seriesPosition]);
     for(const [id,item] of tasks) if(id===task.taskId||item.parentId===task.taskId) {tasks.delete(id);deleted.add(id);}
     return;
   }
@@ -96,7 +114,11 @@ function applySeries(op:Operation,command:SeriesCommand,tasks:Map<string,Project
     return;
   }
   const owner=task.seriesId===null?undefined:series.get(task.seriesId);
-  if(!owner||task.seriesPosition===null||command.successorTaskId===undefined||command.successorTaskId===null) return;
+  if(!owner||task.seriesPosition===null) return;
+  // Q195 (issue 08): after an accepted undo, completing again restores the withdrawn successor, never a new position.
+  const restored=owner.endedAt===null?withdrawnSuccessor(tasks.values(),task):null;
+  if(restored) {setWithdrawn(tasks,restored.taskId,null);return;}
+  if(command.successorTaskId===undefined||command.successorTaskId===null) return;
   const at=command.type==='task.complete'?command.completedAt:op.occurredAt,zone=command.timeContext.timezone;
   const next=plannedSuccessor(owner,task.seriesPosition,getDayKey(new Date(Date.parse(at)),zone,0));
   if(!next||[...tasks.values()].some(item=>item.seriesId===owner.seriesId&&item.seriesPosition===next.position)||tasks.has(command.successorTaskId)) return;
@@ -116,6 +138,7 @@ function applySeries(op:Operation,command:SeriesCommand,tasks:Map<string,Project
 
 /** `timezone` is the profile timezone: the local due time of a new template (Q193) is read in it. */
 export function projectTasks(base:Entity[],pending:Operation[],timezone='UTC'):TaskProjection {
+  const used=new Map<string,number[]>();
   const deleted=new Set(base.flatMap(e=>e.kind==='tombstone'&&e.value.entityKind==='task'?[e.value.entityId]:[]));
   const deletedTags=new Set(base.flatMap(e=>e.kind==='tombstone'&&e.value.entityKind==='tag'?[e.value.entityId]:[]));
   const tasks=new Map<string,ProjectedTask>();
@@ -135,12 +158,13 @@ export function projectTasks(base:Entity[],pending:Operation[],timezone='UTC'):T
   for(const op of pending) {
     const command=op.command;
     if(command.type==='task.create') {
-      if(tasks.has(command.taskId)||deleted.has(command.taskId)||command.parentId!==null&&deleted.has(command.parentId)) continue;
+      if(tasks.has(command.taskId)||deleted.has(command.taskId)||command.parentId!==null&&(deleted.has(command.parentId)||tasks.get(command.parentId)?.withdrawnAt)) continue;
       tasks.set(command.taskId,{taskId:command.taskId,title:normalizeTaskTitle(command.title),notes:command.notes,status:'todo',priority:command.priority,
         dueDate:command.dueDate,dueAt:command.dueAt,parentId:command.parentId,seriesId:null,seriesPosition:null,generatedUntouched:false,
         reminderEnabled:command.reminderEnabled,tagIds:command.tagIds,completedAt:null,sortOrder:command.sortOrder,createdAt:command.createdAt,
         updatedAt:op.occurredAt,deletedAt:null,revision:'0',local:true,limitReached:false} as ProjectedTask);
       const created=tasks.get(command.taskId);
+      if(created) touchParent(tasks,created);
       if(command.series&&created&&command.parentId===null&&!series.has(command.series.seriesId))
         applySeries(op,{type:'series.split',taskId:command.taskId,seriesId:command.series.seriesId,rrule:command.series.rrule,anchorDate:command.series.anchorDate},tasks,series,timezone);
       continue;
@@ -151,20 +175,21 @@ export function projectTasks(base:Entity[],pending:Operation[],timezone='UTC'):T
     }
     if(command.type==='task.skipOccurrence') {
       const task=tasks.get(command.taskId);
-      if(!task||task.seriesId===null||task.status!=='todo'&&task.status!=='doing') continue;
-      tasks.set(task.taskId,{...task,status:'skipped'});
+      if(!task||task.withdrawnAt||task.seriesId===null||task.status!=='todo'&&task.status!=='doing') continue;
+      tasks.set(task.taskId,{...task,status:'skipped',generatedUntouched:false});
       applySeries(op,command,tasks,series,timezone);continue;
     }
     if(command.type==='tag.delete') {deletedTags.add(command.tagId);continue;}
-    if(command.type==='task.patch'||command.type==='task.delete') {applyEdit(op,command,tasks,deleted,state);continue;}
+    if(command.type==='task.patch'||command.type==='task.delete') {applyEdit(op,command,tasks,deleted,state,used);continue;}
     if(command.type!=='task.complete'&&command.type!=='task.uncomplete') continue;
     const task=tasks.get(command.taskId);
-    if(!task) continue;
+    if(!task||task.withdrawnAt) continue;
     const xpState=state(command.taskId);
     if(command.type==='task.complete') {
       if(task.status==='skipped') continue;
       if(task.status!=='done') {
-        tasks.set(task.taskId,{...task,status:'done',completedAt:command.completedAt});
+        tasks.set(task.taskId,{...task,status:'done',completedAt:command.completedAt,generatedUntouched:false});
+        touchParent(tasks,task);
         applySeries(op,command,tasks,series,timezone);
       }
       const result=completeTaskXp(xpState.current,{priority:task.priority,subtask:task.parentId!==null,createdAt:Date.parse(task.createdAt),
@@ -172,7 +197,12 @@ export function projectTasks(base:Entity[],pending:Operation[],timezone='UTC'):T
       if(result.consumption) consumed.set(command.dayKey,(consumed.get(command.dayKey)??0)+result.consumption);
       xpState.current=result.grant;
     } else if(task.status==='done') {
-      tasks.set(task.taskId,{...task,status:'todo',completedAt:null});
+      // REQ-TAR-005b: a used successor refuses the undo (no reopening, no XP change); an untouched one is withdrawn.
+      const outcome=undoOutcome(tasks.values(),task,task.seriesId===null?[]:used.get(task.seriesId)??[]);
+      if(outcome.kind==='blocked') continue;
+      if(outcome.kind==='withdraw') setWithdrawn(tasks,outcome.successorId,op.occurredAt);
+      tasks.set(task.taskId,{...task,status:'todo',completedAt:null,generatedUntouched:false});
+      touchParent(tasks,task);
       xpState.current=revertTaskXp(xpState.current,Date.parse(op.occurredAt)).grant;
     }
   }
@@ -192,5 +222,7 @@ export function projectTasks(base:Entity[],pending:Operation[],timezone='UTC'):T
   // Spec/06 §8.3 also holds for the templates: a deleted tag never reaches a successor.
   for(const [seriesId,item] of series) if(item.templateTagIds.some(tag=>deletedTags.has(tag)))
     series.set(seriesId,{...item,templateTagIds:item.templateTagIds.filter(tag=>!deletedTags.has(tag))});
-  return {tasks:[...tasks.values()],series:[...series.values()],xpDelta,xpDeltaByDay};
+  const all=[...tasks.values()],visible=all.filter(task=>!task.withdrawnAt),undoBlocked=new Set<string>();
+  for(const task of visible) if(task.status==='done'&&task.seriesId!==null&&undoOutcome(visible,task,used.get(task.seriesId)??[]).kind==='blocked') undoBlocked.add(task.taskId);
+  return {tasks:visible,withdrawn:all.filter(task=>task.withdrawnAt),undoBlocked,series:[...series.values()],xpDelta,xpDeltaByDay};
 }

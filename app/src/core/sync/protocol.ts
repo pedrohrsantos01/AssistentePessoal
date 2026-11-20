@@ -45,6 +45,8 @@ export type Task={
   taskId:string;title:string;notes:string|null;status:TaskStatus;priority:TaskPriority;parentId:string|null;
   seriesId:string|null;seriesPosition:number|null;generatedUntouched:boolean;reminderEnabled:boolean;tagIds:string[];
   completedAt:string|null;sortOrder:number;createdAt:string;updatedAt:string;deletedAt:string|null;revision:string;
+  /** Q195 (issue 08): set while the successor is withdrawn by undoing the previous completion; redo clears it. */
+  withdrawnAt?:string|null;
 } & Deadline;
 /** Pull kind `taskSeries` (spec/06 §8.2): rule, anchor, end and the template of the successors (Q193). */
 export type TaskSeries={
