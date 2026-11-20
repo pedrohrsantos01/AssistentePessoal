@@ -40,14 +40,14 @@ function Section({title,children}:{title:string;children:ReactNode}) {
  const t=useTheme();return <View style={{gap:t.space.small}}><Type size="label" semibold header>{title}</Type>{children}</View>;
 }
 
-/** Q98: the deleted task is only hidden; "Desfazer" restores it (and its subtasks) without any sync. */
+/** Q98 / Q238: the deleted or skipped task is only hidden; "Desfazer" restores it (and its subtasks) without any sync. */
 export function DeletionUndo({deletion,undo}:{deletion:TaskDeletion|null|undefined;undo:()=>void}) {
  const t=useTheme();
  if(!deletion) return null;
  return <View accessibilityRole="alert" accessibilityLiveRegion="polite" style={{flexDirection:'row',alignItems:'center',gap:t.space.medium,padding:t.space.inputInset,
   borderWidth:t.metrics.border,borderColor:t.border.interactive,borderRadius:t.radius.inner,backgroundColor:t.bg.elevated}}>
-  <Type style={{flex:1}}>{pt.taskDeleted(deletion.title)}</Type>
-  <Button compact label={pt.undoDeletionLabel(deletion.title)} displayLabel={pt.undo} onPress={undo}/>
+  <Type style={{flex:1}}>{deletion.kind==='skip'?pt.occurrenceSkipped(deletion.title):pt.taskDeleted(deletion.title)}</Type>
+  <Button compact label={deletion.kind==='skip'?pt.undoSkipLabel(deletion.title):pt.undoDeletionLabel(deletion.title)} displayLabel={pt.undo} onPress={undo}/>
  </View>;
 }
 

@@ -42,13 +42,14 @@ type ListItem={kind:'task';task:TaskRowView;count:number}|{kind:'hit';hit:Search
  * while a filter is active, dragging is off because positions are counted in the whole group (Q207).
  */
 export function TasksScreen({tasks:all,writable,status,error,create,toggle,footer,notice,showDone,edit,tags=[],manageTags,search,move,reschedule}:TaskScreenProps&{showDone:()=>void;
- search?:(query:string)=>SearchHit[]|null;move?:(taskId:string,target:number)=>boolean;reschedule?:()=>void}) {
+ search?:(query:string)=>SearchHit[]|null;move?:(taskId:string,target:number)=>boolean;reschedule?:(taskIds?:readonly string[])=>void}) {
  const t=useTheme(),[query,setQuery]=useState(''),[tagId,setTagId]=useState<string|null>(null);
  const filter=tags.some(tag=>tag.tagId===tagId)?tagId:null,tasks=all&&filterByTag(all,filter);
  const searching=Boolean(search&&query.trim());
  const hits=useMemo(()=>searching&&search?search(query):null,[searching,search,query,all]);
  const available=useMemo(()=>new Set(all?[...all.groups.flatMap(group=>group.tasks),...all.done].map(task=>task.taskId):[]),[all]);
- const overdue=all?.groups.find(group=>group.key==='overdue')?.tasks.length??0;
+ // Q235: the batch acts on the overdue tasks the list shows (all of them without a filter).
+ const overdue=tasks?.groups.find(group=>group.key==='overdue')?.tasks??[];
  const reorder=filter?undefined:move;
  const sections:{key:string;group:TaskGroupKey|null;data:ListItem[]}[]=!tasks?[]:searching
   ?[{key:'search',group:null,data:(hits??[]).map(hit=>({kind:'hit' as const,hit,count:hits!.length}))}]
@@ -60,7 +61,7 @@ export function TasksScreen({tasks:all,writable,status,error,create,toggle,foote
   {error&&<Banner message={error} error/>}
   {!searching&&<TagFilter tags={tags} selected={filter} select={setTagId}/>}
   {!tasks?<TaskSkeleton/>:searching?<TaskSearchSummary hits={hits}/>:<>
-   {reschedule&&<OverdueBatch count={overdue} writable={writable} reschedule={reschedule}/>}
+   {reschedule&&<OverdueBatch count={overdue.length} filtered={filter!==null} writable={writable} reschedule={()=>reschedule(filter?overdue.map(task=>task.taskId):undefined)}/>}
    {filter&&!tasks.groups.length&&<Type size="context" tone="secondary">{pt.filteredEmpty}</Type>}
    {!filter&&tasks.state==='empty'&&<View style={{paddingVertical:t.space.form,paddingHorizontal:t.space.micro,gap:t.space.controlGap}}><Type size="title">{pt.symbols.firstTask}</Type><Type size="tile" semibold header>{pt.tasksEmptyTitle}</Type><Type size="context" tone="secondary">{pt.tasksEmptyBody}</Type><Type size="context" tone="secondary">{pt.firstTaskCreate}</Type></View>}
    {!filter&&tasks.state==='allDoneToday'&&<Card decorated={false}><Type size="tile" semibold header>{pt.symbols.allDone+' '+pt.tasksAllDoneTitle}</Type><Type size="context" tone="secondary">{pt.tasksAllDoneBody(tasks.doneToday)}</Type></Card>}

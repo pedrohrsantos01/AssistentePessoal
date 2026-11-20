@@ -130,7 +130,18 @@ test('"Pular esta" skips with the successor ids; "Excluir a série" queues serie
   await ready(s,journey);
   journey.createTask('Regar plantas');const task=tasks(journey)[0]!.taskId;
   journey.saveTask(task,{...draftOf(journey,task),dueDate:'2026-09-25',recurrence:'FREQ=DAILY'});
+  // Q238: "Pular esta" waits 5 s in memory, hiding the occurrence; undo queues nothing, the window queues one skip.
+  const queued=commands(s).length;
   assert.equal(journey.skipOccurrence(task),true);
+  assert.equal(commands(s).length,queued);
+  assert.deepEqual(journey.state().taskDeletion,{taskId:task,title:'Regar plantas',subtasks:0,kind:'skip'});
+  assert.equal(journey.state().local!.tasks.groups.flatMap(group=>group.tasks).some(item=>item.taskId===task),false);
+  journey.undoDeletion();
+  assert.equal(commands(s).length,queued);
+  assert.equal(tasks(journey).find(item=>item.taskId===task)?.status,'todo');
+  assert.equal(journey.skipOccurrence(task),true);
+  await s.clock.advance(TASK_UNDO_WINDOW_MS);
+  assert.equal(commands(s).length,queued+1);
   const skip=commands(s).at(-1)!;
   assert.equal(skip.type,'task.skipOccurrence');
   assert.equal(tasks(journey).find(item=>item.taskId===task)?.status,'skipped');

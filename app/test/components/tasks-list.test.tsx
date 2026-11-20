@@ -32,7 +32,7 @@ async function open(entities:Entity[]) {
 }
 const patches=(f:ReturnType<typeof fixture>)=>f.session.account().operations().flatMap(op=>op.command.type==='task.patch'?[[op.command.taskId,op.command.patch]]:[]);
 
-test('search finds accents in title, notes and subtasks of any status, then restores the groups (REQ-TAR-009, Q204)',async()=>{
+test('search finds accents in any status; a result outside the list and the 30-day tab is read-only (REQ-TAR-009, Q204, Q232)',async()=>{
  const f=await open([task(1,{title:'Reunião de equipe'}),task(2,{title:'Comprar pão',notes:'antes da REUNIÃO'}),task(3,{title:'Reunião antiga',status:'done',completedAt:'2025-01-01T12:00:00.000Z'}),
   task(4,{title:'Projeto'}),task(5,{title:'Pauta da reunião',parentId:id(4)}),task(6,{title:'Outra coisa'})]);
  try {
@@ -141,7 +141,7 @@ test('search field, reorder handles and the batch action carry labels and 44 pt 
  } finally {f.close();}
 });
 
-test('the tag filter of issue 04 coexists with search and turns dragging off while active',async()=>{
+test('the tag filter is hidden while searching (Q233) and dragging is off while it is active (Q234)',async()=>{
  const tag:Entity={kind:'tag',value:{tagId:id(90),name:'Casa',colorToken:null,createdAt:'2026-10-01T12:00:00.000Z',updatedAt:'2026-10-01T12:00:00.000Z',deletedAt:null,revision:'1'}};
  const f=await open([tag,task(1,{title:'Lavar louça',tagIds:[id(90)]}),task(2,{title:'Pagar conta'})]);
  try {
@@ -158,5 +158,35 @@ test('the tag filter of issue 04 coexists with search and turns dragging off whi
   expect(screen.getByRole('checkbox',{name:pt.taskLabel('Pagar conta',false)})).toBeOnTheScreen();
   await fireEvent.press(screen.getByRole('button',{name:pt.taskSearchClear}));
   expect(screen.getByLabelText(pt.filterLabel('Casa',true))).toBeOnTheScreen();
+ } finally {f.close();}
+});
+
+test('with a tag filter the batch reschedules only the visible overdue tasks, "reagendar estas N" (Q235)',async()=>{
+ const tag:Entity={kind:'tag',value:{tagId:id(90),name:'Casa',colorToken:null,createdAt:'2026-10-01T12:00:00.000Z',updatedAt:'2026-10-01T12:00:00.000Z',deletedAt:null,revision:'1'}};
+ const f=await open([tag,...Array.from({length:21},(_,index)=>task(4000+index,{dueDate:'2026-10-01',tagIds:[id(90)]})),task(4100,{dueDate:'2026-10-01'}),task(4101,{dueDate:'2026-10-02'})]);
+ try {
+  expect(screen.getByText(pt.manyOverdueTitle(23))).toBeOnTheScreen();
+  expect(screen.getByRole('button',{name:pt.rescheduleOverdue})).toBeOnTheScreen();
+  await fireEvent.press(screen.getByLabelText(pt.filterLabel('Casa',false)));
+  expect(screen.getByText(pt.manyOverdueTitle(21))).toBeOnTheScreen();
+  await fireEvent.press(screen.getByRole('button',{name:pt.rescheduleFiltered(21)}));
+  const changed=patches(f).map(([taskId])=>taskId);
+  expect(changed).toHaveLength(21);
+  expect(changed).not.toContain(id(4100));expect(changed).not.toContain(id(4101));
+ } finally {f.close();}
+});
+
+test('a task inside the 5 s undo window is out of search, dragging and the batch (Q236)',async()=>{
+ const f=await open(Array.from({length:22},(_,index)=>task(5000+index,{dueDate:'2026-10-01',title:'Atrasada '+index})));
+ try {
+  await act(()=>{f.journey.deleteTask(id(5000));});
+  expect(screen.getByText(pt.manyOverdueTitle(21))).toBeOnTheScreen();
+  expect(screen.queryByLabelText(pt.taskReorder('Atrasada 0'))).toBeNull();
+  await fireEvent.changeText(screen.getByLabelText(pt.taskSearch),'Atrasada 0');
+  expect(screen.queryByRole('checkbox',{name:pt.taskLabel('Atrasada 0',false)})).toBeNull();
+  await fireEvent.press(screen.getByRole('button',{name:pt.taskSearchClear}));
+  await fireEvent.press(screen.getByRole('button',{name:pt.rescheduleOverdue}));
+  const changed=patches(f).map(([taskId])=>taskId);
+  expect(changed).toHaveLength(21);expect(changed).not.toContain(id(5000));
  } finally {f.close();}
 });

@@ -159,7 +159,7 @@ export function JourneyView({journey}:{journey:Journey}) {
    edit:(id:string)=>{journey.clearError();nav.editTask(id);}};
   content=surface==='tasks'?<TasksScreen key={state.key} {...props} create={title=>journey.createTask(title)} showDone={()=>{journey.clearError();nav.go('tasksDone');}}
    tags={state.local.taskDetails.tags} manageTags={()=>{journey.clearError();nav.go('tags');}}
-   search={query=>journey.searchTasks(query)} move={(id,target)=>journey.moveTask(id,target)} reschedule={()=>{journey.rescheduleOverdue();}}/>
+   search={query=>journey.searchTasks(query)} move={(id,target)=>journey.moveTask(id,target)} reschedule={taskIds=>{journey.rescheduleOverdue(taskIds);}}/>
    :<TasksDoneScreen key={state.key} {...props} back={()=>{journey.clearError();nav.go('tasks');}}/>;
  }
  else if(state.local&&surface==='taskEdit') content=<TaskEditScreen key={state.key+':'+nav.editingTaskId} journey={journey} state={state} taskId={nav.editingTaskId}

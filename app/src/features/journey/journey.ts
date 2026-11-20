@@ -27,9 +27,9 @@ export type HabitDraft={title:string;iconKey:string|null;colorToken:string|null}
 export type Runtime={readonly session:Session;readonly sync:SyncScheduler;readonly identity?:PasswordResetTransport;recovery:()=>DatabaseRecovery|null;retryDatabase:()=>Promise<void>;close:()=>void};
 export type JourneyState={gate:'entry'|'database'|'logout'|'initial'|'account';key:string|null;busy:boolean;error:string|null;
   local:ReturnType<AccountStore['presentation']>|null;day:string|null;instant:number;online:boolean;remote:string;writable:boolean;vaultUnavailable:boolean;authenticationRequired:boolean;recovery:DatabaseRecovery|null;operations:ReturnType<AccountStore['operationStates']>;recoveries:RecoveryItem[];sync:SyncState;snapshot:{staged:number}|null;canRetry:boolean;
-  /** Q98: a task deletion inside its 5 s local undo window; nothing is queued yet. */
+  /** Q98 / Q238: a task deletion or a "pular esta" inside its 5 s local undo window; nothing is queued yet. */
   taskDeletion?:TaskDeletion|null};
-export type TaskDeletion={taskId:string;title:string;subtasks:number};
+export type TaskDeletion={taskId:string;title:string;subtasks:number;kind:'delete'|'skip'};
 /** `recurrence`: the canonical rule of the editor (null = não repete); absent when the form does not edit it. */
 export type TaskDraft={title:string;notes:string;status:'todo'|'doing'|'done'|'canceled';priority:TaskPriority;dueDate:string|null;dueAt:string|null;tagIds:string[];
   recurrence?:string|null};
@@ -75,7 +75,7 @@ export class Journey {
     const profile=performanceSpan('refresh.profile',()=>store.profile()),day=performanceSpan('refresh.day',()=>getDayKey(new Date(state.instant),profile.timeContext.timezone,profile.timeContext.dayStartHour));
     const civil=getDayKey(new Date(state.instant),profile.timeContext.timezone,0);
     state.local=performanceSpan('refresh.presentation',()=>store.presentation(day,civil,this.deletion?.hidden));state.day=day;
-    state.taskDeletion=this.deletion?{taskId:this.deletion.taskId,title:this.deletion.title,subtasks:this.deletion.subtasks}:null;
+    state.taskDeletion=this.deletion?{taskId:this.deletion.taskId,title:this.deletion.title,subtasks:this.deletion.subtasks,kind:this.deletion.kind}:null;
     state.gate=store.initialCopyRequired()?'initial':'account';
     performanceSpan('refresh.status',()=>{state.operations=store.operationStates();state.recoveries=store.recovery();state.snapshot=store.snapshotProgress();state.sync=scheduler.status().sync;});
     state.canRetry=state.online&&!state.busy&&['idle','failed'].includes(state.sync.phase)&&(state.sync.nextAttemptAt===null||state.sync.nextAttemptAt<=state.instant);
@@ -262,12 +262,17 @@ export class Journey {
   });
   return persisted&&moved;
  }
- /** spec/03 §2, Q199: "reagendar todas para hoje" for the overdue group, as one local transaction of `task.patch`. */
- rescheduleOverdue():boolean {
+ /**
+  * spec/03 §2, Q199: "reagendar todas para hoje" for the overdue group, as one local transaction of `task.patch`.
+  * Q235: `taskIds` limits it to the overdue tasks shown under a tag filter. Q236: a task inside its 5 s undo window
+  * is hidden from the presentation, so it is never part of the batch.
+  */
+ rescheduleOverdue(taskIds?:readonly string[]):boolean {
   return this.local(store=>{
    const context=store.profile().timeContext,now=this.clock.now();
    const civil=getDayKey(new Date(now),context.timezone,0),day=getDayKey(new Date(now),context.timezone,context.dayStartHour);
-   const overdue=store.presentation(day,civil,this.deletion?.hidden).tasks.groups.find(group=>group.key==='overdue')?.tasks??[];
+   const only=taskIds?new Set(taskIds):null;
+   const overdue=(store.presentation(day,civil,this.deletion?.hidden).tasks.groups.find(group=>group.key==='overdue')?.tasks??[]).filter(task=>!only||only.has(task.taskId));
    const occurredAt=new Date(now).toISOString();
    const patches=rescheduleToToday(overdue,civil,context.timezone);
    if(patches.length) store.enqueueBatch(patches.map(item=>({command:{type:'task.patch' as const,taskId:item.taskId,patch:item.patch},operationId:this.nextId(),occurredAt})));
@@ -299,12 +304,24 @@ export class Journey {
   const context=store.profile().timeContext,successor=this.successor(store,taskId,at,planned);
   return {type:'task.complete',taskId,completedAt:at,dayKey:getDayKey(new Date(Date.parse(at)),context.timezone,context.dayStartHour),timeContext:context,...successor};
  }
- /** Q106 / Q177: "Pular esta" consumes the position without XP and generates the next occurrence. */
+ /**
+  * Q106 / Q177: "Pular esta" consumes the position without XP and generates the next occurrence. Q238 (16/11/2026):
+  * like a deletion (Q98), it stays only in memory for 5 s, hiding the occurrence; undoing sends nothing, and the
+  * `task.skipOccurrence` is queued at the end of the window with the instant of the tap.
+  */
  skipOccurrence(taskId:string) {
+  if(this.deletion) this.commitDeletion();
   return this.local(store=>{
-   const task=this.details(store).tasks.find(item=>item.taskId===taskId);
-   if(!task||!activeSeries(task,this.details(store).series)) throw new Error('task_unavailable');
-   const at=new Date(this.clock.now()).toISOString(),successor=this.successor(store,taskId,at)??{successorTaskId:null,successorSubtaskIds:[]};
+   const details=this.details(store),task=details.tasks.find(item=>item.taskId===taskId);
+   if(!task||!activeSeries(task,details.series)) throw new Error('task_unavailable');
+   const at=new Date(this.clock.now()).toISOString(),cancel=this.clock.schedule(TASK_UNDO_WINDOW_MS,()=>this.commitDeletion());
+   this.deletion={kind:'skip',taskId,title:task.title,subtasks:0,hidden:new Set([taskId]),at,cancel,seriesId:null};
+   this.refresh();
+  });
+ }
+ private commitSkip(taskId:string,at:string) {
+  return this.local(store=>{
+   const successor=this.successor(store,taskId,at)??{successorTaskId:null,successorSubtaskIds:[]};
    store.enqueue({type:'task.skipOccurrence',taskId,timeContext:store.profile().timeContext,...successor},this.nextId(),at);
   });
  }
@@ -408,7 +425,7 @@ export class Journey {
    if(series&&!owner) throw new Error('task_unavailable');
    const subtasks=all.filter(item=>item.parentId===taskId).length,at=new Date(this.clock.now()).toISOString();
    const cancel=this.clock.schedule(TASK_UNDO_WINDOW_MS,()=>this.commitDeletion());
-   this.deletion={taskId,title:task.title,subtasks,hidden:new Set([taskId]),at,cancel,seriesId:owner?.seriesId??null};
+   this.deletion={kind:'delete',taskId,title:task.title,subtasks,hidden:new Set([taskId]),at,cancel,seriesId:owner?.seriesId??null};
    this.refresh();
   });
  }
@@ -421,6 +438,7 @@ export class Journey {
   const deletion=this.deletion;
   if(!deletion) return;
   this.dropDeletion();
+  if(deletion.kind==='skip') {if(!this.commitSkip(deletion.taskId,deletion.at)) this.refresh();return;}
   const intents:{command:Command;operationId:string;occurredAt:string}[]=[];
   if(deletion.seriesId!==null) intents.push({command:{type:'series.end',seriesId:deletion.seriesId},operationId:this.nextId(),occurredAt:deletion.at});
   intents.push({command:{type:'task.delete',taskId:deletion.taskId},operationId:this.nextId(),occurredAt:deletion.at});

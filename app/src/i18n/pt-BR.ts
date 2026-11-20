@@ -84,7 +84,7 @@ export const pt={
  taskReorder:(title:string)=>`Reordenar ${title}`,taskReorderHint:'Arraste para mudar a posição entre tarefas da mesma prioridade e horário.',taskReorderHandle:'⋮⋮',
  taskMoveUp:'Mover para cima',taskMoveDown:'Mover para baixo',taskReorderRefused:'Só é possível reordenar entre tarefas do mesmo grupo, prioridade e horário.',
  manyOverdueTitle:(count:number)=>`${count} tarefas atrasadas`,manyOverdueBody:'Prazo só com data vai para hoje; prazo com hora fica no mesmo horário, hoje.',
- rescheduleOverdue:'Reagendar todas para hoje',
+ rescheduleOverdue:'Reagendar todas para hoje',rescheduleFiltered:(count:number)=>`Reagendar estas ${count} para hoje`,
  // Issue 04 of slice 6: task edition, deletion with undo, subtasks and tags.
  editTask:'Editar tarefa',editTaskLabel:(title:string)=>`Editar tarefa ${title}`,taskNotes:'Notas',notesCount:(count:number)=>`${count}/5000`,
  invalidNotes:'As notas aceitam até 5.000 caracteres.',taskStatusLabel:'Status',taskPriorityLabel:'Prioridade',
@@ -99,7 +99,7 @@ export const pt={
  saveTaskChanges:'Salvar alterações',deleteTask:'Excluir tarefa',discardTitle:'Descartar alterações?',discardBody:'As alterações desta tarefa ainda não foram salvas.',
  discard:'Descartar',keepEditing:'Continuar editando',deleteTaskTitle:'Excluir esta tarefa?',
  deleteTaskBody:(subtasks:number)=>subtasks?`A tarefa e ${subtasks===1?'1 subtarefa':`${subtasks} subtarefas`} serão excluídas. Você pode desfazer por 5 segundos.`:'A tarefa será excluída. Você pode desfazer por 5 segundos.',
- taskDeleted:(title:string)=>`"${title}" foi excluída.`,undo:'Desfazer',undoDeletionLabel:(title:string)=>`Desfazer exclusão de ${title}`,
+ taskDeleted:(title:string)=>`"${title}" foi excluída.`,occurrenceSkipped:(title:string)=>`"${title}" foi pulada.`,undoSkipLabel:(title:string)=>`Desfazer pular ${title}`,undo:'Desfazer',undoDeletionLabel:(title:string)=>`Desfazer exclusão de ${title}`,
  parentTitle:'Concluir as subtarefas também?',parentBody:(open:number)=>`Esta tarefa tem ${open===1?'1 subtarefa aberta':`${open} subtarefas abertas`}.`,completeAll:'Concluir todas',completeOnly:'Só a tarefa',
  manageTags:'Gerenciar etiquetas',tagName:'Nome da etiqueta',tagCount:(count:number)=>`${count}/40`,createTag:'Criar etiqueta',createTagShort:'Criar',
  invalidTagName:'Informe um nome de 1 a 40 caracteres.',tagNameTaken:'Já existe uma etiqueta com esse nome.',tagUnavailable:'Esta etiqueta não está mais disponível.',

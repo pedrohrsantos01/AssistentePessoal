@@ -55,6 +55,16 @@ test('the index covers every non-deleted task, statuses, notes, tags and subtask
   } finally {store.close();}
 }));
 
+test('Q231: open tasks first (todo and doing), then done, canceled and skipped; alphabetical inside each block',()=>withStore('q231',path=>{
+  const store=openTestStore(path,account,device);
+  try {
+    store.seedProfile(profile);
+    store.applyPull(pull([task(1,{title:'Conta zeta',status:'done',completedAt:'2026-11-15T12:00:00.000Z'}),task(2,{title:'Conta beta',status:'doing'}),
+      task(3,{title:'Conta alfa',status:'skipped'}),task(4,{title:'Conta gama'}),task(5,{title:'Conta delta',status:'canceled'}),task(6,{title:'Conta Ágata'})]));
+    assert.deepEqual(store.searchTasks('conta').map(hit=>hit.title),['Conta Ágata','Conta beta','Conta gama','Conta alfa','Conta delta','Conta zeta']);
+  } finally {store.close();}
+}));
+
 test('the index follows local intents and survives reopening; a later delete leaves it',()=>withStore('follow',path=>{
   let store=openTestStore(path,account,device);
   try {

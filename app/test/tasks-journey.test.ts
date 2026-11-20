@@ -30,7 +30,7 @@ test('a deletion undone inside 5 s queues nothing; after 5 s exactly one task.de
   assert.equal(journey.addSubtask(parent,'Separar boleto'),true);
   const before=s.f.session.account().operationStates().length;
   assert.equal(journey.deleteTask(parent),true);
-  assert.deepEqual(journey.state().taskDeletion,{taskId:parent,title:'Pagar conta',subtasks:1});
+  assert.deepEqual(journey.state().taskDeletion,{taskId:parent,title:'Pagar conta',subtasks:1,kind:'delete'});
   assert.equal(tasks(journey).length,0);assert.equal(journey.state().local!.tasks.state,'empty');
   assert.equal(s.f.session.account().operationStates().length,before);
   await s.clock.advance(TASK_UNDO_WINDOW_MS-1);
