@@ -288,9 +288,9 @@ public class Tasks {
         boolean cancelsOccurrence=patch.has("status")&&status==TaskStatus.CANCELED&&!closed&&current.path("seriesId").isString();
         Instant reported=Instant.parse(operation.path("occurredAt").asString());
         if(cancelsOccurrence) clientInstant(reported,acceptedAt);
-        // Q272 (21/11/2026): reopening a done task (to todo/doing) follows Q263 too; its XP reversal uses min(device, acceptance).
-        // done -> canceled keeps the reported instant (not covered by Q265/Q272).
-        Instant reversal=previous==TaskStatus.DONE&&open?clientInstant(reported,acceptedAt):reported;
+        // Q272 / Q273 (21/11/2026): leaving done by edition (reopening to todo/doing, or canceling) follows Q263 too; its XP
+        // reversal uses min(device, acceptance).
+        Instant reversal=patch.has("status")&&previous==TaskStatus.DONE&&status!=TaskStatus.DONE?clientInstant(reported,acceptedAt):reported;
         // Reopening a closed occurrence follows the undo rule before any field changes (REQ-TAR-005b, spec invariant).
         if(closed&&open) releaseSuccessor(user,current,now,revision);
         if(patch.has("title")) {

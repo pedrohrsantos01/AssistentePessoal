@@ -435,6 +435,17 @@ class TaskSeriesTests {
         assertThat(count("select count(*) from xp_events where user_id='"+client.user()+"' and active")).isZero();
     }
 
+    // Q273 (21/11/2026): done -> canceled by task.patch follows Q272 too.
+    @Test void cancelingADoneTaskFollowsTheClockTolerance() throws Exception {
+        var client=account("series-q273");String task=Json.id();
+        push(client,client.op(Json.id(),T0.minusSeconds(60),create(task,T0.minusSeconds(60))),client.op(Json.id(),T0,complete(task,T0,"2026-11-16",null)));
+        assertThat(error(push(client,client.op(Json.id(),T0.plusSeconds(301),patch(task,"\"status\":\"canceled\""))))).isEqualTo("day_invalid");
+        assertThat(count("select count(*) from tasks where user_id='"+client.user()+"' and id='"+task+"' and status='done'")).isEqualTo(1);
+        CLOCK.now=T0.plusSeconds(86400-60);
+        assertThat(status(push(client,client.op(Json.id(),T0.plusSeconds(86400+120),patch(task,"\"status\":\"canceled\""))))).isEqualTo("accepted");
+        assertThat(count("select count(*) from xp_events where user_id='"+client.user()+"' and active")).isZero();
+    }
+
     // Q271 (21/11/2026): the tombstone of a deleted series occurrence carries its seriesId and seriesPosition, so a device
     // that receives only the tombstone (after a snapshot) applies the server's undo rule; other tombstones carry neither.
     @Test void theTombstoneOfADeletedOccurrenceCarriesItsSeriesPosition() throws Exception {

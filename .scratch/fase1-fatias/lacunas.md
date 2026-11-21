@@ -341,3 +341,4 @@ Numeração: G142–G158 = Q222–Q238.
 
 - G191 (= Q271, 21/11/2026). Resolve o BLOQUEIO `successorGone`/`undoBlocked` da issue 12 com a opção (a): o tombstone de tarefa ganha `seriesId` e `seriesPosition` opcionais no contrato (sem migration), o servidor os preenche, e a projeção aplica a regra exata do servidor (linha posterior não livre, inclusive excluída, ou split). Sai a estimativa por `plannedSuccessor` sobre o `completedAt` canônico e o uso de `updatedAt` na cancelada.
 - G192 (= Q272, 21/11/2026). Reabrir por `task.patch` (`done` → `todo`/`doing`) e excluir tarefa concluída seguem Q263/Q265: recusa acima de 5 min à frente; o instante gravado (reversão de XP) é `min(cliente, aceite)`.
+- G193 (= Q273, 21/11/2026). `done → canceled` por `task.patch` segue Q272: recusa instante mais de 5 min à frente (`day_invalid`) e reverte o XP em `min(cliente, aceite)`.
