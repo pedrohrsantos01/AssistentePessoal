@@ -331,3 +331,10 @@ Numeração: G142–G158 = Q222–Q238.
 - G183 (= Q263, 21/11/2026). Resolve o BLOQUEIO Q96/REQ-TAR-001 da issue 09 da fatia 6: o servidor aceita `createdAt`/`completedAt` de tarefa até 5 min à frente do instante de aceite e grava `min(cliente, aceite)`; acima de 5 min continua `day_invalid`. Vale só para tarefas; hábitos não usam a regra de Q96.
 
 - G184 (= Q264, 21/11/2026). Confirma a suposição de Q263: em `task.complete`, a validação do `dayKey` e a data civil da sucessora de série usam o `completedAt` enviado pelo aparelho; os instantes gravados (`completed_at`, âncora do XP, janela de 10 s, `createdAt` da sucessora) usam o valor limitado ao aceite. Divergência de até 5 min entre o dia e o instante gravado é aceita, para não recusar conclusões feitas perto da meia-noite.
+
+- G185 (= Q265, 21/11/2026). Q263/Q264 valem para todos os comandos de tarefa com instante do cliente: além de `task.create` e `task.complete`, `task.skipOccurrence` (pular esta), o cancelamento de ocorrência por `task.patch` e `task.uncomplete` (desfazer). Acima de 5 min à frente do aceite, recusa (`day_invalid`); a data civil (`dayKey`, data da sucessora) sai do instante informado pelo aparelho; o instante gravado é `min(cliente, aceite)`. O app projeta pela mesma regra.
+- G186 (= Q266, 21/11/2026). Corrida pular × concluir: ocorrência `skipped` que recebe `task.complete` (outro aparelho offline) é aceita como Q241: marca `done` com XP normal, sem gerar nova sucessora. O app converge.
+- G187 (= Q267, 21/11/2026). Ordem da busca (Q231): abertas em ordem alfabética, depois concluídas, canceladas e puladas juntas num bloco único alfabético.
+- G188 (= Q268, 21/11/2026). A busca inclui o nome de etiqueta, além de título e notas.
+- G189 (= Q269, 21/11/2026). Progresso de subtarefas exclui as canceladas do total: 2 feitas de 5 com 1 cancelada = "2/4".
+- G190 (= Q270, 21/11/2026). Horário inexistente por salto de horário de verão avança pela duração do salto (02:30 → 03:30, padrão `ZonedDateTime`), igual no prazo digitado e na hora do prazo das ocorrências de série.

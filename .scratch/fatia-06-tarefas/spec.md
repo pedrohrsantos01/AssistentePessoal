@@ -19,11 +19,11 @@ Pedro cria uma tarefa em até dois toques a partir do Briefing, sem rede, e a v�
 | REQ-TAR-005 / 005a | Série `task_series` + ocorrência por conclusão; no máximo uma aberta; herança Q104; âncora Q105; "só esta"/"esta e as próximas" (split); "pular esta"/"excluir a série"; BYMONTHDAY=31 cai no último dia; vencidas puladas consomem COUNT | Q101, Q103–Q106, Q177 | 06, 07 |
 | REQ-TAR-005b | Desfazer conclusão com sucessora: intocada → retira e reabre; usada → recusa explicada; reconciliação REQ-SYN-017; teste de concorrência | Q102 | 08 |
 | REQ-TAR-006 | `due_date` XOR `due_at`; data civil preservada ao mudar de fuso; instante preservado no prazo com hora; prazo ≠ dia de XP | Q94 | 01, 02, 03 |
-| REQ-TAR-007 | Subtarefa = `tasks.parent_id`, um nível, sem prazo/série/XP; progresso "2/5"; exclusão em cascata | Q108, Q178 | 04 |
+| REQ-TAR-007 | Subtarefa = `tasks.parent_id`, um nível, sem prazo/série/XP; progresso "2/5"; exclusão em cascata | Q108, Q178, Q269 | 04 |
 | REQ-TAR-008 | Etiquetas: criar, renomear, cor, filtrar por uma; excluir remove associações, nunca tarefas | Q108 | 04 |
 | REQ-TAR-008a | Expressão `=…` avaliada sem `eval`, resultado exibido ao lado, texto preservado | — | 02, 05 |
 | REQ-TAR-008b | Comandos `task.*`, `series.*`, `tag.*`; kinds `task`, `taskSeries`, `tag`; `sync_deleted_ids` com `task`/`tag`; idempotência, LWW por campo, exclusão vence | Q107 | 01, 03, 04, 06 |
-| REQ-TAR-009 | Busca em título e notas, normalização de acento, ≤ 200 ms sobre 5.000 tarefas com índice local | — | 02, 05 |
+| REQ-TAR-009 | Busca em título, notas e nome de etiqueta (Q268), normalização de acento, ≤ 200 ms sobre 5.000 tarefas com índice local | — | 02, 05 |
 | spec/03 §2 | Carregando (skeleton 3 linhas), vazio total, tudo concluído hoje, > 20 atrasadas com "reagendar todas para hoje" | Q99 | 03, 05 |
 | REQ-GAM-005/006 | Subtarefa sem XP; < 10 s entre `created_at` e `completed_at` do cliente conta 2× no teto | Q96 | 02, 03 |
 | REQ-BRF-005/005a | Card "Tarefas de hoje" no Briefing, até 5 itens concluíveis no card, grupos pela data civil | R4-Q18 | 03 |
