@@ -7,6 +7,7 @@ import {Button,Input,Sheet,Touch,Type} from '../../ui/primitives.tsx';
 import type {Journey,JourneyState} from '../journey/journey.ts';
 import {taskTitleCounter} from './domain/title.ts';
 import {SUBTASK_LIMIT} from './domain/tags.ts';
+import {subtaskProgress} from './domain/present.ts';
 import type {ProjectedTask} from './domain/project.ts';
 import {TaskRow} from './rows.tsx';
 // Subtasks (REQ-TAR-007, Q108, Q201, Q203): one level, no deadline, no XP, progress "2/5" on the parent, and the
@@ -51,11 +52,12 @@ export function SubtaskSection({journey,state,parent,status}:{journey:Journey;st
  const subtasks=(state.local?.taskDetails.tasks??[]).filter(task=>task.parentId===parent.taskId).sort((a,b)=>a.sortOrder-b.sortOrder||a.createdAt.localeCompare(b.createdAt));
  const full=subtasks.length>=SUBTASK_LIMIT,writable=state.writable;
  const add=()=>{if(counter.valid&&!full&&journey.addSubtask(parent.taskId,title)) setTitle('');};
- const done=subtasks.filter(task=>task.status==='done').length;
+ // Q269 (21/11/2026): the same progress as the list row; canceled subtasks leave the total.
+ const progress=subtaskProgress(subtasks).get(parent.taskId)??{done:0,total:0};
  return <View style={{gap:t.space.small}}>
   <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}>
    <Type size="label" semibold header>{pt.subtasks}</Type>
-   {subtasks.length>0&&<Type size="caption" mono tone="secondary" accessibilityLabel={pt.subtaskProgressLabel(done,subtasks.length)}>{pt.subtaskProgress(done,subtasks.length)}</Type>}
+   {subtasks.length>0&&<Type size="caption" mono tone="secondary" accessibilityLabel={pt.subtaskProgressLabel(progress.done,progress.total)}>{pt.subtaskProgress(progress.done,progress.total)}</Type>}
   </View>
   {subtasks.length?<View>{subtasks.map((task,index)=><View key={task.taskId} style={{flexDirection:'row',alignItems:'center'}}>
    <View style={{flex:1}}><TaskRow index={index} task={task} writable={writable} status={status(task.taskId)} toggle={(id,isDone)=>{journey.toggleTask(id,isDone);}}/></View>

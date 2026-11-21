@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {presentTasks,TASK_LIST_POLICY,type TaskListPolicy} from '../src/features/tasks/domain/present.ts';
+import {presentTasks,subtaskProgress,TASK_LIST_POLICY,type TaskListPolicy} from '../src/features/tasks/domain/present.ts';
 import {projectTasks,type ProjectedTask} from '../src/features/tasks/domain/project.ts';
 import type {Entity,Operation,Task} from '../src/core/sync/protocol.ts';
 
@@ -111,4 +111,10 @@ test('a canonical grant is reverted offline only within 24 h of its completion',
   // A reopened task whose grant stayed active was preserved after 24 h: it is definitive.
   const reopened:Entity={kind:'task',value:{...base,status:'todo',revision:'3'}};
   assert.equal(projectTasks([reopened,grant,decision],[complete(1,'2026-11-16T15:00:00.000Z'),uncomplete(1,'2026-11-16T15:01:00.000Z')]).xpDelta,0);
+});
+
+test('Q269: canceled (and skipped) subtasks leave the progress total, 2 done of 5 with 1 canceled is 2/4 (REQ-TAR-007)',()=>{
+  const parent=id(1),child=(n:number,status:Task['status'])=>task(n,{parentId:parent,status});
+  const progress=subtaskProgress([task(1),child(2,'done'),child(3,'done'),child(4,'todo'),child(5,'doing'),child(6,'canceled')]);
+  assert.deepEqual(progress.get(parent),{done:2,total:4});
 });
