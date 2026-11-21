@@ -201,7 +201,8 @@ class WalRecoveryTests {
             .withCreateContainerCmdModifier(command->command.withUser("postgres"))
             .withCommand("sh","-c","echo fixture-ready; exec sleep infinity")
             .waitingFor(org.testcontainers.containers.wait.strategy.Wait.forLogMessage(".*fixture-ready.*",1))
-            .withCopyFileToContainer(MountableFile.forHostPath(archive),"/tmp/archive.tar")
+            // POSIX createTempFile yields 0600 with the host owner; the postgres user must read the copy.
+            .withCopyFileToContainer(MountableFile.forHostPath(archive,0644),"/tmp/archive.tar")
             .withCopyFileToContainer(MountableFile.forHostPath("ops/restore-physical.sh"),"/tmp/restore-physical.sh")
             .withCopyFileToContainer(MountableFile.forHostPath("ops/select-wal-target.sh"),"/tmp/select-wal-target.sh")
             .withCopyFileToContainer(MountableFile.forHostPath("ops/prepare-recovery.sh"),"/tmp/prepare-recovery.sh")
