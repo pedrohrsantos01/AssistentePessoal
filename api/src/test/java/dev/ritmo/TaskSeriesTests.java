@@ -360,6 +360,51 @@ class TaskSeriesTests {
         assertThat(open(client.user(),series)).isEqualTo(1);
     }
 
+    // Q265 (21/11/2026) over Q263/Q264: skip and cancel near midnight with a device clock 3 min fast. The successor date
+    // comes from the instant the device reported (17th, local); the stored createdAt is min(device, acceptance).
+    @Test void skipAndCancelNearMidnightWithAFastClockUseTheDeviceDateAndStoreTheAcceptance() throws Exception {
+        var client=account("series-q265");String skipped=Json.id(),canceled=Json.id(),first=Json.id(),second=Json.id(),next=Json.id(),other=Json.id();
+        // Two overdue daily series from the 10th: the successor is the first position on or after "today".
+        push(client,client.op(Json.id(),T0,occurrence(skipped,first,"FREQ=DAILY","2026-11-10","2026-11-10",T0)),
+            client.op(Json.id(),T0,occurrence(canceled,second,"FREQ=DAILY","2026-11-10","2026-11-10",T0)));
+        // Real time 23:58 of the 16th in São Paulo; the device says 00:01 of the 17th.
+        Instant accepted=Instant.parse("2026-11-17T02:58:00Z"),device=Instant.parse("2026-11-17T03:01:00Z");
+        CLOCK.now=accepted;
+        var skip=push(client,client.op(Json.id(),device,skip(skipped,next)));
+        assertThat(status(skip)).isEqualTo("accepted");
+        assertThat(task(skip,next).path("dueDate").asString()).isEqualTo("2026-11-17");
+        assertThat(Instant.parse(task(skip,next).path("createdAt").asString())).isEqualTo(accepted);
+        var cancel=push(client,client.op(Json.id(),device,cancel(canceled,other)));
+        assertThat(status(cancel)).isEqualTo("accepted");
+        assertThat(task(cancel,other).path("dueDate").asString()).isEqualTo("2026-11-17");
+        assertThat(Instant.parse(task(cancel,other).path("createdAt").asString())).isEqualTo(accepted);
+    }
+
+    // Q265: beyond 5 min ahead of the acceptance, skip, cancel and undo are refused like create and complete (Q263).
+    @Test void skipCancelAndUndoMoreThanFiveMinutesAheadAreRefused() throws Exception {
+        var client=account("series-q265-ahead");String first=Json.id(),series=Json.id(),done=Json.id();
+        push(client,client.op(Json.id(),T0,occurrence(first,series,"FREQ=DAILY","2026-11-16","2026-11-16",T0)),
+            client.op(Json.id(),T0,create(done,T0)),client.op(Json.id(),T0,complete(done,T0,"2026-11-16",null)));
+        Instant ahead=T0.plusSeconds(301);
+        assertThat(error(push(client,client.op(Json.id(),ahead,skip(first,Json.id()))))).isEqualTo("day_invalid");
+        assertThat(error(push(client,client.op(Json.id(),ahead,cancel(first,Json.id()))))).isEqualTo("day_invalid");
+        assertThat(error(push(client,client.op(Json.id(),ahead,"{\"type\":\"task.uncomplete\",\"taskId\":\""+done+"\"}")))).isEqualTo("day_invalid");
+        assertThat(open(client.user(),series)).isEqualTo(1);
+        assertThat(count("select count(*) from tasks where user_id='"+client.user()+"' and id='"+done+"' and status='done'")).isEqualTo(1);
+        // Exactly 5 min ahead is still the tolerance.
+        assertThat(status(push(client,client.op(Json.id(),T0.plusSeconds(300),skip(first,Json.id()))))).isEqualTo("accepted");
+    }
+
+    // Q265: the undo instant is min(device, acceptance), so a device 3 min fast cannot push it past the 24 h window (Q95/Q196).
+    @Test void anUndoWithAFastClockRevertsXpAtTheAcceptanceInstant() throws Exception {
+        var client=account("series-q265-undo");String task=Json.id();
+        push(client,client.op(Json.id(),T0.minusSeconds(60),create(task,T0.minusSeconds(60))),client.op(Json.id(),T0,complete(task,T0,"2026-11-16",null)));
+        CLOCK.now=T0.plusSeconds(86400-60);
+        var undone=push(client,client.op(Json.id(),T0.plusSeconds(86400+120),"{\"type\":\"task.uncomplete\",\"taskId\":\""+task+"\"}"));
+        assertThat(status(undone)).isEqualTo("accepted");
+        assertThat(count("select count(*) from xp_events where user_id='"+client.user()+"' and active")).isZero();
+    }
+
     // Spec invariant (REQ-TAR-005b, Q102): leaving done by task.patch goes through the undo rule like task.uncomplete,
     // so a series never has two open occurrences; done -> canceled keeps the successor (Q237: it already is the next one).
     @Test void leavingDoneByPatchFollowsTheSuccessorRule() throws Exception {

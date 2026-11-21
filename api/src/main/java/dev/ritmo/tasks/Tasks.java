@@ -42,7 +42,7 @@ public class Tasks {
         var command=operation.path("command");
         Instant acceptedAt=clock.instant();
         // Same tolerance as habits for the envelope instant; the task instants themselves are
-        // never stored in the future (Q96), with the device clock tolerance of Q263.
+        // never stored in the future (Q96), with the device clock tolerance of Q263 (Q265: also skip, cancel and undo).
         if(Instant.parse(operation.path("occurredAt").asString()).isAfter(acceptedAt.plusSeconds(86400))) throw new BusinessFailure("day_invalid");
         return switch(command.path("type").asString()) {
             case "task.create" -> {create(user,command,revision,profileTimeContext,acceptedAt);yield false;}
@@ -135,11 +135,20 @@ public class Tasks {
         if(status==TaskStatus.DONE) return true;
         // Q241 (20/11/2026): a canceled occurrence already generated its successor (Q237); completing it adds none.
         if(status==TaskStatus.CANCELED) return false;
-        // REQ-TAR-005 / Q102 / Q104: the successor in the same transaction. "Today" is the civil date of the completion
-        // in the context of the command, the same input the client projects with (Q198): the reported instant, not the Q263 clamp.
-        var zone=Series.zone(command.path("timeContext"));
+        // REQ-TAR-005 / Q102 / Q104: the successor in the same transaction.
+        return successor(user,current,command,command.path("timeContext"),reported,acceptedAt,now,revision);
+    }
+    /**
+     * The one path that generates the successor of an occurrence closed by completion (Q102/Q104), skip (Q106/Q177) or
+     * cancel (Q237), in the same transaction. Q198 / Q264 / Q265: "today" is the civil date of the instant the device
+     * reported, in the context of the command, the same input the client projects with; the stored {@code createdAt} is
+     * {@code min(device, acceptance)} (Q263). The caller has already refused an instant beyond the tolerance.
+     */
+    private boolean successor(String user,JsonNode current,JsonNode command,JsonNode timeContext,Instant reported,Instant acceptedAt,String now,String revision) {
+        var zone=Series.zone(timeContext);
         return series.successor(user,current.path("seriesId").asString(),current.path("position").asInt(),current.path("reminder").asBoolean(),
-            LocalDate.ofInstant(reported,zone),zone,command.path("successorTaskId"),command.path("successorSubtaskIds"),completed.toString(),now,revision);
+            LocalDate.ofInstant(reported,zone),zone,command.path("successorTaskId"),command.path("successorSubtaskIds"),
+            clientInstant(reported,acceptedAt).toString(),now,revision);
     }
     /**
      * Q106 / Q177: "Pular esta" keeps the position as {@code skipped}, without XP, and generates the next occurrence like a
@@ -153,12 +162,10 @@ public class Tasks {
         if(!current.path("seriesId").isString()) throw new BusinessFailure("validation_failed");
         if(status==TaskStatus.SKIPPED) return true;
         if(!status.open()) throw new BusinessFailure("validation_failed");
+        // Q265: the instant of the intent follows Q263 like a completion; beyond the tolerance nothing changes.
+        Instant reported=Instant.parse(operation.path("occurredAt").asString());clientInstant(reported,acceptedAt);
         db.execute("update tasks set status='skipped',generated_untouched=false,updated_at=?::timestamptz,revision=?::bigint where user_id=?::uuid and id=?::uuid",now,revision,user,task);
-        Instant at=Instant.parse(operation.path("occurredAt").asString());
-        if(at.isAfter(acceptedAt)) at=acceptedAt;
-        var zone=Series.zone(command.path("timeContext"));
-        return series.successor(user,current.path("seriesId").asString(),current.path("position").asInt(),current.path("reminder").asBoolean(),
-            LocalDate.ofInstant(at,zone),zone,command.path("successorTaskId"),command.path("successorSubtaskIds"),at.toString(),now,revision);
+        return successor(user,current,command,command.path("timeContext"),reported,acceptedAt,now,revision);
     }
     /**
      * Q103: "esta e as próximas" ends the series of the open occurrence before its position and starts a new series on it,
@@ -218,6 +225,8 @@ public class Tasks {
     private void uncomplete(String user,JsonNode operation,String revision,Instant acceptedAt) {
         String task=operation.at("/command/taskId").asString(),now=acceptedAt.toString();
         var current=existing(user,task);
+        // Q265: the undo instant follows Q263; it ends the 24 h window (Q95/Q196) at min(device, acceptance).
+        Instant at=clientInstant(Instant.parse(operation.path("occurredAt").asString()),acceptedAt);
         boolean done=status(current)==TaskStatus.DONE;
         if(done) releaseSuccessor(user,current,now,revision);
         db.execute("""
@@ -227,7 +236,7 @@ public class Tasks {
         if(!done) return;
         parentTouched(user,task,now,revision);
         events.publishEvent(new TaskCompletionChanged(user,task,priority(current),current.path("subtask").asBoolean(),
-            Instant.parse(current.path("createdAt").asString()),null,null,false,Instant.parse(operation.path("occurredAt").asString()),
+            Instant.parse(current.path("createdAt").asString()),null,null,false,at,
             revision,operation.path("operationId").asString(),now));
     }
     // ---- Issue 04: subtasks, edition, deletion and tags (REQ-TAR-002/007/008, Q95, Q178, Q201). ----
@@ -275,6 +284,11 @@ public class Tasks {
         // Skipped occurrences belong to the series flow of issue 07.
         if(patch.has("status")&&previous==TaskStatus.SKIPPED) throw new BusinessFailure("validation_failed");
         boolean closed=previous.closed(),open=status.open();
+        // Q237 / Q265: canceling the open occurrence of a series generates the next one at the instant of the intent,
+        // which follows Q263; beyond the tolerance the whole patch is refused before any field changes.
+        boolean cancelsOccurrence=patch.has("status")&&status==TaskStatus.CANCELED&&!closed&&current.path("seriesId").isString();
+        Instant reported=Instant.parse(operation.path("occurredAt").asString());
+        if(cancelsOccurrence) clientInstant(reported,acceptedAt);
         // Reopening a closed occurrence follows the undo rule before any field changes (REQ-TAR-005b, spec invariant).
         if(closed&&open) releaseSuccessor(user,current,now,revision);
         if(patch.has("title")) {
@@ -300,13 +314,8 @@ public class Tasks {
             reopened(user,task,current,operation,revision,now);
             // Q237 (16/11/2026): canceling the open occurrence of a series generates the next one, like "pular esta"
             // (Q177): at the instant of the intent, with the client ids and the time context of the command.
-            if(status==TaskStatus.CANCELED&&!closed&&current.path("seriesId").isString()) {
-                Instant at=Instant.parse(operation.path("occurredAt").asString());
-                if(at.isAfter(acceptedAt)) at=acceptedAt;
-                var zone=Series.zone(command.path("timeContext").isObject()?command.path("timeContext"):profileTimeContext);
-                reconciled=series.successor(user,current.path("seriesId").asString(),current.path("position").asInt(),current.path("reminder").asBoolean(),
-                    LocalDate.ofInstant(at,zone),zone,command.path("successorTaskId"),command.path("successorSubtaskIds"),at.toString(),now,revision);
-            }
+            if(cancelsOccurrence) reconciled=successor(user,current,command,
+                command.path("timeContext").isObject()?command.path("timeContext"):profileTimeContext,reported,acceptedAt,now,revision);
         }
         // Q102: any user change clears generated_untouched, of the task and of the parent of a subtask (issue 08).
         db.execute("update tasks set generated_untouched=false,updated_at=?::timestamptz,revision=?::bigint where user_id=?::uuid and id=?::uuid",now,revision,user,task);
