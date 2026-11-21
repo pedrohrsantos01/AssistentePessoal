@@ -10,7 +10,7 @@ Pedro configura até 3 horários num hábito (formulário de criação e de edi�
 ## Escopo (Q248)
 
 - Flyway `V10__habit_reminder_times.sql`: `habits.reminder_times text[] NOT NULL DEFAULT '{}'`, `cardinality <= 3`, itens `HH:MM`; Drizzle correspondente; spec/00 §13.2 atualizado no mesmo commit.
-- Contrato aditivo: `reminderTimes` em `habit.create` e `habit.patchMetadata` (LWW do campo inteiro) e no kind `habit`; `build_contract.py` → `openapi.json` → `app/src/core/sync/generated/*`; deploy sobe `min_supported_version` (Q206).
+- Contrato aditivo: `reminderTimes` em `habit.create` e `habit.patchMetadata` (LWW do campo inteiro) e no kind `habit`; `build_contract.py` → `openapi.json` → `app/src/core/sync/generated/*`; deploy sobe `min_supported_version` (Q206 ampliada por Q262: campo novo em kind existente; builds antigos recebem 426 e não regravam o hábito sem `reminderTimes`).
 - Backend `habits`: Bean Validation, filtro por `user_id`, RLS existente.
 - App: campo de até 3 horários `HH:MM` (suposição 7) no formulário; projeção local; planejador recebe os horários; marcar cancela o lembrete do dia; desmarcar reagenda se ainda futuro; excluir cancela.
 

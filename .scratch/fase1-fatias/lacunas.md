@@ -347,3 +347,5 @@ Numeração: G166–G180 = Q246–Q260. Lacunas L1–L14 de `.scratch/fatia-08-n
 - G178 (L13). Tarefa com subtarefas abertas não tem ação rápida; o toque abre a edição.
 - G179 (L14). `habit_binary_facts.source` (text + check, `manual`/`notification`, default `manual`) e campo opcional `source` em `habit.mark`, por migration nova.
 - G180. Suposições confirmadas: cumprimento em outro aparelho só cancela o lembrete local quando este app abrir (sem background, spec/07); só instantes futuros são agendados; só a ocorrência aberta de série notifica; horário do hábito é texto `HH:MM`.
+- G181 (= Q261, 21/11/2026). Q136 restringe só o card do Briefing; a ação rápida da notificação (Q257) é exceção explícita de registro retroativo, dentro da janela de 7 dias.
+- G182 (= Q262, 21/11/2026). Q206 ampliada: o deploy que acrescenta campos a kinds de sync existentes também sobe `app_compatibility.min_supported_version` (builds antigos recebem 426), para um app antigo não regravar o hábito perdendo `reminderTimes`/`source`.

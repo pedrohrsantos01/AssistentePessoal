@@ -51,7 +51,7 @@ Como usuário, quero criar um hábito com título, tipo, agenda e lembretes, par
 ### REQ-HAB-003 — Card de hábitos no Briefing
 Não existe uma "tela Hoje" separada: os hábitos devidos hoje aparecem como **card dentro do Briefing** (spec/08), que é a home do app. Existe também uma tela de gestão de hábitos (lista completa, arquivados, histórico), mas ela não é a tela de uso diário.
 
-O card mostra os hábitos devidos hoje, o estado de cada um, a ofensiva e o progresso do dia, e é marcável no próprio card. Q136 (15/11/2026): o card registra **só o dia de hoje**; registro retroativo é feito pelo heatmap da tela de detalhe (REQ-HAB-006).
+O card mostra os hábitos devidos hoje, o estado de cada um, a ofensiva e o progresso do dia, e é marcável no próprio card. Q136 (15/11/2026): o card registra **só o dia de hoje**; registro retroativo é feito pelo heatmap da tela de detalhe (REQ-HAB-006). Q261 (21/11/2026): a restrição vale só para o card; a ação rápida da notificação pode registrar o dia lembrado (Q257).
 
 **Critérios de aceite**
 - Marcar um hábito responde visualmente em ≤ 100 ms (otimista), antes de qualquer I/O
@@ -93,7 +93,7 @@ Como usuário, quero marcar que cumpri um hábito ontem, porque esqueci de regis
 
 **Critérios de aceite**
 - Posso registrar em qualquer dia dos últimos **7 dias**; além disso, o dia fica bloqueado
-- Q136 (15/11/2026): o registro retroativo é feito tocando o dia no heatmap da tela de detalhe do hábito (REQ-HAB-009); o card do Briefing só registra hoje
+- Q136 (15/11/2026): o registro retroativo é feito tocando o dia no heatmap da tela de detalhe do hábito (REQ-HAB-009); o card do Briefing só registra hoje. Q261 (21/11/2026): Q136 restringe só o card do Briefing; a ação rápida da notificação (Q257, REQ-HAB-008) é exceção explícita e registra o dia lembrado dentro desta janela de 7 dias
 - Essa janela limita criar um novo retroativo; um registro feito legitimamente offline não expira por ficar mais de sete dias aguardando envio (REQ-SYN-018)
 - Registro retroativo **recalcula a ofensiva** e pode restaurá-la
 - Registro retroativo dá XP normal, mas conta no teto diário do `day_key` **de destino**, não do dia atual (impede farming de XP marcando 7 dias de uma vez)
@@ -156,7 +156,7 @@ Q129 (15/11/2026): regras de agenda e meta ficam em `habit_rules`, versionada (a
 Q135 (15/11/2026): vive na **tela de detalhe** do hábito, aberta pela gestão.
 
 **Critérios de aceite**
-- Calendário de 12 meses no estilo heatmap; os últimos 7 dias são tocáveis para registro retroativo (REQ-HAB-006, Q136)
+- Calendário de 12 meses no estilo heatmap; os últimos 7 dias são tocáveis para registro retroativo (REQ-HAB-006, Q136; a ação rápida da notificação é a outra via, Q261)
 - Taxa de cumprimento sobre **dias devidos**, nunca sobre dias corridos
 - Ofensiva atual e recorde
 - Q135: o recorde vem materializado do servidor (`habit_streaks.longest_streak`) via pull; a ofensiva atual é calculada localmente numa janela de 400 dias

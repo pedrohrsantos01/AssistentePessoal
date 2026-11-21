@@ -11,7 +11,7 @@ O lembrete individual de hábito binário traz "marcar como feito" e o de tarefa
 
 - `app/src/core/notifications/response.ts` definitivo (a partir do protótipo da 01): ação → comando de domínio pela API do repositório local (`habit.mark` com `day_key` = dia lógico lembrado, dos dados da notificação, se dentro da janela retroativa de 7 dias; fora dela, nada (Q257); `task.complete` com sucessora se for ocorrência de série), na mesma transação da projeção; sem rede (suposição 8); no-op para entidade ausente, excluída ou já cumprida (suposição 9); remove a notificação; replaneja.
 - Tarefa com subtarefas abertas não tem ação rápida; o toque abre a edição (Q258). Agrupada e quantitativo nunca têm ação (Q111, Q117).
-- Origem `notification` (Q259): migration nova com `habit_binary_facts.source` (text + check `manual`/`notification`, default `manual`), campo opcional `source` em `habit.mark`, contrato aditivo; spec/00 §13.2 já documenta.
+- Origem `notification` (Q259): migration nova com `habit_binary_facts.source` (text + check `manual`/`notification`, default `manual`), campo opcional `source` em `habit.mark`, contrato aditivo, deploy sobe `min_supported_version` (Q262); spec/00 §13.2 já documenta.
 - O texto da ação só promete "sem abrir o app" se a rota for segundo plano.
 
 ## Aceite (TDD)

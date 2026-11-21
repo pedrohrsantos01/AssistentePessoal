@@ -44,7 +44,7 @@ Pedro recebe no Android, sem servidor, o lembrete local de cada tarefa com prazo
 | G110 (Q190) | Onboarding sem pedido de permissão |
 | G111 (Q191) | Salvar a primeira tarefa com prazo conta como primeiro lembrete; sheet explicativo antes do diálogo; negar não bloqueia o salvamento |
 | Q80 / PRD §5 / ADR-003 | Só Android; só notificações locais; push remoto é Fase 2A |
-| Q206 (G126) | Sem protocolo novo; deploy com campo/kind novo sobe `app_compatibility.min_supported_version` |
+| Q206 (G126), Q262 (G182) | Sem protocolo novo; deploy com kind novo ou campo novo em kind existente sobe `app_compatibility.min_supported_version` (426 para builds antigos) |
 
 ## 4. Suposições explícitas (derivadas do spec; 1, 2, 3 e 7 confirmadas por Pedro em Q260, 21/11/2026)
 
@@ -89,7 +89,7 @@ Pedro recebe no Android, sem servidor, o lembrete local de cada tarefa com prazo
 
 ### 6.3 Sync
 
-Aditivo sem /v2 (REQ-SYN-020, Q206): `reminderTimes` no contrato gerado (`contracts/primeiro-marco/build_contract.py` → `openapi.json` → `app/src/core/sync/generated/*`), e `source` opcional em `habit.mark` (Q259). Deploy sobe `min_supported_version`.
+Aditivo sem /v2 (REQ-SYN-020, Q206, Q262): `reminderTimes` no contrato gerado (`contracts/primeiro-marco/build_contract.py` → `openapi.json` → `app/src/core/sync/generated/*`), e `source` opcional em `habit.mark` (Q259). Deploy sobe `min_supported_version`.
 
 ## 7. Plano de migrations
 

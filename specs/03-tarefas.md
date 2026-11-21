@@ -135,7 +135,7 @@ Q107 (15/11/2026): extensão **aditiva** do contrato de sync, sem `/v2`, no mesm
 - Tipos de pull: `task`, `taskSeries`, `tag`
 - `sync_deleted_ids` aceita `task` e `tag`, além de `habit`
 - Reenviar o mesmo comando não altera o resultado; edição concorrente de campos distintos é preservada (§3, edge case 9); exclusão vence edição (edge case 10)
-- Q206 (15/11/2026): sem protocolo novo. O deploy da fatia sobe `app_compatibility.min_supported_version`, e builds antigos que não conhecem os kinds novos recebem 426 (atualização obrigatória, REQ-SYN-014)
+- Q206 (15/11/2026): sem protocolo novo. O deploy da fatia sobe `app_compatibility.min_supported_version`, e builds antigos que não conhecem os kinds novos recebem 426 (atualização obrigatória, REQ-SYN-014) Q262 (21/11/2026): também sobe quando o deploy acrescenta campos a kinds de sync existentes, para um app antigo não regravar a entidade perdendo os campos novos.
 
 ### REQ-TAR-009 — Busca
 Busca por título e notas, com resultado em ≤ 200 ms sobre 5.000 tarefas (índice local).
