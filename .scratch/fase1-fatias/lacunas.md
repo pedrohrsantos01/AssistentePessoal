@@ -329,3 +329,5 @@ Numeração: G142–G158 = Q222–Q238.
 - G165 (= Q245, 21/11/2026). Série encerrada com "Não repete" que depois sofre split passa a `end_reason = split` (vale o último encerramento); desfazer da anterior é recusado (REQ-TAR-005b).
 
 - G183 (= Q263, 21/11/2026). Resolve o BLOQUEIO Q96/REQ-TAR-001 da issue 09 da fatia 6: o servidor aceita `createdAt`/`completedAt` de tarefa até 5 min à frente do instante de aceite e grava `min(cliente, aceite)`; acima de 5 min continua `day_invalid`. Vale só para tarefas; hábitos não usam a regra de Q96.
+
+- G184 (= Q264, 21/11/2026). Confirma a suposição de Q263: em `task.complete`, a validação do `dayKey` e a data civil da sucessora de série usam o `completedAt` enviado pelo aparelho; os instantes gravados (`completed_at`, âncora do XP, janela de 10 s, `createdAt` da sucessora) usam o valor limitado ao aceite. Divergência de até 5 min entre o dia e o instante gravado é aceita, para não recusar conclusões feitas perto da meia-noite.
