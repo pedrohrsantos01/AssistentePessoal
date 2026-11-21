@@ -515,5 +515,12 @@ class TaskSeriesTests {
         assertThat(snapshot(a,"taskSeries")).hasSize(1);
         assertThat(count("select count(*) from task_series where user_id='"+a.user()+"' and ended_at is null")).isEqualTo(1);
         assertThat(open(a.user(),series)).isEqualTo(1);
+        // Issue 12: B's undo of A's done occurrence is refused like the other commands; A's successor is not withdrawn.
+        String next=Json.id();
+        push(a,a.op(Json.id(),T0,complete(first,T0,"2026-11-16",next)));
+        assertThat(error(push(b,b.op(Json.id(),T0,"{\"type\":\"task.uncomplete\",\"taskId\":\""+first+"\"}")))).isEqualTo("resource_inaccessible");
+        assertThat(count("select count(*) from tasks where user_id='"+a.user()+"' and id='"+first+"' and status='done'")).isEqualTo(1);
+        assertThat(count("select count(*) from tasks where user_id='"+a.user()+"' and id='"+next+"' and withdrawn_at is null")).isEqualTo(1);
+        assertThat(count("select count(*) from xp_events where user_id='"+a.user()+"' and source_id='"+first+"' and active")).isEqualTo(1);
     }
 }
