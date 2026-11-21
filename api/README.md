@@ -1,6 +1,6 @@
 # API — primeiro recorte executável
 
-Java 21, Boot 4.1.1 e Modulith 2.1.1. Conta de teste, hábito binário diário, XP e sincronização estão implementados. Este recorte ainda não é a entrega completa do M1.
+Java 21, Boot 4.1.3 e Modulith 2.1.1. Conta de teste, hábito binário diário, XP e sincronização estão implementados. Este recorte ainda não é a entrega completa do M1.
 
 ## Verificar
 

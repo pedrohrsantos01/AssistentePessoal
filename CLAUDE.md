@@ -45,7 +45,7 @@ M1 fecha só com Android; nada novo em `/web` sem nova decisão de Pedro. Distri
 - A [prova01](docs/analises/2026-10-21-prova-tecnica-pwa.md) fixa versões e verifica o ensaio local no Chrome; não aceita Safari físico ou jornada M1. Servidor/V6 estão no recorte09; adaptersV1, abas e atualização têm a prova local do recorte10, com [relatório próprio](docs/analises/2026-10-23-prova-coordenacao-web.md). A jornada de produto e o aceite físico continuam seguindo spec/14. O [pacote HTTPS/iPhone11](web/ops/https-iphone.md) contém referências locais de hospedagem e roteiro físico; não publica o build técnico. O [cliente técnico12](.scratch/pwa-m1/issues/12-preparar-controles-do-ensaio-iphone.md) fornece controles por toque/build separado para02c; não é a jornada de produto. Não copiar APIs síncronas de Drizzle ou SecureStore para o navegador
 
 ### Backend (`/api`)
-- **Java 21 + Spring Boot 4.1.1 + Spring Modulith 2.1.1**. Revisão técnica de 25/09/2026: Boot 3.5 encerrou suporte aberto; a arquitetura Java/Spring permanece, sem código legado a migrar
+- **Java 21 + Spring Boot 4.1.3 + Spring Modulith 2.1.1**. Revisão técnica de 25/09/2026: Boot 3.5 encerrou suporte aberto; a arquitetura Java/Spring permanece, sem código legado a migrar
 - **Adapter de provedores de IA** ([ADR-023](docs/adr/0023-adapter-de-provedores-de-ia.md), Q158–Q165): interface `AssistantModelPort` com adapters de protocolo `anthropic-messages` (SDK Java oficial da Anthropic) e `openai-compatible` (SDK Java oficial da OpenAI com `baseUrl`: OpenAI, DeepSeek, OpenRouter). Provedor é configuração; BYOK cifrado no servidor. Substitui a menção anterior a Spring AI
 - Spring Security com **JWT stateless** (access + refresh)
 - **PostgreSQL** em container, migrations com **Flyway**

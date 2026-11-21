@@ -51,7 +51,7 @@ Os identificadores de fatia abaixo foram preservados para rastrear os documentos
 
 ### Fatia 0A — Fundação do backend
 **Objetivo:** API sobe no Coolify, banco existe, backup restaurado com sucesso.
-- Java 21 + Spring Boot 4.1.1 + Spring Modulith 2.1.1, apenas módulos necessários ao recorte, `ModularityTests` no CI
+- Java 21 + Spring Boot 4.1.3 + Spring Modulith 2.1.1, apenas módulos necessários ao recorte, `ModularityTests` no CI
 - Postgres em container, Flyway com o schema de `spec/00`, RLS ativada e role sem `BYPASSRLS`
 - Deploy no Coolify, TLS, segredos, Postgres **não** exposto à internet
 - **REQ-NFR-004: restaurar o backup num container limpo e subir a API contra ele.** Esta é a condição de saída, não um extra
