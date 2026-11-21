@@ -58,7 +58,7 @@ test('next occurrence comes from the scheduled position and skips overdue positi
     rejects(()=>nextOccurrence(anchor,parseRRule(rule),scheduledPosition,today),error,name);
 });
 
-test('due time stays the profile local time across DST, with the day-key gap/overlap convention',()=>{
+test('due time stays the profile local time across DST; a gap moves forward by its length (Q270)',()=>{
   for(const {date,time,timezone,instant} of fixtures.dueAt)
     assert.equal(Date.parse(dueAtFor(date,time,timezone)),Date.parse(instant),`${date} ${time} ${timezone}`);
   for(const {date,time,timezone,error} of fixtures.dueAtErrors)
