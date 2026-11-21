@@ -1,0 +1,161 @@
+{
+  "minimumLogicalUnits": 44,
+  "pixelRounding": "floor",
+  "measurements": [
+    {
+      "label": "Tarefas",
+      "widthPixels": 254,
+      "heightPixels": 115,
+      "density": 2.625,
+      "scale": "100%"
+    },
+    {
+      "label": "Salvar tarefa",
+      "widthPixels": 196,
+      "heightPixels": 126,
+      "density": 2.625,
+      "scale": "100%"
+    },
+    {
+      "label": "Pagar conta, aberta",
+      "widthPixels": 675,
+      "heightPixels": 158,
+      "density": 2.625,
+      "scale": "100%"
+    },
+    {
+      "label": "Editar tarefa Pagar conta",
+      "widthPixels": 116,
+      "heightPixels": 116,
+      "density": 2.625,
+      "scale": "100%"
+    },
+    {
+      "label": "Reordenar Comprar pao",
+      "widthPixels": 115,
+      "heightPixels": 116,
+      "density": 2.625,
+      "scale": "100%"
+    },
+    {
+      "label": "Cor Azul para Casa, selecionada",
+      "widthPixels": 183,
+      "heightPixels": 115,
+      "density": 2.625,
+      "scale": "100%"
+    },
+    {
+      "label": "Excluir subtarefa Levar sacola",
+      "widthPixels": 116,
+      "heightPixels": 115,
+      "density": 2.625,
+      "scale": "100%"
+    },
+    {
+      "label": "Filtrar por Casa, filtro ativo",
+      "widthPixels": 197,
+      "heightPixels": 115,
+      "density": 2.625,
+      "scale": "100%"
+    },
+    {
+      "label": "Desfazer exclusão de Semana tarefa",
+      "widthPixels": 249,
+      "heightPixels": 115,
+      "density": 2.625,
+      "scale": "100%"
+    },
+    {
+      "label": "Diária",
+      "widthPixels": 191,
+      "heightPixels": 115,
+      "density": 2.625,
+      "scale": "100%"
+    },
+    {
+      "label": "Tarefas",
+      "widthPixels": 254,
+      "heightPixels": 158,
+      "density": 2.625,
+      "scale": "200%"
+    },
+    {
+      "label": "Salvar tarefa",
+      "widthPixels": 289,
+      "heightPixels": 146,
+      "density": 2.625,
+      "scale": "200%"
+    },
+    {
+      "label": "Fora do lote, aberta",
+      "widthPixels": 675,
+      "heightPixels": 284,
+      "density": 2.625,
+      "scale": "200%"
+    },
+    {
+      "label": "Editar tarefa Fora do lote",
+      "widthPixels": 116,
+      "heightPixels": 115,
+      "density": 2.625,
+      "scale": "200%"
+    },
+    {
+      "label": "Reordenar Fora do lote",
+      "widthPixels": 115,
+      "heightPixels": 115,
+      "density": 2.625,
+      "scale": "200%"
+    },
+    {
+      "label": "Filtrar por Todas, filtro ativo",
+      "widthPixels": 257,
+      "heightPixels": 140,
+      "density": 2.625,
+      "scale": "200%"
+    },
+    {
+      "label": "Ver concluídas",
+      "widthPixels": 986,
+      "heightPixels": 145,
+      "density": 2.625,
+      "scale": "200%"
+    },
+    {
+      "label": "Voltar",
+      "widthPixels": 116,
+      "heightPixels": 115,
+      "density": 2.625,
+      "scale": "200%"
+    },
+    {
+      "label": "Alta",
+      "widthPixels": 986,
+      "heightPixels": 140,
+      "density": 2.625,
+      "scale": "200%"
+    },
+    {
+      "label": "Amanhã",
+      "widthPixels": 339,
+      "heightPixels": 125,
+      "density": 2.625,
+      "scale": "200%"
+    },
+    {
+      "label": "Salvar alterações",
+      "widthPixels": 986,
+      "heightPixels": 157,
+      "density": 2.625,
+      "scale": "200%"
+    },
+    {
+      "label": "Excluir tarefa",
+      "widthPixels": 986,
+      "heightPixels": 165,
+      "density": 2.625,
+      "scale": "200%"
+    }
+  ],
+  "passed": true
+}

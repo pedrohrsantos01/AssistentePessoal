@@ -81,3 +81,38 @@ Cenários, em ordem:
 São 35 screenshots, mais `native-targets.json`.
 
 Verificado sem emulador: `pnpm typecheck`, `pnpm lint`, `./gradlew compileTestJava` (JDK 21) e a suíte marcada como `skipped` sem a variável. Limites conhecidos: o TalkBack não é exercitado, só os alvos medidos. A tarefa com hora vence às agora + 1 h, limitada ao fim do dia civil; com menos de 45 min de margem, só o cenário de ordem com hora (Q224) é pulado, com registro no log. O arrasto usa `input swipe` sobre a alça.
+
+### Execução no emulador (21/11/2026)
+
+**A suíte passou inteira** na 13ª execução (`tasks_verified`, `pass 1`, `fail 0`, 806 s). O cenário de ordem com hora (Q224) rodou, sem ser pulado. As evidências estão em `docs/design/evidencias/2026-11-21/tarefas-android`: 35 screenshots (`01-…` a `35-…`) e `native-targets.json`, com 22 medições ≥ 44 pt, a 100% e a 200%. Pedro precisa aprovar os screenshots antes do merge (Q99).
+
+**Como rodou.** O repositório fica no WSL, e `scripts/verify-android-journey.ps1` supõe uma árvore do Windows, com `pnpm.cmd`, `gradlew.bat`, `node_modules` do Windows e o JDK 21 do Windows, que não existe ali (só o JDK 25). A execução seguiu os mesmos passos do script em modo híbrido:
+
+- No WSL: os checks, o APK `dev.ritmo.journeytest` (compilado com `EXPO_PUBLIC_RITMO_JOURNEY_TEST=1` e validado por `aapt2`), a API e o Postgres descartáveis (`./gradlew test --tests …androidProductTasksJourneyWorksOfflineAndConverges`, JDK 21) e o driver Node.
+- No Windows: o emulador `Pixel_9` (`emulator-5560`) e o painel `watch-android-journey.ps1`, ambos em janelas visíveis, operados pelo `adb.exe` do Windows (`RITMO_ADB`).
+- O JVM de teste rodou com `-Djava.net.preferIPv4Stack=true`. O encaminhamento de localhost do WSL (rede NAT) não atende sockets IPv6 mapeados para IPv4 (`[::ffff:127.0.0.1]`), e sem isso o `adb reverse` não chegava à API. É ajuste de ambiente; o repositório não muda.
+
+Antes de cada execução, a variante descartável foi desinstalada e reinstalada. O emulador e o painel abertos pelo agente foram encerrados ao fim, inclusive nas falhas. Os processos preexistentes foram preservados: o servidor `adb` e dois `emulator` iniciados às 14:11 fora desta sessão.
+
+**Falhas encontradas.** Todas eram defeitos do teste ou do harness, corrigidos no commit `c8b27f5`. O produto não mudou.
+
+1. Login no app recusado com "Não foi possível concluir agora". Causa de ambiente (IPv6 mapeado, ver acima).
+2. Toda criação ou conclusão vinda do aparelho voltava `day_invalid`. O `RESET_CLOCK` de `RuntimeTests` ficava congelado no início do método, e qualquer instante posterior do aparelho virava "futuro" (Q96). A jornada de tarefas passou a usar relógio vivo: ele acompanha o relógio do emulador, medido por `adb shell date`, mais 1 s, e o `@BeforeEach` o restaura. O emulador estava cerca de 180 ms adiantado em relação ao WSL. Ver o BLOQUEIO abaixo.
+3. `"Semana tarefa" foi excluída.` não era encontrado. O `uiautomator` serializa entre aspas simples os valores que contêm aspas duplas, e o parser do driver só lia aspas duplas.
+4. O alvo de "Desfazer" se perdia na janela de 5 s. Cada dump leva cerca de 2 s via interop, e eram três operações seguidas. Agora o texto e o alvo são conferidos em um único dump, e a captura `22` vem depois dele (antes, a captura ainda mostrava o editor fechando).
+5. O scan após reabrir encontrava a lista vazia. Com as linhas ainda carregando, o `top()` focava o campo de busca, e os swipes seguintes digitavam "to to to…" pelo IME. O driver agora espera as linhas antes do scan.
+6. Com texto a 200%, "Editar tarefa Fora do lote" e "Voltar" tinham saído da tela pelos alvos medidos antes, e o `find` só rola para baixo. O driver agora volta ao topo antes de tocar.
+
+**Checks** (árvore com `c8b27f5`):
+
+- App: `pnpm typecheck && pnpm lint && pnpm test` verdes. Domínio: 329 aprovados e 1 pulado (a própria jornada opt-in). Componentes: 79 aprovados. Nenhum aviso.
+- API: `./gradlew check` (JDK 21) **falhou** em 3 testes operacionais: `PrimaryTelemetryTests.primaryStorageRetentionAndAvailabilityAreObservedPrivately`, `ProbeTransportTests.privateAuthenticatedTransportAndReciprocalDetection` e `WalRecoveryTests.independentPhysicalBaseAndPartialWalRestorePostBaseConfirmationsAfterPrimaryLoss`. Os erros são `probe_process_failed`, `KeyError: 'primary-database'` e `tar: /tmp/archive.tar: Cannot open: Permission denied`. As mesmas 3 falhas se reproduzem no commit base `9936899`, sem as mudanças desta issue, então são preexistentes e de ambiente. `ProxyTlsTests` falhou uma vez e passou na repetição, logo é intermitente. `ModularityTests` e os demais `RuntimeTests` passaram. A única mensagem é o aviso de CDS do JVM, que já existia; não há warning novo.
+
+**Limites.** O TalkBack não foi exercitado, só os alvos medidos. O aceite físico no aparelho (G4) continua com Pedro. A revisão independente e o relatório em `docs/analises/` ficam para depois da aprovação dos screenshots.
+
+```
+BLOQUEIO: Q96 / REQ-TAR-001 (servidor recusa `createdAt`/`completedAt` no futuro)
+Ambiguidade: o spec não define tolerância para relógio do aparelho adiantado em relação ao servidor. Com o emulador ~180 ms à frente, toda tarefa criada online e enviada na hora voltou `day_invalid`; a tarefa sumiu da lista e ficou só em "Recusadas pelo servidor". Celulares reais costumam ter desvio de segundos. O harness agora acompanha o relógio do emulador; o produto não foi alterado.
+Opções: (a) manter tolerância zero, como hoje; (b) aceitar instantes até N à frente do aceite (por exemplo, alguns minutos; `occurredAt` já tem folga de 24 h) e gravar o valor do cliente; (c) aceitar com folga, mas gravar no máximo o instante de aceite.
+Recomendo: (b) ou (c) com folga curta, porque desvio pequeno de relógio é normal e a recusa faz a criação desaparecer da lista para a pessoa.
+```
