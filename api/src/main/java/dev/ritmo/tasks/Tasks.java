@@ -115,8 +115,6 @@ public class Tasks {
         var command=operation.path("command");
         String task=command.path("taskId").asString(),day=command.path("dayKey").asString(),now=acceptedAt.toString();
         var current=existing(user,task);TaskStatus status=status(current);
-        // Occurrences skipped by "pular esta" are not completable (issue 07).
-        if(status==TaskStatus.SKIPPED) throw new BusinessFailure("validation_failed");
         Instant reported=Instant.parse(command.path("completedAt").asString()),completed=clientInstant(reported,acceptedAt);
         // The XP day is the logical day of the client completion (R4-Q18), at most one day ahead, as habits. It is checked
         // against the instant the client reported, from which the client derived it, not against the Q263 clamp.
@@ -133,8 +131,9 @@ public class Tasks {
         if(!current.path("seriesId").isString()) return false;
         // Q194: the occurrence was completed by another device first, which generated the successor already.
         if(status==TaskStatus.DONE) return true;
-        // Q241 (20/11/2026): a canceled occurrence already generated its successor (Q237); completing it adds none.
-        if(status==TaskStatus.CANCELED) return false;
+        // Q241 (20/11/2026) / Q266 (21/11/2026): a canceled or skipped occurrence already generated its successor
+        // (Q237, Q177); completing it (another device, offline) marks it done with normal XP and adds none.
+        if(status==TaskStatus.CANCELED||status==TaskStatus.SKIPPED) return false;
         // REQ-TAR-005 / Q102 / Q104: the successor in the same transaction.
         return successor(user,current,command,command.path("timeContext"),reported,acceptedAt,now,revision);
     }

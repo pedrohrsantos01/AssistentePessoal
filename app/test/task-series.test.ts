@@ -230,3 +230,29 @@ test('Q241: completing a canceled occurrence keeps its successor and generates n
   assert.equal(view.tasks.filter(item=>item.seriesId===series&&(item.status==='todo'||item.status==='doing')).length,1);
   assert.ok(view.xpDelta>0);
 });
+
+// Q266 (21/11/2026, issue 12): a skipped occurrence that receives task.complete from another device offline is
+// accepted like Q241: done with normal XP and no new successor; the series keeps one open occurrence.
+test('Q266: completing a skipped occurrence marks it done with XP and generates no other successor',()=>{
+  const op=(n:number,command:Command,occurredAt=T0)=>({operationId:id(40+n),deviceId:device,clientSequence:n,occurredAt,dependsOn:[],command});
+  const view=projectTasks([],[op(1,create(first,{dueDate:day,series:{seriesId:series,rrule:'FREQ=WEEKLY',anchorDate:day}})),
+    op(2,{type:'task.skipOccurrence',taskId:first,timeContext:TC,successorTaskId:second,successorSubtaskIds:[]}),
+    op(3,complete(first,third))],'America/Sao_Paulo');
+  assert.equal(view.tasks.find(item=>item.taskId===first)?.status,'done');
+  assert.equal(view.tasks.find(item=>item.taskId===third),undefined);
+  assert.equal(view.tasks.filter(item=>item.seriesId===series&&(item.status==='todo'||item.status==='doing')).length,1);
+  assert.ok(view.xpDelta>0);
+});
+
+// Q265 (21/11/2026, issue 12): skipping or canceling near midnight with the device clock 3 min fast projects the
+// successor on the civil date of the instant the device reported, as the server generates it.
+test('Q265: skip and cancel project the successor on the device date of the intent',()=>{
+  const fast='2026-11-17T03:01:00.000Z',overdue='2026-11-10',other=id(50),canceled=id(51),otherSeries=id(52);
+  const op=(n:number,command:Command,occurredAt=T0)=>({operationId:id(53+n),deviceId:device,clientSequence:n,occurredAt,dependsOn:[],command});
+  const view=projectTasks([],[op(1,create(first,{dueDate:overdue,series:{seriesId:series,rrule:'FREQ=DAILY',anchorDate:overdue}})),
+    op(2,create(canceled,{dueDate:overdue,series:{seriesId:otherSeries,rrule:'FREQ=DAILY',anchorDate:overdue}})),
+    op(3,{type:'task.skipOccurrence',taskId:first,timeContext:TC,successorTaskId:second,successorSubtaskIds:[]},fast),
+    op(4,{type:'task.patch',taskId:canceled,patch:{status:'canceled'},timeContext:TC,successorTaskId:other,successorSubtaskIds:[]},fast)],'America/Sao_Paulo');
+  assert.equal(view.tasks.find(item=>item.taskId===second)?.dueDate,'2026-11-17');
+  assert.equal(view.tasks.find(item=>item.taskId===other)?.dueDate,'2026-11-17');
+});

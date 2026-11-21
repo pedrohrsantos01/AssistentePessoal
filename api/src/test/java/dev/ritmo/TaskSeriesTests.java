@@ -232,12 +232,24 @@ class TaskSeriesTests {
         var again=push(other,other.op(Json.id(),T0,skip(first,Json.id())));
         assertThat(status(again)).isEqualTo("reconciled");
         assertThat(open(client.user(),series)).isEqualTo(1);
-        // A skipped occurrence cannot be completed (Q177).
-        assertThat(error(push(client,client.op(Json.id(),T0,complete(first,T0,"2026-11-16",Json.id()))))).isEqualTo("validation_failed");
         var last=push(client,client.op(Json.id(),T0,skip(next,Json.id())));
         assertThat(status(last)).isEqualTo("accepted");
         assertThat(open(client.user(),series)).isZero();
         assertThat(count("select count(*) from tasks where user_id='"+client.user()+"' and series_id='"+series+"' and status='skipped'")).isEqualTo(2);
+    }
+
+    // Q266 (21/11/2026): skip on one device, complete on another offline. The completion is accepted like Q241: the
+    // skipped occurrence becomes done with normal XP and no new successor; the series keeps one open occurrence.
+    @Test void completingASkippedOccurrenceMarksItDoneWithXpAndGeneratesNoOtherSuccessor() throws Exception {
+        var client=account("series-q266");var other=device(client);String first=Json.id(),series=Json.id(),next=Json.id(),late=Json.id();
+        push(client,client.op(Json.id(),T0.minusSeconds(60),occurrence(first,series,"FREQ=WEEKLY","2026-11-16","2026-11-16",T0.minusSeconds(60))));
+        push(client,client.op(Json.id(),T0,skip(first,next)));
+        var done=push(other,other.op(Json.id(),T0,complete(first,T0,"2026-11-16",late)));
+        assertThat(status(done)).isEqualTo("accepted");
+        assertThat(task(done,first).path("status").asString()).isEqualTo("done");
+        assertThat(count("select count(*) from tasks where user_id='"+client.user()+"' and id='"+late+"'")).isZero();
+        assertThat(open(client.user(),series)).isEqualTo(1);
+        assertThat(count("select count(*) from xp_events where user_id='"+client.user()+"' and source_id='"+first+"' and active")).isEqualTo(1);
     }
 
     // REQ-TAR-005 / Q194: two devices complete the same occurrence at once; one position, one successor, the other reconciled.
