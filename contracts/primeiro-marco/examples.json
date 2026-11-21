@@ -3593,6 +3593,31 @@
     }
   },
   {
+    "name": "tombstone-series-occurrence",
+    "schema": "Tombstone",
+    "valid": true,
+    "value": {
+      "entityKind": "task",
+      "entityId": "01996300-0000-7000-8000-000000000045",
+      "deletedAt": "2026-09-25T13:00:00Z",
+      "revision": "5",
+      "seriesId": "01996300-0000-7000-8000-000000000043",
+      "seriesPosition": 2
+    }
+  },
+  {
+    "name": "reject-tombstone-series-without-position",
+    "schema": "Tombstone",
+    "valid": false,
+    "value": {
+      "entityKind": "task",
+      "entityId": "01996300-0000-7000-8000-000000000045",
+      "deletedAt": "2026-09-25T13:00:00Z",
+      "revision": "5",
+      "seriesId": "01996300-0000-7000-8000-000000000043"
+    }
+  },
+  {
     "name": "reject-unsupported-habit",
     "schema": "CreateHabitCommand",
     "valid": false,

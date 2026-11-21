@@ -100,7 +100,11 @@ S['TaskSeries'] = obj({'seriesId':ref('Id'),'rrule':ref('RRule'),'anchorDate':re
     'templateTagIds':ref('TagIds'),'templateDueTime':nullable(ref('LocalTime')),'templateSubtasks':arr(ref('TaskTitle'),50),
     'createdAt':ref('Instant'),'updatedAt':ref('Instant'),'deletedAt':nullable(ref('Instant')),'revision':ref('Revision')},('endReason',))
 S['Tag'] = obj({'tagId':ref('Id'),'name':ref('TagName'),'colorToken':nullable(text(64)),'createdAt':ref('Instant'),'updatedAt':ref('Instant'),'deletedAt':nullable(ref('Instant')),'revision':ref('Revision')})
-S['Tombstone'] = obj({'entityKind':enum('habit','task','tag'),'entityId':ref('Id'),'deletedAt':ref('Instant'),'revision':ref('Revision')})
+# Q271 (21/11/2026): the tombstone of a series occurrence keeps its seriesId/seriesPosition (optional, additive), so a
+# device that only receives the tombstone after a snapshot applies the undo rule of REQ-TAR-005b exactly as the server.
+S['Tombstone'] = obj({'entityKind':enum('habit','task','tag'),'entityId':ref('Id'),'deletedAt':ref('Instant'),'revision':ref('Revision'),
+    'seriesId':ref('Id'),'seriesPosition':integer(1)},('seriesId','seriesPosition'))
+S['Tombstone']['dependentRequired']={'seriesId':['seriesPosition'],'seriesPosition':['seriesId']}
 KINDS = {'profile':'AccountProfile','habit':'Habit','habitDay':'HabitDay','xpGrant':'XpGrant','xpDecision':'XpDecision','xpTransition':'XpTransition','xpBudget':'XpBudget','task':'Task','taskSeries':'TaskSeries','tag':'Tag','tombstone':'Tombstone'}
 S['Entity'] = {'oneOf':[obj({'kind':{'const':kind},'value':ref(schema)}) for kind,schema in KINDS.items()]}
 S['FieldError'] = obj({'path':text(200),'code':enum('required','invalid','too_long','out_of_range','not_unique')})
@@ -289,6 +293,8 @@ example('reject-task-grant-habit-amount','XpGrant',{**TASK_GRANT,'amount':10,'bu
 example('reject-task-grant-habit-module','XpGrant',{**TASK_GRANT,'module':'habits'},False)
 example('reject-budget-achievements','XpBudget',{'dayKey':'2026-09-25','module':'achievements','consumed':0,'dueHabitCount':0,'limit':150,'revision':'5'},False)
 example('reject-tombstone-series','Tombstone',{'entityKind':'taskSeries','entityId':ID(45),'deletedAt':TIME,'revision':'5'},False)
+example('tombstone-series-occurrence','Tombstone',{'entityKind':'task','entityId':ID(45),'deletedAt':TIME,'revision':'5','seriesId':ID(43),'seriesPosition':2})
+example('reject-tombstone-series-without-position','Tombstone',{'entityKind':'task','entityId':ID(45),'deletedAt':TIME,'revision':'5','seriesId':ID(43)},False)
 example('reject-unsupported-habit','CreateHabitCommand',{'type':'habit.create','habitId':ID(3),'title':'Beber','habitType':'quantitative','scheduleKind':'daily','startDayKey':'2026-09-25','timeContext':TC,'iconKey':None,'colorToken':None,'sortOrder':0},False)
 # Legacy examples deliberately omit the optional proof; current API fixtures include it.
 PROOF='672c1f30d1f6b4e70bd791cfb00e90a2a75aa80205fcaaf895794e376db15629'

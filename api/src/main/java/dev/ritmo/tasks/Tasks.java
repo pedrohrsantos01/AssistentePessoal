@@ -261,11 +261,11 @@ public class Tasks {
             db.execute("insert into task_tags(user_id,task_id,tag_id) values(?::uuid,?::uuid,?::uuid)",user,task,tag);
         }
     }
-    /** Reopening a done task by edition or deletion reverts its XP within 24 h of the granting completion (Q95/Q196). */
-    private void reopened(String user,String task,JsonNode current,JsonNode operation,String revision,String now) {
+    /** Reopening a done task by edition or deletion reverts its XP within 24 h of the granting completion (Q95/Q196), at {@code at}. */
+    private void reopened(String user,String task,JsonNode current,JsonNode operation,String revision,String now,Instant at) {
         if(status(current)!=TaskStatus.DONE) return;
         events.publishEvent(new TaskCompletionChanged(user,task,priority(current),current.path("subtask").asBoolean(),
-            Instant.parse(current.path("createdAt").asString()),null,null,false,Instant.parse(operation.path("occurredAt").asString()),
+            Instant.parse(current.path("createdAt").asString()),null,null,false,at,
             revision,operation.path("operationId").asString(),now));
     }
     /**
@@ -288,6 +288,9 @@ public class Tasks {
         boolean cancelsOccurrence=patch.has("status")&&status==TaskStatus.CANCELED&&!closed&&current.path("seriesId").isString();
         Instant reported=Instant.parse(operation.path("occurredAt").asString());
         if(cancelsOccurrence) clientInstant(reported,acceptedAt);
+        // Q272 (21/11/2026): reopening a done task (to todo/doing) follows Q263 too; its XP reversal uses min(device, acceptance).
+        // done -> canceled keeps the reported instant (not covered by Q265/Q272).
+        Instant reversal=previous==TaskStatus.DONE&&open?clientInstant(reported,acceptedAt):reported;
         // Reopening a closed occurrence follows the undo rule before any field changes (REQ-TAR-005b, spec invariant).
         if(closed&&open) releaseSuccessor(user,current,now,revision);
         if(patch.has("title")) {
@@ -310,7 +313,7 @@ public class Tasks {
                 update tasks set status=?,completed_at=case when ?='done' then null else completed_at end where user_id=?::uuid and id=?::uuid
                 """,status.wire(),previous.wire(),user,task);
             // Canceling or reopening a done task never grants and reverts within 24 h (Q95).
-            reopened(user,task,current,operation,revision,now);
+            reopened(user,task,current,operation,revision,now,reversal);
             // Q237 (16/11/2026): canceling the open occurrence of a series generates the next one, like "pular esta"
             // (Q177): at the instant of the intent, with the client ids and the time context of the command.
             if(cancelsOccurrence) reconciled=successor(user,current,command,
@@ -325,6 +328,9 @@ public class Tasks {
     private void delete(String user,JsonNode operation,String revision,Instant acceptedAt) {
         String task=operation.at("/command/taskId").asString(),now=acceptedAt.toString();
         var current=existing(user,task);
+        // Q272 (21/11/2026): deleting a done task follows Q263; the XP reversal uses min(device, acceptance).
+        Instant reported=Instant.parse(operation.path("occurredAt").asString());
+        Instant at=status(current)==TaskStatus.DONE?clientInstant(reported,acceptedAt):reported;
         var ids=new ArrayList<String>();ids.add(task);
         db.rows("select to_jsonb(id) from tasks where user_id=?::uuid and parent_id=?::uuid and deleted_at is null",user,task).forEach(v->ids.add(v.asString()));
         for(String id:ids) {
@@ -332,7 +338,7 @@ public class Tasks {
             db.execute("insert into sync_deleted_ids(user_id,entity_kind,entity_id,deleted_revision) values(?::uuid,'task',?::uuid,?::bigint)",user,id,revision);
         }
         parentTouched(user,task,now,revision);
-        reopened(user,task,current,operation,revision,now);
+        reopened(user,task,current,operation,revision,now,at);
     }
     private static String tagName(String name) {
         String normalized=TaskTitle.normalize(name);int length=normalized.codePointCount(0,normalized.length());
@@ -400,6 +406,8 @@ public class Tasks {
         series.projections(user,revision,INSTANT).forEach(v->result.add(new Entity("taskSeries",v)));
         db.rows("""
             select jsonb_build_object('entityKind','task','entityId',t.id,'deletedAt',to_char(t.deleted_at at time zone 'UTC',%1$s),'revision',d.deleted_revision::text)
+            -- Q271 (21/11/2026): a deleted series occurrence keeps its place in the tombstone (REQ-TAR-005b after a snapshot).
+            || case when t.series_id is null then '{}'::jsonb else jsonb_build_object('seriesId',t.series_id,'seriesPosition',t.series_position) end
             from sync_deleted_ids d join tasks t on t.user_id=d.user_id and t.id=d.entity_id
             where d.user_id=?::uuid and d.entity_kind='task' and t.deleted_at is not null%2$s
             """.formatted(INSTANT,revision==null?"":" and d.deleted_revision=?::bigint"),args).forEach(v->result.add(new Entity("tombstone",v)));

@@ -77,7 +77,8 @@ export type Entity =
   | {kind:'xpBudget';value:{dayKey:string;module:'habits'|'tasks';consumed:number;dueHabitCount:number;limit:number;revision:string}}
   | {kind:'xpTransition';value:{operationId:string;grantId:string;kind:'grant'|'reverse'|'restore';acceptedAt:string;revision:string}}
   | {kind:'profile';value:{accountId:string;displayName:string;timeContext:TimeContext;plan:'free';onboardedAt:string|null;analyticsConsentAt:string|null;revision:string}}
-  | {kind:'tombstone';value:{entityKind:'habit'|'task'|'tag';entityId:string;deletedAt:string;revision:string}};
+  // Q271 (21/11/2026): a deleted series occurrence keeps its place (optional, additive).
+  | {kind:'tombstone';value:{entityKind:'habit'|'task'|'tag';entityId:string;deletedAt:string;revision:string;seriesId?:string;seriesPosition?:number}};
 export type IdentityConflict={kind:'operation'|'sequence';originalOperationId:string;originalOperationHash:string};
 export type Receipt = {operationId:string;operationHash?:string;status:'accepted'|'reconciled';acceptedRevision:string}
   | {operationId:string;operationHash?:string;status:'rejected';error:{code:string;fields:{path:string;code:string}[];dependencyIds:string[];identityConflict?:IdentityConflict}};

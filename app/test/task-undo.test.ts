@@ -192,12 +192,11 @@ test('a canonically deleted successor blocks the undo like the server (successor
   assert.equal(find(view.tasks,second),undefined);
 });
 
-// Criterion 4 after a full snapshot: the deleted successor is only a tombstone (no position). In a series that is not
-// ended the completion of the previous occurrence always generated a successor when the rule still had one, so its
-// absence means it was deleted: the undo is refused like on the server.
-test('after a snapshot a deleted successor still blocks the undo (issue 11 criterion 4)',()=>{
+// Criterion 4 after a full snapshot: the deleted successor is only a tombstone. Q271 (21/11/2026): the tombstone keeps
+// its seriesId/seriesPosition, so the projection applies the server rule (a later row that is not free, even deleted).
+test('after a snapshot a deleted successor still blocks the undo (issue 11 criterion 4, Q271)',()=>{
   const base:Entity[]=[seriesEntity,canonical({taskId:first,status:'done',completedAt:T0}),
-    {kind:'tombstone',value:{entityKind:'task',entityId:second,deletedAt:later,revision:'5'}}];
+    {kind:'tombstone',value:{entityKind:'task',entityId:second,deletedAt:later,revision:'5',seriesId:series,seriesPosition:2}}];
   assert.ok(projectTasks(base,[],'America/Sao_Paulo').undoBlocked.has(first));
   assert.equal(find(projectTasks(base,[op(1,uncomplete(first),later)],'America/Sao_Paulo').tasks,first)?.status,'done');
   // An exhausted series generated nothing: the undo is the plain one.
@@ -208,4 +207,24 @@ test('after a snapshot a deleted successor still blocks the undo (issue 11 crite
   const overdue:Entity[]=[{kind:'taskSeries',value:{...seriesEntity.value as TaskSeries,rrule:'FREQ=DAILY;UNTIL=20261117',untilDate:'2026-11-17'}},
     canonical({taskId:first,status:'done',completedAt:'2026-11-20T15:00:00.000Z'})];
   assert.equal(projectTasks(overdue,[],'America/Sao_Paulo').undoBlocked.has(first),false);
+});
+
+// Q271 (21/11/2026): no estimate from the canonical completedAt. A daily series with UNTIL on day D, its overdue
+// occurrence completed at 23:58 of D with the device clock 3 min fast: the server dated the completion D+1, generated
+// no successor and accepts the undo; the projection does the same although completedAt (clamped) is still on D.
+test('Q271: with no later row and no split the undo is plain, whatever the canonical completedAt says',()=>{
+  const until:Entity={kind:'taskSeries',value:{...seriesEntity.value as TaskSeries,anchorDate:'2026-11-14',rrule:'FREQ=DAILY;UNTIL=20261116',untilDate:'2026-11-16'}};
+  const base:Entity[]=[until,canonical({taskId:first,dueDate:'2026-11-14',status:'done',completedAt:'2026-11-17T02:58:00.000Z'})];
+  assert.equal(projectTasks(base,[],'America/Sao_Paulo').undoBlocked.has(first),false);
+  assert.equal(find(projectTasks(base,[op(1,uncomplete(first),'2026-11-17T03:02:00.000Z')],'America/Sao_Paulo').tasks,first)?.status,'todo');
+});
+
+// Q271: "Excluir a série" (series.end + delete of the open occurrence) seen only after a snapshot. The tombstone keeps the
+// position, so the projection refuses the undo of the previous occurrence like the server (no longer the Q244 divergence).
+test('Q271: an ended series whose successor was deleted blocks the undo after a snapshot, as the server',()=>{
+  const ended:Entity={kind:'taskSeries',value:{...seriesEntity.value as TaskSeries,endedAt:later,endReason:'ended'}};
+  const base:Entity[]=[ended,canonical({taskId:first,status:'done',completedAt:T0}),
+    {kind:'tombstone',value:{entityKind:'task',entityId:second,deletedAt:later,revision:'5',seriesId:series,seriesPosition:2}}];
+  assert.ok(projectTasks(base,[],'America/Sao_Paulo').undoBlocked.has(first));
+  assert.equal(find(projectTasks(base,[op(1,uncomplete(first),later)],'America/Sao_Paulo').tasks,first)?.status,'done');
 });

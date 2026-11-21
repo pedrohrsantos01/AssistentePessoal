@@ -417,6 +417,42 @@ class TaskSeriesTests {
         assertThat(count("select count(*) from xp_events where user_id='"+client.user()+"' and active")).isZero();
     }
 
+    // Q272 (21/11/2026): reopening a done task by task.patch and deleting a done task follow Q263/Q265. Beyond 5 min ahead
+    // they are refused; within it the XP reversal happens at min(device, acceptance).
+    @Test void reopeningAndDeletingADoneTaskFollowTheClockTolerance() throws Exception {
+        var client=account("series-q272");String reopened=Json.id(),deleted=Json.id();
+        push(client,client.op(Json.id(),T0.minusSeconds(60),create(reopened,T0.minusSeconds(60))),client.op(Json.id(),T0.minusSeconds(60),create(deleted,T0.minusSeconds(60))),
+            client.op(Json.id(),T0,complete(reopened,T0,"2026-11-16",null)),client.op(Json.id(),T0,complete(deleted,T0,"2026-11-16",null)));
+        Instant ahead=T0.plusSeconds(301);
+        assertThat(error(push(client,client.op(Json.id(),ahead,patch(reopened,"\"status\":\"todo\""))))).isEqualTo("day_invalid");
+        assertThat(error(push(client,client.op(Json.id(),ahead,"{\"type\":\"task.delete\",\"taskId\":\""+deleted+"\"}")))).isEqualTo("day_invalid");
+        assertThat(count("select count(*) from tasks where user_id='"+client.user()+"' and status='done' and deleted_at is null")).isEqualTo(2);
+        // A device 3 min fast at the end of the 24 h window: the reversal uses the acceptance, still inside it.
+        CLOCK.now=T0.plusSeconds(86400-60);
+        Instant fast=T0.plusSeconds(86400+120);
+        assertThat(status(push(client,client.op(Json.id(),fast,patch(reopened,"\"status\":\"doing\""))))).isEqualTo("accepted");
+        assertThat(status(push(client,client.op(Json.id(),fast,"{\"type\":\"task.delete\",\"taskId\":\""+deleted+"\"}")))).isEqualTo("accepted");
+        assertThat(count("select count(*) from xp_events where user_id='"+client.user()+"' and active")).isZero();
+    }
+
+    // Q271 (21/11/2026): the tombstone of a deleted series occurrence carries its seriesId and seriesPosition, so a device
+    // that receives only the tombstone (after a snapshot) applies the server's undo rule; other tombstones carry neither.
+    @Test void theTombstoneOfADeletedOccurrenceCarriesItsSeriesPosition() throws Exception {
+        var client=account("series-q271");String first=Json.id(),series=Json.id(),next=Json.id(),plain=Json.id();
+        push(client,client.op(Json.id(),T0.minusSeconds(60),occurrence(first,series,"FREQ=DAILY","2026-11-16","2026-11-16",T0.minusSeconds(60))),
+            client.op(Json.id(),T0.minusSeconds(60),create(plain,T0.minusSeconds(60))));
+        push(client,client.op(Json.id(),T0,complete(first,T0,"2026-11-16",next)));
+        push(client,client.op(Json.id(),T0,"{\"type\":\"task.delete\",\"taskId\":\""+next+"\"}"),client.op(Json.id(),T0,"{\"type\":\"task.delete\",\"taskId\":\""+plain+"\"}"));
+        var tombstones=snapshot(client,"tombstone");
+        var occurrence=tombstones.stream().filter(t->t.path("entityId").asString().equals(next)).findFirst().orElseThrow();
+        assertThat(occurrence.path("seriesId").asString()).isEqualTo(series);
+        assertThat(occurrence.path("seriesPosition").asInt()).isEqualTo(2);
+        var other=tombstones.stream().filter(t->t.path("entityId").asString().equals(plain)).findFirst().orElseThrow();
+        assertThat(other.has("seriesId")).isFalse();
+        assertThat(other.has("seriesPosition")).isFalse();
+        assertThat(error(push(client,client.op(Json.id(),T0,"{\"type\":\"task.uncomplete\",\"taskId\":\""+first+"\"}")))).isEqualTo("successor_in_use");
+    }
+
     // Spec invariant (REQ-TAR-005b, Q102): leaving done by task.patch goes through the undo rule like task.uncomplete,
     // so a series never has two open occurrences; done -> canceled keeps the successor (Q237: it already is the next one).
     @Test void leavingDoneByPatchFollowsTheSuccessorRule() throws Exception {

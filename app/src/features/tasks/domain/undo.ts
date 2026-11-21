@@ -29,9 +29,9 @@ export function withdrawnSuccessor<T extends Occurrence>(tasks:Iterable<T>,task:
 /**
  * Undo outcome of a done occurrence: `plain` (no successor, a normal uncompletion), `withdraw` (the successor is still
  * untouched and leaves with the undo) or `blocked` (the successor was used: edited, completed, skipped, deleted or one
- * of its subtasks changed). `usedPositions` are the later positions of the series consumed by a local deletion.
- * `successorGone` (issue 11) says that a successor was generated but is no longer in the series: moved by
- * series.split (Q242) or deleted where only a tombstone reached this device; the undo is then refused.
+ * of its subtasks changed). `usedPositions` are the later positions of the series consumed by a deletion, local or
+ * canonical (the tombstone keeps the position, Q271). `successorGone` says that the successor was moved out of the
+ * series by series.split (Q242/Q243); the undo is then refused, as on the server.
  */
 export function undoOutcome(tasks:Iterable<Occurrence>,task:Occurrence,usedPositions:readonly number[]=[],successorGone=false):
   {kind:'plain'}|{kind:'withdraw';successorId:string}|{kind:'blocked'} {
