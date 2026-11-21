@@ -325,3 +325,5 @@ Numeração: G142–G158 = Q222–Q238.
 
 - G163 (= Q243, 20/11/2026). Split reconhecido por coluna explícita `task_series.end_reason` (`split` | `ended`, text + check), migration V9, gravada pelo comando; substitui a comparação `created_at = ended_at`.
 - G164 (= Q244, 20/11/2026). "Excluir a série" visto após snapshot: aceita-se a divergência transitória (projeção reabre, servidor recusa, REQ-SYN-017 reconcilia); tombstone não muda.
+
+- G165 (= Q245, 21/11/2026). Série encerrada com "Não repete" que depois sofre split passa a `end_reason = split` (vale o último encerramento); desfazer da anterior é recusado (REQ-TAR-005b).
