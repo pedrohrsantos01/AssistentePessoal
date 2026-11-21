@@ -51,17 +51,20 @@ class RuntimeTests {
     static final MutableClock RESET_CLOCK=new MutableClock();
     static class MutableClock extends java.time.Clock {
         private volatile java.time.Instant now=java.time.Instant.now();
+        // Long device journeys need server time to follow the device: a frozen clock rejects later createdAt as future (Q96).
+        private volatile boolean live;
+        private volatile long liveOffsetMillis;
         void advance(long seconds) {now=now.plusSeconds(seconds);}
-        @Override public java.time.Instant instant() {return now;}
+        @Override public java.time.Instant instant() {return live?java.time.Instant.now().plusMillis(liveOffsetMillis):now;}
         @Override public java.time.ZoneId getZone() {return java.time.ZoneOffset.UTC;}
-        @Override public java.time.Clock withZone(java.time.ZoneId zone) {return java.time.Clock.fixed(now,zone);}
+        @Override public java.time.Clock withZone(java.time.ZoneId zone) {return live?java.time.Clock.offset(java.time.Clock.system(zone),java.time.Duration.ofMillis(liveOffsetMillis)):java.time.Clock.fixed(now,zone);}
     }
     @org.springframework.boot.test.context.TestConfiguration(proxyBeanMethods=false)
     static class TestTime {
         @org.springframework.context.annotation.Bean @org.springframework.context.annotation.Primary
         java.time.Clock resetClock() {return RESET_CLOCK;}
     }
-    @org.junit.jupiter.api.BeforeEach void resetTime() {RESET_CLOCK.now=java.time.Instant.now();}
+    @org.junit.jupiter.api.BeforeEach void resetTime() {RESET_CLOCK.live=false;RESET_CLOCK.liveOffsetMillis=0;RESET_CLOCK.now=java.time.Instant.now();}
     @LocalServerPort int port;
     @org.springframework.beans.factory.annotation.Autowired org.springframework.mail.javamail.JavaMailSenderImpl smtp;
     @Test void anAccountCanBeRegisteredThroughTheRealApi() throws Exception {
@@ -922,6 +925,9 @@ class RuntimeTests {
     @org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable(named="RITMO_ANDROID_JOURNEY_SERIAL",matches="emulator-[0-9]+")
     void androidProductTasksJourneyWorksOfflineAndConverges() throws Exception {
         // Issue 09 (slices 6 and 7): opt-in visible tasks journey, started by verify-android-journey.ps1 -Suite tasks.
+        // The emulator clock may run ahead of this host (e.g. API in WSL, emulator on Windows): follow the device so its
+        // createdAt/completedAt are not "future" here (Q96). One second absorbs drift during the run; never behind.
+        RESET_CLOCK.liveOffsetMillis=Math.max(0,emulatorClockAheadMillis())+1000;RESET_CLOCK.live=true;
         var log=java.nio.file.Path.of("build/android-journey-integration.log");
         var builder=new ProcessBuilder("node","--import","tsx","--test","test/integration/android-tasks.test.ts")
             .directory(java.nio.file.Path.of("../app").toFile()).redirectErrorStream(true).redirectOutput(log.toFile());
@@ -934,6 +940,15 @@ class RuntimeTests {
         assertThat(ended).as(output).isTrue();
         assertThat(process.exitValue()).as(output).isZero();
         System.out.println(output);
+    }
+
+    static long emulatorClockAheadMillis() throws Exception {
+        String adb=System.getenv().getOrDefault("RITMO_ADB","adb");
+        long before=System.currentTimeMillis();
+        var date=new ProcessBuilder(adb,"-s",System.getenv("RITMO_ANDROID_JOURNEY_SERIAL"),"shell","date","+%s%3N").redirectErrorStream(true).start();
+        String device=new String(date.getInputStream().readAllBytes(),java.nio.charset.StandardCharsets.US_ASCII).trim();
+        assertThat(date.waitFor(30,java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+        return Long.parseLong(device)-(before+System.currentTimeMillis())/2;
     }
 
     @Test

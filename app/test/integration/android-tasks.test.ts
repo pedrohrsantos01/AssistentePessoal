@@ -24,7 +24,8 @@ const decode=(s:string)=>s.replace(/&#(?:x([0-9a-f]+)|([0-9]+));/gi,(_match,hex:
 type UiNode=Record<string,string|undefined>;
 function nodes():UiNode[] {
  adb('shell','uiautomator','dump','/sdcard/ritmo-journey.xml');
- return [...adb('shell','cat','/sdcard/ritmo-journey.xml').matchAll(/<node\s+([^>]+)>?/g)].map(match=>Object.fromEntries([...match[1]!.matchAll(/([\w-]+)="([^"]*)"/g)].map(pair=>[pair[1]!,decode(pair[2]!)])));
+ // Values containing a double quote (e.g. the deletion notice) are serialized between single quotes.
+ return [...adb('shell','cat','/sdcard/ritmo-journey.xml').matchAll(/<node\s+([^>]+)>?/g)].map(match=>Object.fromEntries([...match[1]!.matchAll(/([\w-]+)=(?:"([^"]*)"|'([^']*)')/g)].map(pair=>[pair[1]!,decode(pair[2]??pair[3]!)])));
 }
 const matches=(n:UiNode,label:string)=>n.package===pkg&&(n['content-desc']===label||n['content-desc']===pt.syncPillLabel(label));
 const box=(n:UiNode)=>n.bounds!.match(/-?\d+/g)!.map(Number);
@@ -186,7 +187,9 @@ test('visible Android tasks journey: Briefing in two taps offline, groups, searc
   adb('shell','input','swipe',x,String(Math.floor((handleB[1]!+handleB[3]!)/2)),x,String(Math.floor((handleA[1]!+handleA[3]!)/2)),'1200');await pause(800);
   const dragged=[row('Ligar banco'),row('Comprar pao')];
   assert.deepEqual(await scan(label=>dragged.includes(label)),dragged);capture('12-arrastar');
-  launch();await tap(pt.tasks);assert.deepEqual(await scan(label=>dragged.includes(label)),dragged);
+  // Wait for the rows: while the list is still empty, scan's top() swipes start on the search field, which takes focus,
+  // and the following swipes over the IME type into it ("to to to...").
+  launch();await tap(pt.tasks);await find(row('Ligar banco'),true);assert.deepEqual(await scan(label=>dragged.includes(label)),dragged);
   await synced();await syncOther();assert.ok(titles('noDate').indexOf('Ligar banco')<titles('noDate').indexOf('Comprar pao'));await tap(pt.tasks);report('drag_persisted_and_synced');
 
   // 7. REQ-TAR-008: create a tag with colour.
@@ -211,7 +214,12 @@ test('visible Android tasks journey: Briefing in two taps offline, groups, searc
   await tap(pt.editTaskLabel('Semana tarefa'),true);await tap(pt.deleteTask,true);await find(pt.deleteTaskTitle);capture('21-dialogo-excluir');await tap(pt.deleteTask);
   await tap(pt.undoDeletionLabel('Semana tarefa'));await find(row('Semana tarefa'),true);top();report('delete_undone');
   await tap(pt.editTaskLabel('Semana tarefa'),true);await tap(pt.deleteTask,true);await find(pt.deleteTaskTitle);await tap(pt.deleteTask);
-  await find(pt.taskDeleted('Semana tarefa'));capture('22-desfazer-exclusao');await assertTarget(pt.undoDeletionLabel('Semana tarefa'),false);
+  // The notice lasts 5 s and a UI dump takes about 2 s here: check its text and measure its undo target in one dump,
+  // then capture it (a capture taken before the dump still showed the closing editor).
+  const notice=nodes(),undoNode=notice.find(n=>matches(n,pt.undoDeletionLabel('Semana tarefa')));
+  assert.ok(notice.some(n=>n.package===pkg&&n.text===pt.taskDeleted('Semana tarefa'))&&undoNode,'deletion_notice_missing');capture('22-desfazer-exclusao');
+  {const b=box(undoNode),width=b[2]!-b[0]!,height=b[3]!-b[1]!;targets.push({label:pt.undoDeletionLabel('Semana tarefa'),widthPixels:width,heightPixels:height,density,scale});
+   assert.ok(width>=Math.floor(44*density)&&height>=Math.floor(44*density),'native_target_smaller_than_44_'+pt.undoDeletionLabel('Semana tarefa'));}
   await pause(6000);assert.ok(absent(row('Semana tarefa')));assert.ok(absent(pt.taskDeleted('Semana tarefa')));report('delete_expired');
 
   // 10. REQ-TAR-005: a daily series due today; completing generates tomorrow's successor.
@@ -266,8 +274,10 @@ test('visible Android tasks journey: Briefing in two taps offline, groups, searc
   adb('shell','settings','put','system','font_scale','2.0');scale='200%';launch();await tap(pt.tasks);await find(row('Fora do lote'),true);capture('31-lista-texto-200');
   await assertTarget(pt.tasks,false);await assertTarget(pt.saveTask);await assertTarget(row('Fora do lote'));await assertTarget(pt.editTaskLabel('Fora do lote'));
   await assertTarget(pt.taskReorder('Fora do lote'));await assertTarget(pt.filterLabel(pt.filterAll,true));await assertTarget(pt.showDoneTasks);
-  await tap(pt.editTaskLabel('Fora do lote'),true);await find(pt.editTask);capture('32-edicao-texto-200');await assertTarget(pt.back,false);await assertTarget(pt.taskPriorities.high);await assertTarget(pt.deadlineTomorrow);
-  await assertTarget(pt.saveTaskChanges);await assertTarget(pt.deleteTask);await tap(pt.back);report('targets_200');
+  // The previous targets scroll down to the footer; find only scrolls further down, so return to the overdue group first.
+  top();await tap(pt.editTaskLabel('Fora do lote'),true);await find(pt.editTask);capture('32-edicao-texto-200');await assertTarget(pt.back,false);await assertTarget(pt.taskPriorities.high);await assertTarget(pt.deadlineTomorrow);
+  // Back sits at the top of the editor, scrolled away by the last targets.
+  await assertTarget(pt.saveTaskChanges);await assertTarget(pt.deleteTask);top();await tap(pt.back);report('targets_200');
   adb('shell','settings','put','system','font_scale','1.0');scale='100%';adb('shell','cmd','uimode','night','yes');adb('wait-for-device');launch();
   await tap(pt.tasks);await find(row('Fora do lote'),true);top();capture('33-lista-escuro');await tap(pt.briefing);await find(pt.todayTasks,true);capture('34-briefing-card-escuro');
   adb('shell','cmd','uimode','night','no');adb('wait-for-device');launch();await find(pt.todayTasks,true);capture('35-briefing-card-claro');report('dark_and_light');
