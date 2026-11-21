@@ -37,6 +37,8 @@ pwsh scripts/verify-android-journey.ps1
 
 ## Comments
 
+21/11/2026 — Pedro aprovou as 35 telas de `docs/design/evidencias/2026-11-21/tarefas-android` (Q99). Próximo: revisão independente (Standards + Spec) e check da API verde antes do merge.
+
 Merge em `main` pelo agente com relatório após aprovação dos screenshots; Pedro valida no aparelho ao fim da fatia (G4).
 
 15/11/2026: lacunas resolvidas por Pedro (rodada 13 de `lacunas.md`, G113–G129 = Q193–Q209). Marcadores `[Lx]` substituídos pelas decisões. Continua `ready-for-agent`.
