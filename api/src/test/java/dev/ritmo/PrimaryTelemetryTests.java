@@ -29,6 +29,9 @@ class PrimaryTelemetryTests {
                 .waitingFor(Wait.forSuccessfulCommand("systemctl show --property=Version").withStartupTimeout(Duration.ofSeconds(30)))) {
                 host.start();host.copyFileToContainer(MountableFile.forHostPath("ops"),"/opt/ritmo");
                 host.copyFileToContainer(MountableFile.forHostPath("src/test/fixtures/transport"),"/opt/fixture");
+                // The copy keeps the host owner on Linux; production installs these trusted paths as root.
+                var owner=host.execInContainer("chown","-R","root:root","/opt/ritmo","/opt/fixture");
+                assertThat(owner.getExitCode()).as(owner.getStderr()).isZero();
                 var result=host.execInContainer("python3","-m","unittest","discover","-s","/opt/fixture","-p","test_primary_linux.py","-v");
                 Files.writeString(Path.of("build/primary-result.log"),result.getStdout()+result.getStderr());
                 assertThat(result.getExitCode()).as("Primary proof: %s",result.getStdout()+result.getStderr()).isZero();
