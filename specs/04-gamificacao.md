@@ -43,7 +43,7 @@ Q121 (15/11/2026): marcos e conquistas pertencem ao módulo próprio `achievemen
 
 **REQ-GAM-005 — Subtarefa não gera XP.** Apenas a tarefa-pai.
 
-**REQ-GAM-006 — Tarefa criada e concluída em menos de 10 segundos gera XP normalmente**, mas conta duplamente para o teto diário. Amortiza o "tarefa fantasma" sem punir o usuário que realmente fez algo rápido. Q96 (15/11/2026): os 10 s são medidos entre `created_at` e `completed_at` registrados pelo cliente, como a janela de 24 h de REQ-TAR-004; o servidor recusa esses valores quando estão no futuro. Q197 (15/11/2026): o custo dobrado precisa caber inteiro no saldo do teto do módulo (REQ-GAM-002a); senão a conclusão é confirmada com `limit_reached`, sem prêmio. O consumo nunca excede o teto.
+**REQ-GAM-006 — Tarefa criada e concluída em menos de 10 segundos gera XP normalmente**, mas conta duplamente para o teto diário. Amortiza o "tarefa fantasma" sem punir o usuário que realmente fez algo rápido. Q96 (15/11/2026): os 10 s são medidos entre `created_at` e `completed_at` registrados pelo cliente, como a janela de 24 h de REQ-TAR-004; o servidor recusa esses valores quando estão no futuro; Q263 (21/11/2026) tolera até 5 min à frente do aceite, gravando o aceite. Q197 (15/11/2026): o custo dobrado precisa caber inteiro no saldo do teto do módulo (REQ-GAM-002a); senão a conclusão é confirmada com `limit_reached`, sem prêmio. O consumo nunca excede o teto.
 
 ## 2. Dia lógico e fuso horário
 

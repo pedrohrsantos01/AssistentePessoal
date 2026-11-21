@@ -45,7 +45,7 @@ Campos: título, notas, status, prioridade, prazo (data + hora opcional), lembre
 - Marcar concluída gera `xp_event` de `source_type=task_completion`, respeitando o teto diário
 - Desmarcar em até 24h reverte o XP (`reverted_at`); depois de 24h o XP fica
 - Q95 (15/11/2026): excluir ou cancelar uma tarefa concluída reverte o XP se ocorrer em até 24 h de `completed_at`; depois disso, o XP é preservado. `canceled` **nunca** concede XP
-- Q96 (15/11/2026): a janela de 24 h conta a partir do `completed_at` registrado pelo cliente (a janela de 10 s de REQ-GAM-006 usa `created_at`/`completed_at` do cliente). O servidor recusa `created_at`/`completed_at` no futuro
+- Q96 (15/11/2026): a janela de 24 h conta a partir do `completed_at` registrado pelo cliente (a janela de 10 s de REQ-GAM-006 usa `created_at`/`completed_at` do cliente). O servidor recusa `created_at`/`completed_at` no futuro. Q263 (21/11/2026): até 5 min à frente do instante de aceite é tolerado como relógio do aparelho levemente adiantado e gravado como o próprio aceite (`min(cliente, aceite)`); acima disso continua recusado. O `dayKey` da conclusão continua conferido contra o `completedAt` enviado pelo cliente
 - Q196 (15/11/2026): a janela de 24 h é ancorada no `completed_at` da conclusão que gerou a concessão, não no de uma reconclusão posterior. XP preservado após 24 h fica definitivo
 - Concluir novamente após reversão restaura a concessão original, com o mesmo valor e dia e sem novo consumo do teto (REQ-GAM-003a). Se o XP não foi revertido, concluir novamente não acrescenta nada
 - Q197 (15/11/2026): o custo dobrado de conclusão em < 10 s (REQ-GAM-006) precisa caber inteiro no teto do módulo; senão a decisão é `limit_reached` (REQ-GAM-002a)

@@ -327,3 +327,5 @@ Numeração: G142–G158 = Q222–Q238.
 - G164 (= Q244, 20/11/2026). "Excluir a série" visto após snapshot: aceita-se a divergência transitória (projeção reabre, servidor recusa, REQ-SYN-017 reconcilia); tombstone não muda.
 
 - G165 (= Q245, 21/11/2026). Série encerrada com "Não repete" que depois sofre split passa a `end_reason = split` (vale o último encerramento); desfazer da anterior é recusado (REQ-TAR-005b).
+
+- G183 (= Q263, 21/11/2026). Resolve o BLOQUEIO Q96/REQ-TAR-001 da issue 09 da fatia 6: o servidor aceita `createdAt`/`completedAt` de tarefa até 5 min à frente do instante de aceite e grava `min(cliente, aceite)`; acima de 5 min continua `day_invalid`. Vale só para tarefas; hábitos não usam a regra de Q96.
