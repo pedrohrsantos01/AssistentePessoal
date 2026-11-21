@@ -1,6 +1,6 @@
 # 12 — Aplicar Q265–Q270 e os achados da revisão independente
 
-Status: done (parte successorGone em BLOQUEIO)
+Status: done
 Blocked by: none (a parte `successorGone` do critério 1 pode virar BLOQUEIO se exigir campo novo)
 
 Origem: decisões de Pedro em 21/11/2026 (Q265–Q270, registradas como G185–G190 em `.scratch/fase1-fatias/lacunas.md`) e achados menores da revisão independente de `feat/fatia-06-tarefas` (head `4625a0e`).
@@ -61,3 +61,17 @@ Checks:
 - App: `typecheck` e `lint` limpos. `test:domain`: 333 testes, 332 passam, 0 falham, 1 ignorado (já existia). `test:components`: 79/79.
 - API (JDK 21), `./gradlew check --continue`: 175 testes, 3 falham, 12 ignorados. As 3 falhas são as de ambiente tratadas em outra frente: `PrimaryTelemetryTests`, `ProbeTransportTests` e `WalRecoveryTests`. Nenhuma outra tarefa falhou.
 - Contrato: `validate.py` não rodou porque o ambiente não tem `openapi_spec_validator`. O contrato não referencia `rrule-fixtures.json`; as fixtures rodam pelos dois motores.
+
+### Continuação: Q271 e Q272 (21/11/2026)
+
+Pedro resolveu o BLOQUEIO acima com Q271, a opção (a), e acrescentou Q272. Estão registradas como G191–G192 e em spec/03 e spec/06. A base é `feat/fatia-06-tarefas` em `539548b`. Commits: `654460c` (docs) e `df14d6e` (código, contrato e testes).
+
+- **Q271.**
+  - Contrato: `Tombstone` ganha `seriesId` e `seriesPosition`, opcionais e sempre juntos (`dependentRequired`). Há dois exemplos novos. Foram regenerados `primeiro-marco`, `pwa-m1` (só esse campo; o `validate.py` do pwa-m1 exige domínio idêntico, ver `bbf812c`) e o validador gerado do app.
+  - Servidor: o tombstone de uma ocorrência de série traz os dois campos. Teste `TaskSeriesTests.theTombstoneOfADeletedOccurrenceCarriesItsSeriesPosition`; vermelho: o `seriesId` faltava.
+  - App: a posição do tombstone conta como usada, e o split só pesa sem linha posterior. A estimativa (`plannedSuccessor` sobre `completedAt`/`updatedAt`) foi removida.
+  - Testes Q271 em `task-undo.test.ts`. Vermelhos antes da correção: a série com `UNTIL` no dia D, concluída às 23:58 com relógio 3 min adiantado, ficava bloqueada; "Excluir a série" visto após o snapshot reabria a anterior. O teste antigo "after a snapshot" passou a usar o tombstone com posição. Q244 está superada.
+  - `min_supported_version`: é campo novo num kind existente, mas entra no mesmo deploy da fatia 6, que já sobe a versão (Q206, Q262). Nenhum build publicado recebeu tombstone de tarefa.
+- **Q272.** Teste `TaskSeriesTests.reopeningAndDeletingADoneTaskFollowTheClockTolerance`. Vermelho: `expected "day_invalid"`. Correção: reabrir (`done` → `todo`/`doing`) e excluir uma tarefa `done` recusam acima de 5 min e revertem o XP em `min(cliente, aceite)`. `done` → `canceled` não foi coberto pela decisão e mantém o `occurredAt`.
+
+Checks: app `typecheck` e `lint` limpos; `test:domain` com 335 testes, 334 passam, 1 ignorado; `test:components` 79/79. API `./gradlew check`: BUILD SUCCESSFUL, 177 testes, 0 falhas, 12 ignorados. O `validate.py` não rodou: o ambiente não tem `pip` nem `openapi_spec_validator`.
