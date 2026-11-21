@@ -4,6 +4,7 @@ import dev.ritmo.shared.Entity;
 import dev.ritmo.shared.LogicalDay;
 import dev.ritmo.shared.Sql;
 import dev.ritmo.shared.TitleKey;
+import dev.ritmo.tasks.domain.ClientInstant;
 import dev.ritmo.tasks.domain.TaskTitle;
 import java.time.Clock;
 import java.time.Instant;
@@ -37,7 +38,8 @@ public class Tasks {
     public boolean execute(String user,JsonNode operation,String revision,JsonNode profileTimeContext) {
         var command=operation.path("command");
         Instant acceptedAt=clock.instant();
-        // Same tolerance as habits for the envelope instant; the task instants themselves are never in the future (Q96).
+        // Same tolerance as habits for the envelope instant; the task instants themselves are
+        // never stored in the future (Q96), with the device clock tolerance of Q263.
         if(Instant.parse(operation.path("occurredAt").asString()).isAfter(acceptedAt.plusSeconds(86400))) throw new BusinessFailure("day_invalid");
         return switch(command.path("type").asString()) {
             case "task.create" -> {create(user,command,revision,profileTimeContext,acceptedAt);yield false;}
@@ -56,8 +58,7 @@ public class Tasks {
     }
     private void create(String user,JsonNode command,String revision,JsonNode profileTimeContext,Instant acceptedAt) {
         String task=command.path("taskId").asString(),now=acceptedAt.toString();
-        Instant created=Instant.parse(command.path("createdAt").asString());
-        if(created.isAfter(acceptedAt)) throw new BusinessFailure("day_invalid");
+        Instant created=clientInstant(Instant.parse(command.path("createdAt").asString()),acceptedAt);
         if(!db.rows("select to_jsonb(entity_id) from sync_deleted_ids where user_id=?::uuid and entity_kind='task' and entity_id=?::uuid",user,task).isEmpty()
             ||!db.rows("select to_jsonb(id) from tasks where user_id=?::uuid and id=?::uuid",user,task).isEmpty()) throw new BusinessFailure("id_content_conflict");
         if(!TaskTitle.counter(command.path("title").asString()).valid()) throw new BusinessFailure("validation_failed");
@@ -83,6 +84,10 @@ public class Tasks {
             series.create(user,id,anchor,rule,task,time,zone,now,revision);
         }
     }
+    /** Q96 / Q263: a client instant up to {@link ClientInstant#TOLERANCE} ahead is stored as the acceptance; beyond, refused. */
+    private static Instant clientInstant(Instant value,Instant acceptedAt) {
+        return ClientInstant.accept(value,acceptedAt).orElseThrow(()->new BusinessFailure("day_invalid"));
+    }
     private JsonNode existing(String user,String task) {
         return db.one("""
             select jsonb_build_object('status',status,'priority',priority,'subtask',parent_id is not null,'seriesId',series_id,'position',series_position,
@@ -106,10 +111,10 @@ public class Tasks {
         var current=existing(user,task);
         // Occurrences skipped by "pular esta" are not completable (issue 07).
         if(current.path("status").asString().equals("skipped")) throw new BusinessFailure("validation_failed");
-        Instant completed=Instant.parse(command.path("completedAt").asString());
-        if(completed.isAfter(acceptedAt)) throw new BusinessFailure("day_invalid");
-        // The XP day is the logical day of the client completion (R4-Q18), at most one day ahead, as habits.
-        if(!LocalDate.parse(day).equals(LogicalDay.of(completed,command.path("timeContext")))
+        Instant reported=Instant.parse(command.path("completedAt").asString()),completed=clientInstant(reported,acceptedAt);
+        // The XP day is the logical day of the client completion (R4-Q18), at most one day ahead, as habits. It is checked
+        // against the instant the client reported, from which the client derived it, not against the Q263 clamp.
+        if(!LocalDate.parse(day).equals(LogicalDay.of(reported,command.path("timeContext")))
             ||LocalDate.parse(day).isAfter(LogicalDay.of(acceptedAt,profileTimeContext).plusDays(1))) throw new BusinessFailure("day_invalid");
         // A second completion of a done task (another device) keeps the first completed_at: one completion, one decision.
         db.execute("""
@@ -125,10 +130,10 @@ public class Tasks {
         // Q241 (20/11/2026): a canceled occurrence already generated its successor (Q237); completing it adds none.
         if(current.path("status").asString().equals("canceled")) return false;
         // REQ-TAR-005 / Q102 / Q104: the successor in the same transaction. "Today" is the civil date of the completion
-        // in the context of the command, the same input the client projects with (Q198).
+        // in the context of the command, the same input the client projects with (Q198): the reported instant, not the Q263 clamp.
         var zone=Series.zone(command.path("timeContext"));
         return series.successor(user,current.path("seriesId").asString(),current.path("position").asInt(),current.path("reminder").asBoolean(),
-            LocalDate.ofInstant(completed,zone),zone,command.path("successorTaskId"),command.path("successorSubtaskIds"),completed.toString(),now,revision);
+            LocalDate.ofInstant(reported,zone),zone,command.path("successorTaskId"),command.path("successorSubtaskIds"),completed.toString(),now,revision);
     }
     /**
      * Q106 / Q177: "Pular esta" keeps the position as {@code skipped}, without XP, and generates the next occurrence like a

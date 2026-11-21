@@ -4,6 +4,8 @@ import dev.ritmo.shared.BusinessFailure;
 import dev.ritmo.shared.Entity;
 import dev.ritmo.shared.Json;
 import dev.ritmo.shared.LogicalDay;
+import dev.ritmo.tasks.domain.ClientInstant;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import org.junit.jupiter.api.Test;
@@ -31,5 +33,16 @@ class TaskFoundationUnitTests {
         assertThat(new Entity("xpDecision",Json.object().put("habitDayId",id).put("sourceType","habit_log").put("sourceId",id)).key()).isEqualTo("xpDecision:"+id);
         assertThat(new Entity("xpDecision",Json.object().put("sourceType","task_completion").put("sourceId",id)).key()).isEqualTo("xpDecision:"+id);
         assertThat(new Entity("tombstone",Json.object().put("entityKind","task").put("entityId",id)).key()).isEqualTo("tombstone:"+id);
+    }
+    @Test void aClientInstantUpToFiveMinutesAheadIsClampedToTheAcceptanceAndBeyondIsRefused() {
+        // Q263 (21/11/2026) over Q96: a device clock slightly fast is tolerated; the stored instant is never in the future.
+        Instant accepted=Instant.parse("2026-11-21T12:00:00Z");
+        assertThat(ClientInstant.TOLERANCE).isEqualTo(Duration.ofMinutes(5));
+        assertThat(ClientInstant.accept(accepted.plusSeconds(1),accepted)).contains(accepted);
+        assertThat(ClientInstant.accept(accepted.plusSeconds(299),accepted)).contains(accepted);
+        assertThat(ClientInstant.accept(accepted.plusSeconds(300),accepted)).contains(accepted);
+        assertThat(ClientInstant.accept(accepted.plusSeconds(301),accepted)).isEmpty();
+        assertThat(ClientInstant.accept(accepted,accepted)).contains(accepted);
+        assertThat(ClientInstant.accept(accepted.minusSeconds(60),accepted)).contains(accepted.minusSeconds(60));
     }
 }

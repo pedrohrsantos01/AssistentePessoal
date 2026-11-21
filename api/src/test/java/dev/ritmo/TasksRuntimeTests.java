@@ -170,9 +170,20 @@ class TasksRuntimeTests {
 
     @Test void futureInstantsAndForeignLogicalDaysAreRefused() throws Exception {
         var client=account("tasks-future");String task=Json.id();
-        assertThat(error(push(client,client.op(Json.id(),T0,create(task,"none",T0.plusSeconds(5)))))).isEqualTo("day_invalid");
-        assertThat(status(push(client,client.op(Json.id(),T0,create(task,"none",T0))))).isEqualTo("accepted");
-        assertThat(error(push(client,client.op(Json.id(),T0,complete(task,T0.plusSeconds(5),"2026-11-16"))))).isEqualTo("day_invalid");
+        // Q263 (21/11/2026): up to 5 min ahead of the acceptance is a device clock slightly fast, stored as the acceptance.
+        assertThat(error(push(client,client.op(Json.id(),T0,create(task,"none",T0.plusSeconds(301)))))).isEqualTo("day_invalid");
+        var created=push(client,client.op(Json.id(),T0,create(task,"none",T0.plusSeconds(1))));
+        assertThat(status(created)).isEqualTo("accepted");
+        assertThat(Instant.parse(kind(created,"task").getFirst().path("createdAt").asString())).isEqualTo(T0);
+        assertThat(error(push(client,client.op(Json.id(),T0,complete(task,T0.plusSeconds(301),"2026-11-16"))))).isEqualTo("day_invalid");
+        String ahead=Json.id();
+        push(client,client.op(Json.id(),T0,create(ahead,"none",T0.minusSeconds(60))));
+        var done=push(client,client.op(Json.id(),T0,complete(ahead,T0.plusSeconds(299),"2026-11-16")));
+        assertThat(status(done)).isEqualTo("accepted");
+        var projected=kind(done,"task").getFirst();
+        assertThat(Instant.parse(projected.path("completedAt").asString())).isEqualTo(T0);
+        // A past instant is stored as the client sent it.
+        assertThat(Instant.parse(projected.path("createdAt").asString())).isEqualTo(T0.minusSeconds(60));
         // The XP day is the logical day of completedAt in the command context: 02:00 local still belongs to the 15th.
         Instant early=Instant.parse("2026-11-16T05:00:00Z");
         assertThat(error(push(client,client.op(Json.id(),T0,complete(task,early,"2026-11-16"))))).isEqualTo("day_invalid");
