@@ -4,7 +4,6 @@ import dev.ritmo.habits.HabitChanged;
 import dev.ritmo.habits.HabitDeleted;
 import dev.ritmo.habits.Habits;
 import dev.ritmo.tasks.TaskCompletionChanged;
-import dev.ritmo.tasks.domain.TaskPriority;
 import dev.ritmo.tasks.domain.TaskXp;
 import java.time.Instant;
 import java.util.List;
@@ -99,7 +98,7 @@ public class Gamification {
         if(event.done()) {
             int consumed=db.rows("select to_jsonb(consumed) from xp_daily_budgets where user_id=?::uuid and day_key=?::date and module='tasks'",user,event.dayKey())
                 .stream().mapToInt(v->v.asInt()).findFirst().orElse(0);
-            var result=TaskXp.complete(existing,new TaskXp.CompletionInput(TaskPriority.fromWire(event.priority()),event.subtask(),
+            var result=TaskXp.complete(existing,new TaskXp.CompletionInput(event.priority(),event.subtask(),
                 event.createdAt(),event.completedAt(),event.dayKey(),consumed));
             switch(result.transition()) {
                 case GRANT -> {

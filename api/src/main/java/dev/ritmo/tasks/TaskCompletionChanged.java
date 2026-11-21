@@ -1,4 +1,5 @@
 package dev.ritmo.tasks;
+import dev.ritmo.tasks.domain.TaskPriority;
 import java.time.Instant;
 
 /**
@@ -7,5 +8,5 @@ import java.time.Instant;
  * {@code dayKey}. {@code done=false}: reopening at {@code at}, the client instant of the intent, which ends the
  * 24 h window (Q95/Q196); {@code dayKey} and {@code completedAt} are then null.
  */
-public record TaskCompletionChanged(String userId,String taskId,String priority,boolean subtask,Instant createdAt,
+public record TaskCompletionChanged(String userId,String taskId,TaskPriority priority,boolean subtask,Instant createdAt,
     Instant completedAt,String dayKey,boolean done,Instant at,String revision,String operationId,String acceptedAt) {}
