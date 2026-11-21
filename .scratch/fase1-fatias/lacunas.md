@@ -338,3 +338,6 @@ Numeração: G142–G158 = Q222–Q238.
 - G188 (= Q268, 21/11/2026). A busca inclui o nome de etiqueta, além de título e notas.
 - G189 (= Q269, 21/11/2026). Progresso de subtarefas exclui as canceladas do total: 2 feitas de 5 com 1 cancelada = "2/4".
 - G190 (= Q270, 21/11/2026). Horário inexistente por salto de horário de verão avança pela duração do salto (02:30 → 03:30, padrão `ZonedDateTime`), igual no prazo digitado e na hora do prazo das ocorrências de série.
+
+- G191 (= Q271, 21/11/2026). Resolve o BLOQUEIO `successorGone`/`undoBlocked` da issue 12 com a opção (a): o tombstone de tarefa ganha `seriesId` e `seriesPosition` opcionais no contrato (sem migration), o servidor os preenche, e a projeção aplica a regra exata do servidor (linha posterior não livre, inclusive excluída, ou split). Sai a estimativa por `plannedSuccessor` sobre o `completedAt` canônico e o uso de `updatedAt` na cancelada.
+- G192 (= Q272, 21/11/2026). Reabrir por `task.patch` (`done` → `todo`/`doing`) e excluir tarefa concluída seguem Q263/Q265: recusa acima de 5 min à frente; o instante gravado (reversão de XP) é `min(cliente, aceite)`.
