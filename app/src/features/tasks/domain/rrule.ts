@@ -221,8 +221,8 @@ export function anchorFor(due:{readonly dueDate:string|null;readonly dueAt:strin
 
 /**
  * Due instant for a series' local due time on a civil date, in the profile timezone.
- * Same convention as the logical day (spec/04): a repeated hour uses its first occurrence,
- * a nonexistent hour the first valid instant after the gap.
+ * A repeated hour uses its first occurrence; a nonexistent hour moves forward by the length of the gap
+ * (Q270, 21/11/2026: 02:30 → 03:30, as the deadline typed in the edit screen).
  */
 export function dueAtFor(date:string,localTime:string,timezone:string):string {
   const match=/^([01][0-9]|2[0-3]):([0-5][0-9])(?::([0-5][0-9]))?$/.exec(localTime)??invalid();
@@ -242,5 +242,8 @@ export function dueAtFor(date:string,localTime:string,timezone:string):string {
     const middle=Math.floor((before+after)/2);
     if(wallAt(middle,formatter)<target) before=middle;else after=middle;
   }
-  return new Date(after).toISOString();
+  // `after` is the transition. Q270 (21/11/2026): the nonexistent time moves forward by the length of the gap
+  // (02:30 → 03:30), like ZonedDateTime: the wall time is read with the offset in force before the transition.
+  const offsetBefore=wallAt(after-1000,formatter)-(after-1000);
+  return new Date(target-offsetBefore).toISOString();
 }

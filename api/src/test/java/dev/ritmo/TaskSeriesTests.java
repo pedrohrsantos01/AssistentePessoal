@@ -232,12 +232,24 @@ class TaskSeriesTests {
         var again=push(other,other.op(Json.id(),T0,skip(first,Json.id())));
         assertThat(status(again)).isEqualTo("reconciled");
         assertThat(open(client.user(),series)).isEqualTo(1);
-        // A skipped occurrence cannot be completed (Q177).
-        assertThat(error(push(client,client.op(Json.id(),T0,complete(first,T0,"2026-11-16",Json.id()))))).isEqualTo("validation_failed");
         var last=push(client,client.op(Json.id(),T0,skip(next,Json.id())));
         assertThat(status(last)).isEqualTo("accepted");
         assertThat(open(client.user(),series)).isZero();
         assertThat(count("select count(*) from tasks where user_id='"+client.user()+"' and series_id='"+series+"' and status='skipped'")).isEqualTo(2);
+    }
+
+    // Q266 (21/11/2026): skip on one device, complete on another offline. The completion is accepted like Q241: the
+    // skipped occurrence becomes done with normal XP and no new successor; the series keeps one open occurrence.
+    @Test void completingASkippedOccurrenceMarksItDoneWithXpAndGeneratesNoOtherSuccessor() throws Exception {
+        var client=account("series-q266");var other=device(client);String first=Json.id(),series=Json.id(),next=Json.id(),late=Json.id();
+        push(client,client.op(Json.id(),T0.minusSeconds(60),occurrence(first,series,"FREQ=WEEKLY","2026-11-16","2026-11-16",T0.minusSeconds(60))));
+        push(client,client.op(Json.id(),T0,skip(first,next)));
+        var done=push(other,other.op(Json.id(),T0,complete(first,T0,"2026-11-16",late)));
+        assertThat(status(done)).isEqualTo("accepted");
+        assertThat(task(done,first).path("status").asString()).isEqualTo("done");
+        assertThat(count("select count(*) from tasks where user_id='"+client.user()+"' and id='"+late+"'")).isZero();
+        assertThat(open(client.user(),series)).isEqualTo(1);
+        assertThat(count("select count(*) from xp_events where user_id='"+client.user()+"' and source_id='"+first+"' and active")).isEqualTo(1);
     }
 
     // REQ-TAR-005 / Q194: two devices complete the same occurrence at once; one position, one successor, the other reconciled.
@@ -360,6 +372,51 @@ class TaskSeriesTests {
         assertThat(open(client.user(),series)).isEqualTo(1);
     }
 
+    // Q265 (21/11/2026) over Q263/Q264: skip and cancel near midnight with a device clock 3 min fast. The successor date
+    // comes from the instant the device reported (17th, local); the stored createdAt is min(device, acceptance).
+    @Test void skipAndCancelNearMidnightWithAFastClockUseTheDeviceDateAndStoreTheAcceptance() throws Exception {
+        var client=account("series-q265");String skipped=Json.id(),canceled=Json.id(),first=Json.id(),second=Json.id(),next=Json.id(),other=Json.id();
+        // Two overdue daily series from the 10th: the successor is the first position on or after "today".
+        push(client,client.op(Json.id(),T0,occurrence(skipped,first,"FREQ=DAILY","2026-11-10","2026-11-10",T0)),
+            client.op(Json.id(),T0,occurrence(canceled,second,"FREQ=DAILY","2026-11-10","2026-11-10",T0)));
+        // Real time 23:58 of the 16th in São Paulo; the device says 00:01 of the 17th.
+        Instant accepted=Instant.parse("2026-11-17T02:58:00Z"),device=Instant.parse("2026-11-17T03:01:00Z");
+        CLOCK.now=accepted;
+        var skip=push(client,client.op(Json.id(),device,skip(skipped,next)));
+        assertThat(status(skip)).isEqualTo("accepted");
+        assertThat(task(skip,next).path("dueDate").asString()).isEqualTo("2026-11-17");
+        assertThat(Instant.parse(task(skip,next).path("createdAt").asString())).isEqualTo(accepted);
+        var cancel=push(client,client.op(Json.id(),device,cancel(canceled,other)));
+        assertThat(status(cancel)).isEqualTo("accepted");
+        assertThat(task(cancel,other).path("dueDate").asString()).isEqualTo("2026-11-17");
+        assertThat(Instant.parse(task(cancel,other).path("createdAt").asString())).isEqualTo(accepted);
+    }
+
+    // Q265: beyond 5 min ahead of the acceptance, skip, cancel and undo are refused like create and complete (Q263).
+    @Test void skipCancelAndUndoMoreThanFiveMinutesAheadAreRefused() throws Exception {
+        var client=account("series-q265-ahead");String first=Json.id(),series=Json.id(),done=Json.id();
+        push(client,client.op(Json.id(),T0,occurrence(first,series,"FREQ=DAILY","2026-11-16","2026-11-16",T0)),
+            client.op(Json.id(),T0,create(done,T0)),client.op(Json.id(),T0,complete(done,T0,"2026-11-16",null)));
+        Instant ahead=T0.plusSeconds(301);
+        assertThat(error(push(client,client.op(Json.id(),ahead,skip(first,Json.id()))))).isEqualTo("day_invalid");
+        assertThat(error(push(client,client.op(Json.id(),ahead,cancel(first,Json.id()))))).isEqualTo("day_invalid");
+        assertThat(error(push(client,client.op(Json.id(),ahead,"{\"type\":\"task.uncomplete\",\"taskId\":\""+done+"\"}")))).isEqualTo("day_invalid");
+        assertThat(open(client.user(),series)).isEqualTo(1);
+        assertThat(count("select count(*) from tasks where user_id='"+client.user()+"' and id='"+done+"' and status='done'")).isEqualTo(1);
+        // Exactly 5 min ahead is still the tolerance.
+        assertThat(status(push(client,client.op(Json.id(),T0.plusSeconds(300),skip(first,Json.id()))))).isEqualTo("accepted");
+    }
+
+    // Q265: the undo instant is min(device, acceptance), so a device 3 min fast cannot push it past the 24 h window (Q95/Q196).
+    @Test void anUndoWithAFastClockRevertsXpAtTheAcceptanceInstant() throws Exception {
+        var client=account("series-q265-undo");String task=Json.id();
+        push(client,client.op(Json.id(),T0.minusSeconds(60),create(task,T0.minusSeconds(60))),client.op(Json.id(),T0,complete(task,T0,"2026-11-16",null)));
+        CLOCK.now=T0.plusSeconds(86400-60);
+        var undone=push(client,client.op(Json.id(),T0.plusSeconds(86400+120),"{\"type\":\"task.uncomplete\",\"taskId\":\""+task+"\"}"));
+        assertThat(status(undone)).isEqualTo("accepted");
+        assertThat(count("select count(*) from xp_events where user_id='"+client.user()+"' and active")).isZero();
+    }
+
     // Spec invariant (REQ-TAR-005b, Q102): leaving done by task.patch goes through the undo rule like task.uncomplete,
     // so a series never has two open occurrences; done -> canceled keeps the successor (Q237: it already is the next one).
     @Test void leavingDoneByPatchFollowsTheSuccessorRule() throws Exception {
@@ -458,5 +515,12 @@ class TaskSeriesTests {
         assertThat(snapshot(a,"taskSeries")).hasSize(1);
         assertThat(count("select count(*) from task_series where user_id='"+a.user()+"' and ended_at is null")).isEqualTo(1);
         assertThat(open(a.user(),series)).isEqualTo(1);
+        // Issue 12: B's undo of A's done occurrence is refused like the other commands; A's successor is not withdrawn.
+        String next=Json.id();
+        push(a,a.op(Json.id(),T0,complete(first,T0,"2026-11-16",next)));
+        assertThat(error(push(b,b.op(Json.id(),T0,"{\"type\":\"task.uncomplete\",\"taskId\":\""+first+"\"}")))).isEqualTo("resource_inaccessible");
+        assertThat(count("select count(*) from tasks where user_id='"+a.user()+"' and id='"+first+"' and status='done'")).isEqualTo(1);
+        assertThat(count("select count(*) from tasks where user_id='"+a.user()+"' and id='"+next+"' and withdrawn_at is null")).isEqualTo(1);
+        assertThat(count("select count(*) from xp_events where user_id='"+a.user()+"' and source_id='"+first+"' and active")).isEqualTo(1);
     }
 }

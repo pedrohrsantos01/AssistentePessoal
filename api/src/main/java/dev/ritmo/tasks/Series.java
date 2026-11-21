@@ -3,6 +3,7 @@ import dev.ritmo.shared.BusinessFailure;
 import dev.ritmo.shared.Json;
 import dev.ritmo.shared.Sql;
 import dev.ritmo.tasks.domain.Recurrence;
+import dev.ritmo.tasks.domain.SeriesEndReason;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -81,16 +82,16 @@ final class Series {
      * reason is {@code split} ("esta e as próximas") or {@code ended} (series.end). A split of the occurrence left in a
      * series already ended by "Não repete" still moves it out, so the reason becomes {@code split} (ended_at stays).
      */
-    boolean end(String user,String series,String reason,String now,String revision) {
+    boolean end(String user,String series,SeriesEndReason reason,String now,String revision) {
         var ended=db.one("select to_jsonb(ended_at is not null) from task_series where user_id=?::uuid and id=?::uuid and deleted_at is null",user,series);
         if(ended.asBoolean()) {
-            if(reason.equals("split")) db.execute("""
+            if(reason==SeriesEndReason.SPLIT) db.execute("""
                 update task_series set end_reason='split',updated_at=?::timestamptz,revision=?::bigint
                 where user_id=?::uuid and id=?::uuid and end_reason is distinct from 'split'
                 """,now,revision,user,series);
             return false;
         }
-        db.execute("update task_series set ended_at=?::timestamptz,end_reason=?,updated_at=?::timestamptz,revision=?::bigint where user_id=?::uuid and id=?::uuid",now,reason,now,revision,user,series);
+        db.execute("update task_series set ended_at=?::timestamptz,end_reason=?,updated_at=?::timestamptz,revision=?::bigint where user_id=?::uuid and id=?::uuid",now,reason.wire(),now,revision,user,series);
         return true;
     }
     /**

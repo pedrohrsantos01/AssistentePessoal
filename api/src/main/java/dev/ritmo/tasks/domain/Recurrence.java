@@ -4,10 +4,9 @@ import java.time.DateTimeException;
 import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.ZoneId;
-import java.time.ZoneOffset;
+import java.time.ZonedDateTime;
 import java.time.format.DateTimeParseException;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -268,13 +267,10 @@ public final class Recurrence {
 
     /**
      * Due instant for a series' local due time on a civil date, in the profile timezone.
-     * Same convention as the logical day (spec/04): a repeated hour uses its first occurrence,
-     * a nonexistent hour the first valid instant after the gap.
+     * A repeated hour uses its first occurrence (the earlier offset); a nonexistent hour moves forward by the length of
+     * the gap (Q270, 21/11/2026: 02:30 → 03:30), the {@link ZonedDateTime} default, as the deadline typed in the app.
      */
     public static Instant dueAt(LocalDate date, LocalTime time, ZoneId zone) {
-        LocalDateTime local=LocalDateTime.of(date,time);
-        List<ZoneOffset> offsets=zone.getRules().getValidOffsets(local);
-        if(offsets.isEmpty()) return zone.getRules().getTransition(local).getInstant();
-        return offsets.stream().map(local::toInstant).min(Instant::compareTo).orElseThrow();
+        return ZonedDateTime.of(date,time,zone).toInstant();
     }
 }

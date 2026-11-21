@@ -45,7 +45,7 @@ Campos: título, notas, status, prioridade, prazo (data + hora opcional), lembre
 - Marcar concluída gera `xp_event` de `source_type=task_completion`, respeitando o teto diário
 - Desmarcar em até 24h reverte o XP (`reverted_at`); depois de 24h o XP fica
 - Q95 (15/11/2026): excluir ou cancelar uma tarefa concluída reverte o XP se ocorrer em até 24 h de `completed_at`; depois disso, o XP é preservado. `canceled` **nunca** concede XP
-- Q96 (15/11/2026): a janela de 24 h conta a partir do `completed_at` registrado pelo cliente (a janela de 10 s de REQ-GAM-006 usa `created_at`/`completed_at` do cliente). O servidor recusa `created_at`/`completed_at` no futuro. Q263 (21/11/2026): até 5 min à frente do instante de aceite é tolerado como relógio do aparelho levemente adiantado e gravado como o próprio aceite (`min(cliente, aceite)`); acima disso continua recusado. O `dayKey` da conclusão continua conferido contra o `completedAt` enviado pelo cliente
+- Q96 (15/11/2026): a janela de 24 h conta a partir do `completed_at` registrado pelo cliente (a janela de 10 s de REQ-GAM-006 usa `created_at`/`completed_at` do cliente). O servidor recusa `created_at`/`completed_at` no futuro. Q263 (21/11/2026): até 5 min à frente do instante de aceite é tolerado como relógio do aparelho levemente adiantado e gravado como o próprio aceite (`min(cliente, aceite)`); acima disso continua recusado. O `dayKey` da conclusão continua conferido contra o `completedAt` enviado pelo cliente. Q265 (21/11/2026): a mesma regra vale para pular (`task.skipOccurrence`), cancelar ocorrência (`task.patch`) e desfazer (`task.uncomplete`): acima de 5 min à frente, recusa; a data civil da sucessora sai do instante do aparelho; o instante gravado é `min(cliente, aceite)`
 - Q196 (15/11/2026): a janela de 24 h é ancorada no `completed_at` da conclusão que gerou a concessão, não no de uma reconclusão posterior. XP preservado após 24 h fica definitivo
 - Concluir novamente após reversão restaura a concessão original, com o mesmo valor e dia e sem novo consumo do teto (REQ-GAM-003a). Se o XP não foi revertido, concluir novamente não acrescenta nada
 - Q197 (15/11/2026): o custo dobrado de conclusão em < 10 s (REQ-GAM-006) precisa caber inteiro no teto do módulo; senão a decisão é `limit_reached` (REQ-GAM-002a)
@@ -74,6 +74,7 @@ Q208 (15/11/2026): `BYDAY` só com `WEEKLY` e sem ordinais (`2TU`, `-1FR` são r
 - Q242 (20/11/2026): "esta e as próximas" (`series.split`) é uma edição da sucessora. Depois dele, desfazer a conclusão da ocorrência anterior (ou reabri-la) é recusado com `successor_in_use` e explicação, como em REQ-TAR-005b. Q243 (20/11/2026): o split fica registrado em `task_series.end_reason`
 - Q245 (21/11/2026): uma série já encerrada com "Não repete" (`end_reason = ended`) que depois sofre split passa a `end_reason = split`, porque vale o último encerramento; o desfazer da anterior passa a ser recusado (REQ-TAR-005b).
 - Q241 (20/11/2026): concluir uma ocorrência `canceled` que já tem sucessora marca `done` com XP normal e não gera nova sucessora; a série continua com uma ocorrência aberta
+- Q266 (21/11/2026): o mesmo vale para uma ocorrência `skipped` que recebe `task.complete` de outro aparelho offline (corrida pular × concluir): marca `done` com XP normal, sem nova sucessora
 - Excluir a série exige confirmação explícita e informa quantas ocorrências concluídas serão preservadas no histórico
 - Ocorrência não concluída **não** acumula: se o usuário some por 10 dias numa tarefa diária, ele volta e encontra **uma** ocorrência atrasada, não dez
 - `FREQ=MONTHLY;BYMONTHDAY=31` em fevereiro cai no **último dia do mês**, nunca pula o mês
@@ -99,12 +100,13 @@ O teste de concorrência deve cobrir desfazer a anterior enquanto outro aparelho
 - Prazo sem hora (`due_is_all_day = true`) significa uma data civil, sem instante associado; a notificação sai às 09:00 locais. A tarefa passa a atrasada quando essa data termina, à meia-noite local, se ainda estiver aberta
 - Com hora definida, a notificação sai **no horário, com tolerância de alguns minutos**. Q114 (15/11/2026): o Android usa alarme inexato, sem a permissão `SCHEDULE_EXACT_ALARM`
 - Prazo **com hora** representa um instante armazenado em UTC (`due_at`), exibido e agendado no fuso do perfil; ao mudar de fuso, preservar o instante
+- Q270 (21/11/2026): hora inexistente por salto de horário de verão avança pela duração do salto (02:30 → 03:30, padrão `ZonedDateTime`), no prazo digitado e na hora do prazo das ocorrências de série; hora repetida usa a primeira ocorrência
 - Prazo **sem hora** preserva a data escolhida (`due_date`) após mudança de fuso. Não converter uma meia-noite UTC em outra data local
 - Mudança de fuso reagenda as notificações: às 09:00 na data civil para prazo sem hora; no instante preservado para prazo com hora
 - À 00h30 de sexta, uma tarefa sem hora com prazo quinta já está atrasada; concluir essa tarefa nesse momento pode contar XP no dia lógico de quinta se a virada for às 04h. Prazo e dia de contabilização são conceitos distintos (R4-Q18)
 
 ### REQ-TAR-007 — Subtarefas
-Um nível apenas, até 50 subtarefas por pai (Q201 (15/11/2026)). Progresso da pai mostra "2/5". Subtarefa não tem prazo próprio nem gera XP individual (evita farming).
+Um nível apenas, até 50 subtarefas por pai (Q201 (15/11/2026)). Progresso da pai mostra "2/5". Q269 (21/11/2026): subtarefas canceladas (e puladas) saem do total: 2 feitas de 5 com 1 cancelada mostra "2/4". Subtarefa não tem prazo próprio nem gera XP individual (evita farming).
 
 Q108 (15/11/2026): subtarefa é uma linha de `tasks` com `parent_id` apontando para a pai (um nível, sem prazo, sem XP e sem lembrete — Q113).
 
@@ -138,11 +140,11 @@ Q107 (15/11/2026): extensão **aditiva** do contrato de sync, sem `/v2`, no mesm
 - Q206 (15/11/2026): sem protocolo novo. O deploy da fatia sobe `app_compatibility.min_supported_version`, e builds antigos que não conhecem os kinds novos recebem 426 (atualização obrigatória, REQ-SYN-014)
 
 ### REQ-TAR-009 — Busca
-Busca por título e notas, com resultado em ≤ 200 ms sobre 5.000 tarefas (índice local).
+Busca por título, notas e nome de etiqueta (Q268, 21/11/2026), com resultado em ≤ 200 ms sobre 5.000 tarefas (índice local).
 
 Q204 (15/11/2026): a busca cobre todas as tarefas não excluídas, inclusive concluídas de qualquer idade, canceladas, puladas e subtarefas (exibidas com o pai). O índice local de texto normalizado usa FTS5 se o `expo-sqlite` empacotado suportar; é representação somente local (spec/00 §13.7).
 
-Q231 (16/11/2026): resultados com as abertas primeiro, depois concluídas, canceladas e puladas; ordem alfabética dentro de cada bloco. Q232 (16/11/2026): resultado fora da lista e da aba de 30 dias abre só para leitura. Q233 (16/11/2026): com texto na busca, o filtro por etiqueta fica oculto e volta ao limpar.
+Q231 (16/11/2026) e Q267 (21/11/2026): resultados com as abertas primeiro, em ordem alfabética; depois concluídas, canceladas e puladas juntas, num bloco único em ordem alfabética. Q232 (16/11/2026): resultado fora da lista e da aba de 30 dias abre só para leitura. Q233 (16/11/2026): com texto na busca, o filtro por etiqueta fica oculto e volta ao limpar.
 
 ### REQ-TAR-010 — Lembretes locais
 Mesmas regras gerais do REQ-HAB-008 (orçamento global de 64 pendentes, reagendamento ao abrir o app, ação rápida de concluir pela notificação sujeita à spike REQ-HAB-008b).

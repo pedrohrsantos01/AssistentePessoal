@@ -235,12 +235,12 @@ export function projectTasks(base:Entity[],pending:Operation[],timezone='UTC'):T
     if(!task||task.withdrawnAt) continue;
     const xpState=state(command.taskId);
     if(command.type==='task.complete') {
-      if(task.status==='skipped') continue;
       if(task.status!=='done') {
         tasks.set(task.taskId,{...task,status:'done',completedAt:command.completedAt,generatedUntouched:false});
         touchParent(tasks,task);
-        // Q241 (20/11/2026): a canceled occurrence already generated its successor (Q237); completing it adds none.
-        if(task.status!=='canceled') applySeries(op,command,tasks,series,timezone);
+        // Q241 (20/11/2026) / Q266 (21/11/2026): a canceled or skipped occurrence already generated its successor
+        // (Q237, Q177); completing it (another device, offline) marks it done with normal XP and adds none.
+        if(task.status!=='canceled'&&task.status!=='skipped') applySeries(op,command,tasks,series,timezone);
       }
       const result=completeTaskXp(xpState.current,{priority:task.priority,subtask:task.parentId!==null,createdAt:Date.parse(task.createdAt),
         completedAt:Date.parse(command.completedAt),dayKey:command.dayKey,consumed:consumed.get(command.dayKey)??0});

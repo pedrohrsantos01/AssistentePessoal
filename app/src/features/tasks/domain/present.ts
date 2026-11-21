@@ -70,10 +70,10 @@ export function presentTasks(tasks:readonly ProjectedTask[],today:string,timezon
   return {groups,done,briefing:due.slice(0,BRIEFING_TASK_LIMIT),dueCount:due.length,doneToday,state};
 }
 
-/** Subtask progress per parent (REQ-TAR-007): skipped subtasks never count. */
+/** Subtask progress per parent (REQ-TAR-007): skipped and, since Q269 (21/11/2026), canceled subtasks leave the total. */
 export function subtaskProgress(tasks:readonly ProjectedTask[]):Map<string,SubtaskProgress> {
   const result=new Map<string,SubtaskProgress>();
-  for(const task of tasks) if(task.parentId!==null&&task.status!=='skipped') {
+  for(const task of tasks) if(task.parentId!==null&&task.status!=='skipped'&&task.status!=='canceled') {
     const current=result.get(task.parentId)??{done:0,total:0};
     result.set(task.parentId,{done:current.done+(task.status==='done'?1:0),total:current.total+1});
   }

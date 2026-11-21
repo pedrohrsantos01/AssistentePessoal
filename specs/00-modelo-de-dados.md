@@ -108,7 +108,7 @@ Ela impede múltiplas linhas ativas para o mesmo hábito/dia, mas não garante s
 | `series_position` | int null | posição prevista na série; `UNIQUE (user_id, series_id, series_position)`; COUNT compara com a posição (Q101) |
 | `generated_untouched` | boolean | default `false`; `true` na sucessora gerada, limpo definitivamente por qualquer mutação do usuário (Q102, 15/11/2026) |
 | `reminder_enabled` | boolean | default `true`; toggle "Lembrete" na edição; tarefa com prazo notifica por padrão (Q113, 15/11/2026) |
-| `completed_at` | timestamptz null | relógio do cliente; servidor recusa valor no futuro (Q96, 15/11/2026); até 5 min à frente do aceite é gravado como o aceite (Q263, 21/11/2026) |
+| `completed_at` | timestamptz null | relógio do cliente; servidor recusa valor no futuro (Q96, 15/11/2026); até 5 min à frente do aceite é gravado como o aceite (Q263, 21/11/2026; Q265 estende a regra a pular, cancelar e desfazer) |
 | `sort_order` | int | |
 
 `due_is_all_day` deixa de ser coluna: é derivado de `due_date is not null` (Q94). `recurrence_parent_id` e `recurrence_rule` em `tasks` foram substituídos por `task_series` (Q101).
