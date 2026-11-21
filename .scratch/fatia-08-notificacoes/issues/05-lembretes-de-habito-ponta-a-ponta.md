@@ -1,13 +1,13 @@
 # 05 — Lembretes de hábito ponta a ponta (`reminder_times`)
 
-Status: needs-info [L3] [L5] [L7] [L9]
+Status: ready-for-agent
 Blocked by: .scratch/fatia-08-notificacoes/issues/04-lembretes-de-tarefa-ponta-a-ponta.md
 
 ## Problema e resultado
 
-Pedro configura até 3 horários num hábito (formulário de criação e de edição), em qualquer aparelho, e recebe o lembrete nos dias devidos, exceto se já cumpriu o dia lógico (REQ-HAB-008, Q112). O escopo exato depende de L3.
+Pedro configura até 3 horários num hábito (formulário de criação e de edição), em qualquer aparelho, e recebe o lembrete nos dias devidos, exceto se já cumpriu o dia lógico (REQ-HAB-008, Q112). Escopo fixado em Q248: só hábito binário diário.
 
-## Escopo (se L3 = (a))
+## Escopo (Q248)
 
 - Flyway `V10__habit_reminder_times.sql`: `habits.reminder_times text[] NOT NULL DEFAULT '{}'`, `cardinality <= 3`, itens `HH:MM`; Drizzle correspondente; spec/00 §13.2 atualizado no mesmo commit.
 - Contrato aditivo: `reminderTimes` em `habit.create` e `habit.patchMetadata` (LWW do campo inteiro) e no kind `habit`; `build_contract.py` → `openapi.json` → `app/src/core/sync/generated/*`; deploy sobe `min_supported_version` (Q206).
@@ -18,7 +18,7 @@ Pedro configura até 3 horários num hábito (formulário de criação e de edi�
 
 - API: `reminderTimes` aceito, LWW pela ordem de aceitação, mais de 3 ou formato inválido recusado (`validation_failed`), replay idempotente. **Teste de vazamento**: B não lê nem altera `reminderTimes` de A (`resource_inaccessible`, pull/snapshot sem dado de A, RLS devolve zero linhas).
 - App: dois clientes contra a API real convergem os horários; edição offline sincroniza ao voltar.
-- Planejador/integração: marcado hoje → sem lembrete hoje; fuso conforme L5.
+- Planejador/integração: marcado hoje → sem lembrete hoje; horários no fuso do perfil (Q250).
 - Componente: até 3 horários, erro de formato, remover horário, `accessibilityLabel`, alvo ≥ 44 pt; primeiro horário salvo dispara o fluxo de permissão da issue 04.
 - `ModularityTests` verde; `./gradlew check` e `pnpm typecheck && pnpm lint && pnpm test` verdes; sem warning novo.
 
@@ -35,4 +35,6 @@ cd app && pnpm contracts:generate && pnpm typecheck && pnpm lint && pnpm test
 
 ## Comments
 
-Se L3 = (c), esta issue vira `wontfix` aqui e migra para o plano de Hábitos ampliados.
+Conteúdo (Q252): título = nome do hábito, corpo curto, visível na tela bloqueada; canal "Hábitos" (Q253); toque abre o Briefing (Q254).
+
+21/11/2026: lacunas resolvidas por Pedro (rodada 16 de `lacunas.md`, G166–G180 = Q246–Q260). Marcadores `[Lx]` substituídos pelas decisões. Passa a `ready-for-agent`.
