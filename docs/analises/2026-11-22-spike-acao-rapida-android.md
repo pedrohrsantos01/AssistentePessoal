@@ -38,7 +38,7 @@ Q114 é garantido pela configuração. `app.config.ts` bloqueia `SCHEDULE_EXACT_
 | `test/notification-spike-report.test.ts`: percentis, aprovação só sem ausente nem duplicata, entrega repetida | 4/4 verdes |
 | `test/integration/notification-action.test.ts` via `RuntimeTests.notificationActionConvergesAsOneFulfilmentThroughTheRealHttpApi` (API e Postgres reais): dois aparelhos respondem offline, sincronizam, e o resultado é um cumprimento e 10 XP nos dois; outra conta não recebe nada | verde |
 | `pnpm typecheck && pnpm lint && pnpm test` | verdes, sem aviso (domínio 344 + 1 pulado; componentes 79) |
-| `./gradlew check` | `ModularityTests` e o teste novo verdes; 7 falhas de `WebSessionTests` por `HttpTimeoutException` sob load em torno de 70 (sem relação com a spike; reexecução isolada na issue 01) |
+| `./gradlew check` | `ModularityTests` e o teste novo verdes; 7 falhas de `WebSessionTests` por `HttpTimeoutException` sob load em torno de 70 (sem relação com a spike; reexecução isolada pendente por memória < 3 GB) |
 
 ## 5. Protocolo (Q246/Q247)
 
