@@ -123,4 +123,6 @@ export const pt={
  deleteOccurrenceTitle:'Excluir tarefa que se repete',deleteOccurrenceBody:'Você pode pular só esta ocorrência ou excluir a série inteira.',
  skipOccurrence:'Pular esta',deleteSeries:'Excluir a série',deleteSeriesTitle:'Excluir a série?',
  deleteSeriesBody:(done:number)=>`A repetição termina e esta ocorrência é excluída. ${done===0?'Nenhuma ocorrência concluída para preservar.':done===1?'1 ocorrência concluída será preservada no histórico.':`${done} ocorrências concluídas serão preservadas no histórico.`} Você pode desfazer por 5 segundos.`,
+ // REQ-HAB-008 (Q253; spike REQ-HAB-008b): Android channel and quick action label.
+ notificationHabitsChannel:'Hábitos',notificationMarkDone:'Marcar como feito',
 };
