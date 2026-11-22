@@ -44,3 +44,28 @@ cd app && pnpm typecheck && pnpm lint && pnpm test
 Pode correr em paralelo à 01 (só arquivos novos). Hábitos ampliados estenderá a entrada com agendas e tipos novos.
 
 21/11/2026: lacunas resolvidas por Pedro (rodada 16 de `lacunas.md`, G166–G180 = Q246–Q260). Marcadores `[Lx]` substituídos pelas decisões. Passa a `ready-for-agent`.
+
+## Resultado
+
+22/11/2026 — entregue sem o agrupamento (Q251), que ficou em BLOQUEIO abaixo. Commit `e3312fe` no branch do worktree. Checks: `pnpm typecheck` e `pnpm lint` limpos; `pnpm test` com 366 testes de domínio aprovados e 1 ignorado, que já existia, mais 79 testes de componente aprovados.
+
+Interface pública (`app/src/core/notifications/`):
+
+- `planNotifications(input: PlanInput): DesiredNotification[]` e `NOTIFICATION_BUDGET = {total: 64, habits: 40, tasks: 24}` (`plan.ts`).
+- `diff(desired, scheduled, accountId: string | null): {cancel: string[]; schedule: DesiredNotification[]}` (`reconcile.ts`).
+- Tipos em `types.ts`: `PlanInput` (`profile`, `now`, `habits`, `tasks`, `completions`, `activeStreakHabitIds?`), `PlanHabit` (com `reminderTimes`, que a issue 05 traz ao contrato), `PlanTask` (aceita `ProjectedTask`, subtarefas incluídas para Q258), `DesiredNotification` (união `habit`/`task`: `key`, `at` ISO UTC, `channel`, título e dados do prazo, `quickAction`), `ScheduledNotification` (`notificationId`, `accountId`, item agendado).
+
+Comportamento:
+
+- Chaves: `habit:<id>:<dayKey>:<HH:MM>` e `task:<id>:<instante ISO>`. Conteúdo é dado (nome, prazo), sem texto de UI; o adapter da issue 04/05 monta os textos de `pt-BR.ts` (Q252). Nenhum arquivo existente foi alterado.
+- Reuso: `zonedInstant`/`civilPlus` (`features/tasks/domain/deadline.ts`) e `getDayKey` (`features/gamification/domain/day-key.ts`); salto de DST avança (Q270), hora repetida usa a primeira ocorrência.
+- Sem horizonte: hábitos geram candidatos dia a dia a partir de hoje até esgotar o orçamento (passo 2 de REQ-HAB-008a, ao pé da letra). Consequência explícita: com algum hábito com horário, os hábitos sempre usam a cota inteira, e o empréstimo hábitos→tarefas só ocorre quando nenhum hábito tem horário.
+- Excedente de hábitos hoje é só cortado (como o de tarefas), à espera da decisão do agrupamento.
+- `diff`: compara item completo (não só a chave), cancela duplicatas, entradas de outra conta e tudo com `accountId = null`.
+
+Testes: `app/test/notifications-plan.test.ts` (25) e `app/test/notifications-reconcile.test.ts` (7).
+
+BLOQUEIO: REQ-HAB-008a passo 5 (Q251, agrupamento)
+Ambiguidade: o passo 2 manda agendar "os demais dias até esgotar o orçamento", sem horizonte. Hábito diário com horário gera candidatos sem fim, então o orçamento de hábitos sempre "estoura" e "os excedentes de cada dia" são infinitos. O spec não diz quais dias recebem a agrupada, nem como ela cabe no teto (nunca > 64 obriga a agrupada a ocupar vaga).
+Opções: (a) sem horizonte; só o dia em que a cota de hábitos acaba recebe a agrupada, que ocupa a última vaga de hábito (o lembrete deslocado vira o primeiro excedente); os dias seguintes esperam a próxima reconciliação, como as tarefas. (b) horizonte fixo de N dias (ex.: 7); cada dia do horizonte com excedente recebe uma agrupada, com a vaga reservada antes dos individuais; o empréstimo hábitos→tarefas passa a ocorrer quando o horizonte tem menos de 40 lembretes.
+Recomendo: (a), porque segue o passo 2 ao pé da letra, nunca passa de 64, não exige constante nova e trata o excedente como o das tarefas (Q251), já que a reconciliação roda a cada abertura e volta do background.
