@@ -61,3 +61,12 @@ test('account partition (Q256): another account\'s items are canceled; logout ca
   assert.deepEqual(diff([item],stored,'A'),{cancel:[stored[0]!.notificationId],schedule:[]});
   assert.deepEqual(diff([],stored,null),{cancel:stored.map(entry=>entry.notificationId),schedule:[]});
 });
+
+test('grouped habit notification (Q275): stable key, idempotent, replaced when its count changes',()=>{
+  const group=(count:number):DesiredNotification=>({kind:'habitGroup',key:'habit-group:2026-11-23',at:'2026-11-23T11:00:00.000Z',channel:'habits',dayKey:'2026-11-23',count,quickAction:false});
+  const next=apply('A',[],diff([group(26)],[],'A'));
+  assert.deepEqual(diff([group(26)],next,'A'),{cancel:[],schedule:[]});
+  const changed=diff([group(25)],next,'A');
+  assert.deepEqual(changed,{cancel:[next[0]!.notificationId],schedule:[group(25)]});
+  assert.deepEqual(diff([group(25)],apply('A',next,changed),'A'),{cancel:[],schedule:[]});
+});

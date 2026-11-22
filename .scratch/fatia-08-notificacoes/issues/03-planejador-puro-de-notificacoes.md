@@ -47,25 +47,23 @@ Pode correr em paralelo à 01 (só arquivos novos). Hábitos ampliados estender�
 
 ## Resultado
 
-22/11/2026 — entregue sem o agrupamento (Q251), que ficou em BLOQUEIO abaixo. Commit `e3312fe` no branch do worktree. Checks: `pnpm typecheck` e `pnpm lint` limpos; `pnpm test` com 366 testes de domínio aprovados e 1 ignorado, que já existia, mais 79 testes de componente aprovados.
+22/11/2026 — entregue completo. Commits `e3312fe` (planejador e reconciliação) e o commit de Q275 (horizonte e agrupamento), no branch do worktree. O BLOQUEIO do agrupamento foi resolvido por Pedro em Q275 (G195), opção (b) com horizonte de 7 dias.
 
 Interface pública (`app/src/core/notifications/`):
 
-- `planNotifications(input: PlanInput): DesiredNotification[]` e `NOTIFICATION_BUDGET = {total: 64, habits: 40, tasks: 24}` (`plan.ts`).
+- `planNotifications(input: PlanInput): DesiredNotification[]`, `NOTIFICATION_BUDGET = {total: 64, habits: 40, tasks: 24}` e `HABIT_HORIZON_DAYS = 7` (`plan.ts`).
 - `diff(desired, scheduled, accountId: string | null): {cancel: string[]; schedule: DesiredNotification[]}` (`reconcile.ts`).
-- Tipos em `types.ts`: `PlanInput` (`profile`, `now`, `habits`, `tasks`, `completions`, `activeStreakHabitIds?`), `PlanHabit` (com `reminderTimes`, que a issue 05 traz ao contrato), `PlanTask` (aceita `ProjectedTask`, subtarefas incluídas para Q258), `DesiredNotification` (união `habit`/`task`: `key`, `at` ISO UTC, `channel`, título e dados do prazo, `quickAction`), `ScheduledNotification` (`notificationId`, `accountId`, item agendado).
+- Tipos em `types.ts`: `PlanInput` (`profile`, `now`, `habits`, `tasks`, `completions`, `activeStreakHabitIds?`), `PlanHabit` (com `reminderTimes`, que a issue 05 traz ao contrato), `PlanTask` (aceita `ProjectedTask`, subtarefas incluídas para Q258), `DesiredNotification` (união `habit`/`habitGroup`/`task`: `key`, `at` ISO UTC, `channel`, dados do conteúdo, `quickAction`), `ScheduledNotification` (`notificationId`, `accountId`, item agendado).
 
 Comportamento:
 
-- Chaves: `habit:<id>:<dayKey>:<HH:MM>` e `task:<id>:<instante ISO>`. Conteúdo é dado (nome, prazo), sem texto de UI; o adapter da issue 04/05 monta os textos de `pt-BR.ts` (Q252). Nenhum arquivo existente foi alterado.
+- Chaves: `habit:<id>:<dayKey>:<HH:MM>`, `habit-group:<dayKey>` e `task:<id>:<instante ISO>`. Conteúdo é dado (nome, prazo, `count` da agrupada), sem texto de UI; o adapter das issues 04/05 monta os textos de `pt-BR.ts` (Q252). Nenhum arquivo de código existente foi alterado.
 - Reuso: `zonedInstant`/`civilPlus` (`features/tasks/domain/deadline.ts`) e `getDayKey` (`features/gamification/domain/day-key.ts`); salto de DST avança (Q270), hora repetida usa a primeira ocorrência.
-- Sem horizonte: hábitos geram candidatos dia a dia a partir de hoje até esgotar o orçamento (passo 2 de REQ-HAB-008a, ao pé da letra). Consequência explícita: com algum hábito com horário, os hábitos sempre usam a cota inteira, e o empréstimo hábitos→tarefas só ocorre quando nenhum hábito tem horário.
-- Excedente de hábitos hoje é só cortado (como o de tarefas), à espera da decisão do agrupamento.
-- `diff`: compara item completo (não só a chave), cancela duplicatas, entradas de outra conta e tudo com `accountId = null`.
+- Horizonte (Q275): hábitos só nos 7 dias lógicos de hoje + 6 (fuso e `day_start_hour` do perfil). Tarefas sem horizonte.
+- Orçamento: vagas de hábito = 40 + sobra de tarefas (24 − tarefas candidatas, se positiva); vagas de tarefa = 24 + sobra de hábito (40 − hábitos usados, contando agrupadas). Total nunca passa de 64.
+- Agrupamento (Q251/Q275): se o horizonte tem mais lembretes que vagas, os dias são preenchidos em ordem; cada dia posterior com lembretes reserva uma vaga; o dia que não cabe fica com `disponível − 1` individuais e uma agrupada no instante do primeiro excedente (menor instante entre os excedentes), sem ação rápida. Tarefas excedentes são só cortadas.
+- `diff`: compara item completo (não só a chave), cancela duplicatas, entradas de outra conta e tudo com `accountId = null`; agrupada com `count` alterado é substituída.
 
-Testes: `app/test/notifications-plan.test.ts` (25) e `app/test/notifications-reconcile.test.ts` (7).
+Leitura a confirmar: Q275 diz "passam de 40 … dentro das 40". Mantive o empréstimo tarefas→hábitos de Q110: sem tarefas, os hábitos podem usar até 64 vagas (individuais + agrupadas). Com 24 ou mais tarefas candidatas, o limite é exatamente 40.
 
-BLOQUEIO: REQ-HAB-008a passo 5 (Q251, agrupamento)
-Ambiguidade: o passo 2 manda agendar "os demais dias até esgotar o orçamento", sem horizonte. Hábito diário com horário gera candidatos sem fim, então o orçamento de hábitos sempre "estoura" e "os excedentes de cada dia" são infinitos. O spec não diz quais dias recebem a agrupada, nem como ela cabe no teto (nunca > 64 obriga a agrupada a ocupar vaga).
-Opções: (a) sem horizonte; só o dia em que a cota de hábitos acaba recebe a agrupada, que ocupa a última vaga de hábito (o lembrete deslocado vira o primeiro excedente); os dias seguintes esperam a próxima reconciliação, como as tarefas. (b) horizonte fixo de N dias (ex.: 7); cada dia do horizonte com excedente recebe uma agrupada, com a vaga reservada antes dos individuais; o empréstimo hábitos→tarefas passa a ocorrer quando o horizonte tem menos de 40 lembretes.
-Recomendo: (a), porque segue o passo 2 ao pé da letra, nunca passa de 64, não exige constante nova e trata o excedente como o das tarefas (Q251), já que a reconciliação roda a cada abertura e volta do background.
+Testes: `app/test/notifications-plan.test.ts` (29) e `app/test/notifications-reconcile.test.ts` (8).

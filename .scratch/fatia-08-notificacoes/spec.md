@@ -74,7 +74,7 @@ Pedro recebe no Android, sem servidor, o lembrete local de cada tarefa com prazo
 ### 6.1 App — módulo profundo de agendamento
 
 - `app/src/core/notifications/` (pasta prevista em CLAUDE §3):
-  - `plan.ts` **puro**: `planNotifications({habits, tasks, doneToday, streaks?, profile, now}) → DesiredNotification[]`. Aplica dias devidos, cumprido, só futuros, orçamento 40/24 com empréstimo, proximidade (hoje e amanhã primeiro), prioridades (Q249: horário e `sort_order` entre hábitos até a fatia 4), agrupamento (Q251). Cada item tem chave estável (`habit:<id>:<dayKey>:<HH:MM>`, `task:<id>:<instante>`, `group:<dayKey>:…`), instante, canal, conteúdo e ações.
+  - `plan.ts` **puro**: `planNotifications({habits, tasks, doneToday, streaks?, profile, now}) → DesiredNotification[]`. Aplica horizonte de 7 dias lógicos para hábitos (Q275), dias devidos, cumprido, só futuros, orçamento 40/24 com empréstimo, proximidade (hoje e amanhã primeiro), prioridades (Q249: horário e `sort_order` entre hábitos até a fatia 4), agrupamento (Q251). Cada item tem chave estável (`habit:<id>:<dayKey>:<HH:MM>`, `task:<id>:<instante>`, `habit-group:<dayKey>`), instante, canal, conteúdo e ações.
   - `reconcile.ts` **puro**: `diff(desired, scheduledMap) → {cancel[], schedule[]}`; idempotente, nunca duplica.
   - `expo-scheduler.ts`: adapter fino sobre `expo-notifications` (canais, agendar/cancelar, permissão, listener de resposta) — a única peça com I/O do sistema.
   - `response.ts`: traduz a resposta (toque/ação) em comando de domínio pela mesma API do repositório usada pela UI (`account-store`), ou em navegação.
@@ -149,6 +149,7 @@ As 14 lacunas foram aprovadas por Pedro em 21/11/2026, todas com a recomendaçã
 | L4 — "ofensiva ativa" sem motor | Q249 | Desempate por horário e `sort_order` até a fatia 4; ofensiva depois como entrada opcional do planejador |
 | L5 — fuso dos horários de hábito | Q250 | Fuso do perfil |
 | L6 — agrupamento | Q251 | Hábitos excedentes viram uma agrupada por dia, no horário do primeiro excedente; tarefas nunca agrupadas |
+| BLOQUEIO da issue 03 — horizonte e vaga da agrupada | Q275 (22/11/2026) | Horizonte de 7 dias lógicos (hoje + 6) para hábitos, constante única; cada dia do horizonte com excesso ganha uma agrupada no horário do primeiro excedente, com vaga reservada antes dos individuais; vagas de hábito não usadas vão para tarefas; tarefas sem horizonte e nunca agrupadas; total ≤ 64 |
 | L7 — conteúdo e tela bloqueada | Q252 | Título = nome; corpo curto (hábito) ou prazo (tarefa); visível na tela bloqueada; textos redigidos pelo agente e aprovados por Pedro |
 | L8 — canais Android | Q253 | Dois canais: "Hábitos" e "Tarefas" |
 | L9 — destino do toque | Q254 | Hábito binário → Briefing; tarefa → edição |

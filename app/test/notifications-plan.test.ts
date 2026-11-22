@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {NOTIFICATION_BUDGET,planNotifications} from '../src/core/notifications/plan.ts';
+import {HABIT_HORIZON_DAYS,NOTIFICATION_BUDGET,planNotifications} from '../src/core/notifications/plan.ts';
 import type {DesiredNotification,PlanHabit,PlanInput,PlanTask} from '../src/core/notifications/types.ts';
 // REQ-HAB-008/008a, REQ-TAR-006/010 (spec fatia 8 §4, Q110, Q249, Q250, Q258, Q260): pure planner of local notifications.
 
@@ -10,7 +10,12 @@ const task=(taskId:string,extra:Partial<PlanTask>={}):PlanTask=>({taskId,title:'
 const input=(extra:Partial<PlanInput>):PlanInput=>({profile:SP,now:new Date('2026-11-22T10:00:00Z'),habits:[],tasks:[],completions:[],...extra});
 /** `count` tasks with distinct future instants, one hour apart from 2026-11-23T12:00Z. */
 const timedTasks=(count:number,prefix='t')=>Array.from({length:count},(_,index)=>task(prefix+String(index).padStart(3,'0'),{dueAt:new Date(Date.parse('2026-11-23T12:00:00Z')+index*3_600_000).toISOString()}));
-const kinds=(plan:DesiredNotification[])=>({habits:plan.filter(item=>item.kind==='habit').length,tasks:plan.filter(item=>item.kind==='task').length});
+/** Habit slots count individual reminders and grouped ones (Q275). */
+const kinds=(plan:DesiredNotification[])=>({habits:plan.filter(item=>item.kind!=='task').length,tasks:plan.filter(item=>item.kind==='task').length});
+const groups=(plan:DesiredNotification[])=>plan.flatMap(item=>item.kind==='habitGroup'?[item]:[]);
+const individualsOn=(plan:DesiredNotification[],dayKey:string)=>plan.flatMap(item=>item.kind==='habit'&&item.dayKey===dayKey?[item.habitId]:[]);
+/** 10 habits × 3 times = 30 reminders a day, 210 in the 7-day horizon (all future at 07:00 local). */
+const heavy=Array.from({length:10},(_,index)=>habit('h'+index,['08:00','12:00','21:00'],{sortOrder:index}));
 const keys=(plan:DesiredNotification[])=>plan.map(item=>item.key);
 
 // ---- Budget (REQ-HAB-008a step 1, Q110): 64 = 40 + 24, each quota lends its unused share to the other.
@@ -31,62 +36,95 @@ test('the 64 kept tasks are the nearest ones',()=>{
   assert.deepEqual(keys(plan).map(key=>key.split(':')[1]),timedTasks(64).map(item=>item.taskId));
 });
 
-test('habits alone use the task quota: one daily reminder fills 64 consecutive days',()=>{
+test('habit horizon (Q275): one daily reminder is planned only for 7 logical days, today + 6',()=>{
   const plan=planNotifications(input({habits:[habit('a',['20:00'])]}));
-  assert.deepEqual(kinds(plan),{habits:64,tasks:0});
-  assert.equal(plan[0]!.key,'habit:a:2026-11-22:20:00');
-  assert.equal(plan[63]!.key,'habit:a:2027-01-24:20:00');
+  assert.deepEqual(keys(plan),['22','23','24','25','26','27','28'].map(day=>`habit:a:2026-11-${day}:20:00`));
+  assert.equal(HABIT_HORIZON_DAYS,7);
+});
+
+test('horizon follows the logical day: with day_start_hour 4 the 02:00 after the last day is out',()=>{
+  const plan=planNotifications(input({profile:{timezone:'America/Sao_Paulo',dayStartHour:4},habits:[habit('a',['02:00'])]}));
+  assert.deepEqual(plan.map(item=>item.kind==='habit'?item.dayKey:''),['2026-11-22','2026-11-23','2026-11-24','2026-11-25','2026-11-26','2026-11-27','2026-11-28']);
 });
 
 test('tasks lend their unused quota to habits',()=>{
-  const plan=planNotifications(input({habits:[habit('a',['20:00'])],tasks:timedTasks(10)}));
+  const plan=planNotifications(input({habits:heavy,tasks:timedTasks(10)}));
   assert.deepEqual(kinds(plan),{habits:54,tasks:10});
 });
 
-test('habits lend their unused quota to tasks; with habit reminders tasks keep 24',()=>{
+test('habits lend their unused quota to tasks; a full habit horizon keeps tasks at 24',()=>{
   assert.deepEqual(kinds(planNotifications(input({habits:[habit('silent',[])],tasks:timedTasks(30)}))),{habits:0,tasks:30});
-  const plan=planNotifications(input({habits:[habit('a',['20:00'])],tasks:timedTasks(30)}));
+  assert.deepEqual(kinds(planNotifications(input({habits:[habit('a',['20:00'])],tasks:timedTasks(60)}))),{habits:7,tasks:57});
+  const plan=planNotifications(input({habits:heavy,tasks:timedTasks(30)}));
   assert.deepEqual(kinds(plan),{habits:40,tasks:24});
   assert.deepEqual(plan.filter(item=>item.kind==='task').map(item=>item.key.split(':')[1]),timedTasks(24).map(item=>item.taskId));
 });
 
 test('never more than 64 with many habits and tasks',()=>{
-  const habits=Array.from({length:10},(_,index)=>habit('h'+index,['07:00','12:00','21:00'],{sortOrder:index}));
-  const plan=planNotifications(input({habits,tasks:timedTasks(100)}));
-  assert.deepEqual(kinds(plan),{habits:40,tasks:24});
-  assert.equal(new Set(keys(plan)).size,64);
+  for(const count of [0,10,24,100]) {
+    const plan=planNotifications(input({habits:heavy,tasks:timedTasks(count)}));
+    assert.ok(plan.length<=64,`${count} tasks`);
+    assert.equal(new Set(keys(plan)).size,plan.length);
+  }
+  assert.deepEqual(kinds(planNotifications(input({habits:heavy,tasks:timedTasks(100)}))),{habits:40,tasks:24});
+  assert.deepEqual(kinds(planNotifications(input({habits:heavy}))),{habits:64,tasks:0});
 });
 
-// ---- Priority (REQ-HAB-008a steps 2–3, Q249; REQ-TAR-010).
+// ---- Grouping (Q251, Q275): a group slot per day with excess is reserved before the individual reminders.
+
+test('210 candidates in 7 days: today individual, then the excess of each day grouped, 40 habit slots',()=>{
+  const plan=planNotifications(input({habits:heavy,tasks:timedTasks(24)}));
+  assert.deepEqual(kinds(plan),{habits:40,tasks:24});
+  // Reserve 6 group slots for the next days: today keeps its 30; tomorrow 5 − 1 = 4 individuals + 1 group; then groups only.
+  assert.equal(individualsOn(plan,'2026-11-22').length,30);
+  assert.deepEqual(individualsOn(plan,'2026-11-23'),['h0','h1','h2','h3']);
+  assert.deepEqual(groups(plan).map(group=>[group.key,group.at,group.count]),[
+    ['habit-group:2026-11-23','2026-11-23T11:00:00.000Z',26],
+    ...['24','25','26','27','28'].map(day=>[`habit-group:2026-11-${day}`,`2026-11-${day}T11:00:00.000Z`,30])]);
+});
+
+test('group carries no quick action, habits channel and its logical day',()=>{
+  const [group]=groups(planNotifications(input({habits:heavy,tasks:timedTasks(24)})));
+  assert.deepEqual(group,{kind:'habitGroup',key:'habit-group:2026-11-23',at:'2026-11-23T11:00:00.000Z',channel:'habits',dayKey:'2026-11-23',count:26,quickAction:false});
+});
 
 test('habits: today and tomorrow before later days; same day by time, then sort_order',()=>{
-  // 24 tasks take their quota; 21 habits at 09:00 → today (now 07:00 local) 21, tomorrow 19 of 21 by sort_order.
+  // 21 habits at 09:00, 24 tasks: today 21 (34 available after reserving 6 groups); tomorrow 13 + group; then groups.
   const habits=Array.from({length:21},(_,index)=>habit('h'+String(index).padStart(2,'0'),['09:00'],{sortOrder:20-index}));
   const plan=planNotifications(input({habits,tasks:timedTasks(24)}));
-  const days=plan.filter(item=>item.kind==='habit').map(item=>item.key.split(':')[2]);
-  assert.equal(days.filter(day=>day==='2026-11-22').length,21);
-  assert.equal(days.filter(day=>day==='2026-11-23').length,19);
-  const tomorrow=plan.filter(item=>item.kind==='habit'&&item.dayKey==='2026-11-23').map(item=>item.kind==='habit'?item.habitId:'');
-  assert.ok(!tomorrow.includes('h00')&&!tomorrow.includes('h01'),'highest sort_order left out');
+  assert.equal(individualsOn(plan,'2026-11-22').length,21);
+  const tomorrow=individualsOn(plan,'2026-11-23');
+  assert.equal(tomorrow.length,13);
+  assert.ok(['h20','h08'].every(id=>tomorrow.includes(id))&&!tomorrow.includes('h07'),'lowest sort_order kept');
+  assert.deepEqual(groups(plan).map(group=>group.count),[8,21,21,21,21,21]);
 });
 
-test('habits: an earlier time wins over a lower sort_order on the cut day',()=>{
-  // Now 23:30 local: nothing left today. Tomorrow 38 fillers + x + y + z = 41 candidates for 40 slots.
-  const fillers=Array.from({length:38},(_,index)=>habit('f'+String(index).padStart(2,'0'),['06:00'],{sortOrder:index}));
-  const habits=[...fillers,habit('y',['08:00'],{sortOrder:0}),habit('x',['07:30'],{sortOrder:99}),habit('z',['23:00'],{sortOrder:-1})];
-  const plan=planNotifications(input({now:new Date('2026-11-23T02:30:00Z'),habits,tasks:timedTasks(24)}));
-  const ids=plan.flatMap(item=>item.kind==='habit'?[item.habitId]:[]);
-  assert.equal(ids.length,40);
-  assert.ok(ids.includes('x')&&ids.includes('y')&&!ids.includes('z'),'latest time is the excess');
+test('habits: an earlier time wins over a lower sort_order; the group fires at the first excess',()=>{
+  // Only the last horizon day has candidates: 38 fillers + x + y + z = 41 for 40 slots → 39 individuals + group of 2.
+  const start={startDayKey:'2026-11-28'};
+  const fillers=Array.from({length:38},(_,index)=>habit('f'+String(index).padStart(2,'0'),['06:00'],{sortOrder:index,...start}));
+  const habits=[...fillers,habit('y',['08:00'],{sortOrder:0,...start}),habit('x',['07:30'],{sortOrder:99,...start}),habit('z',['23:00'],{sortOrder:-1,...start})];
+  const plan=planNotifications(input({habits,tasks:timedTasks(24)}));
+  const ids=individualsOn(plan,'2026-11-28');
+  assert.equal(ids.length,39);
+  assert.ok(ids.includes('x')&&!ids.includes('y')&&!ids.includes('z'));
+  assert.deepEqual(groups(plan).map(group=>[group.at,group.count]),[['2026-11-28T11:00:00.000Z',2]]);
 });
 
 test('habits: an active streak (optional input) wins on the cut day',()=>{
-  const fillers=Array.from({length:39},(_,index)=>habit('f'+String(index).padStart(2,'0'),['08:00'],{sortOrder:index}));
-  const base={now:new Date('2026-11-23T02:30:00Z'),habits:[...fillers,habit('late',['22:00'],{sortOrder:50}),habit('early',['07:00'],{sortOrder:51})],tasks:timedTasks(24)};
-  const plain=planNotifications(input(base)).flatMap(item=>item.kind==='habit'?[item.habitId]:[]);
+  const start={startDayKey:'2026-11-28'};
+  const fillers=Array.from({length:39},(_,index)=>habit('f'+String(index).padStart(2,'0'),['08:00'],{sortOrder:index,...start}));
+  const base={habits:[...fillers,habit('late',['22:00'],{sortOrder:50,...start}),habit('early',['07:00'],{sortOrder:51,...start})],tasks:timedTasks(24)};
+  const plain=individualsOn(planNotifications(input(base)),'2026-11-28');
   assert.ok(plain.includes('early')&&!plain.includes('late'));
-  const streak=planNotifications(input({...base,activeStreakHabitIds:new Set(['late'])})).flatMap(item=>item.kind==='habit'?[item.habitId]:[]);
+  const streak=individualsOn(planNotifications(input({...base,activeStreakHabitIds:new Set(['late'])})),'2026-11-28');
   assert.ok(streak.includes('late')&&streak.includes('early')&&!streak.includes('f38'),'streak first, then time and sort_order');
+});
+
+test('tasks are never grouped: excess tasks are only cut',()=>{
+  const plan=planNotifications(input({habits:heavy,tasks:timedTasks(100)}));
+  assert.ok(plan.every(item=>item.kind!=='habitGroup'||item.channel==='habits'));
+  assert.equal(plan.filter(item=>item.channel==='tasks').length,24);
 });
 
 test('tasks: nearest deadline first, tie broken by priority',()=>{

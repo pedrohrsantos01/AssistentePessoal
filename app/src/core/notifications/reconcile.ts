@@ -5,8 +5,9 @@ import type {DesiredNotification,ReconcileOperations,ScheduledNotification} from
 
 /** Every field of the item in a fixed order, so a stored copy compares equal whatever its key order. */
 function fingerprint(item:DesiredNotification):string {
-  const common=[item.kind,item.key,item.at,item.channel,item.title,item.quickAction];
-  return JSON.stringify(item.kind==='habit'?[...common,item.habitId,item.dayKey]:[...common,item.taskId,item.dueDate,item.dueAt]);
+  const common=[item.kind,item.key,item.at,item.channel,item.quickAction];
+  if(item.kind==='habitGroup') return JSON.stringify([...common,item.dayKey,item.count]);
+  return JSON.stringify(item.kind==='habit'?[...common,item.title,item.habitId,item.dayKey]:[...common,item.title,item.taskId,item.dueDate,item.dueAt]);
 }
 
 export function diff(desired:readonly DesiredNotification[],scheduled:readonly ScheduledNotification[],accountId:string|null):ReconcileOperations {
