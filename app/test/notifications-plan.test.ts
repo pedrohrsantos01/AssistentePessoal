@@ -47,9 +47,9 @@ test('horizon follows the logical day: with day_start_hour 4 the 02:00 after the
   assert.deepEqual(plan.map(item=>item.kind==='habit'?item.dayKey:''),['2026-11-22','2026-11-23','2026-11-24','2026-11-25','2026-11-26','2026-11-27','2026-11-28']);
 });
 
-test('tasks lend their unused quota to habits',()=>{
+test('habits never borrow task slots (Q276): fixed cap of 40, groups included',()=>{
   const plan=planNotifications(input({habits:heavy,tasks:timedTasks(10)}));
-  assert.deepEqual(kinds(plan),{habits:54,tasks:10});
+  assert.deepEqual(kinds(plan),{habits:40,tasks:10});
 });
 
 test('habits lend their unused quota to tasks; a full habit horizon keeps tasks at 24',()=>{
@@ -67,7 +67,7 @@ test('never more than 64 with many habits and tasks',()=>{
     assert.equal(new Set(keys(plan)).size,plan.length);
   }
   assert.deepEqual(kinds(planNotifications(input({habits:heavy,tasks:timedTasks(100)}))),{habits:40,tasks:24});
-  assert.deepEqual(kinds(planNotifications(input({habits:heavy}))),{habits:64,tasks:0});
+  assert.deepEqual(kinds(planNotifications(input({habits:heavy}))),{habits:40,tasks:0});
 });
 
 // ---- Grouping (Q251, Q275): a group slot per day with excess is reserved before the individual reminders.

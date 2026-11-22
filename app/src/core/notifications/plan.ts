@@ -4,7 +4,8 @@ import {civilPlus,zonedInstant} from '../../features/tasks/domain/deadline.ts';
 import type {DesiredNotification,PlanInput,PlanTask} from './types.ts';
 // Local notification planner (REQ-HAB-008/008a, REQ-TAR-006/010; spec fatia 8 §4 and §6.1). Pure: projection in,
 // the notifications that should be pending out, ordered by instant.
-// - Budget (Q110): 64 = 40 habits + 24 tasks; a quota lends what it does not use to the other.
+// - Budget (Q110, Q276): 64 = 40 habits + 24 tasks. Habits never exceed 40 (groups included); tasks take the habit slots
+//   left unused.
 // - Habits (Q249/Q250/Q112/Q275): each reminder time on each due logical day of the horizon (today + 6), in the profile
 //   timezone; a day already fulfilled is skipped. Within a day: active streak (optional), time, sort_order.
 // - Grouping (Q251/Q275): when the horizon has more habit reminders than habit slots, each day with excess gets one
@@ -83,8 +84,7 @@ function fitHabits(candidates:HabitCandidate[],room:number):Candidate[] {
 
 export function planNotifications(input:PlanInput):DesiredNotification[] {
   const tasks=taskCandidates(input);
-  const habitRoom=NOTIFICATION_BUDGET.habits+Math.max(0,NOTIFICATION_BUDGET.tasks-tasks.length);
-  const habits=fitHabits(habitCandidates(input),habitRoom);
+  const habits=fitHabits(habitCandidates(input),NOTIFICATION_BUDGET.habits);
   const taskRoom=NOTIFICATION_BUDGET.tasks+Math.max(0,NOTIFICATION_BUDGET.habits-habits.length);
   return [...habits,...tasks.slice(0,taskRoom)]
     .sort((a,b)=>a.at-b.at||a.notification.key.localeCompare(b.notification.key)).map(candidate=>candidate.notification);

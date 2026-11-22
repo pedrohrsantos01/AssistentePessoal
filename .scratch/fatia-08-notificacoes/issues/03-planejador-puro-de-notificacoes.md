@@ -47,7 +47,7 @@ Pode correr em paralelo à 01 (só arquivos novos). Hábitos ampliados estender�
 
 ## Resultado
 
-22/11/2026 — entregue completo. Commits `e3312fe` (planejador e reconciliação) e o commit de Q275 (horizonte e agrupamento), no branch do worktree. O BLOQUEIO do agrupamento foi resolvido por Pedro em Q275 (G195), opção (b) com horizonte de 7 dias.
+22/11/2026 — entregue completo. Commits `e3312fe` (planejador e reconciliação) `5488b07` (Q275, horizonte e agrupamento) e o commit de Q276 (teto fixo de 40 para hábitos), no branch do worktree. O BLOQUEIO do agrupamento foi resolvido por Pedro em Q275 (G195), opção (b) com horizonte de 7 dias.
 
 Interface pública (`app/src/core/notifications/`):
 
@@ -60,10 +60,10 @@ Comportamento:
 - Chaves: `habit:<id>:<dayKey>:<HH:MM>`, `habit-group:<dayKey>` e `task:<id>:<instante ISO>`. Conteúdo é dado (nome, prazo, `count` da agrupada), sem texto de UI; o adapter das issues 04/05 monta os textos de `pt-BR.ts` (Q252). Nenhum arquivo de código existente foi alterado.
 - Reuso: `zonedInstant`/`civilPlus` (`features/tasks/domain/deadline.ts`) e `getDayKey` (`features/gamification/domain/day-key.ts`); salto de DST avança (Q270), hora repetida usa a primeira ocorrência.
 - Horizonte (Q275): hábitos só nos 7 dias lógicos de hoje + 6 (fuso e `day_start_hour` do perfil). Tarefas sem horizonte.
-- Orçamento: vagas de hábito = 40 + sobra de tarefas (24 − tarefas candidatas, se positiva); vagas de tarefa = 24 + sobra de hábito (40 − hábitos usados, contando agrupadas). Total nunca passa de 64.
+- Orçamento (Q110 restringida por Q276): vagas de hábito = 40 fixas, contando agrupadas, mesmo sem tarefas; vagas de tarefa = 24 + sobra de hábito (40 − hábitos usados, contando agrupadas). Total nunca passa de 64.
 - Agrupamento (Q251/Q275): se o horizonte tem mais lembretes que vagas, os dias são preenchidos em ordem; cada dia posterior com lembretes reserva uma vaga; o dia que não cabe fica com `disponível − 1` individuais e uma agrupada no instante do primeiro excedente (menor instante entre os excedentes), sem ação rápida. Tarefas excedentes são só cortadas.
 - `diff`: compara item completo (não só a chave), cancela duplicatas, entradas de outra conta e tudo com `accountId = null`; agrupada com `count` alterado é substituída.
 
-Leitura a confirmar: Q275 diz "passam de 40 … dentro das 40". Mantive o empréstimo tarefas→hábitos de Q110: sem tarefas, os hábitos podem usar até 64 vagas (individuais + agrupadas). Com 24 ou mais tarefas candidatas, o limite é exatamente 40.
+Q276 (22/11/2026) fechou a leitura do teto: hábitos nunca passam de 40, mesmo sem tarefas.
 
 Testes: `app/test/notifications-plan.test.ts` (29) e `app/test/notifications-reconcile.test.ts` (8).
