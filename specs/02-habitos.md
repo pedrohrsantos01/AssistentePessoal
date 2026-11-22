@@ -2,7 +2,7 @@
 
 **Prioridade:** P0 (Fase 1). É o módulo que valida a engine de gamificação.
 
-**Decisões de 15/11/2026:** Q109–Q112, Q115–Q117 e Q127–Q137 (G29–G32, G35–G37 e G47–G57 do [inventário de lacunas](../.scratch/fase1-fatias/lacunas.md)) estão incorporadas abaixo. O schema correspondente (`habit_contributions`, `habit_rules`, `archived_at`, novos status) é definido em `specs/00-modelo-de-dados.md`; os tipos de sync, em `specs/06-sincronizacao.md`.
+**Decisões de 15/11/2026:** Q109–Q112, Q115–Q117 e Q127–Q137 (G29–G32, G35–G37 e G47–G57 do [inventário de lacunas](../.scratch/fase1-fatias/lacunas.md)) estão incorporadas abaixo. O schema correspondente (`habit_contributions`, `habit_rules`, `archived_at`, novos status) é definido em `specs/00-modelo-de-dados.md`; os tipos de sync, em `specs/06-sincronizacao.md`. Decisões de 21/11/2026 da fatia 8 (Q246–Q260, rodada 16 do inventário) estão em REQ-HAB-008.
 
 ---
 
@@ -51,7 +51,7 @@ Como usuário, quero criar um hábito com título, tipo, agenda e lembretes, par
 ### REQ-HAB-003 — Card de hábitos no Briefing
 Não existe uma "tela Hoje" separada: os hábitos devidos hoje aparecem como **card dentro do Briefing** (spec/08), que é a home do app. Existe também uma tela de gestão de hábitos (lista completa, arquivados, histórico), mas ela não é a tela de uso diário.
 
-O card mostra os hábitos devidos hoje, o estado de cada um, a ofensiva e o progresso do dia, e é marcável no próprio card. Q136 (15/11/2026): o card registra **só o dia de hoje**; registro retroativo é feito pelo heatmap da tela de detalhe (REQ-HAB-006).
+O card mostra os hábitos devidos hoje, o estado de cada um, a ofensiva e o progresso do dia, e é marcável no próprio card. Q136 (15/11/2026): o card registra **só o dia de hoje**; registro retroativo é feito pelo heatmap da tela de detalhe (REQ-HAB-006). Q261 (21/11/2026): a restrição vale só para o card; a ação rápida da notificação pode registrar o dia lembrado (Q257).
 
 **Critérios de aceite**
 - Marcar um hábito responde visualmente em ≤ 100 ms (otimista), antes de qualquer I/O
@@ -93,7 +93,7 @@ Como usuário, quero marcar que cumpri um hábito ontem, porque esqueci de regis
 
 **Critérios de aceite**
 - Posso registrar em qualquer dia dos últimos **7 dias**; além disso, o dia fica bloqueado
-- Q136 (15/11/2026): o registro retroativo é feito tocando o dia no heatmap da tela de detalhe do hábito (REQ-HAB-009); o card do Briefing só registra hoje
+- Q136 (15/11/2026): o registro retroativo é feito tocando o dia no heatmap da tela de detalhe do hábito (REQ-HAB-009); o card do Briefing só registra hoje. Q261 (21/11/2026): Q136 restringe só o card do Briefing; a ação rápida da notificação (Q257, REQ-HAB-008) é exceção explícita e registra o dia lembrado dentro desta janela de 7 dias
 - Essa janela limita criar um novo retroativo; um registro feito legitimamente offline não expira por ficar mais de sete dias aguardando envio (REQ-SYN-018)
 - Registro retroativo **recalcula a ofensiva** e pode restaurá-la
 - Registro retroativo dá XP normal, mas conta no teto diário do `day_key` **de destino**, não do dia atual (impede farming de XP marcando 7 dias de uma vez)
@@ -134,25 +134,29 @@ Q129 (15/11/2026): regras de agenda e meta ficam em `habit_rules`, versionada (a
 ### REQ-HAB-008 — Lembretes locais
 **Critérios de aceite**
 - Cada horário em `reminder_times` agenda uma notificação local nos dias devidos. Q112 (15/11/2026): até 3 horários por hábito, vazio por padrão, sincronizado por LWW
-- Notificação traz ação rápida "marcar como feito" que registra **sem abrir o app** (`source=notification`), sujeita à spike REQ-HAB-008b
+- Notificação traz ação rápida "marcar como feito" que registra **sem abrir o app** (`source=notification`), sujeita à spike REQ-HAB-008b. Q257 (21/11/2026): a ação marca o **dia lógico lembrado** (vem nos dados da notificação), se ainda dentro da janela retroativa de 7 dias (REQ-HAB-006); fora dela, a ação não registra nada. É exceção ao edge case 2 (§5), que vale para o toque no app. Q259 (21/11/2026): o registro guarda a origem `notification` (spec/00 §13.2)
+- Q248 (21/11/2026): lembretes de hábito entram na fatia 8 só para o hábito binário diário; Hábitos ampliados estende aos demais tipos e agendas. Q250 (21/11/2026): os horários de `reminder_times` são texto `HH:MM` (Q260) no **fuso do perfil**, o mesmo do `day_key`
+- Q254 (21/11/2026): o toque no lembrete individual de hábito binário abre o Briefing. Q252 (21/11/2026): título = nome do hábito, corpo curto, visível na tela bloqueada; textos redigidos pelo agente e aprovados por Pedro. Q253 (21/11/2026): canal Android "Hábitos" (tarefas usam o canal "Tarefas")
+- Q256 (21/11/2026): logout e troca de conta cancelam todas as notificações da conta; resposta a notificação antiga de outra conta é ignorada
+- Q260 (21/11/2026): sem processo em background (spec/07), um cumprimento feito em outro aparelho só cancela o lembrete local quando este app abrir ou sincronizar; até lá o lembrete pode disparar. Só instantes futuros são agendados
 - Q117 (15/11/2026): lembrete de hábito **quantitativo** não tem ação rápida; o toque abre o app direto no registro do valor (sheet de REQ-HAB-005)
 - Hábito já cumprido no dia lógico **não** dispara lembrete (Q112)
 - Ao arquivar, excluir ou mudar horário, as notificações são reagendadas
-- Permissão negada: o app continua funcionando e mostra aviso não-bloqueante uma única vez. Q115 (15/11/2026): "uma vez" é **por instalação** (estado local, não sincronizado); além do aviso, Ajustes mantém um item permanente sobre a permissão. A permissão é pedida ao configurar o primeiro lembrete, não na abertura do app
+- Permissão negada: o app continua funcionando e mostra aviso não-bloqueante uma única vez. Q115 (15/11/2026): "uma vez" é **por instalação** (estado local, não sincronizado); além do aviso, Ajustes mantém um item permanente sobre a permissão. A permissão é pedida ao configurar o primeiro lembrete, não na abertura do app. Q255 (21/11/2026): o aviso aparece inline no formulário logo após a negação, com "Abrir ajustes"; o app não volta a pedir sozinho, só pelo item de Ajustes
 - Q116 (15/11/2026): o silêncio noturno (REQ-GAM-021) vale só para lembretes de gamificação; lembretes de hábito saem no horário configurado pelo usuário
 - **Orçamento de notificações (REQ-HAB-008a).** O iOS permite apenas **64 notificações locais pendentes por app**, somando hábitos e tarefas. Com 10 hábitos e 2 lembretes cada, 7 dias já seriam 140. Q110 (15/11/2026): o teto global de 64 é mantido também no Android (fase atual só Android, Q80). Política obrigatória:
   1. Orçamento global de 64, repartido: **40 para hábitos, 24 para tarefas**, com empréstimo da sobra de uma cota para a outra (Q110)
   2. Agendar por proximidade: todos os lembretes de **hoje e amanhã** primeiro, depois os demais dias até esgotar o orçamento
-  3. Dentro do mesmo dia, hábito com ofensiva ativa tem prioridade sobre hábito sem. Entre tarefas, a prioridade é por proximidade do prazo, com desempate pela prioridade da tarefa (REQ-TAR-010)
+  3. Dentro do mesmo dia, hábito com ofensiva ativa tem prioridade sobre hábito sem. Q249 (21/11/2026): até a fatia de gamificação, o desempate dentro do dia é por horário e `sort_order`; a ofensiva entra depois como entrada opcional do planejador. Entre tarefas, a prioridade é por proximidade do prazo, com desempate pela prioridade da tarefa (REQ-TAR-010)
   4. Reagendar a cada abertura do app e a cada volta do background
-  5. Se o orçamento estourar mesmo assim, **agrupar**: uma notificação "3 hábitos pendentes hoje" em vez de três. Q111 (15/11/2026): a agrupada **não** tem ação rápida; o toque abre o Briefing
-- **[SPIKE OBRIGATÓRIA — REQ-HAB-008b]** A ação rápida "marcar como feito sem abrir o app" depende de executar código em background ao responder uma notificação, o que é limitado no Expo gerenciado. Q109 (15/11/2026, PRD Q6 redefinida para Android): validar no **aparelho Android físico, em build release**, antes de prometer isso na UI. Se não funcionar de forma confiável, o comportamento passa a ser: a ação **abre o app** e aplica o registro na abertura, sem perguntar nada. Quando o iOS voltar ao escopo, a spike é refeita com a rota nativa dele
+  5. Se o orçamento estourar mesmo assim, **agrupar**: uma notificação "3 hábitos pendentes hoje" em vez de três. Q111 (15/11/2026): a agrupada **não** tem ação rápida; o toque abre o Briefing. Q251 (21/11/2026): os lembretes de hábito excedentes de cada dia viram **uma** agrupada por dia, no horário do primeiro excedente; tarefas nunca são agrupadas
+- **[SPIKE OBRIGATÓRIA — REQ-HAB-008b]** A ação rápida "marcar como feito sem abrir o app" depende de executar código em background ao responder uma notificação, o que é limitado no Expo gerenciado. Q109 (15/11/2026, PRD Q6 redefinida para Android): validar no **aparelho Android físico, em build release**, antes de prometer isso na UI. Se não funcionar de forma confiável, o comportamento passa a ser: a ação **abre o app** e aplica o registro na abertura, sem perguntar nada. Quando o iOS voltar ao escopo, a spike é refeita com a rota nativa dele. Q246 (21/11/2026): "confiável" = 40/40 ações registradas sem duplicata em 4 cenários × 10 (segundo plano, removido dos recentes, após reinício, Doze/economia de bateria); qualquer falha leva ao fallback. "Forçar parada" fica fora do protocolo. Q247 (21/11/2026): o atraso do alarme inexato é medido (mediana e p95), sem gate
 
 ### REQ-HAB-009 — Histórico e estatísticas
 Q135 (15/11/2026): vive na **tela de detalhe** do hábito, aberta pela gestão.
 
 **Critérios de aceite**
-- Calendário de 12 meses no estilo heatmap; os últimos 7 dias são tocáveis para registro retroativo (REQ-HAB-006, Q136)
+- Calendário de 12 meses no estilo heatmap; os últimos 7 dias são tocáveis para registro retroativo (REQ-HAB-006, Q136; a ação rápida da notificação é a outra via, Q261)
 - Taxa de cumprimento sobre **dias devidos**, nunca sobre dias corridos
 - Ofensiva atual e recorde
 - Q135: o recorde vem materializado do servidor (`habit_streaks.longest_streak`) via pull; a ofensiva atual é calculada localmente numa janela de 400 dias

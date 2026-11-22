@@ -138,7 +138,7 @@ Q107 (15/11/2026): extensão **aditiva** do contrato de sync, sem `/v2`, no mesm
 - Tipos de pull: `task`, `taskSeries`, `tag`
 - `sync_deleted_ids` aceita `task` e `tag`, além de `habit`
 - Reenviar o mesmo comando não altera o resultado; edição concorrente de campos distintos é preservada (§3, edge case 9); exclusão vence edição (edge case 10)
-- Q206 (15/11/2026): sem protocolo novo. O deploy da fatia sobe `app_compatibility.min_supported_version`, e builds antigos que não conhecem os kinds novos recebem 426 (atualização obrigatória, REQ-SYN-014)
+- Q206 (15/11/2026): sem protocolo novo. O deploy da fatia sobe `app_compatibility.min_supported_version`, e builds antigos que não conhecem os kinds novos recebem 426 (atualização obrigatória, REQ-SYN-014) Q262 (21/11/2026): também sobe quando o deploy acrescenta campos a kinds de sync existentes, para um app antigo não regravar a entidade perdendo os campos novos.
 
 ### REQ-TAR-009 — Busca
 Busca por título, notas e nome de etiqueta (Q268, 21/11/2026), com resultado em ≤ 200 ms sobre 5.000 tarefas (índice local).
@@ -154,7 +154,11 @@ Mesmas regras gerais do REQ-HAB-008 (orçamento global de 64 pendentes, reagenda
 - Q113 (15/11/2026): tarefa com prazo notifica **por padrão** — às 09:00 locais para prazo só com data; no horário do prazo (com a tolerância de REQ-TAR-006, Q114) para prazo com hora. A edição tem o toggle "Lembrete" para desligar
 - Subtarefas não notificam (Q113)
 - Q110 (15/11/2026): o teto global de 64 é mantido; repartido em 40 para hábitos e 24 para tarefas, com empréstimo da sobra de uma cota para a outra. Entre tarefas, agendar por proximidade do prazo, com desempate por prioridade
-- Ação rápida "concluir" pela notificação: conforme a spike REQ-HAB-008b redefinida para Android (Q109); se falhar, a ação abre o app e registra a conclusão na abertura
+- Ação rápida "concluir" pela notificação: conforme a spike REQ-HAB-008b redefinida para Android (Q109); se falhar, a ação abre o app e registra a conclusão na abertura. Q258 (21/11/2026): tarefa com subtarefas abertas **não** tem ação rápida (não contorna o diálogo de Q203); o toque abre a edição
+- Q254 (21/11/2026): o toque no lembrete de tarefa abre a tela de edição. Q252 (21/11/2026): título = nome da tarefa, corpo = prazo, visível na tela bloqueada; textos redigidos pelo agente e aprovados por Pedro. Q253 (21/11/2026): canal Android "Tarefas"
+- Q251 (21/11/2026): lembretes de tarefa nunca são agrupados; o excedente ao orçamento fica para o reagendamento seguinte
+- Q260 (21/11/2026): só instantes futuros são agendados (tarefa já atrasada não renotifica) e só a ocorrência aberta de uma série notifica
+- Q255/Q256 (21/11/2026): aviso de negação inline com "Abrir ajustes", sem novo pedido automático; logout e troca de conta cancelam todas as notificações da conta (spec/02 REQ-HAB-008)
 - O silêncio noturno (REQ-GAM-021) não se aplica a lembretes de tarefa (Q116)
 - Q191 (15/11/2026): como o lembrete de tarefa é ligado por padrão, salvar a primeira tarefa com prazo conta como "configurar o primeiro lembrete" de Q115. Antes do diálogo do sistema, o app mostra um sheet explicativo do valor da notificação. Negar não bloqueia o salvamento da tarefa
 

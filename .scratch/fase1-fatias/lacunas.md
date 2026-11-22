@@ -328,6 +328,28 @@ Numeração: G142–G158 = Q222–Q238.
 
 - G165 (= Q245, 21/11/2026). Série encerrada com "Não repete" que depois sofre split passa a `end_reason = split` (vale o último encerramento); desfazer da anterior é recusado (REQ-TAR-005b).
 
+## Rodada 16 — lacunas do plano de Notificações, respondida por Pedro em 21/11/2026 (todas = recomendação)
+
+Numeração: G166–G180 = Q246–Q260. Lacunas L1–L14 de `.scratch/fatia-08-notificacoes/spec.md`, todas com a recomendação aceita, mais a confirmação de quatro suposições do plano.
+
+- G166 (L1). Spike REQ-HAB-008b aprova só com 40/40 (4 cenários × 10 ações: segundo plano, removido dos recentes, após reinício, Doze/economia de bateria) e sem duplicata; senão vale o fallback Q109. "Forçar parada" fica documentada fora do protocolo.
+- G167 (L2). Atraso do alarme inexato só medido (mediana e p95 por cenário), sem gate; Q114 só é reaberta por Pedro.
+- G168 (L3). Lembrete de hábito entra na fatia 8: `habits.reminder_times` (V10), `reminderTimes` em `habit.create` e `habit.patchMetadata`, campo no formulário; só hábito binário diário. Hábitos ampliados estende para os demais tipos/agendas.
+- G169 (L4). Até a fatia 4, desempate entre hábitos do mesmo dia por horário e `sort_order`; a ofensiva entra depois como entrada opcional do planejador.
+- G170 (L5). Horário de lembrete de hábito no fuso do perfil.
+- G171 (L6). Hábitos excedentes ao orçamento viram uma agrupada por dia, no horário do primeiro excedente; tarefas nunca são agrupadas.
+- G172 (L7). Título = nome do hábito/tarefa; corpo curto (hábito) ou prazo (tarefa); visível na tela bloqueada; textos redigidos pelo agente e aprovados por Pedro.
+- G173 (L8). Dois canais Android: "Hábitos" e "Tarefas".
+- G174 (L9). Toque em lembrete de hábito binário abre o Briefing; em tarefa, a tela de edição.
+- G175 (L10). Aviso de negação inline no formulário, com "Abrir ajustes"; o app não volta a pedir sozinho, só pelo item de Ajustes.
+- G176 (L11). Logout e troca de conta cancelam todas as notificações da conta; ações antigas de outra conta são ignoradas.
+- G177 (L12). Ação rápida marca o dia lógico lembrado, dentro da janela retroativa de 7 dias; fora dela, nada.
+- G178 (L13). Tarefa com subtarefas abertas não tem ação rápida; o toque abre a edição.
+- G179 (L14). `habit_binary_facts.source` (text + check, `manual`/`notification`, default `manual`) e campo opcional `source` em `habit.mark`, por migration nova.
+- G180. Suposições confirmadas: cumprimento em outro aparelho só cancela o lembrete local quando este app abrir (sem background, spec/07); só instantes futuros são agendados; só a ocorrência aberta de série notifica; horário do hábito é texto `HH:MM`.
+- G181 (= Q261, 21/11/2026). Q136 restringe só o card do Briefing; a ação rápida da notificação (Q257) é exceção explícita de registro retroativo, dentro da janela de 7 dias.
+- G182 (= Q262, 21/11/2026). Q206 ampliada: o deploy que acrescenta campos a kinds de sync existentes também sobe `app_compatibility.min_supported_version` (builds antigos recebem 426), para um app antigo não regravar o hábito perdendo `reminderTimes`/`source`.
+
 - G183 (= Q263, 21/11/2026). Resolve o BLOQUEIO Q96/REQ-TAR-001 da issue 09 da fatia 6: o servidor aceita `createdAt`/`completedAt` de tarefa até 5 min à frente do instante de aceite e grava `min(cliente, aceite)`; acima de 5 min continua `day_invalid`. Vale só para tarefas; hábitos não usam a regra de Q96.
 
 - G184 (= Q264, 21/11/2026). Confirma a suposição de Q263: em `task.complete`, a validação do `dayKey` e a data civil da sucessora de série usam o `completedAt` enviado pelo aparelho; os instantes gravados (`completed_at`, âncora do XP, janela de 10 s, `createdAt` da sucessora) usam o valor limitado ao aceite. Divergência de até 5 min entre o dia e o instante gravado é aceita, para não recusar conclusões feitas perto da meia-noite.

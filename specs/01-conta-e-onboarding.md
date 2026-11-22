@@ -77,7 +77,7 @@ Editar nome, fuso, hora de início do dia, horário de silêncio, gerenciar perm
 
 - **Ofensiva (Q125):** ativar/desativar (`users.streaks_enabled`, padrão ligado) e horário do lembrete de ofensiva (`users.streak_reminder_time`, padrão nulo = desligado), ambos sincronizados
 - **Briefing (Q146, Q148):** ordem e ocultação dos cards (`users.briefing_layout`, sincronizado por LWW; card novo entra no fim da parte visível) e briefing matinal (`users.briefing_time`, padrão 07:00; ligado por padrão quando a permissão de notificação já existe; desligável)
-- **Notificações (Q115):** item permanente com o estado da permissão e o caminho para concedê-la; o aviso de permissão negada aparece uma vez por instalação, sem sincronização
+- **Notificações (Q115):** item permanente com o estado da permissão e o caminho para concedê-la; o aviso de permissão negada aparece uma vez por instalação, sem sincronização. Q255 (21/11/2026): o aviso é inline no formulário onde o lembrete foi configurado, com "Abrir ajustes"; o app não volta a pedir a permissão sozinho, só por este item
 - **Assistente (Q157, Q160):** ver uso de IA do dia; revogar o consentimento de IA; chave própria (BYOK) com escolha de provedor (OpenRouter por padrão), chave e modelo, mostrando só os últimos 4 caracteres da chave e o aviso de que a política de treino passa a ser a da conta do usuário (spec/05 REQ-IA-019)
 - **Privacidade (Q166, Q167):** desligar o Sentry (ligado por padrão) e conceder/revogar telemetria de produto (PostHog). Q218 (15/11/2026): a política de privacidade e os termos (`https://ritmo.phsdev.com/privacidade` e `/termos`) abrem no app via `expo-web-browser`, aqui e antes do cadastro (spec/07 §5)
 
