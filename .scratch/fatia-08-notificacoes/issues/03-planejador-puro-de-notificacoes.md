@@ -19,7 +19,7 @@ Todo o comportamento de "o que deve estar agendado" (REQ-HAB-008/008a, REQ-TAR-0
 
 ## Aceite (TDD: testes antes do código)
 
-- Tabela de casos: 0/1/40/41/64/65+ candidatos; empréstimo hábitos→tarefas e tarefas→hábitos; nunca > 64.
+- Tabela de casos: 0/1/40/41/64/65+ candidatos, até 40 hábitos e até 24 tarefas mais a sobra de hábitos, com teto global de 64 (Q276).
 - Hoje e amanhã antes dos demais dias; entre hábitos do mesmo dia, horário e depois `sort_order` (Q249); tarefas por proximidade, empate por prioridade (REQ-TAR-010).
 - Agrupamento (Q251): excedente de hábitos num dia gera uma agrupada no horário do primeiro excedente; tarefas excedentes não geram agrupada.
 - Cumprido no dia lógico não agenda; virada com `day_start_hour = 4` (lembrete 02:00 pertence ao dia lógico anterior).
@@ -47,7 +47,7 @@ Pode correr em paralelo à 01 (só arquivos novos). Hábitos ampliados estender�
 
 ## Resultado
 
-22/11/2026 — entregue completo. Commits `e3312fe` (planejador e reconciliação) `5488b07` (Q275, horizonte e agrupamento) e o commit de Q276 (teto fixo de 40 para hábitos), no branch do worktree. O BLOQUEIO do agrupamento foi resolvido por Pedro em Q275 (G195), opção (b) com horizonte de 7 dias.
+Concluída: sim. Entrega de 22/11/2026 em `e3312fe` (planejador e reconciliação), `5488b07` (Q275, horizonte e agrupamento) e `c12836b` (Q276, teto fixo de 40 para hábitos). Em 25/11 a branch `feat/fatia-08-notificacoes` recebeu a preparação da spike. Os 37 testes do planejador e da reconciliação passaram na branch integrada.
 
 Interface pública (`app/src/core/notifications/`):
 

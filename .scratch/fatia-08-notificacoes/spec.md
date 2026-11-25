@@ -15,7 +15,7 @@ Pedro recebe no Android, sem servidor, o lembrete local de cada tarefa com prazo
 | Requisito | Comportamento a entregar | Decisões | Issue |
 |---|---|---|---|
 | REQ-HAB-008b | Spike da ação "marcar como feito" sem abrir o app, no aparelho físico, em release; resultado decide a rota | Q109 (G29), PRD Q6 | 01, 02 |
-| REQ-HAB-008a | Orçamento 64 = 40 hábitos + 24 tarefas com empréstimo de sobra; hoje e amanhã primeiro; prioridade por ofensiva (hábitos) e por proximidade + prioridade (tarefas); agrupar se estourar | Q110 (G30), Q111 (G31) | 03 |
+| REQ-HAB-008a | Até 40 lembretes de hábito em sete dias lógicos. Tarefas têm 24 vagas e podem usar a sobra de hábitos. Agrupar excedentes de hábitos por dia | Q110, Q111, Q275, Q276 | 03 |
 | REQ-HAB-008 | `reminder_times` até 3, vazio por padrão, LWW; notificação nos dias devidos; não dispara se cumprido; reagenda ao arquivar/excluir/mudar horário; reagenda a cada abertura e volta do background | Q112 (G32) | 03, 05 |
 | REQ-HAB-008 (permissão) | Pedido no primeiro lembrete com sheet explicativo; negar não bloqueia; aviso uma vez por instalação; item permanente em Ajustes | Q115 (G35), Q190 (G110), Q191 (G111) | 04 |
 | REQ-HAB-008 (silêncio) | Lembretes de hábito e tarefa ignoram o silêncio noturno | Q116 (G36) | 03 |
@@ -32,7 +32,7 @@ Pedro recebe no Android, sem servidor, o lembrete local de cada tarefa com prazo
 |---|---|
 | G1 (Q81) | Ordem: Tarefas → **Notificações (8, spike primeiro)** → Gamificação → Hábitos ampliados → … |
 | G29 (Q109) | Spike REQ-HAB-008b no aparelho Android físico, build release. Falhou → a ação abre o app e aplica o registro na abertura, sem perguntar. iOS refaz a spike quando voltar |
-| G30 (Q110) | Teto global 64 também no Android; 40 hábitos / 24 tarefas com empréstimo da sobra; tarefas por proximidade do prazo, desempate por prioridade |
+| G30 (Q110, revisada por Q276) | Teto global 64 também no Android; até 40 hábitos e 24 tarefas mais a sobra de hábitos. Tarefas por proximidade do prazo, com desempate por prioridade |
 | G31 (Q111) | Agrupada ("3 hábitos pendentes hoje") sem ação rápida; toque abre o Briefing |
 | G32 (Q112) | `reminder_times` opcional, até 3, vazio por padrão, LWW; não dispara se cumprido no dia lógico |
 | G33 (Q113) | Tarefa com prazo notifica por padrão: 09:00 (só data) ou no horário; toggle "Lembrete"; subtarefa não notifica |
@@ -103,7 +103,7 @@ Cada migration atualiza spec/00 (§13.2/§13.7) no mesmo commit (CLAUDE §1 regr
 
 ## 8. Estratégia de testes (TDD em cada issue)
 
-- **Domínio puro** (`node --test`): planejador e reconciliação primeiro, por tabela de casos — 0, 1, 40, 41, 64, 65+ candidatos; empréstimo nos dois sentidos; hoje/amanhã antes dos demais; desempate por horário e `sort_order` (Q249) e de prazo/prioridade; agrupamento por dia só de hábitos (Q251); cumprido no dia lógico; virada às 04:00; DST; mudança de fuso (prazo só data mantém 09:00 da data civil, prazo com hora mantém o instante); split da série sem órfão (edge 11); diff idempotente.
+- **Domínio puro** (`node --test`): planejador e reconciliação primeiro, por tabela de casos — 0, 1, 40, 41, 64, 65+ candidatos; tarefas usam a sobra de hábitos e hábitos mantêm o teto de 40 (Q276); horizonte de sete dias lógicos para hábitos (Q275); desempate por horário e `sort_order` (Q249) e de prazo/prioridade; agrupamento por dia só de hábitos (Q251); cumprido no dia lógico; virada às 04:00; DST; mudança de fuso (prazo só data mantém 09:00 da data civil, prazo com hora mantém o instante); split da série sem órfão (edge 11); diff idempotente.
 - **Store/integração**: mapa reconstruível após perda; logout/troca de conta (Q256); ação rápida grava intenção + projeção na mesma transação e sincroniza contra a API real sem duplicar XP; ação repetida/obsoleta é no-op.
 - **Componentes** (Testing Library, adapter de notificações falso): toggle "Lembrete", horários do hábito (até 3, `HH:MM` inválido), sheet antes do diálogo, negação não bloqueia salvar, aviso uma vez por instalação, item de Ajustes, `accessibilityLabel`.
 - **API** (Testcontainers): `reminderTimes` LWW, limite 3, formato, replay; **teste de vazamento** — B não lê nem altera `reminderTimes` de A (CLAUDE §5).
@@ -114,7 +114,7 @@ Cada migration atualiza spec/00 (§13.2/§13.7) no mesmo commit (CLAUDE §1 regr
 - [ ] Spike REQ-HAB-008b com relatório e rota escolhida por evidência (Q246 40/40; Q247 atraso medido)
 - [ ] Lembrete de tarefa: 09:00 do perfil (só data), instante (com hora), toggle desliga, subtarefa nunca, concluir/excluir cancela, split sem órfão, mudança de fuso reagenda
 - [ ] Lembrete de hábito: até 3 horários sincronizados; cumprido não dispara; excluir/mudar horário reagenda
-- [ ] Nunca mais de 64 agendados do app; 40/24 com empréstimo; agrupamento quando estoura
+- [ ] Até 64 agendamentos do app, com teto de 40 para hábitos e 24 mais a sobra de hábitos para tarefas. Agrupar excedentes de hábitos por dia (Q275/Q276).
 - [ ] Permissão só no primeiro lembrete, sheet antes do diálogo, negar não bloqueia, aviso uma vez por instalação, item em Ajustes
 - [ ] Ação pela notificação registra pela camada local (sem abrir o app ou abrindo, conforme a spike), sem duplicar XP
 - [ ] Funciona offline e sincroniza ao voltar; teste de vazamento da coluna nova

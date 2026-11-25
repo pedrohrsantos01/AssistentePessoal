@@ -21,8 +21,30 @@ if(-not $Apk) {$Apk=Join-Path $root 'app/android/app/build/outputs/apk/release/a
 $evidence=[IO.Path]::GetFullPath((Join-Path $root $EvidenceDirectory))
 New-Item -ItemType Directory -Force -Path $evidence | Out-Null
 function Adb([string[]]$Arguments) {$output=& $adb -s $Serial @Arguments;if($LASTEXITCODE -ne 0) {throw ('adb falhou: '+($Arguments -join ' '))};return $output}
-function SpikeLines() {Adb @('logcat','-d','-s','ReactNativeJS:I') | Where-Object {$_ -match 'RITMO_SPIKE:'} | ForEach-Object {($_ -split 'RITMO_SPIKE:',2)[1] | ConvertFrom-Json}}
+function SpikeLog() {
+ Adb @('logcat','-d','-v','epoch','-s','ReactNativeJS:I') | Where-Object {
+  $_ -match '^\s*(\d+)\.\d+\s+.*?RITMO_SPIKE:' -and [long]$Matches[1] -ge $logStart
+ }
+}
+function SpikeLines() {SpikeLog | ForEach-Object {($_ -split 'RITMO_SPIKE:',2)[1] | ConvertFrom-Json}}
 function Unlock() {Adb @('shell','input','keyevent','KEYCODE_WAKEUP') | Out-Null;Adb @('shell','wm','dismiss-keyguard') | Out-Null}
+function SpikeIntent([string]$Uri) {
+ # adb shell joins arguments for the device shell, so the query needs device-side quoting.
+ Adb @('shell','am','start','-W','-a','android.intent.action.VIEW','-d',"'$Uri'",$package) | Out-Null
+}
+function PendingSpikeNotification() {
+ return [bool](Adb @('shell','cmd','notification','list') | Where-Object {($_ -split '\|')[1] -eq $package} | Select-Object -First 1)
+}
+function EnterDoze() {
+ Adb @('shell','input','keyevent','KEYCODE_SLEEP') | Out-Null
+ Adb @('shell','dumpsys','deviceidle','force-idle') | Out-Null
+}
+function RestoreDoze() {
+ Adb @('shell','dumpsys','deviceidle','unforce') | Out-Null
+ Adb @('shell','dumpsys','battery','reset') | Out-Null
+ if($previousLowPower -eq 'null') {Adb @('shell','settings','delete','global','low_power') | Out-Null}
+ else {Adb @('shell','settings','put','global','low_power',$previousLowPower) | Out-Null}
+}
 function WaitBoot() {
  Adb @('wait-for-device') | Out-Null
  $deadline=(Get-Date).AddMinutes(5)
@@ -56,8 +78,9 @@ try {
   Adb @('shell','pm','grant',$package,'android.permission.POST_NOTIFICATIONS') | Out-Null
  }
  $model="$(Adb @('shell','getprop','ro.product.model'))".Trim();$release="$(Adb @('shell','getprop','ro.build.version.release'))".Trim()
- Unlock;Adb @('logcat','-c') | Out-Null
- Adb @('shell','am','start','-W','-a','android.intent.action.VIEW','-d',"ritmo://notification-spike/schedule?scenario=$Scenario&count=$Count&firstSeconds=$FirstSeconds&gapSeconds=$GapSeconds",$package) | Out-Null
+ Unlock
+ $logStart=[long](Adb @('shell','date','+%s'))
+ SpikeIntent "ritmo://notification-spike/schedule?scenario=$Scenario&count=$Count&firstSeconds=$FirstSeconds&gapSeconds=$GapSeconds"
  $deadline=(Get-Date).AddSeconds(60)
  do {Start-Sleep -Seconds 2;$scheduled=SpikeLines | Where-Object {$_.kind -in @('scheduled','failed')} | Select-Object -First 1} while(-not $scheduled -and (Get-Date) -lt $deadline)
  if(-not $scheduled -or $scheduled.kind -ne 'scheduled') {throw ('Agendamento falhou: '+($scheduled | ConvertTo-Json -Compress))}
@@ -74,11 +97,11 @@ try {
   }
   'reboot' {Adb @('reboot') | Out-Null;WaitBoot}
   'doze' {
+   $previousLowPower="$(Adb @('shell','settings','get','global','low_power'))".Trim()
    $dozeTouched=$true
    Adb @('shell','dumpsys','battery','unplug') | Out-Null
    Adb @('shell','settings','put','global','low_power','1') | Out-Null
-   Adb @('shell','input','keyevent','KEYCODE_SLEEP') | Out-Null
-   Adb @('shell','dumpsys','deviceidle','force-idle') | Out-Null
+   EnterDoze
   }
  }
  # Wait for every response, until the last reminder plus a 15 min tolerance for inexact alarms (Q114/Q247).
@@ -86,23 +109,24 @@ try {
  if(-not $AutoTap) {Write-Host ('Toque "Marcar como feito" em cada lembrete quando chegar, sem abrir o app. Prazo: '+$end)}
  do {
   Start-Sleep -Seconds 15
-  if($AutoTap) {
-   if((Tap) -and $Scenario -eq 'doze') {Adb @('shell','input','keyevent','KEYCODE_SLEEP') | Out-Null;Adb @('shell','dumpsys','deviceidle','force-idle') | Out-Null}
+  if($AutoTap -and (PendingSpikeNotification)) {
+   try {Tap | Out-Null} finally {if($dozeTouched) {EnterDoze}}
   }
   $answered=@(SpikeLines | Where-Object {$_.kind -eq 'response'}).Count
  } while($answered -lt $Count -and (Get-Date) -lt $end)
- if($dozeTouched) {Adb @('shell','dumpsys','deviceidle','unforce') | Out-Null;Adb @('shell','dumpsys','battery','reset') | Out-Null;Adb @('shell','settings','put','global','low_power','0') | Out-Null;$dozeTouched=$false}
+ if($dozeTouched) {RestoreDoze;$dozeTouched=$false}
  # The report opens the app (foreground) only after the scenario: it reads the account store and the spike measurements.
  Unlock
- Adb @('shell','am','start','-W','-a','android.intent.action.VIEW','-d',"ritmo://notification-spike/report?run=$run",$package) | Out-Null
+ if($run -notmatch '^\d+$') {throw 'Identificador da rodada inválido.'}
+ SpikeIntent "ritmo://notification-spike/report?run=$run"
  $deadline=(Get-Date).AddSeconds(60)
  do {Start-Sleep -Seconds 2;$report=SpikeLines | Where-Object {$_.kind -eq 'report' -and $_.run -eq $run} | Select-Object -First 1} while(-not $report -and (Get-Date) -lt $deadline)
  if(-not $report) {throw 'Relatório não recebido.'}
  $result=[ordered]@{scenario=$Scenario;serial=$Serial;model=$model;android=$release;emulator=$emulator;autoTap=[bool]$AutoTap;report=$report}
  $file=Join-Path $evidence ("$Scenario-$run.json")
  $result | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $file -Encoding utf8
- Adb @('logcat','-d','-s','ReactNativeJS:*','ExpoNotifications:*') | Set-Content -LiteralPath (Join-Path $evidence ("$Scenario-$run.logcat.txt")) -Encoding utf8
+ SpikeLog | Set-Content -LiteralPath (Join-Path $evidence ("$Scenario-$run.logcat.txt")) -Encoding utf8
  Write-Host ('Resultado: '+$report.recorded+'/'+$report.scheduled+' registrados, '+$report.duplicates+' duplicatas, atraso mediana '+$report.delaySeconds.median+' s, p95 '+$report.delaySeconds.p95+' s. Arquivo: '+$file)
 } finally {
- if($dozeTouched) {& $adb -s $Serial shell dumpsys deviceidle unforce | Out-Null;& $adb -s $Serial shell dumpsys battery reset | Out-Null;& $adb -s $Serial shell settings put global low_power 0 | Out-Null}
+ if($dozeTouched) {RestoreDoze}
 }

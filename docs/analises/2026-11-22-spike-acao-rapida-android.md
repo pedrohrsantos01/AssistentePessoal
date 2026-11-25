@@ -2,7 +2,7 @@
 
 Data: 22/11/2026. Fatia 8, issues [01](../../.scratch/fatia-08-notificacoes/issues/01-spike-acao-rapida-android.md) (agente) e [02](../../.scratch/fatia-08-notificacoes/issues/02-executar-spike-no-aparelho-fisico.md) (Pedro, aparelho físico).
 
-**Status: protocolo e build prontos; nenhuma rodada executada.** A rodada no emulador ficou bloqueada porque a interop WSL→Windows estava desligada (ver BLOQUEIO no fim). Não há veredito, nem provisório. A rota da issue 06 continua indefinida até a rodada no aparelho físico (Q109).
+**Status em 25/11/2026 · protocolo e build prontos.** A rodada no emulador segue pendente pela indisponibilidade da interop WSL–Windows. Pedro escolheu usar só o emulador nesta retomada. O aceite físico e a escolha da rota da issue 06 ficam para uma etapa posterior (Q109).
 
 ## 1. Pergunta
 
@@ -28,7 +28,7 @@ Q114 é garantido pela configuração. `app.config.ts` bloqueia `SCHEDULE_EXACT_
 - `app/src/core/notifications/response.ts` traduz a resposta em `habit.mark` pela API do `AccountStore` (`enqueue`), que grava a intenção e a projeção na mesma transação, sem rede (CLAUDE §1 regra 5). O dia gravado é o dia lógico lembrado, que vem nos dados da notificação, dentro da janela de 7 dias (Q257). Resposta de outra conta é ignorada (Q256). Hábito ausente, excluído ou já cumprido não grava nada (suposição 9). Por isso a mesma resposta repetida gera um único cumprimento. A issue 04/06 adota esse tradutor ou o descarta.
 - `app/harness/notification-spike.ts` é a variante isolada, ativada por `EXPO_PUBLIC_RITMO_NOTIFICATION_SPIKE=1`, que não combina com nenhuma outra flag. Ela usa uma conta sintética offline, sem servidor. A task é definida e registrada no escopo do módulo, como exige o modo headless. Os deep links `ritmo://notification-spike/schedule?...` e `.../report?run=` criam 10 hábitos sintéticos, um por ação, para que cada ação seja contável, e agendam 10 lembretes no canal "Hábitos" (Q253), com a categoria de ação "Marcar como feito". A medição fica num SQLite próprio do harness (`ritmo-notification-spike.db`), fora do schema do produto.
 - `app/harness/notification-spike-report.ts` resume cada cenário: registrados, ausentes, duplicatas (mais de um `habit.mark` por hábito), execuções do handler, mediana e p95 do atraso.
-- `scripts/verify-notification-spike.ps1` roda um cenário: agenda, coloca o aparelho no estado do cenário, espera as respostas (toque automático por `uiautomator` só no emulador, `-AutoTap`) e grava o relatório JSON e o logcat em `docs/design/evidencias/2026-11-22/spike-notificacao-android/`. O script nunca usa "forçar parada" e restaura Doze e economia de bateria em `finally`.
+- `scripts/verify-notification-spike.ps1` roda um cenário, agenda, coloca o Android no estado do cenário, espera as respostas e grava o relatório JSON e os registros da spike. O toque automático por `uiautomator` só é permitido no emulador, com `-AutoTap`. O script restaura a configuração de economia de bateria ao sair do cenário Doze.
 
 ## 4. Testes
 
@@ -70,7 +70,7 @@ Não executado: BLOQUEIO de ambiente (§8).
 
 ### Aparelho físico (issue 02)
 
-Pendente. Pedro executa o roteiro da issue 02.
+Adiado por Pedro em 25/11/2026. O roteiro da issue 02 permanece disponível.
 
 | Campo | Valor |
 |---|---|
@@ -89,11 +89,19 @@ Pendente. Pedro executa o roteiro da issue 02.
 - **Origem `notification`** (Q259) não entra na spike: `source` em `habit.mark` é da issue 06 (V11).
 - **Dependência no produto**: `expo-notifications` e `expo-task-manager` são autolinkados também em `dev.ritmo.app`, mas nenhum código do produto os importa. Se a rota for o fallback, a issue 06 remove `expo-task-manager`.
 
-## 8. BLOQUEIO
+## 8. Retomada de 25/11/2026
+
+- A branch `feat/fatia-08-notificacoes` passou a reunir o planejador e a prova Android no merge `6ed0ca3`. O APK existente veio do commit `2a295e1`, com o SHA-256 da §2.
+- A execução de `cmd.exe` falhou com `Exec format error` também fora do sandbox. O SDK Linux desta sessão tem `adb` e build-tools, mas falta o emulador e o acesso a `/dev/kvm`. Os AVDs estão no Windows.
+- A revisão do runner ajustou as aspas do deep link para preservar os parâmetros no shell Android. No Doze, a sondagem consulta notificações ativas antes de acordar a tela e retorna ao repouso depois da tentativa de toque. Os registros da spike são filtrados a partir do início da rodada, preservando o logcat. Esses ajustes ainda aguardam a execução no AVD. [Implementação do comando de listagem no Android](https://android.googlesource.com/platform/frameworks/base/%2B/android16-qpr2-release/services/core/java/com/android/server/notification/NotificationShellCmd.java).
+- App integrado: typecheck e lint passaram, com 381 testes de domínio aprovados e 1 ignorado, além de 79 testes de componentes aprovados. A tentativa de rodar os testes dentro do sandbox falhou em desempenho e recuperação de senha. As falhas desapareceram na execução autorizada fora do sandbox.
+- API com Java 21 e Docker: 166 aprovados, 12 ignorados e uma falha de fixture em `OperationalSchedulingTests` no `gradlew check`. O diário do systemd mostrou que o `ExecStopPost` ultrapassou os 2 s configurados no cenário de teste. A classe passou na reexecução isolada. `WebSessionTests`, `ModularityTests`, o teste do novo handler com API e PostgreSQL reais e as 13 verificações Python passaram na rodada completa.
+
+### Bloqueio do emulador
 
 ```
 BLOQUEIO: REQ-HAB-008b, rodada da spike no emulador (issue 01)
 Ambiguidade: a interop WSL→Windows está desligada nesta sessão (`cmd.exe` falha com "Exec format error"/`MZ...: not found`; `/proc/sys/fs/binfmt_misc/WSLInterop` não existe). Sem ela, o agente não alcança o `adb.exe` nem o emulador `Pixel_9` do Windows. O WSL não tem `/dev/kvm` nem o binário `emulator`.
-Opções: (a) Pedro reativa a interop (`sudo sh -c 'echo ":WSLInterop:M::MZ::/init:PF" > /proc/sys/fs/binfmt_misc/register'` ou `wsl --shutdown` e reabrir), e o agente roda `scripts/verify-notification-spike.ps1 -AutoTap` nos 4 cenários; (b) Pedro pula a validação no emulador e executa direto o roteiro da issue 02 no aparelho físico, que é o que decide a rota.
-Recomendo: (b), porque Q109 decide pelo aparelho físico e o protocolo já tem um caminho manual. O emulador agrega pouco: ele não reproduz a gestão de bateria do fabricante. Se Pedro preferir (a), a rodada no emulador leva cerca de 1 h.
+Opções: (a) retomar em uma sessão Windows com PowerShell e acesso ao SDK; (b) usar uma sessão WSL com interop funcional e acesso ao AVD visível.
+Recomendo: (a) para a rodada atual, conforme a escolha de Pedro de adiar o aparelho físico.
 ```

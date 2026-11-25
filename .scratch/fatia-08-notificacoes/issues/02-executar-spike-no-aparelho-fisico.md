@@ -29,6 +29,8 @@ Execução humana: só Pedro tem o aparelho físico.
 
 21/11/2026: protocolo fixado por Q246/Q247 (rodada 16 de `lacunas.md`). Continua `ready-for-human`.
 
+25/11/2026: Pedro adiou esta execução. A rodada atual usa somente o emulador previsto na issue 01. Esta issue continua aberta para a decisão da rota em aparelho físico.
+
 ## Roteiro (preparado pela issue 01, 22/11/2026)
 
 Protocolo, critérios e limites: [relatório da spike](../../../docs/analises/2026-11-22-spike-acao-rapida-android.md) §5. Tempo estimado: cerca de 1 h 15 (4 cenários de cerca de 15 min, mais o reinício).

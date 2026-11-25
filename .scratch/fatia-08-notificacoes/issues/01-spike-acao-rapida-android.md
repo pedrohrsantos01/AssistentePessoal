@@ -60,3 +60,5 @@ Recomendo: (b), porque o emulador só valida o protocolo e não reproduz a gest�
 ```
 
 Processos: nenhum emulador ou painel foi aberto, porque não havia interop. Os builds Gradle desta sessão terminaram por conta própria. Nenhum processo preexistente foi tocado.
+
+25/11/2026 — A preparação da spike e o planejador foram integrados em `feat/fatia-08-notificacoes` (`6ed0ca3`). Pedro optou por usar o emulador nesta retomada e adiar a issue 02. O roteiro passou a preservar os parâmetros do deep link e o estado Doze enquanto aguarda a notificação. A rodada visível segue pendente pelo acesso ao AVD do Windows. A issue 04 pode avançar com a configuração Expo integrada, conforme a onda B do spec. [Resultado da retomada](../../../docs/analises/2026-11-22-spike-acao-rapida-android.md#8-retomada-de-25112026).
