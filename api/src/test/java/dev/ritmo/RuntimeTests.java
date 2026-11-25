@@ -201,6 +201,22 @@ class RuntimeTests {
     }
 
 
+    @Test void notificationActionConvergesAsOneFulfilmentThroughTheRealHttpApi() throws Exception {
+        // Spike REQ-HAB-008b: the handler's offline intent, answered on two devices, yields one fulfilment and one grant.
+        var log=java.nio.file.Path.of("build/mobile-notification-action.log");
+        var builder=new ProcessBuilder("node","--import","tsx","--test","test/integration/notification-action.test.ts")
+            .directory(java.nio.file.Path.of("../app").toFile()).redirectErrorStream(true).redirectOutput(log.toFile());
+        builder.environment().put("RITMO_TEST_API","http://127.0.0.1:"+port);
+        var process=builder.start();
+        boolean ended=process.waitFor(120,java.util.concurrent.TimeUnit.SECONDS);
+        if(!ended) process.destroyForcibly();
+        String output=java.nio.file.Files.readString(log);
+        if(output.length()>12000) output=output.substring(output.length()-12000);
+        assertThat(ended).as(output).isTrue();
+        assertThat(process.exitValue()).as(output).isZero();
+        System.out.println(output);
+    }
+
     @Test void mobileRepositoriesSynchronizeThroughTheRealHttpApi() throws Exception {
         var log=java.nio.file.Path.of("build/mobile-integration.log");
         var builder=new ProcessBuilder("node","--import","tsx","--test","test/integration/sync.test.ts")
