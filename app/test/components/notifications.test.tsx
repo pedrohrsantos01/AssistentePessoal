@@ -1,0 +1,142 @@
+import {act,fireEvent,render,screen,waitFor} from '@testing-library/react-native';
+import {StyleSheet} from 'react-native';
+import {SafeAreaProvider} from 'react-native-safe-area-context';
+import {ThemeProvider} from '../../src/theme/theme.tsx';
+import {tokens} from '../../src/theme/tokens.ts';
+import {JourneyView} from '../../src/features/journey/screens.tsx';
+import {useNavigation} from '../../src/features/journey/navigation.ts';
+import {pt} from '../../src/i18n/pt-BR.ts';
+import {NotificationRuntime,type NotificationDevice,type NotificationTarget} from '../../src/core/notifications/runtime.ts';
+import {fixture} from './fixture.ts';
+
+const frame={frame:{x:0,y:0,width:390,height:844},insets:{top:0,left:0,right:0,bottom:0}};
+const theme=tokens('dark');
+const mount=(f:ReturnType<typeof fixture>)=>render(<SafeAreaProvider initialMetrics={frame}>
+ <ThemeProvider value={theme}><JourneyView journey={f.journey}/></ThemeProvider>
+</SafeAreaProvider>);
+beforeEach(()=>{
+ jest.useFakeTimers();
+ useNavigation.setState({key:null,gate:null,surface:'welcome',privacy:false,logout:false,draft:'',editingId:null,formFrom:'briefing',editingTaskId:null,taskFrom:'tasks'});
+});
+afterEach(()=>jest.useRealTimers());
+
+test('a parent task enables reminders by default after adding a deadline and accepts opting out offline',async()=>{
+ const f=fixture();try {
+  await f.session.login('a@example.test','password');f.journey.skip();f.journey.createTask('Pagar conta');
+  await mount(f);await fireEvent.press(screen.getByRole('tab',{name:pt.tasks}));
+  await fireEvent.press(screen.getByRole('button',{name:pt.editTaskLabel('Pagar conta')}));
+  expect(screen.queryByRole('switch',{name:'Lembrete'})).toBeNull();
+  await fireEvent.press(screen.getByRole('radio',{name:pt.deadlineTomorrow}));
+  const toggle=screen.getByRole('switch',{name:'Lembrete',checked:true});
+  expect(StyleSheet.flatten(toggle.props.style).minHeight).toBeGreaterThanOrEqual(theme.metrics.touch);
+  await fireEvent.press(toggle);await fireEvent.press(screen.getByRole('button',{name:pt.saveTaskChanges}));
+  expect(f.session.account().operations().at(-1)?.command).toMatchObject({type:'task.patch',patch:{dueDate:'2026-10-10',reminderEnabled:false}});
+  await fireEvent.press(screen.getByRole('button',{name:pt.editTaskLabel('Pagar conta')}));
+  expect(screen.getByRole('switch',{name:'Lembrete',checked:false})).toBeOnTheScreen();
+ } finally {f.close();}
+});
+
+test('a daily habit reminder accepts up to three times and keeps the form after an invalid time',async()=>{
+ const f=fixture();try {
+  await f.session.login('a@example.test','password');await mount(f);
+  await fireEvent.press(screen.getByRole('button',{name:pt.continue}));
+  expect(screen.queryByRole('button',{name:'Adicionar horário'})).toBeNull();
+  await fireEvent.press(screen.getByRole('button',{name:pt.skip}));
+  await fireEvent.press(screen.getByRole('button',{name:pt.firstHabitCreate}));
+  await fireEvent.changeText(screen.getByLabelText(pt.habitName),'Ler');
+  for(let slot=1;slot<=3;slot++) await fireEvent.press(screen.getByRole('button',{name:'Adicionar horário'}));
+  expect(screen.getByRole('button',{name:'Adicionar horário'})).toBeDisabled();
+  await fireEvent.changeText(screen.getByLabelText('Horário do lembrete 1'),'07:15');
+  await fireEvent.changeText(screen.getByLabelText('Horário do lembrete 2'),'24:00');
+  await fireEvent.changeText(screen.getByLabelText('Horário do lembrete 3'),'20:30');
+  await fireEvent.press(screen.getByRole('button',{name:pt.createHabit}));
+  expect(screen.getByText('Informe até três horários válidos no formato HH:MM.')).toBeOnTheScreen();
+  expect(f.session.account().operations().filter(op=>op.command.type==='habit.create')).toHaveLength(0);
+  await fireEvent.press(screen.getByRole('button',{name:'Remover horário 2'}));
+  await fireEvent.press(screen.getByRole('button',{name:pt.createHabit}));
+  expect(f.session.account().operations().at(-1)?.command).toMatchObject({type:'habit.create',reminderTimes:['07:15','20:30']});
+  await fireEvent.press(screen.getByRole('tab',{name:pt.habits}));
+  await fireEvent.press(screen.getByRole('button',{name:pt.editLabel('Ler')}));
+  expect(screen.getByLabelText('Horário do lembrete 1')).toHaveDisplayValue('07:15');
+  await fireEvent.press(screen.getByRole('button',{name:'Remover horário 1'}));
+  await fireEvent.press(screen.getByRole('button',{name:pt.saveHabit}));
+  expect(f.session.account().operations().at(-1)?.command).toMatchObject({type:'habit.patchMetadata',patch:{reminderTimes:['20:30']}});
+ } finally {f.close();}
+});
+
+function notificationDevice() {
+ let promptHandled=false,noticeShown=false,deliver:((target:NotificationTarget)=>void)|undefined;
+ const request=jest.fn<ReturnType<NotificationDevice['requestPermission']>,[]>().mockResolvedValue({status:'denied',canAskAgain:false});
+ const settings=jest.fn<ReturnType<NotificationDevice['openSettings']>,[]>().mockResolvedValue(undefined);
+ const device:NotificationDevice={
+  supported:true,async permission(){return {status:'undetermined',canAskAgain:true};},requestPermission:request,openSettings:settings,
+  async pending(){return [];},async presented(){return [];},async schedule(){return 'new';},async cancel(){},async dismiss(){},
+  subscribeTap(listener){deliver=listener;return ()=>{deliver=undefined;};},
+ };
+ const runtime=new NotificationRuntime(device,()=>({
+  state:()=>({promptHandled,deniedNoticeShown:noticeShown}),
+  setPromptHandled(){promptHandled=true;},setDeniedNoticeShown(){noticeShown=true;},
+ }));
+ return {runtime,request,settings,tap:(target:NotificationTarget)=>{deliver?.(target);}};
+}
+
+test('denying Android permission preserves the saved task and leaves an inline settings action once',async()=>{
+ const native=notificationDevice(),f=fixture(native.runtime);try {
+  await f.session.login('a@example.test','password');f.journey.skip();f.journey.createTask('Consulta');
+  await native.runtime.refreshPermission();
+  await mount(f);await fireEvent.press(screen.getByRole('tab',{name:pt.tasks}));
+  await fireEvent.press(screen.getByRole('button',{name:pt.editTaskLabel('Consulta')}));
+  await fireEvent.press(screen.getByRole('radio',{name:pt.deadlineTomorrow}));
+  await fireEvent.press(screen.getByRole('button',{name:pt.saveTaskChanges}));
+  expect(screen.getByRole('header',{name:pt.notificationPermissionPrompt})).toBeOnTheScreen();
+  expect(native.request).not.toHaveBeenCalled();
+  expect(f.session.account().operations().at(-1)?.command).toMatchObject({type:'task.patch',patch:{dueDate:'2026-10-10'}});
+  await fireEvent.press(screen.getByRole('button',{name:pt.allowNotifications}));
+  expect(screen.getByRole('header',{name:pt.editTask})).toBeOnTheScreen();
+  expect(screen.getByText(pt.notificationPermissionDenied)).toBeOnTheScreen();
+  await fireEvent.press(screen.getByRole('button',{name:pt.openNotificationSettings}));
+  expect(native.settings).toHaveBeenCalledTimes(1);
+  await fireEvent.press(screen.getByRole('button',{name:pt.dismissNotificationNotice}));
+  await fireEvent.press(screen.getByRole('button',{name:pt.editTaskLabel('Consulta')}));
+  await fireEvent.changeText(screen.getByLabelText(pt.taskTitle),'Consulta médica');
+  await fireEvent.press(screen.getByRole('button',{name:pt.saveTaskChanges}));
+  expect(screen.queryByRole('header',{name:pt.notificationPermissionPrompt})).toBeNull();
+  expect(screen.queryByText(pt.notificationPermissionDenied)).toBeNull();
+  expect(native.request).toHaveBeenCalledTimes(1);
+  await fireEvent.press(screen.getByRole('tab',{name:pt.settings}));
+  expect(screen.getByRole('header',{name:pt.notifications})).toBeOnTheScreen();
+  expect(screen.getByText(pt.notificationPermissionStates.denied)).toBeOnTheScreen();
+ } finally {f.close();native.runtime.close();}
+});
+
+test('a task notification opens only the current account task after navigation is bound',async()=>{
+ const native=notificationDevice(),f=fixture(native.runtime);try {
+  await f.session.login('a@example.test','password');f.journey.skip();f.journey.createTask('Consulta');
+  const current=f.journey.state().local!,taskId=current.taskDetails.tasks[0]!.taskId;
+  native.tap({accountId:current.profile.accountId,kind:'task',taskId});
+  await mount(f);
+  await waitFor(()=>expect(screen.getByRole('header',{name:pt.editTask})).toBeOnTheScreen());
+  expect(screen.getByLabelText(pt.taskTitle)).toHaveDisplayValue('Consulta');
+  await act(()=>native.tap({accountId:'different-account',kind:'briefing'}));
+  expect(screen.getByRole('header',{name:pt.editTask})).toBeOnTheScreen();
+  await act(()=>native.tap({accountId:current.profile.accountId,kind:'briefing'}));
+  expect(screen.getByRole('tab',{name:pt.briefing,selected:true})).toBeOnTheScreen();
+ } finally {f.close();native.runtime.close();}
+});
+
+test('a recurrence with an inferred deadline keeps its saved editor for permission denial',async()=>{
+ const native=notificationDevice(),f=fixture(native.runtime);try {
+  await f.session.login('a@example.test','password');f.journey.skip();f.journey.createTask('Regar plantas');
+  await native.runtime.refreshPermission();
+  await mount(f);await fireEvent.press(screen.getByRole('tab',{name:pt.tasks}));
+  await fireEvent.press(screen.getByRole('button',{name:pt.editTaskLabel('Regar plantas')}));
+  await fireEvent.press(screen.getByRole('radio',{name:pt.recurrenceKinds.daily}));
+  await fireEvent.press(screen.getByRole('button',{name:pt.saveTaskChanges}));
+  expect(screen.getByRole('header',{name:pt.notificationPermissionPrompt})).toBeOnTheScreen();
+  expect(f.journey.state().local?.taskDetails.tasks[0]?.dueDate).toBe('2026-10-09');
+  await fireEvent.press(screen.getByRole('button',{name:pt.allowNotifications}));
+  expect(screen.getByRole('header',{name:pt.editTask})).toBeOnTheScreen();
+  expect(screen.getByText(pt.notificationPermissionDenied)).toBeOnTheScreen();
+  expect(screen.getByLabelText(pt.deadlineDate)).toHaveDisplayValue('09/10/2026');
+ } finally {f.close();native.runtime.close();}
+});

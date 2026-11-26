@@ -8,12 +8,12 @@ import {Session} from '../../src/core/identity/session.ts';
 import {InstallationStore} from '../../src/core/identity/installation-store.ts';
 import {AccountStore} from '../../src/core/db/account-store.ts';
 import {SyncScheduler,type SyncClock} from '../../src/core/sync/scheduler.ts';
-import {Journey} from '../../src/features/journey/journey.ts';
+import {Journey,type Runtime} from '../../src/features/journey/journey.ts';
 import {openLocalSession} from '../../src/core/identity/session-opening.ts';
 import type {LocalStorage,DatabaseKind} from '../../src/core/db/local-opening.ts';
 import type {Credentials,IdentityTransport,PasswordResetTransport} from '../../src/core/identity/types.ts';
 const id=(n:number)=>'01996300-0000-7000-8000-'+String(n).padStart(12,'0');
-export function fixture() {
+export function fixture(notifications?:Runtime['notifications']) {
  const directory=mkdtempSync(join(tmpdir(),'ritmo-component-')),control=new SQLite(join(directory,'control.db'));
  const db=drizzle(control);migrate(db,{migrationsFolder:join(process.cwd(),'drizzle-control')});
  const storage=new Map<string,string>(),at=Date.parse('2026-10-09T13:00:00Z');let sequence=100;
@@ -29,7 +29,7 @@ export function fixture() {
  // Component tests keep remote I/O separate; commands and databases remain real.
  jest.spyOn(session,'synchronize').mockResolvedValue(undefined);
  const scheduler=new SyncScheduler(session,'http://fixture.invalid',clock);
- const journey=new Journey({session,identity,sync:scheduler,recovery:()=>session.databaseRecovery(),retryDatabase:()=>session.retryDatabase(),close:()=>{}},()=>id(++sequence),clock);
+ const journey=new Journey({session,identity,sync:scheduler,...(notifications?{notifications}:{}),recovery:()=>session.databaseRecovery(),retryDatabase:()=>session.retryDatabase(),close:()=>{}},()=>id(++sequence),clock);
  return {journey,session,scheduler,vault,identity,requireUpdate:()=>requireUpdate(),path:()=>join(directory,id(1)+'.db'),close(){journey.dispose();scheduler.dispose();session.close();control.close();rmSync(directory,{recursive:true,force:true});}};
 }
 

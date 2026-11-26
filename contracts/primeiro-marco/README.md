@@ -38,6 +38,10 @@ Registro criado agora para o passado: no máximo sete dias lógicos anteriores a
 
 Contextos/dependências têm até 4096 IDs por operação/dia nesta baseline. Não truncar contexto, descartar fatos antigos nem dividir uma marcação para contornar o limite. Excedê-lo produz erro recuperável `context_limit_reached`, preserva conteúdo e exige tratamento explícito antes de ampliar essa capacidade. Não apresentar a alteração recusada como salva no servidor. Esse limite operacional não expira pendências por idade.
 
+Na Fatia 8, `habit.create` e `habit.patchMetadata.patch` aceitam o campo opcional `reminderTimes`. O array inteiro substitui o anterior por ordem de aceitação. O servidor devolve `validation_failed` no recibo quando um array de textos excede três horários ou contém texto fora de `HH:MM`. Omissão na criação usa `[]`. Omissão na edição preserva os horários e `[]` limpa o campo. O servidor projeta o campo no kind `habit`, e os clientes aceitam sua ausência em envelopes históricos. `habit.mark.source` é opcional e aceita `manual` (valor padrão) ou `notification`. A origem fica no fato binário privado.
+
+No deploy dessa extensão, elevar `app_compatibility.min_supported_version` para a versão do build Android compatível com os novos campos, conforme Q262. Builds anteriores recebem HTTP 426 e preservam os dados locais. [Contrato de sincronização](../../specs/06-sincronizacao.md#8-contrato-aditivo-da-fase-1--15112026).
+
 ## Idempotência, dependências e erros
 
 Rejeitar JSON com chaves duplicadas antes da canonicalização. Hash de operação = SHA-256 do envelope integral canonicalizado por RFC 8785, sem cabeçalhos/credenciais. Normalização de negócio acontece depois do hash; mesmo conteúdo de negócio com envelope diferente não permite reutilizar ID. Conta faz parte da chave de consulta do recibo, extraída da autenticação.

@@ -32,6 +32,7 @@ test('the action records the reminded day as one durable intent and its projecti
     const mark=operations.at(-1)!;
     assert.equal(mark.command.type,'habit.mark');
     assert.deepEqual(mark.command.type==='habit.mark'?[mark.command.habitId,mark.command.dayKey]:[],[habit,day]);
+    assert.equal(mark.command.type==='habit.mark'&&mark.command.source,'notification');
     assert.equal(mark.occurredAt,now.toISOString());
     assert.equal(s.store.view(day).habits[0]?.done,true);
     assert.equal(s.store.view(day).totalXp,10);
@@ -94,6 +95,7 @@ test('outside the window, from another account, or for an absent habit, the acti
 test('notification data is parsed strictly; anything else is not a habit action',()=>{
   assert.deepEqual(habitActionData({kind:'habit.mark',accountId:account,habitId:habit,dayKey:day,extra:1}),data(day));
   assert.equal(habitActionData({kind:'habit.mark',accountId:account,habitId:habit,dayKey:'25/09/2026'}),null);
+  assert.equal(habitActionData({kind:'habit.mark',accountId:account,habitId:habit,dayKey:'2026-02-31'}),null);
   assert.equal(habitActionData({kind:'task.complete',accountId:account,habitId:habit,dayKey:day}),null);
   assert.equal(habitActionData(null),null);
   assert.equal(habitActionData('habit.mark'),null);

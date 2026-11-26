@@ -5,6 +5,7 @@ import dev.ritmo.shared.*;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.web.bind.annotation.*;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ObjectNode;
 
 /** HTTP adapter only; Identity's authorization remains inside the domain transaction. */
 @RestController @RequestMapping("/api/v1/web/contexts/{contextId}/sync")
@@ -17,11 +18,16 @@ class WebSyncController {
         return new WebSessions.Credential(id(context),WebSessions.authCookie(request),id(request.getHeader("X-Ritmo-Expected-Account")),epoch,id(request.getHeader("X-Ritmo-Owner-Tab")));
     }
     @PostMapping("/push") JsonNode push(@PathVariable String contextId,@RequestBody JsonNode body,HttpServletRequest request,@RequestHeader("Idempotency-Key") String batch) {
-        contract.validate("PushRequest",body);id(batch);return sessions.authorized(credential(contextId,request),user->sync.push(user,batch,body));
+        contract.validate("PushRequest",body);id(batch);
+        var response=sessions.authorized(credential(contextId,request),user->sync.push(user,batch,body));
+        response.path("results").forEach(result->keepWebHabitShape(result.path("projections")));
+        return response;
     }
     @PostMapping("/pull") JsonNode pull(@PathVariable String contextId,@RequestBody JsonNode body,HttpServletRequest request) {
         sessions.validateWeb("PullRequest",body);
-        return sessions.authorized(credential(contextId,request),user->sync.pull(user,body.path("cursor").isNull()?null:body.path("cursor").asString(),body.path("limit").asInt()));
+        var response=sessions.authorized(credential(contextId,request),user->sync.pull(user,body.path("cursor").isNull()?null:body.path("cursor").asString(),body.path("limit").asInt()));
+        response.path("changes").forEach(change->keepWebHabitShape(change.path("entities")));
+        return response;
     }
     @PostMapping("/snapshots") @ResponseStatus(org.springframework.http.HttpStatus.CREATED)
     JsonNode snapshot(@PathVariable String contextId,@RequestBody JsonNode body,HttpServletRequest request) {
@@ -29,9 +35,19 @@ class WebSyncController {
     }
     @PostMapping("/snapshots/{snapshotId}") JsonNode page(@PathVariable String contextId,@PathVariable String snapshotId,@RequestBody JsonNode body,HttpServletRequest request) {
         sessions.validateWeb("SnapshotPageRequest",body);id(snapshotId);
-        return sessions.authorized(credential(contextId,request),user->sync.snapshotPage(user,snapshotId,body.path("pageCursor").isNull()?null:body.path("pageCursor").asString()));
+        var response=sessions.authorized(credential(contextId,request),user->sync.snapshotPage(user,snapshotId,body.path("pageCursor").isNull()?null:body.path("pageCursor").asString()));
+        keepWebHabitShape(response.path("entities"));
+        return response;
     }
     @PostMapping("/receipts") JsonNode receipts(@PathVariable String contextId,@RequestBody JsonNode body,HttpServletRequest request) {
         contract.validate("ReceiptsRequest",body);return sessions.authorized(credential(contextId,request),user->sync.receipts(user,body));
+    }
+    /** Web m1 uses a strict habit schema. Apply it only to the outgoing web response. */
+    private static void keepWebHabitShape(JsonNode entities) {
+        for(var entity:entities) {
+            if(entity.path("kind").asString().equals("habit") && entity.path("value") instanceof ObjectNode habit) {
+                habit.remove("reminderTimes");
+            }
+        }
     }
 }

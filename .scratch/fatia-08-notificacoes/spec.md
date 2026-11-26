@@ -1,6 +1,6 @@
 # Fatia 8 — Notificações locais (Android)
 
-Status: planejamento, 21/11/2026. Nenhum código escrito por este documento. Lacunas L1–L14 resolvidas por Pedro em 21/11/2026 (rodada 16, Q246–Q260); ver §11.
+Status: lembretes de tarefa e hábito implementados na branch da fatia em 26/11/2026. O aceite no emulador segue os critérios das issues 04 e 05. Pedro manteve Q109 e adiou a ativação da ação rápida para depois da prova no aparelho físico. Lacunas L1–L14 resolvidas em 21/11/2026 (Q246–Q260), ver §11.
 
 Fontes canônicas: [spec/02 REQ-HAB-008/008a/008b](../../specs/02-habitos.md) (linhas 134–149), [spec/03 REQ-TAR-006/010](../../specs/03-tarefas.md) (linhas 96–104, 147–156, edge cases 11–12), [spec/00 §13.2 e §13.7](../../specs/00-modelo-de-dados.md), [spec/06 §8](../../specs/06-sincronizacao.md#8-contrato-aditivo-da-fase-1--15112026), [spec/01](../../specs/01-conta-e-onboarding.md) (linhas 62 e 80), [spec/07](../../specs/07-nao-funcionais-e-lgpd.md) (linha 14), [spec/11](../../specs/11-design-system.md), [PRD §5 e ADR-003](../../PRD.md) e [inventário de lacunas](../fase1-fatias/lacunas.md) (G1, G29–G37, G110, G111). Esta especificação organiza a entrega; não cria uma segunda versão dos contratos. Formato espelhado no plano aprovado da [fatia 6](../fatia-06-tarefas/spec.md).
 

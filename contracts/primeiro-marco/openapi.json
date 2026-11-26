@@ -1349,6 +1349,21 @@
         "writeOnly": true,
         "description": "Count Unicode code points. Never trim or normalize."
       },
+      "ReminderTimesInput": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Up to three HH:MM entries. The server returns a validation_failed receipt when it rejects their count or format."
+      },
+      "ReminderTimes": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/LocalTime"
+        },
+        "minItems": 0,
+        "maxItems": 3
+      },
       "MetadataPatch": {
         "type": "object",
         "properties": {
@@ -1385,6 +1400,9 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 1000000
+          },
+          "reminderTimes": {
+            "$ref": "#/components/schemas/ReminderTimesInput"
           }
         },
         "required": [],
@@ -1469,6 +1487,9 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 1000000
+          },
+          "reminderTimes": {
+            "$ref": "#/components/schemas/ReminderTimesInput"
           }
         },
         "required": [
@@ -1528,6 +1549,13 @@
             "minItems": 0,
             "maxItems": 4096,
             "uniqueItems": true
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "manual",
+              "notification"
+            ]
           }
         },
         "required": [
@@ -2355,6 +2383,9 @@
           },
           "revision": {
             "$ref": "#/components/schemas/Revision"
+          },
+          "reminderTimes": {
+            "$ref": "#/components/schemas/ReminderTimes"
           }
         },
         "required": [

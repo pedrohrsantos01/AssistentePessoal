@@ -1,13 +1,38 @@
-import {type ReactNode} from 'react';
+import type {Dispatch,ReactNode,SetStateAction} from 'react';
 import {FlatList,useWindowDimensions,View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {pt} from '../../i18n/pt-BR.ts';
 import {useTheme} from '../../theme/theme.tsx';
-import {Banner,Button,Card,Sheet,Touch,Type} from '../../ui/primitives.tsx';
+import {Banner,Button,Card,Input,Sheet,Touch,Type} from '../../ui/primitives.tsx';
 import type {Journey,JourneyState} from '../journey/journey.ts';
 import {itemStatus} from '../journey/sync-state.tsx';
 import {habitGlyph} from './catalog.ts';
 type ManagedHabit=NonNullable<JourneyState['local']>['managementHabits'][number];
+
+export type HabitReminderRow={id:number;time:string};
+export function HabitReminderFields({rows,writable,invalid,update}:{rows:HabitReminderRow[];writable:boolean;invalid:boolean;
+ update:Dispatch<SetStateAction<HabitReminderRow[]>>}) {
+ const t=useTheme(),{fontScale}=useWindowDimensions(),reflow=fontScale>t.metrics.reflowScale;
+ return <View style={{gap:t.space.small}}>
+  <Type size="label" semibold header>{pt.habitReminders}</Type>
+  <Type size="status" tone="secondary">{pt.habitRemindersHelp}</Type>
+  {rows.map((row,index)=>{
+   const remove=<Button compact secondary label={pt.removeHabitReminderLabel(index)} displayLabel={pt.removeHabitReminder}
+    disabled={!writable} onPress={()=>update(current=>current.filter(item=>item.id!==row.id))}/>;
+   return <View key={row.id} style={{gap:t.space.compact}}>
+    <Input label={pt.habitReminderLabel(index)} placeholder={pt.timePlaceholder} value={row.time}
+     editable={writable} keyboardType="numbers-and-punctuation" maxLength={5}
+     onChangeText={time=>update(current=>current.map(item=>item.id===row.id?{...item,time}:item))}
+     accessory={reflow?undefined:remove}/>
+    {reflow&&remove}
+   </View>;
+  })}
+  {invalid&&<Banner message={pt.invalidReminderTimes} error/>}
+  <Button compact secondary label={pt.addHabitReminder} disabled={!writable||rows.length>=3}
+   onPress={()=>update(current=>current.length>=3?current:[...current,{id:(current.at(-1)?.id??-1)+1,time:''}])}/>
+ </View>;
+}
+
 export function DeleteConfirmation({journey,state,habit,close,deleted}:{journey:Journey;state:JourneyState;habit:{habitId:string;title:string};close:()=>void;deleted:()=>void}) {
  const available=state.local?.managementHabits.some(item=>item.habitId===habit.habitId)??false;
  const cancel=()=>{journey.clearError();close();};

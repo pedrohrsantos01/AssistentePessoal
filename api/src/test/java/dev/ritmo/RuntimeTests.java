@@ -304,6 +304,115 @@ class RuntimeTests {
             "timeContext":{"timezone":"America/Sao_Paulo","dayStartHour":4},"iconKey":null,"colorToken":null,"sortOrder":0}
             """.formatted(habit));
     }
+    @Test void habitRemindersAppearInThePushPullAndSnapshot() throws Exception {
+        var session=account("reminders");
+        String token=session.path("accessToken").asString(),habit=dev.ritmo.shared.Json.id();
+        var before=post("sync/snapshots",token,"{}",201);
+        var initial=getSync("snapshots/"+before.path("snapshotId").asString()+"?cursor="+before.path("firstPageCursor").asString(),token,200);
+        var command=(tools.jackson.databind.node.ObjectNode)createCommand(habit);
+        var reminders=dev.ritmo.shared.Json.array().add("07:30").add("21:00");
+        command.set("reminderTimes",reminders);
+        var created=post("sync/push",token,batch(operation(dev.ritmo.shared.Json.id(),1,command)),200);
+        assertThat(created.at("/results/0/receipt/status").asString()).isEqualTo("accepted");
+        assertThat(created.at("/results/0/projections/0/value/reminderTimes")).isEqualTo(reminders);
+        var pulled=getSync("pull?cursor="+initial.path("pullCursor").asString(),token,200);
+        assertThat(pulled.at("/changes/0/entities/0/value/reminderTimes")).isEqualTo(reminders);
+        var manifest=post("sync/snapshots",token,"{}",201);
+        var page=getSync("snapshots/"+manifest.path("snapshotId").asString()+"?cursor="+manifest.path("firstPageCursor").asString(),token,200);
+        var saved=java.util.stream.StreamSupport.stream(page.path("entities").spliterator(),false)
+            .filter(item->item.path("kind").asString().equals("habit")).findFirst().orElseThrow();
+        assertThat(saved.at("/value/reminderTimes")).isEqualTo(reminders);
+    }
+    @Test void habitRemindersReplaceTheWholeFieldInAcceptanceOrderAndRejectInvalidSchedules() throws Exception {
+        String token=account("reminder-edits").path("accessToken").asString(),habit=dev.ritmo.shared.Json.id();
+        var created=post("sync/push",token,batch(operation(dev.ritmo.shared.Json.id(),1,createCommand(habit))),200);
+        assertThat(created.at("/results/0/projections/0/value/reminderTimes").size()).isZero();
+        var first=operation(dev.ritmo.shared.Json.id(),2,remindersPatch(habit,"07:30","21:00"));
+        var firstAccepted=post("sync/push",token,batch(first),200);
+        assertThat(firstAccepted.at("/results/0/receipt/status").asString()).isEqualTo("accepted");
+        var later=(tools.jackson.databind.node.ObjectNode)operation(dev.ritmo.shared.Json.id(),3,remindersPatch(habit,"00:00","17:25","23:59"));
+        later.put("occurredAt","2026-09-25T12:55:00Z");
+        var laterAccepted=post("sync/push",token,batch(later),200);
+        var current=laterAccepted.at("/results/0/projections/0/value/reminderTimes");
+        assertThat(current).isEqualTo(dev.ritmo.shared.Json.array().add("00:00").add("17:25").add("23:59"));
+        var replayed=post("sync/push",token,batch(first),200);
+        assertThat(replayed.at("/results/0/replayed").asBoolean()).isTrue();
+        assertThat(replayed.at("/results/0/projections/0/value/reminderTimes")).isEqualTo(current);
+        var badCount=post("sync/push",token,batch(operation(dev.ritmo.shared.Json.id(),4,remindersPatch(habit,"00:00","07:30","12:00","21:00"))),200);
+        assertThat(badCount.at("/results/0/receipt/error/code").asString()).isEqualTo("validation_failed");
+        var badTime=post("sync/push",token,batch(operation(dev.ritmo.shared.Json.id(),5,remindersPatch(habit,"24:00"))),200);
+        assertThat(badTime.at("/results/0/receipt/error/code").asString()).isEqualTo("validation_failed");
+        var unchanged=post("sync/push",token,batch(operation(dev.ritmo.shared.Json.id(),6,
+            dev.ritmo.shared.Json.read("""
+                {"type":"habit.patchMetadata","habitId":"%s","patch":{"title":"Caminhar no parque"}}
+                """.formatted(habit)))),200);
+        assertThat(unchanged.at("/results/0/projections/0/value/reminderTimes")).isEqualTo(current);
+        var cleared=post("sync/push",token,batch(operation(dev.ritmo.shared.Json.id(),7,remindersPatch(habit))),200);
+        assertThat(cleared.at("/results/0/receipt/status").asString()).isEqualTo("accepted");
+        assertThat(cleared.at("/results/0/projections/0/value/reminderTimes")).isEqualTo(dev.ritmo.shared.Json.array());
+    }
+    @Test void anotherAccountCannotEditOrReadHabitReminderTimes() throws Exception {
+        var owner=account("reminder-owner");var outsider=account("reminder-outsider");
+        String ownerToken=owner.path("accessToken").asString(),outsiderToken=outsider.path("accessToken").asString();
+        String habit=dev.ritmo.shared.Json.id();
+        var command=(tools.jackson.databind.node.ObjectNode)createCommand(habit);
+        command.set("reminderTimes",dev.ritmo.shared.Json.array().add("07:30"));
+        var created=post("sync/push",ownerToken,batch(operation(dev.ritmo.shared.Json.id(),1,command)),200);
+        assertThat(created.at("/results/0/receipt/status").asString()).isEqualTo("accepted");
+        var denied=post("sync/push",outsiderToken,batch(operation(dev.ritmo.shared.Json.id(),1,remindersPatch(habit,"19:45"))),200);
+        assertThat(denied.at("/results/0/receipt/error/code").asString()).isEqualTo("resource_inaccessible");
+        var foreign=post("sync/snapshots",outsiderToken,"{}",201);
+        var page=getSync("snapshots/"+foreign.path("snapshotId").asString()+"?cursor="+foreign.path("firstPageCursor").asString(),outsiderToken,200);
+        assertThat(page.path("entities").toString()).doesNotContain(habit);
+        var pulled=getSync("pull?cursor="+page.path("pullCursor").asString(),outsiderToken,200);
+        assertThat(pulled.path("changes").isEmpty()).isTrue();
+        try(var domain=connection("ritmo_domain","test-domain")) {
+            domain.setAutoCommit(false);
+            try(var setting=domain.prepareStatement("select set_config('app.user_id',?,true)")) {
+                setting.setString(1,outsider.path("accountId").asString());setting.execute();
+            }
+            try(var query=domain.prepareStatement("select reminder_times from habits where user_id=?::uuid and id=?::uuid")) {
+                query.setString(1,owner.path("accountId").asString());query.setString(2,habit);
+                try(var rows=query.executeQuery()) {assertThat(rows.next()).isFalse();}
+            }
+            domain.rollback();
+        }
+    }
+    private tools.jackson.databind.JsonNode remindersPatch(String habit,String... times) {
+        var reminders=dev.ritmo.shared.Json.array();
+        for(String time:times) reminders.add(time);
+        return dev.ritmo.shared.Json.object().put("type","habit.patchMetadata").put("habitId",habit)
+            .set("patch",dev.ritmo.shared.Json.object().set("reminderTimes",reminders));
+    }
+    @Test void habitMarkUsesManualByDefaultAndStoresExplicitNotificationOrigin() throws Exception {
+        var session=account("reminder-origins");
+        String token=session.path("accessToken").asString(),habit=dev.ritmo.shared.Json.id();
+        post("sync/push",token,batch(operation(dev.ritmo.shared.Json.id(),1,createCommand(habit))),200);
+        var first=(tools.jackson.databind.node.ObjectNode)dev.ritmo.shared.Json.read("""
+            {"type":"habit.mark","habitId":"%s","dayKey":"2026-09-25","timeContext":{"timezone":"America/Sao_Paulo","dayStartHour":4},"observedUndoIds":[]}
+            """.formatted(habit));
+        String manualId=dev.ritmo.shared.Json.id(),notificationId=dev.ritmo.shared.Json.id();
+        var manual=post("sync/push",token,batch(operation(manualId,2,first)),200);
+        assertThat(manual.at("/results/0/receipt/status").asString()).isEqualTo("accepted");
+        var notification=operation(notificationId,3,first.deepCopy().put("source","notification"));
+        var marked=post("sync/push",token,batch(notification),200);
+        assertThat(marked.at("/results/0/receipt/status").asString()).isEqualTo("accepted");
+        var replayed=post("sync/push",token,batch(notification),200);
+        assertThat(replayed.at("/results/0/replayed").asBoolean()).isTrue();
+        try(var owner=connection(POSTGRES.getUsername(),POSTGRES.getPassword());
+            var query=owner.prepareStatement("""
+                select source from habit_binary_facts where user_id=?::uuid and operation_id in (?::uuid,?::uuid)
+                order by accepted_revision
+                """)) {
+            query.setString(1,session.path("accountId").asString());
+            query.setString(2,manualId);query.setString(3,notificationId);
+            try(var rows=query.executeQuery()) {
+                assertThat(rows.next()).isTrue();assertThat(rows.getString(1)).isEqualTo("manual");
+                assertThat(rows.next()).isTrue();assertThat(rows.getString(1)).isEqualTo("notification");
+                assertThat(rows.next()).isFalse();
+            }
+        }
+    }
     @Test void aRequiredXpFailureRollsBackTheFactReceiptAndFeedAndCanBeRetried() throws Exception {
         var account=account("rollback");String user=account.path("accountId").asString(),token=account.path("accessToken").asString(),habit=dev.ritmo.shared.Json.id();
         post("sync/push",token,batch(operation(dev.ritmo.shared.Json.id(),1,createCommand(habit))),200);
@@ -940,16 +1049,25 @@ class RuntimeTests {
     @Test
     @org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable(named="RITMO_ANDROID_JOURNEY_SERIAL",matches="emulator-[0-9]+")
     void androidProductTasksJourneyWorksOfflineAndConverges() throws Exception {
-        // Issue 09 (slices 6 and 7): opt-in visible tasks journey, started by verify-android-journey.ps1 -Suite tasks.
+        runTimedAndroidJourney("test/integration/android-tasks.test.ts",1830);
+    }
+
+    @Test
+    @org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable(named="RITMO_ANDROID_JOURNEY_SERIAL",matches="emulator-[0-9]+")
+    void androidProductNotificationsJourneyDeliversLocalReminders() throws Exception {
+        runTimedAndroidJourney("test/integration/android-notifications.test.ts",1230);
+    }
+
+    private void runTimedAndroidJourney(String testFile,long timeoutSeconds) throws Exception {
         // The emulator clock may run ahead of this host (e.g. API in WSL, emulator on Windows): follow the device so its
         // createdAt/completedAt are not "future" here (Q96). One second absorbs drift during the run; never behind.
         RESET_CLOCK.liveOffsetMillis=Math.max(0,emulatorClockAheadMillis())+1000;RESET_CLOCK.live=true;
         var log=java.nio.file.Path.of("build/android-journey-integration.log");
-        var builder=new ProcessBuilder("node","--import","tsx","--test","test/integration/android-tasks.test.ts")
+        var builder=new ProcessBuilder("node","--import","tsx","--test",testFile)
             .directory(java.nio.file.Path.of("../app").toFile()).redirectErrorStream(true).redirectOutput(log.toFile());
         builder.environment().put("RITMO_TEST_API","http://127.0.0.1:"+port);
         var process=builder.start();
-        boolean ended=process.waitFor(1830,java.util.concurrent.TimeUnit.SECONDS);
+        boolean ended=process.waitFor(timeoutSeconds,java.util.concurrent.TimeUnit.SECONDS);
         if(!ended) process.destroyForcibly();
         String output=java.nio.file.Files.readString(log);
         if(output.length()>16000) output=output.substring(output.length()-16000);

@@ -39,3 +39,7 @@ cd app && pnpm db:bundle && pnpm typecheck && pnpm lint && pnpm test
 Backend sem mudança: `reminder_enabled` já existe (V7) e trafega no contrato. Teste de vazamento da fatia 6 cobre o campo.
 
 21/11/2026: lacunas resolvidas por Pedro (rodada 16 de `lacunas.md`, G166–G180 = Q246–Q260). Marcadores `[Lx]` substituídos pelas decisões. Passa a `ready-for-agent`.
+
+## Resultado
+
+Concluída: não. Implementação ponta a ponta disponível na branch da fatia. A jornada no emulador ainda precisa comprovar a entrega do lembrete e a abertura da edição pelo toque. [Relatório da fatia](../../../docs/analises/2026-11-26-fatia-08-notificacoes.md).

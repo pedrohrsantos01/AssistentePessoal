@@ -131,6 +131,52 @@
     }
   },
   {
+    "name": "mark-by-notification",
+    "schema": "Operation",
+    "valid": true,
+    "value": {
+      "operationId": "01996300-0000-7000-8000-000000000010",
+      "deviceId": "01996300-0000-7000-8000-000000000002",
+      "clientSequence": 3,
+      "occurredAt": "2026-09-25T13:00:00Z",
+      "dependsOn": [],
+      "command": {
+        "type": "habit.mark",
+        "habitId": "01996300-0000-7000-8000-000000000003",
+        "dayKey": "2026-09-25",
+        "timeContext": {
+          "timezone": "America/Sao_Paulo",
+          "dayStartHour": 4
+        },
+        "observedUndoIds": [],
+        "source": "notification"
+      }
+    }
+  },
+  {
+    "name": "reject-mark-source-outside-notification-slice",
+    "schema": "Operation",
+    "valid": false,
+    "value": {
+      "operationId": "01996300-0000-7000-8000-000000000010",
+      "deviceId": "01996300-0000-7000-8000-000000000002",
+      "clientSequence": 3,
+      "occurredAt": "2026-09-25T13:00:00Z",
+      "dependsOn": [],
+      "command": {
+        "type": "habit.mark",
+        "habitId": "01996300-0000-7000-8000-000000000003",
+        "dayKey": "2026-09-25",
+        "timeContext": {
+          "timezone": "America/Sao_Paulo",
+          "dayStartHour": 4
+        },
+        "observedUndoIds": [],
+        "source": "assistant_voice"
+      }
+    }
+  },
+  {
     "name": "ack",
     "schema": "PushResponse",
     "valid": true,
@@ -831,6 +877,37 @@
     }
   },
   {
+    "name": "create-with-reminders",
+    "schema": "Operation",
+    "valid": true,
+    "value": {
+      "operationId": "01996300-0000-7000-8000-000000000010",
+      "deviceId": "01996300-0000-7000-8000-000000000002",
+      "clientSequence": 3,
+      "occurredAt": "2026-09-25T13:00:00Z",
+      "dependsOn": [],
+      "command": {
+        "type": "habit.create",
+        "habitId": "01996300-0000-7000-8000-000000000003",
+        "title": "Caminhar",
+        "habitType": "binary",
+        "scheduleKind": "daily",
+        "startDayKey": "2026-09-25",
+        "timeContext": {
+          "timezone": "America/Sao_Paulo",
+          "dayStartHour": 4
+        },
+        "iconKey": null,
+        "colorToken": null,
+        "sortOrder": 0,
+        "reminderTimes": [
+          "07:30",
+          "21:00"
+        ]
+      }
+    }
+  },
+  {
     "name": "patch",
     "schema": "Operation",
     "valid": true,
@@ -889,6 +966,96 @@
         "completed": true,
         "analyticsConsent": false
       }
+    }
+  },
+  {
+    "name": "clear-reminders",
+    "schema": "MetadataPatch",
+    "valid": true,
+    "value": {
+      "reminderTimes": []
+    }
+  },
+  {
+    "name": "habit-with-reminders",
+    "schema": "Habit",
+    "valid": true,
+    "value": {
+      "habitId": "01996300-0000-7000-8000-000000000003",
+      "title": "Caminhar",
+      "habitType": "binary",
+      "scheduleKind": "daily",
+      "startDayKey": "2026-09-25",
+      "creationTimeContext": {
+        "timezone": "America/Sao_Paulo",
+        "dayStartHour": 4
+      },
+      "iconKey": null,
+      "colorToken": null,
+      "sortOrder": 0,
+      "createdAt": "2026-09-25T13:00:00Z",
+      "updatedAt": "2026-09-25T13:00:00Z",
+      "deletedAt": null,
+      "revision": "2",
+      "reminderTimes": [
+        "07:30",
+        "21:00"
+      ]
+    }
+  },
+  {
+    "name": "reject-invalid-reminder-projection",
+    "schema": "Habit",
+    "valid": false,
+    "value": {
+      "habitId": "01996300-0000-7000-8000-000000000003",
+      "title": "Caminhar",
+      "habitType": "binary",
+      "scheduleKind": "daily",
+      "startDayKey": "2026-09-25",
+      "creationTimeContext": {
+        "timezone": "America/Sao_Paulo",
+        "dayStartHour": 4
+      },
+      "iconKey": null,
+      "colorToken": null,
+      "sortOrder": 0,
+      "createdAt": "2026-09-25T13:00:00Z",
+      "updatedAt": "2026-09-25T13:00:00Z",
+      "deletedAt": null,
+      "revision": "2",
+      "reminderTimes": [
+        "24:00"
+      ]
+    }
+  },
+  {
+    "name": "reject-too-many-reminders-in-projection",
+    "schema": "Habit",
+    "valid": false,
+    "value": {
+      "habitId": "01996300-0000-7000-8000-000000000003",
+      "title": "Caminhar",
+      "habitType": "binary",
+      "scheduleKind": "daily",
+      "startDayKey": "2026-09-25",
+      "creationTimeContext": {
+        "timezone": "America/Sao_Paulo",
+        "dayStartHour": 4
+      },
+      "iconKey": null,
+      "colorToken": null,
+      "sortOrder": 0,
+      "createdAt": "2026-09-25T13:00:00Z",
+      "updatedAt": "2026-09-25T13:00:00Z",
+      "deletedAt": null,
+      "revision": "2",
+      "reminderTimes": [
+        "00:00",
+        "07:30",
+        "16:15",
+        "23:59"
+      ]
     }
   },
   {

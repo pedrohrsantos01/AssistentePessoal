@@ -27,10 +27,18 @@ test('a notification action recorded offline converges as one fulfilment and one
   try {
     // The server profile (and its time context) reaches both devices first, as after a login.
     await synchronize(a,api);await synchronize(b,api);
-    const timeContext=a.profile().timeContext,day=getDayKey(now,timeContext.timezone,timeContext.dayStartHour);
+    const timeContext=a.profile().timeContext,day=getDayKey(new Date(created),timeContext.timezone,timeContext.dayStartHour);
     const action={kind:'habit.mark' as const,accountId:session.accountId,habitId:habit,dayKey:day};
-    a.enqueue({type:'habit.create',habitId:habit,title:'Beber água',habitType:'binary',scheduleKind:'daily',startDayKey:day,timeContext,iconKey:null,colorToken:null,sortOrder:0},id(),created);
+    const times=(store:ReturnType<typeof openTestStore>)=>store.presentation(day).managementHabits[0]?.reminderTimes;
+    a.enqueue({type:'habit.create',habitId:habit,title:'Beber água',habitType:'binary',scheduleKind:'daily',startDayKey:day,timeContext,iconKey:null,colorToken:null,sortOrder:0,
+      reminderTimes:['07:30']},id(),created);
+    assert.deepEqual(times(a),['07:30']);
     await synchronize(a,api);await synchronize(b,api);
+    assert.deepEqual(times(b),['07:30']);
+    b.enqueue({type:'habit.patchMetadata',habitId:habit,patch:{reminderTimes:['09:15','20:00']}},id(),created);
+    assert.deepEqual(times(b),['09:15','20:00']);
+    await synchronize(b,api);await synchronize(a,api);
+    assert.deepEqual(times(a),['09:15','20:00']);
     // Both devices answer the same reminder while offline; each records locally once.
     assert.equal(applyHabitAction(a,action,now,id),'recorded');
     assert.equal(applyHabitAction(a,action,now,id),'already_done');
