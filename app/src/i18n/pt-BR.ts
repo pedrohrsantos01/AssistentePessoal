@@ -11,6 +11,11 @@ const fieldLabels:Record<string,string>={
  colorToken:'Cor','/command/colorToken':'Cor','patch.colorToken':'Cor','/command/patch/colorToken':'Cor',
 };
 export const pt={
+ xpLevel:(level:number)=>`Nível ${level}`,
+ levelProgress:(next:number)=>`Progresso para o nível ${next}`,
+ levelXpRemaining:(remaining:number)=>`Faltam ${remaining.toLocaleString('pt-BR')} XP`,
+ levelReached:(level:number)=>`Você chegou ao nível ${level}`,
+ dismissLevelCelebration:'Dispensar aviso de nível',
  forgotPassword:'Esqueci a senha',recoverPassword:'Recuperar senha',passwordRecoveryHelp:'Peça um link para criar uma senha nova.',sendResetLink:'Enviar link',sendingResetLink:'Enviando…',recoverySent:(email:string)=>`Se houver uma conta com ${email}, enviamos um link. Confira também a caixa de spam.`,recoveryEmailSymbol:'✉️',otherRecoveryEmail:'Usar outro e-mail',backToLogin:'Voltar para Entrar',newPassword:'Nova senha',resetPasswordTitle:'Criar nova senha',resetPasswordHelp:'O link é de uso único e vale por uma hora. Abra uma nova sessão depois de salvar.',saveNewPassword:'Salvar nova senha',resetInvalidTitle:'Link indisponível',resetInvalidBody:'Este link é inválido, expirou ou já foi usado. Solicite outro para continuar.',anotherResetLink:'Pedir outro link',resetCompleteTitle:'Senha alterada',resetCompleteBody:'Sua senha foi alterada. Entre novamente para recuperar a conexão. Os dados e alterações salvos no aparelho continuam preservados.',recoveryOffline:'Sem conexão. Tente de novo quando a internet voltar. Seus campos continuam aqui.',recoveryFailure:'Não foi possível confirmar o resultado. Confira a conexão e tente novamente; se o link já tiver sido usado, peça outro.',
 
  tabSymbols:{briefing:'☀\uFE0E',tasks:'☑\uFE0E',habits:'◎',settings:'⚙\uFE0E'},registrationNotice,registrationNoticeLabel:registrationNotice.before+registrationNotice.link+registrationNotice.after,

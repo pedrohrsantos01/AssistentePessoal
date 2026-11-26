@@ -9,6 +9,7 @@ import type {SyncScheduler,SyncClock,SyncState} from '../../core/sync/scheduler.
 import {systemClock} from '../../core/sync/scheduler.ts';
 import {IdentityHttpError} from '../../core/identity/http-identity.ts';
 import {getDayKey,nextLogicalDayAt} from '../gamification/domain/day-key.ts';
+import {levelProgress} from '../gamification/domain/level.ts';
 import {nextGroupBoundaryAt} from '../tasks/domain/groups.ts';
 import {TASK_NOTES_MAX,normalizeTaskTitle,taskTitleCounter} from '../tasks/domain/title.ts';
 import {reorderWithinGroup} from '../tasks/domain/reorder.ts';
@@ -22,13 +23,13 @@ import {SUBTASK_LIMIT,TASK_TAG_LIMIT,tagNameCounter,tagNameTaken} from '../tasks
 import {pt} from '../../i18n/pt-BR.ts';
 import {titleKey} from '../habits/domain/title.ts';
 import {habitIcons} from '../habits/catalog.ts';
-import {habitPickerColors} from '../../theme/tokens.ts';
+import {habitPickerColors,motion} from '../../theme/tokens.ts';
 export type HabitDraft={title:string;iconKey:string|null;colorToken:string|null};
 export type Runtime={readonly session:Session;readonly sync:SyncScheduler;readonly identity?:PasswordResetTransport;recovery:()=>DatabaseRecovery|null;retryDatabase:()=>Promise<void>;close:()=>void};
 export type JourneyState={gate:'entry'|'database'|'logout'|'initial'|'account';key:string|null;busy:boolean;error:string|null;
   local:ReturnType<AccountStore['presentation']>|null;day:string|null;instant:number;online:boolean;remote:string;writable:boolean;vaultUnavailable:boolean;authenticationRequired:boolean;recovery:DatabaseRecovery|null;operations:ReturnType<AccountStore['operationStates']>;recoveries:RecoveryItem[];sync:SyncState;snapshot:{staged:number}|null;canRetry:boolean;
   /** Q98 / Q238: a task deletion or a "pular esta" inside its 5 s local undo window; nothing is queued yet. */
-  taskDeletion?:TaskDeletion|null};
+  taskDeletion?:TaskDeletion|null;levelCelebration?:number|null};
 export type TaskDeletion={taskId:string;title:string;subtasks:number;kind:'delete'|'skip'};
 /** `recurrence`: the canonical rule of the editor (null = não repete); absent when the form does not edit it. */
 export type TaskDraft={title:string;notes:string;status:'todo'|'doing'|'done'|'canceled';priority:TaskPriority;dueDate:string|null;dueAt:string|null;tagIds:string[];
@@ -50,6 +51,9 @@ export class Journey {
  private localWhileBusy=false;
  private error:string|null=null;
  private snapshot!:JourneyState;
+ private writingLocally=false;
+ private levelCelebrations:number[]=[];
+ private cancelLevelCelebration:(()=>void)|null=null;
  private deletion:(TaskDeletion&{hidden:ReadonlySet<string>;at:string;cancel:()=>void;seriesId:string|null})|null=null;
  constructor(private runtime:Runtime,private nextId:()=>string,private clock:SyncClock=systemClock) {
   this.passwordRecovery=new PasswordRecovery(()=>runtime.identity,()=>this.snapshot?.online??false,clock);
@@ -96,7 +100,31 @@ export class Journey {
    this.cancelClock=this.clock.schedule(Math.min(dayBoundary,civilBoundary,retryBoundary)-state.instant,this.refresh);
   }
   if(this.snapshot&&state.key!==this.snapshot.key) {this.error=null;state.error=null;this.passwordRecovery.close();this.dropDeletion();state.taskDeletion=null;}
+  this.updateLevelCelebration(state);
   this.snapshot=state;performanceMark('refresh.published');for(const listener of this.listeners) listener();performanceMark('refresh.finished');
+ };
+ private updateLevelCelebration(state:JourneyState) {
+  const before=this.snapshot;
+  if(!before?.local||!state.local||before.key!==state.key||before.gate!=='account'||state.gate!=='account') {
+   this.levelCelebrations=[];
+  } else if(before.local.totalXp!==state.local.totalXp&&(this.writingLocally||this.levelCelebrations.length)) {
+   const level=levelProgress(state.local.totalXp).level;
+   this.levelCelebrations=this.levelCelebrations.filter(celebration=>celebration<=level);
+   if(this.writingLocally) {
+    const previous=levelProgress(before.local.totalXp).level;
+    for(let reached=previous+1;reached<=level;reached++) this.levelCelebrations.push(reached);
+   }
+  }
+  const current=this.levelCelebrations[0]??null;
+  if(current!==(before?.levelCelebration??null)) {
+   this.cancelLevelCelebration?.();
+   this.cancelLevelCelebration=current===null?null:this.clock.schedule(motion.levelCelebration,this.dismissLevelCelebration);
+  }
+  state.levelCelebration=current;
+ }
+ dismissLevelCelebration=()=>{
+  this.levelCelebrations.shift();
+  this.refresh();
  };
  private message(error:unknown,local=false) {
   if(error instanceof IdentityHttpError) {
@@ -139,10 +167,13 @@ export class Journey {
   this.error=null;
   const previous=this.snapshot;
   try {
-   work(this.runtime.session.account());performanceMark('local.persisted');
-   // A committed store notification already publishes the fresh presentation.
-   // Commands without a notification still clear errors and update the clock.
-   if(this.snapshot===previous)this.refresh();
+   this.writingLocally=true;
+   try {
+    work(this.runtime.session.account());performanceMark('local.persisted');
+    // A committed store notification already publishes the fresh presentation.
+    // Commands without a notification still clear errors and update the clock.
+    if(this.snapshot===previous)this.refresh();
+   } finally {this.writingLocally=false;}
    this.runtime.sync.requestSync();performanceMark('local.returned');return true;
   }
   catch(error) {this.error=this.message(error,true);this.refresh();return false;}
@@ -503,5 +534,5 @@ export class Journey {
  }
  discard(operationId:string) {return this.local(store=>store.discard([operationId]));}
  clearError() {this.error=null;this.refresh();}
- dispose() {this.dropDeletion();this.passwordRecovery.dispose();this.stopped=true;this.cancelClock?.();this.detachStore?.();this.detach.forEach(unsubscribe=>unsubscribe());this.listeners.clear();this.runtime.close();}
+ dispose() {this.dropDeletion();this.passwordRecovery.dispose();this.stopped=true;this.cancelClock?.();this.cancelLevelCelebration?.();this.detachStore?.();this.detach.forEach(unsubscribe=>unsubscribe());this.listeners.clear();this.runtime.close();}
 }

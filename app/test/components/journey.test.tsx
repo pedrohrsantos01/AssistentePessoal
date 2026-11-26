@@ -56,6 +56,47 @@ test('the native components go through onboarding, skip, create and mark/undo us
   expect(screen.getByText(pt.totalXp(10))).toBeOnTheScreen();expect(screen.getByText(pt.tabSymbols.briefing)).toBeOnTheScreen();expect(pt.tabSymbols.briefing).toContain('\uFE0E');const creations=f.session.account().operations().filter(op=>op.command.type==='habit.create');expect(creations).toHaveLength(1);expect(creations[0]?.command).toMatchObject({iconKey:'reading',colorToken:'blue'});
  } finally {f.close();}
 });
+test('Briefing updates levels from real local XP and shows one dismissible celebration at a time',async()=>{
+ jest.setSystemTime(new Date('2026-10-09T13:00:00Z'));
+ const f=fixture({now:Date.now,schedule:(delay,run)=>{const timer=setTimeout(run,delay);return ()=>clearTimeout(timer);}});
+ try {
+  await f.session.login('a@example.test','password');
+  f.journey.confirmTime({timezone:'UTC',dayStartHour:4});
+  f.journey.create('Meditar','meditation','accent',true);
+  f.journey.create('Ler','reading','blue',false);
+  const uuid=(n:number)=>`01996300-0000-7000-8000-${String(n).padStart(12,'0')}`;
+  const synchronizeXp=(start:number,count:number,revision:string)=>f.session.account().applyPull({
+   changes:[{revision,operationResults:[],entities:Array.from({length:count},(_,i)=>{
+    const n=start+i,habitDayId=uuid(3000+n),dayKey=`2026-09-${String(1+Math.floor(n/10)).padStart(2,'0')}`;
+    return {kind:'xpGrant',value:{grantId:uuid(5000+n),habitDayId,amount:10,dayKey,module:'habits',budgetCost:10,active:true,revision}};
+   })}],nextCursor:`cursor-${revision}`,hasMore:false,highWaterRevision:revision,serverTime:new Date().toISOString(),
+  });
+  await mount(f);
+  const progress=()=>screen.getByRole('progressbar',{name:/Progresso para o nível/});
+  expect(progress()).toHaveAccessibilityValue({min:0,max:280,now:0});
+  await act(()=>synchronizeXp(0,27,'1'));
+  expect(progress()).toHaveAccessibilityValue({min:0,max:280,now:270});
+  await fireEvent.press(screen.getByRole('checkbox',{name:pt.habitLabel('Meditar',false)}));
+  expect(screen.getByText('Nível 2')).toBeOnTheScreen();
+  expect(screen.getByText(pt.totalXp(280))).toBeOnTheScreen();
+  expect(progress()).toHaveAccessibilityValue({min:0,max:240,now:0});
+  const first=()=>screen.getByRole('button',{name:/Você chegou ao nível 2/});
+  expect(first()).toBeOnTheScreen();
+
+  await act(()=>synchronizeXp(27,23,'2'));
+  await fireEvent.press(screen.getByRole('checkbox',{name:pt.habitLabel('Ler',false)}));
+  expect(first()).toBeOnTheScreen();
+  expect(screen.queryByRole('button',{name:/Você chegou ao nível 3/})).toBeNull();
+  await fireEvent.press(first());
+  expect(screen.getByRole('button',{name:/Você chegou ao nível 3/})).toBeOnTheScreen();
+  await act(()=>jest.advanceTimersByTime(1500));
+  expect(screen.queryByRole('button',{name:/Você chegou ao nível/})).toBeNull();
+
+  await act(()=>synchronizeXp(50,28,'3'));
+  expect(screen.getByText('Nível 4')).toBeOnTheScreen();
+  expect(screen.queryByRole('button',{name:/Você chegou ao nível/})).toBeNull();
+ } finally {f.close();}
+});
 test('a durable write failure keeps the form and step and never renders a successful habit',async()=>{
  const f=fixture();let fault:SQLite.Database|undefined;try {
   await f.session.login('a@example.test','password');f.journey.confirmTime({timezone:'UTC',dayStartHour:4});await mount(f);
