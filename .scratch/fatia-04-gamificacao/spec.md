@@ -7,3 +7,5 @@ O recorte de níveis usa os eventos de XP de hábitos e tarefas já reconciliado
 [03 · Proteções de ofensiva](issues/03-protecoes-de-ofensiva.md) entrega a cota mensal, a correção retroativa e a confirmação pelo servidor. Marcos e conquistas seguem no recorte seguinte.
 
 [04 · Marcos de ofensiva e conquistas](issues/04-marcos-e-conquistas.md) entrega os marcos diários por hábito, o catálogo inicial e a confirmação do XP.
+
+[05 · Bom te ver de volta](issues/05-card-de-retorno.md) entrega o acolhimento no Briefing com base no histórico disponível no aparelho.

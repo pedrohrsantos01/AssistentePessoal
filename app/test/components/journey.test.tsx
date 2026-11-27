@@ -133,6 +133,40 @@ test('Briefing keeps yesterday’s streak open, counts a task and hides streaks 
  } finally {f.close();}
 });
 
+test('the return card appears at the logical boundary and reacts to confirmed activity while offline work stays local',async()=>{
+ jest.setSystemTime(new Date('2026-10-09T03:59:59Z'));
+ const f=fixture({now:Date.now,schedule:(delay,run)=>{const timer=setTimeout(run,delay);return ()=>clearTimeout(timer);}});
+ const id=(tail:number)=>'01996300-0000-7000-8000-'+String(tail).padStart(12,'0'),start='2026-10-01';
+ const oldTime='2026-10-01T13:00:00.000Z',timeContext={timezone:'UTC',dayStartHour:4};
+ try {
+  await f.session.login('a@example.test','password');
+  const account=f.session.account();
+  account.applyPull({changes:[{revision:'1',operationResults:[],entities:[
+   {kind:'profile',value:{...account.profile(),onboardedAt:oldTime,revision:'1',streaksEnabled:false}},
+   {kind:'habit',value:{habitId:id(521),title:'Caminhar',habitType:'binary',scheduleKind:'daily',startDayKey:start,
+    creationTimeContext:timeContext,iconKey:null,colorToken:null,sortOrder:0,createdAt:oldTime,updatedAt:oldTime,deletedAt:null,revision:'1'}},
+   {kind:'habitDay',value:{habitDayId:id(522),habitId:id(521),dayKey:start,done:true,knownUndoIds:[],revision:'1'}},
+   {kind:'xpGrant',value:{grantId:id(523),habitDayId:id(522),amount:10,dayKey:start,module:'habits',budgetCost:10,active:true,revision:'1'}},
+  ]}],nextCursor:'initial-return',hasMore:false,highWaterRevision:'1',serverTime:oldTime});
+  await mount(f);
+  expect(screen.queryByRole('header',{name:pt.welcomeBackTitle})).toBeNull();
+  await act(()=>jest.advanceTimersByTime(1000));
+  expect(screen.getByRole('header',{name:pt.welcomeBackTitle})).toBeOnTheScreen();
+  expect(screen.getByText(pt.totalXp(10))).toBeOnTheScreen();
+  await fireEvent.press(screen.getByRole('checkbox',{name:pt.habitLabel('Caminhar',false)}));
+  expect(screen.getByRole('header',{name:pt.welcomeBackTitle})).toBeOnTheScreen();
+
+  const currentTime=new Date().toISOString();
+  await act(()=>account.applyPull({changes:[{revision:'2',operationResults:[],entities:[{kind:'task',value:{
+   taskId:id(524),title:'Tarefa concluída em outro aparelho',notes:'',status:'done',priority:'none',dueDate:null,dueAt:null,
+   parentId:null,seriesId:null,seriesPosition:null,generatedUntouched:false,reminderEnabled:false,tagIds:[],completedAt:currentTime,
+   completionDayKey:'2026-10-09',sortOrder:0,createdAt:currentTime,updatedAt:currentTime,deletedAt:null,revision:'2',
+  }}]}],nextCursor:'return-after-sync',hasMore:false,highWaterRevision:'2',serverTime:currentTime}));
+  expect(screen.queryByRole('header',{name:pt.welcomeBackTitle})).toBeNull();
+  expect(screen.getByRole('checkbox',{name:pt.habitLabel('Caminhar',true)})).toBeOnTheScreen();
+ } finally {f.close();}
+});
+
 test('the protection notice follows the authoritative pull and a protected day preserves the count without raising XP',async()=>{
  const f=fixture();
  const id=(tail:number)=>'01996300-0000-7000-8000-'+String(tail).padStart(12,'0');

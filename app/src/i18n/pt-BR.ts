@@ -11,6 +11,8 @@ const fieldLabels:Record<string,string>={
  colorToken:'Cor','/command/colorToken':'Cor','patch.colorToken':'Cor','/command/patch/colorToken':'Cor',
 };
 export const pt={
+ welcomeBackTitle:'Bom te ver de volta',
+ welcomeBackBody:'Seu progresso está aqui. Retome no seu ritmo.',
  gamification:'Gamificação',
  streaksSetting:'Séries e ofensivas',
  streakProtectionIcon:'🛡️',

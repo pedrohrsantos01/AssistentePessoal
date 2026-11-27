@@ -69,6 +69,7 @@ A tabela abaixo descreve o Briefing da Fase 1 completa.
 
 **REQ-BRF-005c — Retorno, fuso e consentimento.**
 - Q126: o card "Bom te ver de volta" substitui qualquer tela de retorno; não mostra quantos dias o usuário ficou fora
+- No recorte de retorno, a regra conta os sete dias lógicos completos entre o último registro explícito comprovado e o dia corrente. A partir da virada seguinte, o card aparece se também não houver registro confirmado no dia corrente. A avaliação usa a cópia local do histórico confirmado, inclusive offline. Uma conta sem registros anteriores segue com o estado inicial do Briefing.
 - Q137: "Manter" silencia o banner de fuso até uma nova mudança de fuso do aparelho; a troca afeta só registros futuros. A marca é por instalação e guarda o fuso recusado; o banner volta quando o aparelho mudar para outro fuso (Q179, 15/11/2026)
 - Q167: o card de consentimento de analytics não aparece no primeiro dia e não impede o uso dos demais cards; revogar em Ajustes apaga a pessoa no PostHog (spec/07)
 

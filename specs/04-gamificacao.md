@@ -152,6 +152,8 @@ Gamificação de comportamento pessoal tem risco real de dano. Estas regras são
 
 **REQ-GAM-019 — Sem punição por ausência.** Voltar depois de 30 dias sumido não gera tela de vergonha, não mostra contagem de dias perdidos, não zera XP. A tela de retorno é acolhedora e mostra o que ainda está lá. Q126 (15/11/2026): ao voltar após **≥ 7 dias lógicos sem registro explícito na conta** (critério derivado dos dados sincronizados, sem campo novo; Q180, 15/11/2026), o Briefing mostra o card "Bom te ver de volta" (spec/08), sem contagem de dias perdidos; não há tela separada.
 
+O card usa o histórico confirmado e a mesma evidência de dia explícito da ofensiva global. Cumprimentos ainda na fila permanecem na projeção otimista de hábitos e tarefas. O card é reavaliado na virada lógica e quando a base recebe confirmações.
+
 **REQ-GAM-020 — Limite de hábitos de contagem corporal.** Quando módulos de Fase 2/3 chegarem (treino, alimentação), XP **não** pode ser vinculado a peso, déficit calórico ou restrição. Registrar pode dar XP; atingir número de peso ou caloria, não. Regra permanente.
 
 **REQ-GAM-021 — Silêncio noturno.** Nenhuma notificação de gamificação entre 22:00 e 07:00, salvo se o usuário configurar explicitamente. Q116 (15/11/2026): o silêncio vale **só** para lembretes de gamificação; lembretes de hábito, de tarefa e o briefing matinal seguem o horário configurado.

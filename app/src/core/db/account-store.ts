@@ -6,6 +6,7 @@ import {retryDelay,retryAfterDelay} from '../sync/retry.ts';
 import type { BaseSQLiteDatabase } from 'drizzle-orm/sqlite-core';
 import { project,projectHabitState } from '../../features/habits/domain/project.ts';
 import { projectStreaks } from '../../features/gamification/domain/streak.ts';
+import {shouldWelcomeBack} from '../../features/briefing/welcome-back.ts';
 import {getDayKey} from '../../features/gamification/domain/day-key.ts';
 import {ACHIEVEMENTS,evaluateRewards,isAchievementCode,type AchievementProgress} from '../../features/gamification/achievements.ts';
 import {projectTasks} from '../../features/tasks/domain/project.ts';
@@ -39,6 +40,7 @@ export type AccountPresentation = Omit<ReturnType<typeof project>, 'habits'> & {
   step: 'time_context' | 'first_habit' | 'complete';
   todayXp: number;
   streaks: ReturnType<typeof projectStreaks>;
+  showWelcomeBack: boolean;
   achievements: AchievementProgress[];
   milestones: {id:string;amount:number}[];
   habits: DecoratedHabit[];
@@ -217,10 +219,14 @@ export class AccountStore {
       const {code,dayKey}=entity.value;
       achievements.set(code,{code,day:dayKey,pending:false});
     }
-    const confirmedThrough=pending.some(operation=>changesStreakActivity(operation.command))?undefined:
+    const pendingActivity=pending.filter(({command})=>changesStreakActivity(command));
+    const confirmedThrough=pendingActivity.length?undefined:
       this.db.get<{streak_protections_through:string|null}>(sql`select streak_protections_through from sync_state where account_id=${this.accountId}`)?.streak_protections_through??undefined;
+    const confirmedHabitHistory=pendingActivity.some(({command})=>'habitId' in command)?projectHabitState(base,[],day,true).history:habits.history;
+    const confirmedTaskDays=pendingActivity.some(({command})=>'taskId' in command)?projectTasks(base,[],zoneOf(base)).recordedDays:tasks.recordedDays;
     const value={...view,profile,step:this.onboardingStep(),todayXp:project(today,todayPending,day).totalXp+(tasks.xpDeltaByDay.get(day)??0),
       streaks:projectStreaks(day,habits.history,tasks.recordedDays,protections,confirmedThrough),
+      showWelcomeBack:shouldWelcomeBack(day,confirmedHabitHistory,confirmedTaskDays),
       achievements:[...achievements.values()].sort((a,b)=>b.day.localeCompare(a.day)||a.code.localeCompare(b.code)),
       milestones:base.flatMap(entity=>entity.kind==='xpGrant'&&entity.value.sourceType==='streak_milestone'?
         [{id:entity.value.grantId,amount:entity.value.amount}]:[]),
