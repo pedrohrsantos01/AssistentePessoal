@@ -47,6 +47,7 @@ class WebSyncController {
             switch(entity.path("kind").asString()) {
                 case "profile" -> value.remove("streaksEnabled");
                 case "task" -> value.remove("completionDayKey");
+                case "habit" -> value.remove("reminderTimes");
                 default -> { }
             }
         }

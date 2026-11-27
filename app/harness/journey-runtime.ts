@@ -8,6 +8,7 @@ import {openLocalSession} from '../src/core/identity/session-opening.ts';
 import {nativeId} from '../src/core/identity/open-expo-session.ts';
 import {HttpIdentity} from '../src/core/identity/http-identity.ts';
 import {startExpoSync} from '../src/core/sync/start-expo-sync.ts';
+import {createExpoNotificationRuntime} from '../src/core/notifications/expo-scheduler.ts';
 
 // Only the disposable product-test build can inject faults at external ports.
 // All recovery, isolation, persistence and UI remain the product implementation.
@@ -71,14 +72,17 @@ export async function openJourneyTestRuntime(origin:string) {
  }};
  let identity:HttpIdentity|undefined,sync:ReturnType<typeof startExpoSync>|undefined,closed=false;
  const owner=await openLocalSession(storage,vault,compatibility=>identity=new HttpIdentity(origin,compatibility),nativeId);
+ const notifications=process.env.EXPO_PUBLIC_RITMO_NOTIFICATION_JOURNEY_TEST==='1'?
+  createExpoNotificationRuntime(()=>owner.notificationPreferences):undefined;
  const start=()=>{if(!owner.recovery()||owner.recovery()?.scope==='account') sync??=startExpoSync(owner.session,origin);};
- try {start();} catch(error) {owner.close();throw error;}
+ try {start();} catch(error) {notifications?.close();owner.close();throw error;}
  return {
+  ...(notifications?{notifications}:{}),
   get session(){return owner.session;},
   get identity(){if(!identity) throw new Error('installation_locked');return identity;},
   get sync(){if(!sync) throw new Error('installation_locked');return sync.scheduler;},
   recovery:()=>owner.recovery(),
   async retryDatabase(){if(closed) throw new Error('session_locked');await owner.retryDatabase();if(!closed) start();},
-  close(){if(closed) return;closed=true;sync?.close();owner.close();globalThis.fetch=originalFetch;CLIENT.appVersion=originalVersion;},
+  close(){if(closed) return;closed=true;notifications?.close();sync?.close();owner.close();globalThis.fetch=originalFetch;CLIENT.appVersion=originalVersion;},
  };
 }

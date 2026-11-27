@@ -1,6 +1,6 @@
 # 06 — Ação rápida pela notificação (hábito e tarefa) na rota escolhida pela spike
 
-Status: ready-for-agent
+Status: needs-info
 Blocked by: .scratch/fatia-08-notificacoes/issues/02-executar-spike-no-aparelho-fisico.md, .scratch/fatia-08-notificacoes/issues/04-lembretes-de-tarefa-ponta-a-ponta.md, .scratch/fatia-08-notificacoes/issues/05-lembretes-de-habito-ponta-a-ponta.md
 
 ## Problema e resultado
@@ -37,3 +37,7 @@ cd api && ./gradlew check
 ## Comments
 
 21/11/2026: lacunas resolvidas por Pedro (rodada 16 de `lacunas.md`, G166–G180 = Q246–Q260). Marcadores `[Lx]` substituídos pelas decisões. Passa a `ready-for-agent`.
+
+## Resultado
+
+Concluída: não. Em 26/11/2026 Pedro manteve Q109 e deixou a ação rápida para depois da prova no aparelho físico. O registro comum na camada local e a origem do fato binário (V11) estão preparados. Os lembretes desta entrega abrem a tela pelo toque padrão.

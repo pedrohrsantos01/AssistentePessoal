@@ -1,4 +1,7 @@
 import {sql} from 'drizzle-orm';
+import {sha256} from '@noble/hashes/sha2.js';
+import {bytesToHex,utf8ToBytes} from '@noble/hashes/utils.js';
+import accountMigrations from '../../../drizzle/migrations.ts';
 import type {LocalDatabase} from './account-store.ts';
 
 type Journal={entries:{when:number}[]};
@@ -32,6 +35,23 @@ export class LocalRecoveryRequired extends Error {
   }
 }
 
+// The gamification preview could apply 0004/0005 before the independent notification table.
+function bridgeNotificationMigration(db:LocalDatabase,journal:Journal,applied:number[]) {
+  const notifications=accountMigrations.journal.entries.find(entry=>entry.tag==='0003_notifications')!;
+  const achievements=accountMigrations.journal.entries.find(entry=>entry.tag==='0005_achievement_rewards')!;
+  const canonical=accountMigrations.journal.entries.slice(0,achievements.idx+1);
+  if(canonical.some((entry,index)=>entry.when!==journal.entries[index]?.when)) return;
+  const preview=canonical.filter(entry=>entry!==notifications);
+  if(applied.length<=notifications.idx||applied.length>preview.length||
+    applied.some((when,index)=>when!==preview[index]?.when)) return;
+  const statements=accountMigrations.migrations.m0003;
+  db.transaction(tx=>{
+    for(const statement of statements.split('--> statement-breakpoint')) tx.run(sql.raw(statement));
+    tx.run(sql`insert into __drizzle_migrations(hash,created_at) values(${bytesToHex(sha256(utf8ToBytes(statements)))},${notifications.when})`);
+  });
+  applied.splice(notifications.idx,0,notifications.when);
+}
+
 // Keep Drizzle's migrator/transaction. The guard prevents silently opening a newer or divergent schema.
 export function migrateLocalDatabase(db:LocalDatabase,journal:Journal,database:string,apply:()=>Promise<void>):Promise<void>;
 export function migrateLocalDatabase(db:LocalDatabase,journal:Journal,database:string,apply:()=>void):void;
@@ -40,8 +60,9 @@ export function migrateLocalDatabase(db:LocalDatabase,journal:Journal,database:s
   try {
     const table=db.get(sql`select name from sqlite_master where type='table' and name='__drizzle_migrations'`);
     if(table) {
-      const applied=db.all<{created_at:number}>(sql`select created_at from __drizzle_migrations order by created_at`);
-      if(applied.some((row,index)=>Number(row.created_at)!==journal.entries[index]?.when)) throw new LocalRecoveryRequired(database,'local_schema_not_supported');
+      const applied=db.all<{created_at:number}>(sql`select created_at from __drizzle_migrations order by created_at`).map(row=>Number(row.created_at));
+      bridgeNotificationMigration(db,journal,applied);
+      if(applied.some((when,index)=>when!==journal.entries[index]?.when)) throw new LocalRecoveryRequired(database,'local_schema_not_supported');
     }
     const result=apply();
     if(result instanceof Promise) return result.catch(failure);

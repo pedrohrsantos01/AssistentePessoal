@@ -25,12 +25,14 @@ S['Secret'] = {**text(4096, 32), "writeOnly": True, "description": "Credential, 
 S['TimeContext'] = obj({'timezone': text(100), 'dayStartHour': integer(0,23)})
 S['Email'] = {**text(254,3), 'format':'email', 'description':'ASCII email, normalized per README; no Gmail-specific aliases.'}
 S['Password'] = {**text(128,8), 'writeOnly':True, 'description':'Count Unicode code points. Never trim or normalize.'}
-S['MetadataPatch'] = {**obj({'title':text(), 'iconKey':nullable(text(64)), 'colorToken':nullable(text(64)), 'sortOrder':integer(0,1000000)}, ('title','iconKey','colorToken','sortOrder')), 'minProperties':1}
+S['ReminderTimesInput'] = {"type":"array", "items":{"type":"string"}, "description":"Up to three HH:MM entries. The server returns a validation_failed receipt when it rejects their count or format."}
+S['ReminderTimes'] = arr(ref('LocalTime'),3)
+S['MetadataPatch'] = {**obj({'title':text(), 'iconKey':nullable(text(64)), 'colorToken':nullable(text(64)), 'sortOrder':integer(0,1000000), 'reminderTimes':ref('ReminderTimesInput')}, ('title','iconKey','colorToken','sortOrder','reminderTimes')), 'minProperties':1}
 S['OnboardingCommand'] = obj({'type':{'const':'profile.setOnboarding'}, 'timeContext':ref('TimeContext'), 'completed':{'type':'boolean'}, 'analyticsConsent':{'type':'boolean'}})
 S['PatchProfileCommand'] = obj({'type':{'const':'profile.patch'},'patch':obj({'streaksEnabled':{'type':'boolean'}})})
-S['CreateHabitCommand'] = obj({'type':{'const':'habit.create'},'habitId':ref('Id'),'title':text(),'habitType':{'const':'binary'},'scheduleKind':{'const':'daily'},'startDayKey':ref('Day'),'timeContext':ref('TimeContext'),'iconKey':nullable(text(64)),'colorToken':nullable(text(64)),'sortOrder':integer(0,1000000)})
+S['CreateHabitCommand'] = obj({'type':{'const':'habit.create'},'habitId':ref('Id'),'title':text(),'habitType':{'const':'binary'},'scheduleKind':{'const':'daily'},'startDayKey':ref('Day'),'timeContext':ref('TimeContext'),'iconKey':nullable(text(64)),'colorToken':nullable(text(64)),'sortOrder':integer(0,1000000),'reminderTimes':ref('ReminderTimesInput')}, ('reminderTimes',))
 S['PatchHabitCommand'] = obj({'type':{'const':'habit.patchMetadata'},'habitId':ref('Id'),'patch':ref('MetadataPatch')})
-S['MarkCommand'] = obj({'type':{'const':'habit.mark'},'habitId':ref('Id'),'dayKey':ref('Day'),'timeContext':ref('TimeContext'),'observedUndoIds':arr(ref('Id'),4096,unique=True)})
+S['MarkCommand'] = obj({'type':{'const':'habit.mark'},'habitId':ref('Id'),'dayKey':ref('Day'),'timeContext':ref('TimeContext'),'observedUndoIds':arr(ref('Id'),4096,unique=True),'source':enum('manual','notification')}, ('source',))
 S['UnmarkCommand'] = obj({'type':{'const':'habit.unmark'},'habitId':ref('Id'),'dayKey':ref('Day'),'timeContext':ref('TimeContext')})
 S['DeleteHabitCommand'] = obj({'type':{'const':'habit.delete'},'habitId':ref('Id')})
 # Slice 6 tasks foundation (spec/06 §8, REQ-TAR-008b): additive commands; series commands arrive with issue 07.
@@ -74,7 +76,7 @@ TASK_COMMANDS = ('CreateTaskCommand','PatchTaskCommand','CompleteTaskCommand','U
 S['Command'] = {'oneOf':[ref(x) for x in ('OnboardingCommand','PatchProfileCommand','CreateHabitCommand','PatchHabitCommand','MarkCommand','UnmarkCommand','DeleteHabitCommand')+TASK_COMMANDS]}
 S['Operation'] = obj({'operationId':ref('Id'),'deviceId':ref('Id'),'clientSequence':integer(1,9007199254740991),'occurredAt':ref('Instant'),'dependsOn':arr(ref('Id'),4096,unique=True),'supersedesOperationId':nullable(ref('Id')),'command':ref('Command')},('supersedesOperationId',))
 S['AccountProfile'] = obj({'accountId':ref('Id'),'displayName':text(80),'timeContext':ref('TimeContext'),'plan':{'const':'free'},'onboardedAt':nullable(ref('Instant')),'analyticsConsentAt':nullable(ref('Instant')),'revision':ref('Revision'),'streaksEnabled':{'type':'boolean'}},('streaksEnabled',))
-S['Habit'] = obj({'habitId':ref('Id'),'title':text(),'habitType':{'const':'binary'},'scheduleKind':{'const':'daily'},'startDayKey':ref('Day'),'creationTimeContext':ref('TimeContext'),'iconKey':nullable(text(64)),'colorToken':nullable(text(64)),'sortOrder':integer(0,1000000),'createdAt':ref('Instant'),'updatedAt':ref('Instant'),'deletedAt':nullable(ref('Instant')),'revision':ref('Revision')})
+S['Habit'] = obj({'habitId':ref('Id'),'title':text(),'habitType':{'const':'binary'},'scheduleKind':{'const':'daily'},'startDayKey':ref('Day'),'creationTimeContext':ref('TimeContext'),'iconKey':nullable(text(64)),'colorToken':nullable(text(64)),'sortOrder':integer(0,1000000),'createdAt':ref('Instant'),'updatedAt':ref('Instant'),'deletedAt':nullable(ref('Instant')),'revision':ref('Revision'),'reminderTimes':ref('ReminderTimes')}, ('reminderTimes',))
 S['HabitDay'] = obj({'habitDayId':ref('Id'),'habitId':ref('Id'),'dayKey':ref('Day'),'done':{'type':'boolean'},'knownUndoIds':arr(ref('Id'),4096,unique=True),'revision':ref('Revision')})
 # sourceType/sourceId are additive: optional on habit grants/decisions (habitDayId keeps the M1 identity), required on task ones.
 def reward_grant(origin, source, amounts):
@@ -215,6 +217,8 @@ example('push','PushRequest',{'operations':[OP]})
 example('patch-streak-preference','Operation',{**OP,'command':{'type':'profile.patch','patch':{'streaksEnabled':False}}})
 example('reject-non-boolean-streak-preference','Operation',{**OP,'command':{'type':'profile.patch','patch':{'streaksEnabled':0}}},False)
 example('profile-streaks-disabled','AccountProfile',{**PROFILE,'streaksEnabled':False})
+example('mark-by-notification','Operation',{**OP,'command':{**OP['command'],'source':'notification'}})
+example('reject-mark-source-outside-notification-slice','Operation',{**OP,'command':{**OP['command'],'source':'assistant_voice'}},False)
 example('ack','PushResponse',{'results':[{'receipt':RECEIPT,'replayed':False,'projections':ENTITIES}],'serverTime':TIME})
 example('retry','PushResponse',{'results':[{'receipt':RECEIPT,'replayed':True,'projections':ENTITIES}],'serverTime':TIME})
 for code in ('title_unavailable','dependency_rejected','id_content_conflict','successor_in_use'):
@@ -234,6 +238,11 @@ for code in HTTP_CODES:
     example(code,'ApiError',{'error':{'code':code,'requestId':ID(30),'fields':[],'retryAfterSeconds':2 if code in ('rate_limited','temporarily_unavailable') else None}})
 for name,command in [('delete',{'type':'habit.delete','habitId':ID(3)}),('create',{'type':'habit.create','habitId':ID(3),'title':'Caminhar','habitType':'binary','scheduleKind':'daily','startDayKey':'2026-09-25','timeContext':TC,'iconKey':None,'colorToken':None,'sortOrder':0}),('patch',{'type':'habit.patchMetadata','habitId':ID(3),'patch':{'title':'Caminhada'}}),('unmark',{'type':'habit.unmark','habitId':ID(3),'dayKey':'2026-09-25','timeContext':TC}),('onboarding',{'type':'profile.setOnboarding','timeContext':TC,'completed':True,'analyticsConsent':False})]:
     op=copy.deepcopy(OP); op['command']=command; example(name,'Operation',op)
+    if name=='create': example('create-with-reminders','Operation',{**op,'command':{**command,'reminderTimes':['07:30','21:00']}})
+example('clear-reminders','MetadataPatch',{'reminderTimes':[]})
+example('habit-with-reminders','Habit',{**HABIT,'reminderTimes':['07:30','21:00']})
+example('reject-invalid-reminder-projection','Habit',{**HABIT,'reminderTimes':['24:00']},False)
+example('reject-too-many-reminders-in-projection','Habit',{**HABIT,'reminderTimes':['00:00','07:30','16:15','23:59']},False)
 bad=copy.deepcopy(OP); bad['userId']=ID(99); example('reject-client-owner','Operation',bad,False)
 bad=copy.deepcopy(OP); bad['command']['totalXp']=100; example('reject-client-xp','Operation',bad,False)
 bad=copy.deepcopy(OP); bad['command']['dayKey']='2026-02-30'; example('reject-invalid-date','Operation',bad,False)

@@ -1,5 +1,5 @@
 param(
- [ValidateSet('journey','session','sync','recovery','appearance','tasks')][string]$Suite='journey',
+ [ValidateSet('journey','session','sync','recovery','appearance','tasks','notifications')][string]$Suite='journey',
  [ValidatePattern('^emulator-[0-9]+$')][string]$Serial='emulator-5560',
  [string]$Avd='Pixel_9',
  [string]$EvidenceDirectory='docs/design/evidencias/2026-10-09/gestao-android',
@@ -10,6 +10,8 @@ $ErrorActionPreference='Stop'
 $taskRoot=Split-Path $PSScriptRoot -Parent
 # Tasks evidence (issue 09, Q99) gets its own folder unless one is given.
 if($Suite -eq 'tasks' -and -not $PSBoundParameters.ContainsKey('EvidenceDirectory')) {$EvidenceDirectory='docs/design/evidencias/2026-11-20/tarefas-android'}
+if($Suite -eq 'notifications' -and -not $PSBoundParameters.ContainsKey('EvidenceDirectory')) {$EvidenceDirectory='docs/design/evidencias/2026-11-26/notificacoes-android'}
+$taskPackage=if($Suite -eq 'notifications') {'dev.ritmo.notificationsjourney'} else {'dev.ritmo.journeytest'}
 if(-not $env:JAVA_HOME -or -not $env:ANDROID_HOME) {throw 'Configure JAVA_HOME (Java 21) e ANDROID_HOME.'}
 $taskAdb=Join-Path $env:ANDROID_HOME 'platform-tools/adb.exe'
 $taskEmulator=Join-Path $env:ANDROID_HOME 'emulator/emulator.exe'
@@ -24,10 +26,11 @@ $taskOwnEmulator=$false
 $taskEmulatorProcess=$null
 $taskPanel=$null
 $taskPrevious=@{}
-foreach($taskName in @('NODE_ENV','EXPO_PUBLIC_RITMO_HTTP_HARNESS','EXPO_PUBLIC_RITMO_TECHNICAL_HARNESS','EXPO_PUBLIC_RITMO_JOURNEY_TEST','RITMO_ANDROID_JOURNEY_SERIAL','RITMO_ADB','RITMO_JOURNEY_EVIDENCE')) {$taskPrevious[$taskName]=[Environment]::GetEnvironmentVariable($taskName,'Process')}
+foreach($taskName in @('NODE_ENV','EXPO_PUBLIC_RITMO_HTTP_HARNESS','EXPO_PUBLIC_RITMO_TECHNICAL_HARNESS','EXPO_PUBLIC_RITMO_JOURNEY_TEST','EXPO_PUBLIC_RITMO_NOTIFICATION_JOURNEY_TEST','RITMO_ANDROID_JOURNEY_SERIAL','RITMO_ADB','RITMO_JOURNEY_EVIDENCE')) {$taskPrevious[$taskName]=[Environment]::GetEnvironmentVariable($taskName,'Process')}
 function Invoke-Checked([string]$File,[string[]]$CommandArguments) {& $File @CommandArguments;if($LASTEXITCODE -ne 0) {throw ('Falhou: '+$File+' ('+$LASTEXITCODE+')')}}
 try {
  $env:NODE_ENV='test';$env:EXPO_PUBLIC_RITMO_HTTP_HARNESS=$null;$env:EXPO_PUBLIC_RITMO_TECHNICAL_HARNESS=$null;$env:EXPO_PUBLIC_RITMO_JOURNEY_TEST='1'
+ $env:EXPO_PUBLIC_RITMO_NOTIFICATION_JOURNEY_TEST=if($Suite -eq 'notifications') {'1'} else {$null}
  if(-not $SkipBuild) {
   Push-Location (Join-Path $taskRoot 'app')
   try {
@@ -42,7 +45,7 @@ try {
  $taskAapt=Get-ChildItem (Join-Path $env:ANDROID_HOME 'build-tools') -Directory | Sort-Object Name -Descending | ForEach-Object {Join-Path $_.FullName 'aapt2.exe'} | Where-Object {Test-Path -LiteralPath $_} | Select-Object -First 1
  if(-not $taskAapt) {throw 'aapt2 ausente.'}
  $taskBadging=& $taskAapt dump badging $taskApk
- if($LASTEXITCODE -ne 0 -or -not ($taskBadging -match "package: name='dev[.]ritmo[.]journeytest'")) {throw 'APK deve pertencer somente à variante descartável dev.ritmo.journeytest.'}
+ if($LASTEXITCODE -ne 0 -or -not ($taskBadging -match ("^package: name='"+[regex]::Escape($taskPackage)+"'"))) {throw ('APK deve pertencer somente à variante descartável '+$taskPackage+'.')}
  $taskDevices=& $taskAdb devices
  if(-not ($taskDevices -match ('^'+[regex]::Escape($Serial)+'\s+device'))) {
   $taskAvailable=& $taskEmulator -list-avds
@@ -57,8 +60,8 @@ try {
  if((& $taskAdb -s $Serial shell getprop ro.kernel.qemu).Trim() -ne '1') {throw 'Testes restritos ao emulador.'}
  if($FreshTestInstall) {
   # Only the disposable APK variant validated above, and only in an emulator.
-  $taskInstalled=& $taskAdb -s $Serial shell pm path dev.ritmo.journeytest
-  if($taskInstalled -match '^package:') {Invoke-Checked $taskAdb @('-s',$Serial,'uninstall','dev.ritmo.journeytest')}
+  $taskInstalled=& $taskAdb -s $Serial shell pm path $taskPackage
+  if($taskInstalled -match '^package:') {Invoke-Checked $taskAdb @('-s',$Serial,'uninstall',$taskPackage)}
  }
  & $taskAdb -s $Serial install -r $taskApk
  if($LASTEXITCODE -ne 0) {
@@ -74,7 +77,7 @@ try {
  $taskPanel=Start-Process -FilePath 'pwsh.exe' -ArgumentList @('-NoProfile','-File',('"'+$taskWatcher+'"'),'-Suite',$Suite,'-Log',('"'+$taskNativeLog+'"'),'-CompletionPath',('"'+$taskCompletion+'"')) -WindowStyle Normal -PassThru
  Push-Location (Join-Path $taskRoot 'api')
  try {
-  $taskMethod=if($Suite -eq 'tasks') {'dev.ritmo.RuntimeTests.androidProductTasksJourneyWorksOfflineAndConverges'} elseif($Suite -eq 'appearance') {'dev.ritmo.RuntimeTests.androidProductAppearancePersistsAcrossSessions'} elseif($Suite -eq 'recovery') {'dev.ritmo.RuntimeTests.androidProductPasswordRecoveryPreservesPendingWork'} elseif($Suite -eq 'sync') {'dev.ritmo.RuntimeTests.androidProductSynchronizationShowsRecoverableAndUncertainIntent'} elseif($Suite -eq 'session') {'dev.ritmo.RuntimeTests.androidProductSessionRecoveryPreservesAccountIsolation'} else {'dev.ritmo.RuntimeTests.androidProductJourneyWorksOfflineAndSynchronizesAfterRestart'}
+  $taskMethod=if($Suite -eq 'notifications') {'dev.ritmo.RuntimeTests.androidProductNotificationsJourneyDeliversLocalReminders'} elseif($Suite -eq 'tasks') {'dev.ritmo.RuntimeTests.androidProductTasksJourneyWorksOfflineAndConverges'} elseif($Suite -eq 'appearance') {'dev.ritmo.RuntimeTests.androidProductAppearancePersistsAcrossSessions'} elseif($Suite -eq 'recovery') {'dev.ritmo.RuntimeTests.androidProductPasswordRecoveryPreservesPendingWork'} elseif($Suite -eq 'sync') {'dev.ritmo.RuntimeTests.androidProductSynchronizationShowsRecoverableAndUncertainIntent'} elseif($Suite -eq 'session') {'dev.ritmo.RuntimeTests.androidProductSessionRecoveryPreservesAccountIsolation'} else {'dev.ritmo.RuntimeTests.androidProductJourneyWorksOfflineAndSynchronizesAfterRestart'}
   & '.\gradlew.bat' test --tests $taskMethod --no-daemon *> $taskTestLog
   $taskResult=$LASTEXITCODE
   Get-Content -LiteralPath $taskNativeLog

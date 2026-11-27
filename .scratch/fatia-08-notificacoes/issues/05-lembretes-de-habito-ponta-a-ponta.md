@@ -38,3 +38,7 @@ cd app && pnpm contracts:generate && pnpm typecheck && pnpm lint && pnpm test
 Conteúdo (Q252): título = nome do hábito, corpo curto, visível na tela bloqueada; canal "Hábitos" (Q253); toque abre o Briefing (Q254).
 
 21/11/2026: lacunas resolvidas por Pedro (rodada 16 de `lacunas.md`, G166–G180 = Q246–Q260). Marcadores `[Lx]` substituídos pelas decisões. Passa a `ready-for-agent`.
+
+## Resultado
+
+Concluída: não. A edição, projeção local e sincronização dos horários estão implementadas. V10 persiste os horários no servidor. O cliente usa o envelope e a projeção JSON existentes para o dado de domínio. A entrega nativa e o toque que abre o Briefing seguem no aceite do emulador. [Relatório da fatia](../../../docs/analises/2026-11-26-fatia-08-notificacoes.md).

@@ -81,6 +81,21 @@ O roteiro usa controles do produto, SQLite/SecureStore/HTTP reais e uma API desc
 .\scripts\verify-android-journey.ps1 -Suite tasks -FreshTestInstall
 ```
 
+## Spike da ação rápida de notificação — REQ-HAB-008b
+
+`EXPO_PUBLIC_RITMO_NOTIFICATION_SPIKE=1` seleciona `harness/notification-spike.ts` e o pacote `dev.ritmo.notificationspike`. A flag não combina com nenhuma outra variante. A variante usa uma conta sintética offline, sem servidor, e não entra no build de produto. A task headless de `expo-notifications`/`expo-task-manager` grava `habit.mark` por `src/core/notifications/response.ts`. Protocolo Q246/Q247, resultados e limites: [relatório](../docs/analises/2026-11-22-spike-acao-rapida-android.md).
+
+```bash
+# WSL, JDK 21 e SDK Linux:
+NODE_ENV=production EXPO_PUBLIC_RITMO_NOTIFICATION_SPIKE=1 CI=1 pnpm exec expo prebuild --platform android --no-install --clean
+(cd android && ./gradlew :app:assembleRelease -PreactNativeArchitectures=x86_64,arm64-v8a --max-workers=2 --no-daemon)
+```
+
+```powershell
+# Um cenário por vez (background, recents, reboot, doze); -AutoTap só no emulador.
+.\scripts\verify-notification-spike.ps1 -Serial emulator-5560 -Scenario background -Install -AutoTap
+```
+
 ## Sincronização automática
 
 `openExpoRuntime(origin)` compõe identidade HTTP, sessão, SQLite/SecureStore e scheduler. A entrada do produto mantém uma instância por processo, encerrada com o dono da jornada. `runtime.sync.status()` expõe o estado de sync e revogações; `runtime.sync.retry()` retoma falhas transitórias esgotadas preservando os IDs. A variante HTTP do harness usa essa fábrica; o harness básico de armazenamento mantém seu transporte fictício.

@@ -26,6 +26,39 @@ test('an older app refuses an unknown database version without touching offline 
   } finally {fault.close();rmSync(directory,{recursive:true,force:true});}
 });
 
+test('both preview migration histories reopen in the combined app with pending work and account data intact',()=>{
+  const directory=mkdtempSync(join(tmpdir(),'ritmo-merge-migration-')),folder=join(directory,'migrations');
+  cpSync(fileURLToPath(new URL('../drizzle',import.meta.url)),folder,{recursive:true});
+  const journalPath=join(folder,'meta/_journal.json');
+  const journal=JSON.parse(readFileSync(journalPath,'utf8')) as {entries:{idx:number;when:number;tag:string}[]};
+  const notification={kind:'habitGroup',key:'habit-group:'+day,at,channel:'habits',dayKey:day,count:3,quickAction:false} as const;
+  try {
+    for(const notices of [false,true]) {
+      const path=join(directory,notices?'notifications.db':'gamification.db');
+      const entries=journal.entries.filter(entry=>notices?entry.idx<=3:entry.idx!==3&&entry.idx<=5)
+        .map((entry,idx)=>({...entry,idx}));
+      writeFileSync(journalPath,JSON.stringify({...journal,entries}));
+      const old=openTestStore(path,id(1),id(2),()=>{},folder),pending=old.enqueue(command,id(4),at);
+      if(notices) old.notificationSchedule.record({accountId:id(1),notificationId:'fixture-notice',timezone:'UTC',notification});
+      else old.applyPull({changes:[{revision:'1',operationResults:[],entities:[{kind:'achievement',value:{
+        achievementId:id(42),code:'perfect_day',dayKey:day,unlockedAt:at,revision:'1',
+      }}]}],nextCursor:'fixture-achievement',hasMore:false,highWaterRevision:'1',serverTime:at});
+      old.close();
+      const upgraded=openTestStore(path,id(1),id(2));
+      try {
+        assert.deepEqual(upgraded.operations(),[pending]);
+        if(notices) assert.deepEqual(upgraded.notificationSchedule.entries()[0]?.notification,notification);
+        else {
+          upgraded.seedProfile({accountId:id(1),displayName:'Pessoa',timeContext:command.timeContext,
+            plan:'free',onboardedAt:at,analyticsConsentAt:null,revision:'1'});
+          assert.equal(upgraded.presentation(day).achievements[0]?.code,'perfect_day');
+          assert.deepEqual(upgraded.notificationSchedule.entries(),[]);
+        }
+      } finally {upgraded.close();}
+    }
+  } finally {rmSync(directory,{recursive:true,force:true});}
+});
+
 test('a failed sequential migration preserves both an inactive account and the active account, then retries safely',()=>{
   const directory=mkdtempSync(join(tmpdir(),'ritmo-migration-fault-')),aPath=join(directory,'a.db'),bPath=join(directory,'b.db');
   const folder=join(directory,'migrations');

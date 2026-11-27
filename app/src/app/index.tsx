@@ -32,7 +32,7 @@ export default function App() {
   return ()=>{cancelled=true;owner?.dispose();};
  },[attempt]);
  useEffect(()=>{if(!journey)return;const receive=()=>{const intent=consumePasswordResetIntent();if(intent)journey.passwordRecovery.open(intent);};const unsubscribe=subscribePasswordResetIntent(receive);receive();return unsubscribe;},[journey]);
- useEffect(()=>{const subscription=AppState.addEventListener('change',state=>{if(state==='active') journey?.refresh();});return ()=>subscription.remove();},[journey]);
+ useEffect(()=>{const subscription=AppState.addEventListener('change',state=>{if(state==='active') {journey?.refresh();journey?.refreshNotificationPermission();}});return ()=>subscription.remove();},[journey]);
  if(failed||fontError) return <Page><Type size="title" header>{pt.startFailure}</Type><Banner message={pt.genericError} error/><Button label={pt.retry} onPress={()=>{setFailed(false);setAttempt(attempt+1);}}/></Page>;
  if(!journey||(!fonts&&!fontError)) return <Loading message={pt.loading}/>;
  return <JourneyView journey={journey}/>;

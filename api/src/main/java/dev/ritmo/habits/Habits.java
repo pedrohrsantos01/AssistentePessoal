@@ -1,5 +1,8 @@
 package dev.ritmo.habits;
 import dev.ritmo.shared.*;
+import jakarta.validation.Validator;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 import java.text.Normalizer;
 import java.time.*;
 import java.util.List;
@@ -12,7 +15,11 @@ import tools.jackson.databind.JsonNode;
 @Service
 public class Habits {
     private final Sql db; private final ApplicationEventPublisher events; private final Clock clock;
-    public Habits(@Qualifier("domainSql") Sql db,ApplicationEventPublisher events,Clock clock) {this.db=db;this.events=events;this.clock=clock;}
+    private final Validator validator;
+    public Habits(@Qualifier("domainSql") Sql db,ApplicationEventPublisher events,Clock clock,Validator validator) {
+        this.db=db;this.events=events;this.clock=clock;this.validator=validator;
+    }
+    private record ReminderTimes(@Size(max=3) List<@Pattern(regexp="([01][0-9]|2[0-3]):[0-5][0-9]") String> values) {}
     public record RecordedDay(String habitId,LocalDate day) {}
     public List<RecordedDay> streakDays(String user) {
         return db.rows("""
@@ -49,10 +56,10 @@ public class Habits {
             String day=command.path("startDayKey").asString();
             if(!day.equals(logicalDay(Instant.parse(occurred),command.path("timeContext")).toString())) throw new BusinessFailure("day_invalid");
             db.execute("""
-                insert into habits(user_id,id,title,title_key,type,schedule_kind,start_day_key,creation_time_context,icon,color,sort_order,created_at,updated_at,revision)
-                values(?::uuid,?::uuid,?,?,'binary','daily',?::date,?::jsonb,?,?,?::int,?::timestamptz,?::timestamptz,?::bigint)
+                insert into habits(user_id,id,title,title_key,type,schedule_kind,start_day_key,creation_time_context,icon,color,sort_order,created_at,updated_at,revision,reminder_times)
+                values(?::uuid,?::uuid,?,?,'binary','daily',?::date,?::jsonb,?,?,?::int,?::timestamptz,?::timestamptz,?::bigint,array(select jsonb_array_elements_text(?::jsonb)))
                 """,user,habit,title,key(title),day,command.path("timeContext").toString(),nullable(command,"iconKey"),nullable(command,"colorToken"),
-                command.path("sortOrder").asString(),now,now,revision);
+                command.path("sortOrder").asString(),now,now,revision,reminderTimes(command));
             return;
         }
         JsonNode existing=db.one("select jsonb_build_object('start',start_day_key,'title',title) from habits where user_id=?::uuid and id=?::uuid and deleted_at is null",user,habit);
@@ -73,6 +80,9 @@ public class Habits {
             if(patch.has("iconKey")) db.execute("update habits set icon=? where user_id=?::uuid and id=?::uuid",nullable(patch,"iconKey"),user,habit);
             if(patch.has("colorToken")) db.execute("update habits set color=? where user_id=?::uuid and id=?::uuid",nullable(patch,"colorToken"),user,habit);
             if(patch.has("sortOrder")) db.execute("update habits set sort_order=?::int where user_id=?::uuid and id=?::uuid",patch.path("sortOrder").asString(),user,habit);
+            if(patch.has("reminderTimes")) db.execute("""
+                update habits set reminder_times=array(select jsonb_array_elements_text(?::jsonb)) where user_id=?::uuid and id=?::uuid
+                """,reminderTimes(patch),user,habit);
             db.execute("update habits set revision=?::bigint,updated_at=?::timestamptz where user_id=?::uuid and id=?::uuid",revision,now,user,habit);
             return;
         }
@@ -90,10 +100,11 @@ public class Habits {
         }
         String kind=type.equals("habit.mark")?"mark":"unmark";
         if(!kind.equals("mark")&&db.one("select to_jsonb(count(*)) from habit_binary_facts where user_id=?::uuid and habit_day_id=?::uuid and kind='unmark'",user,source).asInt()>=4096) throw new BusinessFailure("context_limit_reached");
+        String origin=kind.equals("mark")?command.path("source").asString("manual"):"manual";
         db.execute("""
-            insert into habit_binary_facts(user_id,operation_id,habit_day_id,kind,occurred_at,time_context,accepted_revision)
-            values(?::uuid,?::uuid,?::uuid,?,?::timestamptz,?::jsonb,?::bigint)
-            """,user,op,source,kind,occurred,command.path("timeContext").toString(),revision);
+            insert into habit_binary_facts(user_id,operation_id,habit_day_id,kind,occurred_at,time_context,accepted_revision,source)
+            values(?::uuid,?::uuid,?::uuid,?,?::timestamptz,?::jsonb,?::bigint,?)
+            """,user,op,source,kind,occurred,command.path("timeContext").toString(),revision,origin);
         if(kind.equals("mark")) for(var undo:command.path("observedUndoIds")) db.execute(
             "insert into habit_mark_context(user_id,habit_day_id,mark_operation_id,undo_operation_id) values(?::uuid,?::uuid,?::uuid,?::uuid)",user,source,op,undo.asString());
         boolean done=db.one("""
@@ -123,11 +134,19 @@ public class Habits {
             throw new BusinessFailure("title_unavailable");
     }
     private static String nullable(JsonNode node,String field) {return node.path(field).isNull()?null:node.path(field).asString();}
+    private String reminderTimes(JsonNode command) {
+        var times=command.path("reminderTimes");
+        if(times.isMissingNode()) return "[]";
+        var values=new ArrayList<String>();
+        times.forEach(value->values.add(value.asString()));
+        if(!validator.validate(new ReminderTimes(values)).isEmpty()) throw new BusinessFailure("validation_failed");
+        return times.toString();
+    }
     public List<Entity> projections(String user) {
         var result=new ArrayList<Entity>();
         db.rows("""
             select jsonb_build_object('habitId',id,'title',title,'habitType',type,'scheduleKind',schedule_kind,'startDayKey',start_day_key,
-            'creationTimeContext',creation_time_context,'iconKey',icon,'colorToken',color,'sortOrder',sort_order,
+            'creationTimeContext',creation_time_context,'iconKey',icon,'colorToken',color,'sortOrder',sort_order,'reminderTimes',reminder_times,
             'createdAt',to_char(created_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
             'updatedAt',to_char(updated_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),'deletedAt',null,'revision',revision::text)
             from habits where user_id=?::uuid and deleted_at is null

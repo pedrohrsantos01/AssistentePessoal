@@ -3,6 +3,8 @@
 Status: ready-for-agent
 Blocked by: .scratch/fatia-08-notificacoes/issues/04-lembretes-de-tarefa-ponta-a-ponta.md, .scratch/fatia-08-notificacoes/issues/05-lembretes-de-habito-ponta-a-ponta.md, .scratch/fatia-08-notificacoes/issues/06-acao-rapida-pela-notificacao.md
 
+Em 26/11/2026 Pedro autorizou validar os lembretes das issues 04 e 05 no emulador e adiou a ação rápida. O roteiro de lembretes pode ser executado antes da issue 06. O aceite integral da Fatia 8 conserva a dependência listada acima.
+
 ## Problema e resultado
 
 Fechar a fatia 8 com a jornada real no emulador visível, revisão independente e DoD completo (CLAUDE §7, G4).
@@ -31,5 +33,9 @@ Fechar a fatia 8 com a jornada real no emulador visível, revisão independente 
 ```bash
 cd app && pnpm typecheck && pnpm lint && pnpm test
 cd api && ./gradlew check
-pwsh scripts/verify-android-journey.ps1
+pwsh scripts/verify-android-journey.ps1 -Suite notifications -FreshTestInstall
 ```
+
+## Resultado
+
+Concluída: não. O roteiro de lembretes usa um pacote descartável próprio e cobre permissão, Ajustes, horários, bandeja Android, toque e cumprimento offline com sincronização. O ADB do Windows ficou inacessível pela sessão WSL e a jornada aguarda um ambiente com acesso ao emulador visível. A ação rápida aguarda Q109. [Relatório da fatia](../../../docs/analises/2026-11-26-fatia-08-notificacoes.md).

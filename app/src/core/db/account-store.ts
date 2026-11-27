@@ -4,11 +4,13 @@ import { sql } from 'drizzle-orm';
 import {operationHash} from '../sync/operation-hash.ts';
 import {retryDelay,retryAfterDelay} from '../sync/retry.ts';
 import type { BaseSQLiteDatabase } from 'drizzle-orm/sqlite-core';
-import { project,projectHabitState } from '../../features/habits/domain/project.ts';
+import { project,projectHabitReminders,projectHabitState } from '../../features/habits/domain/project.ts';
 import { projectStreaks } from '../../features/gamification/domain/streak.ts';
 import {shouldWelcomeBack} from '../../features/briefing/welcome-back.ts';
 import {getDayKey} from '../../features/gamification/domain/day-key.ts';
 import {ACHIEVEMENTS,evaluateRewards,isAchievementCode,type AchievementProgress} from '../../features/gamification/achievements.ts';
+import type {PlanInput} from '../notifications/types.ts';
+import {SqliteNotificationSchedule} from '../notifications/storage.ts';
 import {projectTasks} from '../../features/tasks/domain/project.ts';
 import {presentTasks,TASK_LIST_POLICY,type TaskPresentation} from '../../features/tasks/domain/present.ts';
 import {searchQuery,searchRow,searchSource,searchText,type SearchHit} from '../../features/tasks/domain/search-index.ts';
@@ -31,6 +33,7 @@ export type DecoratedHabit = ReturnType<typeof project>['habits'][number] & {
   iconKey?: string | null;
   colorToken?: string | null;
   sortOrder?: number;
+  reminderTimes?: readonly string[];
   limitReached: boolean;
 };
 export type AccountPresentation = Omit<ReturnType<typeof project>, 'habits'> & {
@@ -88,8 +91,10 @@ function changesStreakActivity(command:Command) {
     command.type==='task.patch'&&command.patch.status!==undefined;
 }
 export class AccountStore {
+  readonly notificationSchedule:SqliteNotificationSchedule;
   constructor(private db:LocalDatabase,readonly accountId:string,readonly deviceId:string,private shutdown:()=>void,private guard:(write?:boolean)=>void=()=>{}) {
     this.guard();
+    this.notificationSchedule=new SqliteNotificationSchedule(db,accountId,()=>this.guard());
     db.transaction(tx=>{
       const owner=tx.get<{account_id:string}>(sql`select account_id from account_storage`);
       if(owner&&owner.account_id!==accountId) throw new Error('account_store_mismatch');
@@ -113,12 +118,13 @@ export class AccountStore {
   private activeTransaction:LocalDatabase|null=null;
   private mutationRevision=0;
   private cachedPresentation:{day:string;civil:string;hidden:ReadonlySet<string>;revision:number;value:AccountPresentation}|null=null;
+  private cachedReminders:{revision:number;value:ReturnType<typeof projectHabitReminders>}|null=null;
   subscribe(listener:()=>void) {this.guard();this.listeners.add(listener);return ()=>{this.listeners.delete(listener);};}
-  private transaction<T>(work:(tx:LocalDatabase)=>T):T {
+  private transaction<T>(work:(tx:LocalDatabase)=>T,publishes:(result:T)=>boolean=()=>true):T {
     // Internal commands join the outer transaction. Expo must never start a second BEGIN.
     if(this.activeTransaction) return work(this.activeTransaction);
     let committed=false;
-    try {const result=performanceSpan('store.transaction',()=>this.db.transaction(tx=>{this.activeTransaction=tx;return work(tx);}));committed=true;performanceMark('store.committed');return result;}
+    try {const result=performanceSpan('store.transaction',()=>this.db.transaction(tx=>{this.activeTransaction=tx;return work(tx);}));committed=publishes(result);if(committed) performanceMark('store.committed');return result;}
     finally {this.activeTransaction=null;if(committed) {this.mutationRevision++;this.cachedPresentation=null;for(const listener of this.listeners) {
       // Presentation failures cannot turn a committed intent into an apparent storage failure.
       try {listener();} catch { /* The failing presentation owns its error boundary. */ }
@@ -194,13 +200,14 @@ export class AccountStore {
     const view=this.composeView({...habits.view,habits:habits.view.habits.filter(habit=>started.has(habit.habitId))},pending,tasks.xpDelta);
     // Q98: a deletion inside its 5 s local undo window is hidden from every surface without being queued.
     const visibleTasks=hidden.size?tasks.tasks.filter(task=>!hidden.has(task.taskId)&&!(task.parentId!==null&&hidden.has(task.parentId))):tasks.tasks;
-    const metadata=new Map(base.flatMap(entity=>entity.kind==='habit'?[[entity.value.habitId,{iconKey:entity.value.iconKey,colorToken:entity.value.colorToken,sortOrder:entity.value.sortOrder}] as const]:[]));
+    const metadata=new Map(base.flatMap(entity=>entity.kind==='habit'?[[entity.value.habitId,{iconKey:entity.value.iconKey,colorToken:entity.value.colorToken,sortOrder:entity.value.sortOrder,reminderTimes:entity.value.reminderTimes??[]}] as const]:[]));
     for(const {command} of pending) {
-      if(command.type==='habit.create') metadata.set(command.habitId,{iconKey:command.iconKey,colorToken:command.colorToken,sortOrder:command.sortOrder});
+      if(command.type==='habit.create') metadata.set(command.habitId,{iconKey:command.iconKey,colorToken:command.colorToken,sortOrder:command.sortOrder,reminderTimes:command.reminderTimes??[]});
       if(command.type==='habit.patchMetadata') {
         const previous=metadata.get(command.habitId),patch=command.patch;
         metadata.set(command.habitId,{iconKey:patch.iconKey===undefined?previous?.iconKey??null:patch.iconKey,
-          colorToken:patch.colorToken===undefined?previous?.colorToken??null:patch.colorToken,sortOrder:patch.sortOrder??previous?.sortOrder??0});
+          colorToken:patch.colorToken===undefined?previous?.colorToken??null:patch.colorToken,sortOrder:patch.sortOrder??previous?.sortOrder??0,
+          reminderTimes:patch.reminderTimes??previous?.reminderTimes??[]});
       }
     }
     const today=base.filter(entity=>!['habitDay','xpGrant','xpDecision'].includes(entity.kind)||
@@ -237,6 +244,12 @@ export class AccountStore {
     this.cachedPresentation={day,civil,hidden,revision:this.mutationRevision,value};
     return value;
   }
+  notificationPlan(now:Date,view:AccountPresentation):PlanInput {
+    this.guard();
+    if(this.cachedReminders?.revision!==this.mutationRevision)
+      this.cachedReminders={revision:this.mutationRevision,value:projectHabitReminders(this.base(),this.pending())};
+    return {...this.cachedReminders.value,profile:view.profile.timeContext,now,tasks:view.taskDetails.tasks};
+  }
   private base(db=this.db):Entity[] {
     return db.all<Payload>(sql`select payload from canonical_entities where account_id=${this.accountId}`).map(r=>JSON.parse(r.payload) as Entity);
   }
@@ -272,6 +285,14 @@ export class AccountStore {
       if(!this.batching) this.rebuild(tx,canEarnReward(command)?occurredAt:undefined);
       return operation;
     });
+  }
+  /** A notification may be stale or repeated. Evaluate its precondition inside the write transaction. */
+  enqueueNotification(command:()=>Command|null,nextId:()=>string,occurredAt:string):Operation|null {
+    this.guard(true);
+    return this.transaction(()=>{
+      const current=command();
+      return current?this.enqueue(current,nextId(),occurredAt):null;
+    },result=>result!==null);
   }
   private blockDependents(db:LocalDatabase) {
     const rows=db.all<{envelope:string;status:string;error:string|null;attempts:number}>(sql`select envelope,status,error,attempts from sync_mutations where account_id=${this.accountId} order by client_sequence`);

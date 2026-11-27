@@ -153,7 +153,7 @@ Mesmas regras gerais do REQ-HAB-008 (orçamento global de 64 pendentes, reagenda
 **Critérios de aceite**
 - Q113 (15/11/2026): tarefa com prazo notifica **por padrão** — às 09:00 locais para prazo só com data; no horário do prazo (com a tolerância de REQ-TAR-006, Q114) para prazo com hora. A edição tem o toggle "Lembrete" para desligar
 - Subtarefas não notificam (Q113)
-- Q110 (15/11/2026): o teto global de 64 é mantido; repartido em 40 para hábitos e 24 para tarefas, com empréstimo da sobra de uma cota para a outra. Entre tarefas, agendar por proximidade do prazo, com desempate por prioridade
+- Q110 (15/11/2026), revisada por Q276 (22/11/2026): o teto global é 64. Hábitos têm teto de 40 e tarefas podem ocupar 24 mais a sobra de hábitos. Entre tarefas, agendar por proximidade do prazo, com desempate por prioridade
 - Ação rápida "concluir" pela notificação: conforme a spike REQ-HAB-008b redefinida para Android (Q109); se falhar, a ação abre o app e registra a conclusão na abertura. Q258 (21/11/2026): tarefa com subtarefas abertas **não** tem ação rápida (não contorna o diálogo de Q203); o toque abre a edição
 - Q254 (21/11/2026): o toque no lembrete de tarefa abre a tela de edição. Q252 (21/11/2026): título = nome da tarefa, corpo = prazo, visível na tela bloqueada; textos redigidos pelo agente e aprovados por Pedro. Q253 (21/11/2026): canal Android "Tarefas"
 - Q251 (21/11/2026): lembretes de tarefa nunca são agrupados; o excedente ao orçamento fica para o reagendamento seguinte

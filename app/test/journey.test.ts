@@ -1,15 +1,16 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import SQLite from 'better-sqlite3';
-import {Journey} from '../src/features/journey/journey.ts';
+import {Journey,type Runtime} from '../src/features/journey/journey.ts';
 import {SyncScheduler} from '../src/core/sync/scheduler.ts';
 import {fixture,id,Clock,settle,credentials} from './support/scheduler.ts';
 import {getDayKey,nextLogicalDayAt} from '../src/features/gamification/domain/day-key.ts';
 import {pt} from '../src/i18n/pt-BR.ts';
-function setup() {
+function setup(notifications?:Runtime['notifications']) {
  const f=fixture(),clock=new Clock(),scheduler=new SyncScheduler(f.session,'http://fixture.invalid',clock);
  let sequence=200;
- const make=()=>new Journey({session:f.session,sync:scheduler,recovery:()=>f.session.databaseRecovery(),retryDatabase:()=>f.session.retryDatabase(),close:()=>{}},()=>id(++sequence),clock);
+ const make=()=>new Journey({session:f.session,sync:scheduler,recovery:()=>f.session.databaseRecovery(),retryDatabase:()=>f.session.retryDatabase(),close:()=>{},
+  ...(notifications?{notifications}:{})},()=>id(++sequence),clock);
  return {f,clock,scheduler,make,close(){scheduler.dispose();f.close();}};
 }
 test('public journey resumes the local onboarding step, skip gives useful data, and another account cannot read it',async()=>{
@@ -71,6 +72,94 @@ test('one offline toggle publishes one committed presentation rather than repeat
   assert.deepEqual(notices,[{done:true,xp:10,operations:before+1}]);
   assert.equal(store.operations().length,before+1);
  } finally {journey.dispose();s.close();}
+});
+
+test('offline habit reminder hours can be saved, cleared and recovered after reopening',async()=>{
+ const s=setup();let journey=s.make();
+ try {
+  await s.f.session.login('a','password');journey.confirmTime({timezone:'UTC',dayStartHour:4});journey.skip();
+  assert.equal(journey.create('Ler','reading','blue',false,['07:30','20:00']),true);
+  const habit=journey.state().local!.managementHabits[0]!;
+  assert.deepEqual(habit.reminderTimes,['07:30','20:00']);
+  assert.equal(journey.edit(habit.habitId,{title:habit.title,iconKey:'reading',colorToken:'blue',reminderTimes:['07:30','20:00']},
+   {title:habit.title,iconKey:'reading',colorToken:'blue',reminderTimes:[]}),true);
+  const command=s.f.session.account().operations().at(-1)?.command;
+  assert.deepEqual(command,{type:'habit.patchMetadata',habitId:habit.habitId,patch:{reminderTimes:[]}});
+  journey.dispose();await s.f.restart();journey=s.make();
+  assert.deepEqual(journey.state().local!.managementHabits[0]!.reminderTimes,[]);
+ } finally {journey.dispose();s.close();}
+});
+
+test('the task editor saves the reminder setting and preserves it in unrelated edits',async()=>{
+ const s=setup(),journey=s.make();
+ try {
+  await s.f.session.login('a','password');journey.confirmTime({timezone:'UTC',dayStartHour:4});journey.skip();
+  assert.equal(journey.createTask('Pagar boleto'),true);
+  const task=journey.state().local!.taskDetails.tasks[0]!;
+  const draft={title:task.title,notes:'',status:'todo' as const,priority:'none' as const,dueDate:'2027-01-15',dueAt:null,tagIds:[]};
+  assert.equal(journey.saveTask(task.taskId,{...draft,reminderEnabled:false}),true);
+  assert.equal(journey.state().local!.taskDetails.tasks[0]!.reminderEnabled,false);
+  assert.equal(journey.saveTask(task.taskId,{...draft,title:'Pagar boleto de luz'}),true);
+  assert.equal(journey.state().local!.taskDetails.tasks[0]!.reminderEnabled,false);
+ } finally {journey.dispose();s.close();}
+});
+
+test('notification planning reads local reminder hours and follows a completion and undo after pull',async()=>{
+ const s=setup(),journey=s.make();
+ try {
+  s.clock.time=Date.parse('2026-11-25T08:30:00Z');
+  await s.f.session.login('a','password');journey.confirmTime({timezone:'UTC',dayStartHour:4});journey.skip();
+  const store=s.f.session.account(),habitId=id(304);
+  store.applyPull({changes:[{revision:'2',operationResults:[],entities:[
+   {kind:'habit',value:{habitId,title:'Ler',habitType:'binary',scheduleKind:'daily',startDayKey:'2026-11-25',
+    creationTimeContext:{timezone:'UTC',dayStartHour:4},iconKey:null,colorToken:null,sortOrder:0,reminderTimes:['09:30'],
+    createdAt:'2026-11-25T08:00:00Z',updatedAt:'2026-11-25T08:00:00Z',deletedAt:null,revision:'2'}},
+   {kind:'habitDay',value:{habitDayId:id(305),habitId,dayKey:'2026-11-25',done:true,knownUndoIds:[],revision:'2'}},
+  ]}],nextCursor:'cursor',hasMore:false,highWaterRevision:'2',serverTime:'2026-11-25T08:30:00Z'});
+  const input=()=>store.notificationPlan(new Date(s.clock.now()),journey.state().local!);
+  assert.deepEqual(input().habits,[{habitId,title:'Ler',sortOrder:0,startDayKey:'2026-11-25',reminderTimes:['09:30']}]);
+  assert.deepEqual(input().completions,[{habitId,dayKey:'2026-11-25'}]);
+  assert.equal(journey.toggle(habitId,true),true);
+  assert.deepEqual(input().completions,[]);
+ } finally {journey.dispose();s.close();}
+});
+
+test('a task notification can complete an eligible series occurrence once and cannot skip open subtasks',async()=>{
+ const s=setup(),journey=s.make();
+ try {
+  await s.f.session.login('a','password');journey.confirmTime({timezone:'UTC',dayStartHour:4});journey.skip();
+  journey.createTask('Pagar boleto');
+  const task=journey.state().local!.taskDetails.tasks[0]!;
+  journey.saveTask(task.taskId,{title:task.title,notes:'',status:'todo',priority:'none',dueDate:'2026-09-26',
+   dueAt:null,tagIds:[],recurrence:'FREQ=DAILY;COUNT=2'});
+  journey.addSubtask(task.taskId,'Conferir valor');
+  const data={kind:'task.complete' as const,accountId:id(1),taskId:task.taskId};
+  assert.equal(journey.applyNotificationAction(data),false);
+  const child=journey.state().local!.taskDetails.tasks.find(item=>item.parentId===task.taskId)!;
+  journey.toggleTask(child.taskId,false);
+  assert.equal(journey.applyNotificationAction({...data,accountId:id(99)}),false);
+  assert.equal(journey.applyNotificationAction(data),true);
+  assert.equal(journey.applyNotificationAction(data),false);
+  const rows=journey.state().local!.taskDetails.tasks.filter(item=>item.parentId===null);
+  assert.deepEqual(rows.map(item=>[item.status,item.seriesPosition]).sort(),[['done',1],['todo',2]]);
+ } finally {journey.dispose();s.close();}
+});
+
+test('logout waits for the native reminders of the old account to be cancelled',async()=>{
+ let finishCleanup!:()=>void,block=false,settled=false;
+ const cleanup=new Promise<void>(resolve=>{finishCleanup=resolve;});
+ const s=setup({
+  state:()=>({permission:'granted',prompt:false,offerPending:false,deniedNotice:false}),subscribe:()=>()=>{},
+  refreshPermission:async()=>{},offerPermission:async()=>{},resolvePrompt:async()=>{},dismissDeniedNotice:()=>{},openSettings:async()=>{},
+  update:async snapshot=>{if(block&&snapshot===null) await cleanup;},subscribeTap:()=>()=>{},
+ }),journey=s.make();
+ try {
+  await s.f.session.login('a','password');journey.confirmTime({timezone:'UTC',dayStartHour:4});journey.skip();
+  block=true;
+  const pending=journey.logout().then(()=>{settled=true;});
+  await settle();assert.equal(settled,false);
+  finishCleanup();await pending;assert.equal(settled,true);
+ } finally {finishCleanup();journey.dispose();s.close();}
 });
 
 test('open Briefing changes at the configured boundary and the next tap uses the new logical day',async()=>{

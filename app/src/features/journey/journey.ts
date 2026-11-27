@@ -6,6 +6,8 @@ import type {Session} from '../../core/identity/session.ts';
 import type {AccountStore,RecoveryItem} from '../../core/db/account-store.ts';
 import type {DatabaseRecovery} from '../../core/db/local-migrations.ts';
 import type {SyncScheduler,SyncClock,SyncState} from '../../core/sync/scheduler.ts';
+import type {NotificationRuntime,NotificationPermission,NotificationTarget} from '../../core/notifications/runtime.ts';
+import {applyHabitAction} from '../../core/notifications/response.ts';
 import {systemClock} from '../../core/sync/scheduler.ts';
 import {IdentityHttpError} from '../../core/identity/http-identity.ts';
 import {getDayKey,nextLogicalDayAt} from '../gamification/domain/day-key.ts';
@@ -23,19 +25,22 @@ import {withdrawnSuccessor} from '../tasks/domain/undo.ts';
 import {SUBTASK_LIMIT,TASK_TAG_LIMIT,tagNameCounter,tagNameTaken} from '../tasks/domain/tags.ts';
 import {pt} from '../../i18n/pt-BR.ts';
 import {titleKey} from '../habits/domain/title.ts';
+import {validReminderTimes} from '../habits/domain/reminder-times.ts';
 import {habitIcons} from '../habits/catalog.ts';
 import {habitPickerColors,motion} from '../../theme/tokens.ts';
-export type HabitDraft={title:string;iconKey:string|null;colorToken:string|null};
-export type Runtime={readonly session:Session;readonly sync:SyncScheduler;readonly identity?:PasswordResetTransport;recovery:()=>DatabaseRecovery|null;retryDatabase:()=>Promise<void>;close:()=>void};
+export type HabitDraft={title:string;iconKey:string|null;colorToken:string|null;reminderTimes?:string[]};
+type Notifications=Pick<NotificationRuntime,'state'|'subscribe'|'refreshPermission'|'offerPermission'|'resolvePrompt'|'dismissDeniedNotice'|'openSettings'|'update'|'subscribeTap'>;
+export type Runtime={readonly session:Session;readonly sync:SyncScheduler;readonly identity?:PasswordResetTransport;readonly notifications?:Notifications;recovery:()=>DatabaseRecovery|null;retryDatabase:()=>Promise<void>;close:()=>void};
 export type JourneyState={gate:'entry'|'database'|'logout'|'initial'|'account';key:string|null;busy:boolean;error:string|null;
   local:ReturnType<AccountStore['presentation']>|null;day:string|null;instant:number;online:boolean;remote:string;writable:boolean;vaultUnavailable:boolean;authenticationRequired:boolean;recovery:DatabaseRecovery|null;operations:ReturnType<AccountStore['operationStates']>;recoveries:RecoveryItem[];sync:SyncState;snapshot:{staged:number}|null;canRetry:boolean;
   /** Q98 / Q238: a task deletion or a "pular esta" inside its 5 s local undo window; nothing is queued yet. */
-  taskDeletion?:TaskDeletion|null;celebration?:Celebration|null};
+  taskDeletion?:TaskDeletion|null;celebration?:Celebration|null;
+  notificationPermission:NotificationPermission;notificationPrompt:boolean;notificationOfferPending:boolean;notificationDeniedNotice:boolean};
 type Celebration={id:string;message:string;dismissLabel:string;level?:number;milestone?:true};
 export type TaskDeletion={taskId:string;title:string;subtasks:number;kind:'delete'|'skip'};
 /** `recurrence`: the canonical rule of the editor (null = não repete); absent when the form does not edit it. */
 export type TaskDraft={title:string;notes:string;status:'todo'|'doing'|'done'|'canceled';priority:TaskPriority;dueDate:string|null;dueAt:string|null;tagIds:string[];
-  recurrence?:string|null};
+  recurrence?:string|null;reminderEnabled?:boolean};
 /** Q103: an edit of an occurrence applies to it only ("só esta") or to it and the following ones (split). */
 export type SeriesScope='this'|'following';
 type SeriesPlan=Pick<TaskSeries,'rrule'|'anchorDate'|'endedAt'|'templateSubtasks'>;
@@ -46,6 +51,7 @@ export class Journey {
  private store:AccountStore|null=null;
  private detachStore:(()=>void)|null=null;
  private detach: (()=>void)[]=[];
+ private detachNotifications:(()=>void)|undefined;
  private cancelClock:(()=>void)|null=null;
  private stopped=false;
  private busy=false;
@@ -56,20 +62,28 @@ export class Journey {
  private writingLocally=false;
  private celebrations:Celebration[]=[];
  private cancelCelebration:(()=>void)|null=null;
+ private notificationView:JourneyState['local']|undefined;
+ private notificationKey:string|null|undefined;
+ private notificationReconciliation:Promise<void>|undefined;
  private deletion:(TaskDeletion&{hidden:ReadonlySet<string>;at:string;cancel:()=>void;seriesId:string|null})|null=null;
  constructor(private runtime:Runtime,private nextId:()=>string,private clock:SyncClock=systemClock) {
   this.passwordRecovery=new PasswordRecovery(()=>runtime.identity,()=>this.snapshot?.online??false,clock);
   if(!runtime.recovery()||runtime.recovery()?.scope==='account') {
    this.detach.push(runtime.session.subscribe(()=>this.refresh()),runtime.sync.subscribe(()=>this.refresh()));
   }
+  this.detachNotifications=runtime.notifications?.subscribe(this.refresh);
   this.refresh();
+  this.refreshNotificationPermission();
  }
  subscribe=(listener:()=>void)=>{this.listeners.add(listener);return ()=>{this.listeners.delete(listener);};};
  state=()=>this.snapshot;
  refresh=()=>{
   if(this.stopped) return;
   performanceMark('refresh.started');
-  const state:JourneyState={gate:'entry',key:null,busy:this.busy,error:this.error,local:null,day:null,instant:this.clock.now(),online:false,remote:pt.saved,writable:false,vaultUnavailable:false,authenticationRequired:false,recovery:this.runtime.recovery(),operations:[],recoveries:[],sync:{phase:'idle',failures:0,nextAttemptAt:null},snapshot:null,canRetry:false};
+  const permission=this.runtime.notifications?.state();
+  const state:JourneyState={gate:'entry',key:null,busy:this.busy,error:this.error,local:null,day:null,instant:this.clock.now(),online:false,remote:pt.saved,writable:false,vaultUnavailable:false,authenticationRequired:false,recovery:this.runtime.recovery(),operations:[],recoveries:[],sync:{phase:'idle',failures:0,nextAttemptAt:null},snapshot:null,canRetry:false,
+   notificationPermission:permission?.permission??'unavailable',notificationPrompt:permission?.prompt??false,
+   notificationOfferPending:permission?.offerPending??false,notificationDeniedNotice:permission?.deniedNotice??false};
   if(state.recovery) state.gate='database';
   else {
    const session=this.runtime.session,network=session.networkState(),scheduler=this.runtime.sync;
@@ -108,6 +122,7 @@ export class Journey {
   if(this.snapshot&&state.key!==this.snapshot.key) {this.error=null;state.error=null;this.passwordRecovery.close();this.dropDeletion();state.taskDeletion=null;}
   this.updateCelebration(state);
   this.snapshot=state;performanceMark('refresh.published');for(const listener of this.listeners) listener();performanceMark('refresh.finished');
+  this.reconcileNotifications();
  };
  private updateCelebration(state:JourneyState) {
   const before=this.snapshot;
@@ -146,6 +161,59 @@ export class Journey {
   this.celebrations.shift();
   this.refresh();
  };
+ private reconcileNotifications(force=false) {
+  const notifications=this.runtime.notifications;
+  if(!notifications||this.stopped) return;
+  const {gate,key,local}=this.snapshot;
+  const view=gate==='account'&&local?.step==='complete'?local:null;
+  if(!force&&view===this.notificationView&&key===this.notificationKey) return;
+  this.notificationView=view;this.notificationKey=key;
+  const store=this.store;
+  try {
+   const snapshot=view&&store?{accountId:store.accountId,plan:store.notificationPlan(new Date(this.clock.now()),view),schedule:store.notificationSchedule}:null;
+   this.notificationReconciliation=notifications.update(snapshot).catch(()=>{});
+  } catch {
+   // The next foreground can retry auxiliary scheduling without changing the local save outcome.
+   this.notificationView=undefined;
+  }
+ }
+ refreshNotificationPermission() {
+  const notifications=this.runtime.notifications;
+  if(notifications) void notifications.refreshPermission().then(()=>this.reconcileNotifications(true)).catch(()=>{});
+ }
+ private offerNotificationPermission() {
+  if(this.snapshot.gate==='account'&&this.snapshot.local?.step==='complete')
+   void this.runtime.notifications?.offerPermission().catch(()=>{});
+ }
+ async resolveNotificationPrompt(request:boolean) {await this.runtime.notifications?.resolvePrompt(request);}
+ async openNotificationSettings() {await this.runtime.notifications?.openSettings();}
+ dismissNotificationDeniedNotice() {this.runtime.notifications?.dismissDeniedNotice();}
+ subscribeNotificationTap(listener:(target:Extract<NotificationTarget,{kind:'briefing'|'task'}>)=>void) {
+  return this.runtime.notifications?.subscribeTap(target=>{
+   const view=this.snapshot.local;
+   if(this.snapshot.gate!=='account'||view?.profile.accountId!==target.accountId) return;
+   if(target.kind==='task'&&!view.taskDetails.tasks.some(task=>task.taskId===target.taskId)) return;
+   if(target.kind==='briefing'||target.kind==='task') listener(target);
+   else this.applyNotificationAction(target);
+  })??(()=>{});
+ }
+ applyNotificationAction(target:Extract<NotificationTarget,{kind:'habit.mark'|'task.complete'}>):boolean {
+  const store=this.store,view=this.snapshot.local;
+  if(this.stopped||!store||this.snapshot.gate!=='account'||!this.snapshot.writable||view?.profile.accountId!==target.accountId) return false;
+  const now=new Date(this.clock.now()),at=now.toISOString();
+  try {
+   const applied=target.kind==='habit.mark'?applyHabitAction(store,target,now,this.nextId)==='recorded':
+    store.enqueueNotification(()=>{
+     const tasks=this.details(store).tasks,task=tasks.find(item=>item.taskId===target.taskId);
+     const open=(item:{status:string})=>item.status==='doing'||item.status==='todo';
+     if(!task||task.parentId!==null||!open(task)||!task.reminderEnabled||!(task.dueDate||task.dueAt)||
+       tasks.some(item=>item.parentId===task.taskId&&open(item))) return null;
+     return this.completion(store,task.taskId,at);
+    },this.nextId,at)!==null;
+   if(applied) this.runtime.sync.requestSync();
+   return applied;
+  } catch(error) {this.error=this.message(error,true);this.refresh();return false;}
+ }
  private message(error:unknown,local=false) {
   if(error instanceof IdentityHttpError) {
    if(error.status===426) return pt.update;
@@ -208,16 +276,20 @@ export class Journey {
    store.enqueue({type:'profile.patch',patch:{streaksEnabled}},this.nextId(),new Date(this.clock.now()).toISOString());
   });
  }
- create(title:string,iconKey:string,colorToken:string,onboarding:boolean) {
+ create(title:string,iconKey:string,colorToken:string,onboarding:boolean,reminderTimes?:string[]) {
   title=title.normalize('NFC').trim();
   if(!title||Array.from(title).length>120||Array.from(title).some(character=>/^[\uD800-\uDFFF]$/.test(character))) {this.error=pt.invalidHabit;this.refresh();return false;}
-  return this.local(store=>{
+  if(reminderTimes&&!validReminderTimes(reminderTimes)) {this.error=pt.invalidReminderTimes;this.refresh();return false;}
+  const saved=this.local(store=>{
    const context=store.profile().timeContext,day=getDayKey(new Date(this.clock.now()),context.timezone,context.dayStartHour),view=store.presentation(day);
    if(view.managementHabits.some(habit=>titleKey(habit.title)===titleKey(title))) throw new Error('duplicate_habit');
-   const command:CreateHabit={type:'habit.create',habitId:this.nextId(),title,habitType:'binary',scheduleKind:'daily',startDayKey:day,timeContext:context,iconKey,colorToken,sortOrder:view.managementHabits.length};
+   const command:CreateHabit={type:'habit.create',habitId:this.nextId(),title,habitType:'binary',scheduleKind:'daily',startDayKey:day,timeContext:context,iconKey,colorToken,sortOrder:view.managementHabits.length,
+    ...(!onboarding&&reminderTimes?.length?{reminderTimes:[...reminderTimes]}:{})};
    const at=new Date(this.clock.now()).toISOString();
    if(onboarding) store.finishOnboarding(command,this.nextId(),this.nextId(),at);else store.enqueue(command,this.nextId(),at);
   });
+  if(saved&&!onboarding&&reminderTimes?.length) this.offerNotificationPermission();
+  return saved;
  }
  skip() {return this.local(store=>store.finishOnboarding(null,this.nextId(),this.nextId(),new Date(this.clock.now()).toISOString()));}
  toggle(habitId:string,expectedDone:boolean) {
@@ -234,7 +306,8 @@ export class Journey {
  edit(habitId:string,baseline:HabitDraft,draft:HabitDraft) {
   const title=draft.title===baseline.title?baseline.title:draft.title.normalize('NFC').trim();
   if(!title||Array.from(title).length>120||Array.from(title).some(character=>/^[\uD800-\uDFFF]$/.test(character))) {this.error=pt.invalidHabit;this.refresh();return false;}
-  return this.local(store=>{
+  if(draft.reminderTimes&&!validReminderTimes(draft.reminderTimes)) {this.error=pt.invalidReminderTimes;this.refresh();return false;}
+  const saved=this.local(store=>{
    const habits=store.presentation(this.snapshot.day!).managementHabits;
    if(!habits.some(habit=>habit.habitId===habitId)) throw new Error('habit_unavailable');
    if(habits.some(habit=>habit.habitId!==habitId&&titleKey(habit.title)===titleKey(title))) throw new Error('duplicate_habit');
@@ -250,8 +323,12 @@ export class Journey {
     if(draft.colorToken!==null&&!colors.includes(draft.colorToken)) throw new Error('invalid_metadata');
     patch.colorToken=draft.colorToken;
    }
+   if(draft.reminderTimes!==undefined&&draft.reminderTimes.join(',')!==(baseline.reminderTimes??[]).join(','))
+    patch.reminderTimes=[...draft.reminderTimes];
    if(Object.keys(patch).length) store.enqueue({type:'habit.patchMetadata',habitId,patch},this.nextId(),new Date(this.clock.now()).toISOString());
   });
+  if(saved&&draft.reminderTimes?.length&&draft.reminderTimes.join(',')!==(baseline.reminderTimes??[]).join(',')) this.offerNotificationPermission();
+  return saved;
  }
  move(habitId:string,direction:-1|1) {
   return this.local(store=>{
@@ -392,7 +469,8 @@ export class Journey {
   if(!counter.valid) {this.error=pt.invalidTask;this.refresh();return false;}
   if(Array.from(notes).length>TASK_NOTES_MAX) {this.error=pt.invalidNotes;this.refresh();return false;}
   if(draft.tagIds.length>TASK_TAG_LIMIT) {this.error=pt.tagLimit;this.refresh();return false;}
-  return this.local(store=>{
+  let offerReminder=false;
+  const saved=this.local(store=>{
    const details=this.details(store),all=details.tasks,task=all.find(item=>item.taskId===taskId);
    if(!task) throw new Error('task_unavailable');
    const subtask=task.parentId!==null,patch:TaskPatch={},title=normalizeTaskTitle(draft.title);
@@ -408,9 +486,12 @@ export class Journey {
    if((notes||null)!==task.notes) patch.notes=notes||null;
    if(draft.priority!==task.priority) patch.priority=draft.priority;
    if(!subtask&&(deadline.dueDate!==task.dueDate||deadline.dueAt!==task.dueAt)) Object.assign(patch,deadline);
+   if(!subtask&&(deadline.dueDate||deadline.dueAt)&&draft.reminderEnabled!==undefined&&draft.reminderEnabled!==task.reminderEnabled)
+    patch.reminderEnabled=draft.reminderEnabled;
    if([...draft.tagIds].sort().join()!==[...task.tagIds].sort().join()) patch.tagIds=[...draft.tagIds];
    const at=new Date(now).toISOString(),intents:{command:Command;operationId:string;occurredAt:string}[]=[];
    const status=draft.status,previous=task.status,closed=previous==='done'||previous==='canceled';
+   offerReminder=!subtask&&Boolean(deadline.dueDate||deadline.dueAt)&&(patch.reminderEnabled??task.reminderEnabled)&&(status==='todo'||status==='doing');
    // REQ-TAR-005b: reopening a closed occurrence whose successor was already used is refused before anything is queued.
    if(closed&&(status==='todo'||status==='doing')&&details.undoBlocked.has(taskId)) throw new Error('successor_in_use');
    // Q237: canceling the open occurrence of a series generates the next one; it goes after the rule change, if any.
@@ -439,6 +520,8 @@ export class Journey {
    if(previous==='done'&&status==='todo') intents.push({command:{type:'task.uncomplete',taskId},operationId:this.nextId(),occurredAt:at});
    if(intents.length) store.enqueueBatch(intents);
   });
+  if(saved&&offerReminder) this.offerNotificationPermission();
+  return saved;
  }
  /** Q203: "Concluir todas" completes the open subtasks with the parent; reopening the parent never reopens them. */
  completeTask(taskId:string,withSubtasks:boolean) {
@@ -531,7 +614,10 @@ export class Journey {
  logout() {
   // Logout fences immediately even if an older remote action is still waiting.
   if(this.snapshot.gate==='logout'&&this.busy) return Promise.resolve();
-  this.busy=false;return this.perform(()=>this.runtime.session.logout());
+  this.busy=false;return this.perform(async()=>{
+   try {await this.runtime.session.logout();}
+   finally {await this.notificationReconciliation;}
+  });
  }
  retry() {return this.perform(async()=>{
   if(this.runtime.recovery()) {
@@ -560,5 +646,5 @@ export class Journey {
  }
  discard(operationId:string) {return this.local(store=>store.discard([operationId]));}
  clearError() {this.error=null;this.refresh();}
- dispose() {this.dropDeletion();this.passwordRecovery.dispose();this.stopped=true;this.cancelClock?.();this.cancelCelebration?.();this.detachStore?.();this.detach.forEach(unsubscribe=>unsubscribe());this.listeners.clear();this.runtime.close();}
+ dispose() {this.dropDeletion();this.passwordRecovery.dispose();this.stopped=true;this.cancelClock?.();this.cancelCelebration?.();this.detachStore?.();this.detachNotifications?.();this.detach.forEach(unsubscribe=>unsubscribe());this.listeners.clear();this.runtime.close();}
 }

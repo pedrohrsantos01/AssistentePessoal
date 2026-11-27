@@ -2,9 +2,10 @@ import {useEffect,useState,type ReactNode} from 'react';
 import {BackHandler,View} from 'react-native';
 import {pt} from '../../i18n/pt-BR.ts';
 import {useTheme} from '../../theme/theme.tsx';
-import {Back,Banner,Button,Input,Sheet,Type} from '../../ui/primitives.tsx';
+import {Back,Banner,Button,Input,Sheet,SwitchRow,Type} from '../../ui/primitives.tsx';
 import {getDayKey} from '../gamification/domain/day-key.ts';
 import type {Journey,JourneyState,SeriesScope,TaskDeletion,TaskDraft} from '../journey/journey.ts';
+import {NotificationDeniedNotice,useReminderSave} from '../journey/notification-controls.tsx';
 import type {TaskPriority} from '../../core/sync/protocol.ts';
 import {civilPlus,draftOf,formatCivilDate,parseDeadline,type DeadlineDraft} from './domain/deadline.ts';
 import {TASK_NOTES_MAX,taskTitleCounter} from './domain/title.ts';
@@ -17,22 +18,23 @@ import {SubtaskSection,openSubtasks} from './subtasks.tsx';
 import {TagPicker} from './tags.tsx';
 import {ExpressionResult} from './expression.tsx';
 // Dedicated edit screen (REQ-TAR-002): title (500), notes (5,000), status, priority, deadline (date + optional time),
-// tags, recurrence (issue 07) and subtasks. No reminder toggle here (slice 8): `reminderEnabled` is never touched.
+// tags, recurrence (issue 07), subtasks and reminders on dated parent tasks.
 // Leaving with changes asks first; deleting asks ("e N subtarefas", Q178) and offers a 5 s local undo (Q98). An open
 // occurrence of a series asks "só esta" / "esta e as próximas" (Q103) and deletes by "Pular esta" / "Excluir a série" (Q106).
 const STATUSES=['todo','doing','done','canceled'] as const;
 const PRIORITIES=['none','low','medium','high'] as const;
 type EditableStatus=typeof STATUSES[number];
-type Form={title:string;notes:string;status:EditableStatus;priority:TaskPriority;deadline:DeadlineDraft;tagIds:string[];recurrence:RecurrenceForm};
+type Form={title:string;notes:string;status:EditableStatus;priority:TaskPriority;deadline:DeadlineDraft;tagIds:string[];reminderEnabled:boolean;recurrence:RecurrenceForm};
 
 function formOf(task:ProjectedTask,timezone:string,series:readonly ProjectedSeries[]):Form {
  const status:EditableStatus=task.status==='skipped'?'todo':task.status;
- return {title:task.title,notes:task.notes??'',status,priority:task.priority,deadline:draftOf({dueDate:task.dueDate,dueAt:task.dueAt},timezone),tagIds:[...task.tagIds].sort(),
+ return {title:task.title,notes:task.notes??'',status,priority:task.priority,deadline:draftOf({dueDate:task.dueDate,dueAt:task.dueAt},timezone),tagIds:[...task.tagIds].sort(),reminderEnabled:task.reminderEnabled,
   recurrence:formOfSeries(activeSeries(task,series),task.seriesPosition)};
 }
 function sameFields(a:Form,b:Form) {
  return a.title===b.title&&a.notes===b.notes&&a.priority===b.priority&&a.deadline.date.trim()===b.deadline.date.trim()
-  &&a.deadline.time.trim()===b.deadline.time.trim()&&[...a.tagIds].sort().join()===[...b.tagIds].sort().join();
+  &&a.deadline.time.trim()===b.deadline.time.trim()&&(!a.deadline.date.trim()||a.reminderEnabled===b.reminderEnabled)
+  &&[...a.tagIds].sort().join()===[...b.tagIds].sort().join();
 }
 function sameRecurrence(a:RecurrenceForm,b:RecurrenceForm) {return JSON.stringify({...a,byDay:[...a.byDay].sort()})===JSON.stringify({...b,byDay:[...b.byDay].sort()});}
 function same(a:Form,b:Form) {return sameFields(a,b)&&a.status===b.status&&sameRecurrence(a.recurrence,b.recurrence);}
@@ -74,14 +76,26 @@ function TaskForm({journey,state,initial,baseline,timezone,status,footer,notice,
  const [scoping,setScoping]=useState<TaskDraft|null>(null),[endingSeries,setEndingSeries]=useState(false);
  const seriesList=state.local?.taskDetails.series??[],occurrence=initial.parentId===null?activeSeries(initial,seriesList):null;
  const completedInSeries=occurrence?(state.local?.taskDetails.tasks??[]).filter(item=>item.seriesId===occurrence.seriesId&&item.status==='done').length:0;
- const task=state.local?.taskDetails.tasks.find(item=>item.taskId===initial.taskId)??null,available=task!==null,writable=state.writable&&available;
+ const {saved,finish}=useReminderSave({journey,state},close);
+ const task=state.local?.taskDetails.tasks.find(item=>item.taskId===initial.taskId)??null,available=task!==null,writable=state.writable&&available&&!saved;
  const dirty=!same(form,baseline),subtask=initial.parentId!==null,counter=taskTitleCounter(form.title),notesLength=Array.from(form.notes).length;
  const tasks=state.local?.taskDetails.tasks??[],subtaskCount=tasks.filter(item=>item.parentId===initial.taskId).length;
  const set=<K extends keyof Form>(key:K,value:Form[K])=>setForm(current=>({...current,[key]:value}));
- const back=()=>{if(dirty&&available) {journey.clearError();setLeaving(true);} else {journey.clearError();close();}};
+ const back=()=>{
+  journey.clearError();
+  if(dirty&&available&&!saved) setLeaving(true);
+  else {if(saved) journey.dismissNotificationDeniedNotice();close();}
+ };
  useBack(back);
  const today=getDayKey(new Date(state.instant),timezone,0);
- const commit=(draft:TaskDraft,withSubtasks:boolean,scope:SeriesScope)=>{if(journey.saveTask(initial.taskId,draft,withSubtasks,scope)) close();};
+ const commit=(draft:TaskDraft,withSubtasks:boolean,scope:SeriesScope)=>{
+  if(!journey.saveTask(initial.taskId,draft,withSubtasks,scope)) return;
+  const committed=journey.state().local?.taskDetails.tasks.find(item=>item.taskId===initial.taskId);
+  const hasReminder=Boolean(committed?.reminderEnabled&&(committed.dueDate||committed.dueAt));
+  // Q105 can set the first deadline while saving a recurrence without a date.
+  if(committed&&hasReminder&&!draft.dueDate&&!draft.dueAt) set('deadline',draftOf(committed,timezone));
+  finish(hasReminder);
+ };
  // Q203: completing a parent with open subtasks by edition asks the same question as the list.
  const proceed=(draft:TaskDraft,scope:SeriesScope)=>{
   if(form.status==='done'&&baseline.status!=='done'&&openSubtasks(tasks,initial.taskId)>0) {setAsking({draft,scope});return;}
@@ -95,7 +109,7 @@ function TaskForm({journey,state,initial,baseline,timezone,status,footer,notice,
   if(!rule.ok) {setFieldError(pt.invalidRecurrence);return;}
   setFieldError(null);
   const draft:TaskDraft={title:form.title,notes:form.notes,status:form.status,priority:form.priority,...deadline.value,tagIds:form.tagIds,
-   ...(subtask?{}:{recurrence:rule.rrule})};
+   ...(subtask?{}:{recurrence:rule.rrule}),...(!subtask&&(deadline.value.dueDate||deadline.value.dueAt)?{reminderEnabled:form.reminderEnabled}:{})};
   // Q103: a change of fields of an occurrence asks for its scope; a changed rule always applies to the following ones.
   const ruleChanged=!subtask&&rule.rrule!==occurrenceRule(occurrence,initial.seriesPosition);
   if(occurrence&&!ruleChanged&&!sameFields(form,baseline)) {setScoping(draft);return;}
@@ -124,6 +138,8 @@ function TaskForm({journey,state,initial,baseline,timezone,status,footer,notice,
    </View>
    <Input label={pt.deadlineDate} placeholder={pt.deadlinePlaceholder} value={form.deadline.date} onChangeText={date=>set('deadline',{...form.deadline,date})} editable={writable} keyboardType="numbers-and-punctuation"/>
    <Input label={pt.deadlineTime} placeholder={pt.timePlaceholder} value={form.deadline.time} onChangeText={time=>set('deadline',{...form.deadline,time})} editable={writable} keyboardType="numbers-and-punctuation"/>
+   {anchored&&<SwitchRow label={pt.taskReminder} description={pt.taskReminderHelp} checked={form.reminderEnabled} disabled={!writable} onPress={()=>set('reminderEnabled',!form.reminderEnabled)}/>}
+   <NotificationDeniedNotice journey={journey} state={state}/>
   </Section>}
   <TagPicker tags={state.local?.taskDetails.tags??[]} selected={form.tagIds} writable={writable}
    toggle={tagId=>set('tagIds',form.tagIds.includes(tagId)?form.tagIds.filter(id=>id!==tagId):[...form.tagIds,tagId])}/>
@@ -132,7 +148,7 @@ function TaskForm({journey,state,initial,baseline,timezone,status,footer,notice,
   {!available&&<Banner message={pt.taskUnavailable} error/>}
   {fieldError&&<Banner message={fieldError} error/>}
   {state.error&&<Banner message={state.error} error/>}
-  <Button label={pt.saveTaskChanges} disabled={!writable||!counter.valid||notesLength>TASK_NOTES_MAX||!dirty} onPress={save}/>
+  <Button dialogKey="task-save" label={pt.saveTaskChanges} disabled={!writable||!counter.valid||notesLength>TASK_NOTES_MAX||!dirty} onPress={save}/>
   <Button secondary label={pt.deleteTask} disabled={!writable} onPress={remove}/>
  </TaskShell>
  {leaving&&<Sheet onClose={()=>setLeaving(false)} label={pt.discardTitle}><Type tone="secondary">{pt.discardBody}</Type>

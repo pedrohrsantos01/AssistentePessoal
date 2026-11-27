@@ -1,7 +1,7 @@
 export type TimeContext = { timezone: string; dayStartHour: number };
 export type CreateHabit = {
   type: 'habit.create'; habitId: string; title: string; habitType: 'binary'; scheduleKind: 'daily';
-  startDayKey: string; timeContext: TimeContext; iconKey: string | null; colorToken: string | null; sortOrder: number;
+  startDayKey: string; timeContext: TimeContext; iconKey: string | null; colorToken: string | null; sortOrder: number; reminderTimes?: string[];
 };
 export type TaskPriority='none'|'low'|'medium'|'high';
 export type TaskStatus='todo'|'doing'|'done'|'canceled'|'skipped';
@@ -31,11 +31,12 @@ export type TaskCommand=CreateTask
   | {type:'tag.delete';tagId:string};
 export type Command = CreateHabit | TaskCommand
   | {type:'habit.delete';habitId:string}
-  | {type:'habit.mark';habitId:string;dayKey:string;timeContext:TimeContext;observedUndoIds:string[]}
+  | {type:'habit.mark';habitId:string;dayKey:string;timeContext:TimeContext;observedUndoIds:string[];source?:'manual'|'notification'}
   | {type:'habit.unmark';habitId:string;dayKey:string;timeContext:TimeContext}
-  | {type:'habit.patchMetadata';habitId:string;patch:{title?:string;iconKey?:string|null;colorToken?:string|null;sortOrder?:number}}
+  | {type:'habit.patchMetadata';habitId:string;patch:{title?:string;iconKey?:string|null;colorToken?:string|null;sortOrder?:number;reminderTimes?:string[]}}
   | {type:'profile.setOnboarding';timeContext:TimeContext;completed:boolean;analyticsConsent:boolean}
   | {type:'profile.patch';patch:{streaksEnabled:boolean}};
+
 export type Operation = {
   operationId:string;deviceId:string;clientSequence:number;occurredAt:string;dependsOn:string[];
   command:Command;supersedesOperationId?:string|null;

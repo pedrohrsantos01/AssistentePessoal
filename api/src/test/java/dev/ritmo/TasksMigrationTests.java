@@ -49,10 +49,13 @@ class TasksMigrationTests {
             try(var connection=DriverManager.getConnection(db.getJdbcUrl(),db.getUsername(),db.getPassword());var statement=connection.createStatement()) {
                 statement.execute("CREATE ROLE ritmo_domain LOGIN PASSWORD 'test-domain'; CREATE ROLE ritmo_identity LOGIN PASSWORD 'test-identity';");
             }
-            String habit=Json.id(),markId=Json.id(),markBody,token;
-            try(var api=start(db,Map.of("spring.flyway.target","6"))) {
+            String habit=Json.id(),markId=Json.id(),markBody,token,user;
+            try(var api=start(db,Map.of("spring.flyway.target","6"));
+                var fixture=DriverManager.getConnection(db.getJdbcUrl(),db.getUsername(),db.getPassword())) {
+                PredecessorHabitShape.allowCurrentProducer(fixture);
                 PredecessorProfileShape.install(db);
-                token=post(api,"auth/register",null,"{\"email\":\"v7"+Json.id()+"@example.test\",\"password\":\"fixture-password\",\"displayName\":\"Pessoa\",\"deviceId\":\"01996300-0000-7000-8000-000000000002\"}").path("accessToken").asString();
+                var session=post(api,"auth/register",null,"{\"email\":\"v7"+Json.id()+"@example.test\",\"password\":\"fixture-password\",\"displayName\":\"Pessoa\",\"deviceId\":\"01996300-0000-7000-8000-000000000002\"}");
+                token=session.path("accessToken").asString();user=session.path("accountId").asString();
                 post(api,"sync/push",token,"""
                     {"operations":[{"operationId":"%s","deviceId":"01996300-0000-7000-8000-000000000002","clientSequence":1,"occurredAt":"2026-09-25T13:00:00Z","dependsOn":[],
                     "command":{"type":"habit.create","habitId":"%s","title":"Caminhar","habitType":"binary","scheduleKind":"daily","startDayKey":"2026-09-25",
@@ -66,6 +69,7 @@ class TasksMigrationTests {
             }
             PredecessorProfileShape.remove(db);
             try(var connection=DriverManager.getConnection(db.getJdbcUrl(),db.getUsername(),db.getPassword());var statement=connection.createStatement()) {
+                PredecessorHabitShape.restore(connection,user);
                 try(var rows=statement.executeQuery("select max(version) from flyway_schema_history where success")) {rows.next();assertThat(rows.getString(1)).isEqualTo("6");}
                 // Receipts written by the M1 server stored the budget key without the module.
                 statement.execute("""
@@ -87,13 +91,24 @@ class TasksMigrationTests {
                 assertThat(snapshot.path("entityCount").asInt()).isEqualTo(7);
             }
             try(var connection=DriverManager.getConnection(db.getJdbcUrl(),db.getUsername(),db.getPassword());var statement=connection.createStatement()) {
-                try(var rows=statement.executeQuery("select version from flyway_schema_history where success and installed_rank>(select installed_rank from flyway_schema_history where version='6') order by installed_rank")) {
-                    var versions=new java.util.ArrayList<String>();while(rows.next()) versions.add(rows.getString(1));
-                    assertThat(versions).containsSubsequence("7","7.1","8","9","12");
-                }
+                try(var rows=statement.executeQuery("select string_agg(version,',' order by installed_rank) from flyway_schema_history where success and installed_rank>(select installed_rank from flyway_schema_history where version='6')")) {rows.next();assertThat(rows.getString(1)).isEqualTo("7,7.1,8,9,10,11,12,13,14");}
                 try(var rows=statement.executeQuery("select count(*) from sync_operation_receipts where affected_keys @> '[\"xpBudget:2026-09-25:habits\"]'")) {rows.next();assertThat(rows.getInt(1)).isEqualTo(1);}
                 try(var rows=statement.executeQuery("select count(*) from xp_events where active")) {rows.next();assertThat(rows.getInt(1)).isEqualTo(1);}
                 try(var rows=statement.executeQuery("select relforcerowsecurity from pg_class where relname='sync_operation_receipts'")) {rows.next();assertThat(rows.getBoolean(1)).isTrue();}
+            }
+            try(var connection=DriverManager.getConnection(db.getJdbcUrl(),db.getUsername(),db.getPassword());
+                var query=connection.prepareStatement("""
+                    select h.reminder_times::text,f.source from habits h
+                    join habit_day_states d on d.user_id=h.user_id and d.habit_id=h.id
+                    join habit_binary_facts f on f.user_id=d.user_id and f.habit_day_id=d.id
+                    where h.user_id=?::uuid and h.id=?::uuid and f.operation_id=?::uuid
+                    """)) {
+                query.setString(1,user);query.setString(2,habit);query.setString(3,markId);
+                try(var rows=query.executeQuery()) {
+                    assertThat(rows.next()).isTrue();
+                    assertThat(rows.getString(1)).isEqualTo("{}");
+                    assertThat(rows.getString(2)).isEqualTo("manual");
+                }
             }
         }
     }
