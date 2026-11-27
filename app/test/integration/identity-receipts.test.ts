@@ -116,12 +116,12 @@ for(const deleted of [false,true]) test('a proven entity-id rejection remains co
     f.session.account().correct([{operationId:parent.operationId,replacementId:id(20),command:{...command,habitId:id(40),title:'Corrigido'}},
       {operationId:id(11),replacementId:id(21)}]);
     await synchronize(f.session.account(),api);
-    assert.equal(f.session.account().view(day).totalXp,10);
+    assert.equal(f.session.account().view(day).totalXp,deleted?40:10);
     assert.equal(f.session.account().view(day).habits.some(h=>h.habitId===command.habitId),!deleted);
     assert.equal(f.session.account().view(day).habits.find(h=>h.habitId===id(40))?.done,true);
     const old=await api.push([parent]);f.session.account().applyAck(old.results);
     assert.equal(f.session.account().recovery()[0]?.resolution?.kind,'corrected');
-    assert.equal(f.session.account().view(day).totalXp,10);
+    assert.equal(f.session.account().view(day).totalXp,deleted?40:10);
   } finally {f.close();}
 });
 

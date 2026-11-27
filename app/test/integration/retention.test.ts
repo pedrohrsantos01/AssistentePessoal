@@ -62,7 +62,7 @@ test('a reopened SQLite client recovers after real retention without losing inte
       const url=String(args[0]);
       if(url.endsWith('/push')) {
         assert.deepEqual(b.operations().map(op=>op.operationId),[oldEdit.operationId,localCreation.operationId]);
-        assert.ok(!b.view(day).habits.some(h=>h.habitId===deleted));assert.equal(b.view(day).totalXp,10);
+        assert.ok(!b.view(day).habits.some(h=>h.habitId===deleted));assert.equal(b.view(day).totalXp,40);
       }
       if(url.endsWith('/receipts')) classified.push(...(JSON.parse(String(args[1]?.body)) as {operationIds:string[]}).operationIds);
       const response=await network(...args);
@@ -76,10 +76,10 @@ test('a reopened SQLite client recovers after real retention without losing inte
     assert.ok(classified.includes(lost.operationId));assert.deepEqual(b.operations(),[]);
     assert.ok(b.recovery().some(r=>r.operation.operationId===rejected.operationId));
     assert.ok(b.recovery().some(r=>r.operation.operationId===oldEdit.operationId&&r.error.code==='resource_inaccessible'));
-    assert.equal(b.view(day).totalXp,10);assert.ok(!b.view(day).habits.some(h=>h.habitId===deleted));
+    assert.equal(b.view(day).totalXp,40);assert.ok(!b.view(day).habits.some(h=>h.habitId===deleted));
     const final=b.view(day),failures=b.recovery();b.close();b=openTestStore(path,session.accountId,deviceB);
     assert.deepEqual(b.view(day),final);assert.deepEqual(b.recovery(),failures);
-    await synchronize(a,api);assert.deepEqual(a.view(day).habits,b.view(day).habits);assert.equal(a.view(day).totalXp,10);
+    await synchronize(a,api);assert.deepEqual(a.view(day).habits,b.view(day).habits);assert.equal(a.view(day).totalXp,40);
     const replay=await api.push([lost,deletion,originalCreation]);assert.ok(replay.results.every(r=>'receipt' in r&&r.replayed));
     const requestBatch=async(body:unknown)=>fetch(root+'/api/v1/sync/push',{
       method:'POST',headers:{'Content-Type':'application/json','X-Ritmo-Protocol':'m1.1','X-App-Version':'0.1.0',
@@ -90,9 +90,9 @@ test('a reopened SQLite client recovers after real retention without losing inte
     const changed=await requestBatch({operations:[originalCreation]});assert.equal(changed.status,409);
     const conflict=await changed.json() as {error:{code:string}};assert.equal(conflict.error.code,'idempotency_key_conflict');
     b.applyAck(lostAck.results);await synchronize(b,api);
-    assert.equal(b.view(day).totalXp,10);assert.ok(!b.view(day).habits.some(h=>h.habitId===deleted));
+    assert.equal(b.view(day).totalXp,40);assert.ok(!b.view(day).habits.some(h=>h.habitId===deleted));
     const all=await entities(api);
-    assert.equal(all.filter(e=>e.kind==='xpGrant').length,2);
+    assert.equal(all.filter(e=>e.kind==='xpGrant'&&e.value.module==='habits').length,2);
     assert.equal(all.filter(e=>e.kind==='xpTransition'&&e.value.kind==='reverse').length,1);
     assert.equal(all.filter(e=>e.kind==='tombstone').length,1);
     const budget=all.find(e=>e.kind==='xpBudget');assert.ok(budget?.kind==='xpBudget');assert.equal(budget.value.consumed,20);

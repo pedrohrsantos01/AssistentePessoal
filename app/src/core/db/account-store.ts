@@ -6,6 +6,8 @@ import {retryDelay,retryAfterDelay} from '../sync/retry.ts';
 import type { BaseSQLiteDatabase } from 'drizzle-orm/sqlite-core';
 import { project,projectHabitState } from '../../features/habits/domain/project.ts';
 import { projectStreaks } from '../../features/gamification/domain/streak.ts';
+import {getDayKey} from '../../features/gamification/domain/day-key.ts';
+import {ACHIEVEMENTS,evaluateRewards,isAchievementCode,type AchievementProgress} from '../../features/gamification/achievements.ts';
 import {projectTasks} from '../../features/tasks/domain/project.ts';
 import {presentTasks,TASK_LIST_POLICY,type TaskPresentation} from '../../features/tasks/domain/present.ts';
 import {searchQuery,searchRow,searchSource,searchText,type SearchHit} from '../../features/tasks/domain/search-index.ts';
@@ -37,6 +39,8 @@ export type AccountPresentation = Omit<ReturnType<typeof project>, 'habits'> & {
   step: 'time_context' | 'first_habit' | 'complete';
   todayXp: number;
   streaks: ReturnType<typeof projectStreaks>;
+  achievements: AchievementProgress[];
+  milestones: {id:string;amount:number}[];
   habits: DecoratedHabit[];
   managementHabits: DecoratedHabit[];
   blockedCount: number;
@@ -47,6 +51,10 @@ export type AccountPresentation = Omit<ReturnType<typeof project>, 'habits'> & {
     withdrawn:ProjectedTask[];undoBlocked:ReadonlySet<string>};
 };
 const NO_HIDDEN_TASKS:ReadonlySet<string>=new Set();
+function canEarnReward(command:Command) {return command.type==='habit.mark'||command.type==='task.complete';}
+function confirmedProtections(base:readonly Entity[]) {
+  return new Set(base.flatMap(entity=>entity.kind==='streakProtection'&&entity.value.releasedAt===null?[entity.value.dayKey]:[]));
+}
 /** Entities an intent refers to (issue 04): a subtask needs its parent, a tagged task its tags. */
 function references(command:Command):string[] {
   const refs:string[]=[];
@@ -93,11 +101,13 @@ export class AccountStore {
       for(const row of history) this.recognize(tx,JSON.parse(row.payload) as Receipt);
       // The search index exists from local migration 0002 on; an older schema (migration tests) has no index to keep.
       this.searchIndexed=Boolean(tx.get(sql`select name from sqlite_master where type='table' and name='task_search_documents'`));
+      this.tracksAchievements=Boolean(tx.get(sql`select name from sqlite_master where type='table' and name='local_pending_achievements'`));
       this.rebuild(tx);
     });
   }
   private listeners=new Set<()=>void>();
   private searchIndexed=false;
+  private tracksAchievements=false;
   private activeTransaction:LocalDatabase|null=null;
   private mutationRevision=0;
   private cachedPresentation:{day:string;civil:string;hidden:ReadonlySet<string>;revision:number;value:AccountPresentation}|null=null;
@@ -118,7 +128,11 @@ export class AccountStore {
     // One local transaction; the projection is rebuilt once at the end instead of after each intent (edge case 6).
     return this.transaction(tx=>{
       const outer=this.batching;this.batching=true;
-      try {const operations=intents.map(intent=>this.enqueue(intent.command,intent.operationId,intent.occurredAt));if(!outer) this.rebuild(tx);return operations;}
+      try {
+        const operations=intents.map(intent=>this.enqueue(intent.command,intent.operationId,intent.occurredAt));
+        if(!outer) this.rebuild(tx,intents.filter(intent=>canEarnReward(intent.command)).at(-1)?.occurredAt);
+        return operations;
+      }
       finally {this.batching=outer;}
     });
   }
@@ -193,11 +207,23 @@ export class AccountStore {
     const todayPending=pending.filter(op=>!('dayKey' in op.command)||op.command.dayKey===day);
     const decorate=(habits:ReturnType<typeof project>['habits'])=>habits.map(habit=>({...habit,...metadata.get(habit.habitId),limitReached:base.some(entity=>entity.kind==='xpDecision'&&entity.value.outcome==='limit_reached'&&base.some(d=>d.kind==='habitDay'&&d.value.habitDayId===entity.value.habitDayId&&d.value.habitId===habit.habitId&&d.value.dayKey===day))}));
     const profile=this.profile();
-    const protections=new Set(base.flatMap(entity=>entity.kind==='streakProtection'&&entity.value.releasedAt===null?[entity.value.dayKey]:[]));
+    const protections=confirmedProtections(base);
+    const achievements=new Map<string,AchievementProgress>();
+    if(this.tracksAchievements) for(const {code,day_key:pendingDay} of this.db.all<{code:string;day_key:string}>(
+      sql`select code,day_key from local_pending_achievements where account_id=${this.accountId}`)) {
+      if(isAchievementCode(code)) achievements.set(code,{code,day:pendingDay,pending:true});
+    }
+    for(const entity of base) if(entity.kind==='achievement'&&isAchievementCode(entity.value.code)) {
+      const {code,dayKey}=entity.value;
+      achievements.set(code,{code,day:dayKey,pending:false});
+    }
     const confirmedThrough=pending.some(operation=>changesStreakActivity(operation.command))?undefined:
       this.db.get<{streak_protections_through:string|null}>(sql`select streak_protections_through from sync_state where account_id=${this.accountId}`)?.streak_protections_through??undefined;
     const value={...view,profile,step:this.onboardingStep(),todayXp:project(today,todayPending,day).totalXp+(tasks.xpDeltaByDay.get(day)??0),
       streaks:projectStreaks(day,habits.history,tasks.recordedDays,protections,confirmedThrough),
+      achievements:[...achievements.values()].sort((a,b)=>b.day.localeCompare(a.day)||a.code.localeCompare(b.code)),
+      milestones:base.flatMap(entity=>entity.kind==='xpGrant'&&entity.value.sourceType==='streak_milestone'?
+        [{id:entity.value.grantId,amount:entity.value.amount}]:[]),
       habits:decorate(view.habits),managementHabits:decorate(habits.view.habits),
       blockedCount:this.recovery().filter(item=>!item.resolution).length,
       tasks:presentTasks(visibleTasks,civil,profile.timeContext.timezone,TASK_LIST_POLICY),
@@ -237,7 +263,7 @@ export class AccountStore {
         values(${this.accountId},${operationId},${this.deviceId},${state.next_sequence},${JSON.stringify(operation)},${JSON.stringify(dependsOn)},'pending')`);
       tx.run(sql`update sync_state set next_sequence=next_sequence+1 where account_id=${this.accountId}`);
       // The durable intent and the rebuilt projection commit together.
-      if(!this.batching) this.rebuild(tx);
+      if(!this.batching) this.rebuild(tx,canEarnReward(command)?occurredAt:undefined);
       return operation;
     });
   }
@@ -367,13 +393,15 @@ export class AccountStore {
         }
       }
       tx.run(sql`update sync_state set next_sequence=${sequence} where account_id=${this.accountId}`);
-      this.rebuild(tx);return replacements;
+      this.rebuild(tx,replacements.filter(operation=>canEarnReward(operation.command)).at(-1)?.occurredAt);
+      return replacements;
     });
   }
-  private rebuild(db=this.db) {
+  private rebuild(db=this.db,rewardAt?:string) {
     performanceSpan('store.dependencies',()=>this.blockDependents(db));
     const base=performanceSpan('store.base',()=>this.base(db)),pending=performanceSpan('store.pending',()=>this.pending(db));
-    const projection=performanceSpan('store.project',()=>project(base,pending,'9999-12-31'));
+    const habitState=performanceSpan('store.project',()=>projectHabitState(base,pending,'9999-12-31'));
+    const projection=habitState.view;
     const tasks=performanceSpan('store.projectTasks',()=>projectTasks(base,pending,zoneOf(base))),taskXp=tasks.xpDelta;
     performanceSpan('store.projectionWrite',()=>{
     db.run(sql`delete from projected_views where account_id=${this.accountId}`);
@@ -381,6 +409,20 @@ export class AccountStore {
     for(const habit of projection.habits) db.run(sql`insert into projected_views(account_id,kind,entity_key,payload) values(${this.accountId},'habit',${habit.habitId},${JSON.stringify(habit)})`);
     });
     if(this.searchIndexed) performanceSpan('store.taskSearchIndex',()=>this.indexTasks(db,base,pending,tasks.tasks));
+    if(this.tracksAchievements&&rewardAt!==undefined) {
+      const account=base.find(entity=>entity.kind==='profile');
+      if(account) {
+        const {timezone,dayStartHour}=account.value.timeContext;
+        const today=getDayKey(new Date(rewardAt),timezone,dayStartHour);
+        const known=new Set(base.flatMap(entity=>entity.kind==='achievement'?[entity.value.code]:[]));
+        if(Object.keys(ACHIEVEMENTS).every(code=>known.has(code))) return;
+        const {protectedDays}=projectStreaks(today,habitState.history,tasks.recordedDays,confirmedProtections(base));
+        const [newlyEligible]=evaluateRewards(today,habitState.history,tasks.recordedDays,tasks.principalCompletionDays,protectedDays);
+        for(const [code,day] of newlyEligible) if(!known.has(code)) {
+          db.run(sql`insert into local_pending_achievements(account_id,code,day_key) values(${this.accountId},${code},${day}) on conflict do nothing`);
+        }
+      }
+    }
   }
   /** REQ-TAR-009 / Q204: keeps the local search index in step with the projection; only changed tasks are normalized. */
   private indexTasks(db:LocalDatabase,base:Entity[],pending:Operation[],tasks:readonly ProjectedTask[]) {

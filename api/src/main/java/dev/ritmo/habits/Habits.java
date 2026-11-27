@@ -22,6 +22,15 @@ public class Habits {
              and h.schedule_kind='daily' and d.day_key>=h.start_day_key
             """,user).stream().map(row->new RecordedDay(row.path("habitId").asString(),LocalDate.parse(row.path("dayKey").asString()))).toList();
     }
+    public java.util.Map<String,LocalDate> dailyHabitStarts(String user) {
+        var starts=new java.util.HashMap<String,LocalDate>();
+        db.rows("""
+            select jsonb_build_object('id',id,'day',start_day_key) from habits
+            where user_id=?::uuid and deleted_at is null and type='binary' and schedule_kind='daily'
+            """,user).forEach(row->starts.put(row.path("id").asString(),LocalDate.parse(row.path("day").asString())));
+        return starts;
+    }
+
     public void execute(String user,JsonNode operation,String revision,JsonNode profileTimeContext) {
         var command=operation.path("command");
         String type=command.path("type").asString(),habit=command.path("habitId").asString();

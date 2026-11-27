@@ -1,8 +1,10 @@
+import {useState} from 'react';
 import {View} from 'react-native';
 import {pt} from '../../i18n/pt-BR.ts';
 import {useTheme} from '../../theme/theme.tsx';
-import {Card,Type} from '../../ui/primitives.tsx';
+import {Card,Touch,Type} from '../../ui/primitives.tsx';
 import {PreferenceSwitch} from '../preferences/preference-switch.tsx';
+import {ACHIEVEMENTS,type AchievementProgress} from './achievements.ts';
 
 export function GlobalStreak({count}:{count:number}) {
   const t=useTheme();
@@ -21,13 +23,29 @@ export function StreakProtectionNotice({day,provisional}:{day:string;provisional
   </Card>;
 }
 
-export function StreakSettings({enabled,writable,remaining,onChange}:{enabled:boolean;writable:boolean;remaining:number;onChange:(value:boolean)=>void}) {
+export function StreakSettings({enabled,writable,remaining,achievements,onChange}:{enabled:boolean;writable:boolean;remaining:number;
+  achievements:readonly AchievementProgress[];onChange:(value:boolean)=>void}) {
   const t=useTheme();
+  const [expanded,setExpanded]=useState(false);
   return <View style={{gap:t.space.small}}>
     <Type size="caption" mono medium header tone="secondary" style={{letterSpacing:t.metrics.sectionLetter,marginHorizontal:t.space.micro}}>{pt.gamification}</Type>
     <Card decorated={false} style={{paddingHorizontal:t.space.inputInset,paddingVertical:t.space.tiny}}>
       <PreferenceSwitch label={pt.streaksSetting} description={pt.streaksHelp} checked={enabled} disabled={!writable} onPress={()=>onChange(!enabled)}/>
       {enabled&&<Type size="caption" tone="secondary">{pt.streakProtectionsRemaining(remaining)}</Type>}
+      <Touch onPress={()=>setExpanded(value=>!value)} accessibilityRole="button" accessibilityLabel={pt.achievements}
+        accessibilityState={{expanded}} style={{minHeight:t.metrics.preferenceRow,
+          justifyContent:'space-between',alignItems:'center',flexDirection:'row',gap:t.space.small}}>
+        <Type>{pt.achievements}</Type>
+        <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants"><Type tone="secondary">{expanded?pt.minus:pt.plus}</Type></View>
+      </Touch>
+      {expanded&&(achievements.length?achievements.map(({code,pending})=>{
+        const title=pt.achievementTitles[code],status=pending?pt.achievementPending:pt.rewardXp(ACHIEVEMENTS[code]);
+        return <View key={code} accessible accessibilityLabel={pt.achievementLabel(title,status)} style={{
+          paddingVertical:t.space.small,gap:t.space.tiny,borderTopWidth:t.metrics.border,borderTopColor:t.border.decorative}}>
+          <Type size="context">{title}</Type>
+          <Type size="caption" tone={pending?'secondary':'accent'}>{status}</Type>
+        </View>;
+      }):<Type size="caption" tone="secondary" style={{paddingBottom:t.space.small}}>{pt.achievementsEmpty}</Type>)}
     </Card>
   </View>;
 }

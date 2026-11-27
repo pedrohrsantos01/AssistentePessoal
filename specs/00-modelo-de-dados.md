@@ -521,6 +521,8 @@ Marcos de ofensiva (Q119, Q120): 7/30/100/365 dias por hábito; para `times_per_
 
 **Físico aplicado — Flyway V13 e Drizzle 0004 (proteções).** `streak_protections` aplica as chaves e a RLS de Q123. O servidor preserva o ID da reserva ao liberar ou reativar o dia e publica cada alteração sob a revisão do envelope. A migration local aceita `streakProtection` em `canonical_entities` e guarda `sync_state.streak_protections_through`, o último dia avaliado no pull completo. O saldo é derivado dos dias ativos do mês.
 
+**Físico aplicado — Flyway V14 e Drizzle 0005 (recompensas).** V14 insere o espelho do catálogo `achievements`, aplica RLS a `user_achievements` e vincula o prêmio a `xp_events` pela conta e pela origem. Marcos usam `source_id` UUIDv3 determinístico por ID do hábito, unidade e limiar, protegido pela unicidade de `xp_events`. Prêmios confirmados são ativos e têm `budget_cost = 0`. O XP permanente é representado pela concessão vinculada à avaliação do servidor. A migration local aceita `achievement` em `canonical_entities` e mantém `local_pending_achievements` por conta e código, como projeção persistente sem XP.
+
 Catálogo inicial (Q122), `code` estável no seed: primeira semana (50); ofensiva global 7/30/100 (50/200/500); 100 hábitos registrados (100); 100 tarefas (100); 500 tarefas (300); dia perfeito (30); 30 dias lógicos com registro explícito (200). Conquista de voz entra na fatia 10. Nível (Q118): nível 1 = 0 XP; `100·n^1,5` arredondado à dezena mais próxima é o XP acumulado para chegar ao nível n; continua derivado em `user_progress`, nunca sincronizado.
 
 Preferências do perfil (Q125): `users.streaks_enabled` (default `true`) e `users.streak_reminder_time` (default nulo = desligado), sincronizadas por patch de perfil.

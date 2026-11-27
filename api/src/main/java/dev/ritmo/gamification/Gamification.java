@@ -144,7 +144,7 @@ public class Gamification {
             'budgetCost',budget_cost,'active',active,'revision',revision::text)
             || case when source_type='habit_log' then jsonb_build_object('habitDayId',source_id)
             else jsonb_build_object('anchorAt',to_char((to_jsonb(x)->>'anchor_at')::timestamptz at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')) end
-            from xp_events x where user_id=?::uuid
+            from xp_events x where user_id=?::uuid and module in ('habits','tasks')
             """,user).forEach(v->result.add(new Entity("xpGrant",v)));
         db.rows("""
             select jsonb_build_object('sourceType',source_type,'sourceId',source_id,'outcome',outcome,'grantId',xp_event_id,'revision',revision::text)

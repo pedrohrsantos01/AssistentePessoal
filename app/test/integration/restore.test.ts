@@ -35,7 +35,7 @@ test('restored PostgreSQL preserves tombstones and original XP while reopened SQ
     await f.session.synchronize(origin);
     f.session.account().enqueue({type:'habit.delete',habitId:id(4)},id(14),at);
     await f.session.synchronize(origin);
-    assert.equal(f.session.account().view(day).totalXp,10);
+    assert.equal(f.session.account().view(day).totalXp,40);
     f.session.account().enqueue(create(id(5),'Offline after backup'),id(15),at);
     f.session.account().enqueue(mark(id(5)),id(16),at);
     const pending=f.session.account().operations();
@@ -46,7 +46,7 @@ test('restored PostgreSQL preserves tombstones and original XP while reopened SQ
     assert.deepEqual(f.session.account().operations(),pending);
     await f.session.synchronize(restored);
     assert.equal(f.session.account().view(day).pendingCount,0);
-    assert.equal(f.session.account().view(day).totalXp,20);
+    assert.equal(f.session.account().view(day).totalXp,50);
     assert.equal(f.session.account().view(day).habits.length,2);
     let batchSequence=800;
     const transport=new HttpSync(restored,accountId,()=>f.session.accessToken(),()=>id(++batchSequence));
@@ -59,12 +59,12 @@ test('restored PostgreSQL preserves tombstones and original XP while reopened SQ
     const foreign=openTestStore(':memory:',stranger.accountId,id(90));
     try {
       await synchronize(other,transport);
-      assert.equal(other.view(day).totalXp,20);assert.equal(other.view(day).habits.length,2);
+      assert.equal(other.view(day).totalXp,50);assert.equal(other.view(day).habits.length,2);
       assert.equal(other.view(day).habits.some(habit=>habit.habitId===id(4)),false);
       const foreignApi=new HttpSync(restored,stranger.accountId,()=>stranger.accessToken,()=>id(900));
       await synchronize(foreign,foreignApi);
       assert.equal(foreign.view(day).habits.length,0);assert.equal(foreign.view(day).totalXp,0);
     } finally {other.close();foreign.close();}
-    await f.restart();assert.equal(f.session.account().view(day).totalXp,20);assert.equal(f.session.account().view(day).pendingCount,0);
+    await f.restart();assert.equal(f.session.account().view(day).totalXp,50);assert.equal(f.session.account().view(day).pendingCount,0);
   } finally {f.close();}
 });

@@ -31,16 +31,16 @@ test('two real SQLite clients converge through HTTP and PostgreSQL, with duplica
     await synchronize(a,api);await synchronize(b,api);
     assert.deepEqual(a.view(day),b.view(day));
     b.enqueue(mark,id(),at);await synchronize(b,api);await synchronize(a,api);
-    assert.equal(a.view(day).totalXp,10);
+    assert.equal(a.view(day).totalXp,40);
     const undo=id();
     a.enqueue({type:'habit.unmark',habitId:habit,dayKey:day,timeContext},undo,at);
     b.enqueue(mark,id(),at);
     await synchronize(a,api);await synchronize(b,api);await synchronize(a,api);
-    assert.equal(a.view(day).totalXp,0);
+    assert.equal(a.view(day).totalXp,30);
     assert.equal(b.view(day).habits[0]?.done,false);
     a.enqueue({...mark,observedUndoIds:[undo]},id(),at);
     await synchronize(a,api);await synchronize(b,api);
-    assert.equal(b.view(day).totalXp,10);
+    assert.equal(b.view(day).totalXp,40);
     const edit=a.enqueue({type:'habit.patchMetadata',habitId:habit,patch:{title:'Antigo A'}},id(),at);
     await api.push([edit]); // The server commits; deliberately discard the acknowledgement.
     b.enqueue({type:'habit.patchMetadata',habitId:habit,patch:{title:'Novo B'}},id(),at);
@@ -120,12 +120,12 @@ async function concurrentClients(t:TestContext) {
     assert.equal(page.complete,true);
     return page.entities.sort((left,right)=>(left.kind+':'+entityKey(left)).localeCompare(right.kind+':'+entityKey(right)));
   }
-  const initialGrant=(await canonical()).find(entity=>entity.kind==='xpGrant');
+  const initialGrant=(await canonical()).find(entity=>entity.kind==='xpGrant'&&entity.value.module==='habits');
   assert.ok(initialGrant?.kind==='xpGrant');
   const originalGrantId=initialGrant.value.grantId;
   async function assertReward(active:boolean) {
     const entities=await canonical();
-    assert.deepEqual(entities.flatMap(entity=>entity.kind==='xpGrant'?[{
+    assert.deepEqual(entities.flatMap(entity=>entity.kind==='xpGrant'&&entity.value.module==='habits'?[{
       grantId:entity.value.grantId,amount:entity.value.amount,dayKey:entity.value.dayKey,
       budgetCost:entity.value.budgetCost,active:entity.value.active}]:[]),[{
       grantId:originalGrantId,amount:10,dayKey:concurrencyDay,budgetCost:10,active}]);
@@ -139,7 +139,7 @@ async function concurrentClients(t:TestContext) {
   }
   async function converge(done:boolean) {
     await synchronize(a,apiA);await synchronize(b,apiB);await synchronize(a,apiA);
-    const expected={habits:[{habitId,title:'Meditar',done}],totalXp:done?10:0,pendingCount:0,rejectedCount:0};
+    const expected={habits:[{habitId,title:'Meditar',done}],totalXp:done?40:30,pendingCount:0,rejectedCount:0};
     assert.deepEqual(a.view(concurrencyDay),expected);assert.deepEqual(b.view(concurrencyDay),expected);
     await assertReward(done);
   }
@@ -197,7 +197,7 @@ for(const arrival of ['partial-before-second','partial-after-both','other-undo-f
     const partial=f.a.enqueue(f.mark([undoA.operationId]),id(),concurrencyAt);
     const undoB=f.b.enqueue(f.unmark,id(),concurrencyAt);
     const aPending=f.a.operations(),bPending=f.b.operations();
-    assert.equal(f.a.view(concurrencyDay).totalXp,10);
+    assert.equal(f.a.view(concurrencyDay).totalXp,40);
     f.reopen();assert.deepEqual(f.a.operations(),aPending);assert.deepEqual(f.b.operations(),bPending);
     const sendUndoA={client:'a' as const,api:f.apiA,operation:undoA};
     const sendPartial={client:'a' as const,api:f.apiA,operation:partial};

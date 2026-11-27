@@ -24,13 +24,13 @@ test('an obsolete build preserves offline SQLite work through HTTP 426 and an up
     assert.throws(()=>f.session.account().enqueue({...command,habitId:id(20)},id(12),at),/update_required/);
     await f.restart({appVersion:'0.1.0',protocol:'m1.1'});assert.equal(f.session.access().mode,'read_only');
     await f.session.synchronize(origin);assert.equal(f.session.access().mode,'read_write');
-    assert.equal(f.session.account().view(day).pendingCount,0);assert.equal(f.session.account().view(day).totalXp,10);
+    assert.equal(f.session.account().view(day).pendingCount,0);assert.equal(f.session.account().view(day).totalXp,40);
     const otherSession=await new HttpIdentity(origin).login(email,'fixture-password',id(99));
     const other=openTestStore(':memory:',account,id(99));
     try {
       await synchronize(other,new HttpSync(origin,account,()=>otherSession.accessToken,()=>id(800)));
-      assert.equal(other.view(day).habits.length,1);assert.equal(other.view(day).totalXp,10);
-      await f.session.synchronize(origin);assert.equal(f.session.account().view(day).totalXp,10);
+      assert.equal(other.view(day).habits.length,1);assert.equal(other.view(day).totalXp,40);
+      await f.session.synchronize(origin);assert.equal(f.session.account().view(day).totalXp,40);
     } finally {other.close();}
   } finally {f.close();}
 });

@@ -66,12 +66,15 @@ export type XpGrant=
   | HabitSource & {grantId:string;amount:10;dayKey:string;module:'habits';budgetCost:10;active:boolean;revision:string}
   | TaskSource & {grantId:string;amount:5|8|12;dayKey:string;module:'tasks';budgetCost:number;active:boolean;revision:string;
     /** Q196 (issue 11): completedAt of the completion that produced the grant; anchors the 24 h window. */
-    anchorAt?:string};
+    anchorAt?:string}
+  | {sourceType:'achievement'|'streak_milestone';sourceId:string;habitDayId?:never;grantId:string;amount:number;dayKey:string;
+    module:'achievements';budgetCost:0;active:true;revision:string};
 export type XpDecision=(HabitSource|TaskSource) & {outcome:'granted'|'limit_reached';grantId:string|null;revision:string};
 export type Entity =
   | {kind:'habit';value:Habit}
   | {kind:'habitDay';value:{habitDayId:string;habitId:string;dayKey:string;done:boolean;knownUndoIds:string[];revision:string}}
   | {kind:'streakProtection';value:{protectionId:string;dayKey:string;releasedAt:string|null;revision:string}}
+  | {kind:'achievement';value:{achievementId:string;code:string;dayKey:string;unlockedAt:string;revision:string}}
   | {kind:'xpGrant';value:XpGrant}
   | {kind:'xpDecision';value:XpDecision}
   | {kind:'task';value:Task}
@@ -96,6 +99,7 @@ export function entityKey(entity:Entity):string {
     case 'habit': return value.habitId;
     case 'habitDay': return value.habitDayId;
     case 'streakProtection': return value.protectionId;
+    case 'achievement': return value.achievementId;
     // Habit decisions keep their M1 key; task decisions are keyed by their source.
     case 'xpDecision': return value.habitDayId??value.sourceId;
     case 'xpGrant': return value.grantId;

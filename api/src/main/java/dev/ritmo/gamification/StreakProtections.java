@@ -26,13 +26,17 @@ public class StreakProtections {
 
     /** The sync account lock covers planning, applying, and publishing these adjustments. */
     public List<Adjustment> plan(String user,LocalDate today,Map<LocalDate,Set<String>> activity) {
-        var active=db.rows("select to_jsonb(day_key) from streak_protections where user_id=?::uuid and released_at is null",user)
-            .stream().map(value->LocalDate.parse(value.asString())).collect(Collectors.toSet());
+        var active=activeDays(user);
         var desired=StreakProtectionPolicy.plan(today,activity,active);
         var changes=new ArrayList<Adjustment>();
         active.stream().filter(day->!desired.contains(day)).sorted().forEach(day->changes.add(new Adjustment(day,false)));
         desired.stream().filter(day->!active.contains(day)).sorted().forEach(day->changes.add(new Adjustment(day,true)));
         return changes;
+    }
+
+    public Set<LocalDate> activeDays(String user) {
+        return db.rows("select to_jsonb(day_key) from streak_protections where user_id=?::uuid and released_at is null",user)
+            .stream().map(value->LocalDate.parse(value.asString())).collect(Collectors.toSet());
     }
 
     public Entity apply(String user,Adjustment adjustment,String revision,Instant now) {

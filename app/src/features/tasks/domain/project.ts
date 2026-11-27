@@ -15,7 +15,7 @@ export type ProjectedSeries=TaskSeries&{local:boolean};
  * the redo; `undoBlocked` the done (or canceled) occurrences whose reopening is refused because the successor was used (REQ-TAR-005b).
  */
 export type TaskProjection={tasks:ProjectedTask[];withdrawn:ProjectedTask[];undoBlocked:ReadonlySet<string>;series:ProjectedSeries[];
-  xpDelta:number;xpDeltaByDay:ReadonlyMap<string,number>;recordedDays:ReadonlySet<string>};
+  xpDelta:number;xpDeltaByDay:ReadonlyMap<string,number>;recordedDays:ReadonlySet<string>;principalCompletionDays:(string|null)[]};
 
 /** Q102 (issue 08): a user change to a subtask is a change to its parent, which stops being an untouched successor. */
 function touchParent(tasks:Map<string,ProjectedTask>,task:ProjectedTask) {
@@ -276,14 +276,18 @@ export function projectTasks(base:Entity[],pending:Operation[],timezone='UTC'):T
     series.set(seriesId,{...item,templateTagIds:item.templateTagIds.filter(tag=>!deletedTags.has(tag))});
   const all=[...tasks.values()],visible=all.filter(task=>!task.withdrawnAt),undoBlocked=new Set<string>();
   for(const task of visible) if((task.status==='done'||task.status==='canceled')&&task.seriesId!==null&&undoOutcome(visible,task,used.get(task.seriesId)??[],successorMoved(series,task)).kind==='blocked') undoBlocked.add(task.taskId);
-  const recordedDays=new Set<string>();
+  const recordedDays=new Set<string>(),principalCompletionDays:(string|null)[]=[];
   for(const task of visible) if(task.status==='done'&&task.completedAt) {
-    if(task.completionDayKey) {recordedDays.add(task.completionDayKey);continue;}
-    // Legacy snapshots may predate the explicit day. The XP anchor must represent this very completion.
-    const grantId=index.decisions.get(task.taskId)?.grantId;
-    const grant=grantId?index.grants.get(grantId):undefined;
-    if(grant?.module==='tasks'&&grant.sourceId===task.taskId&&grant.anchorAt&&Date.parse(grant.anchorAt)===Date.parse(task.completedAt)
-      &&index.granted.get(grant.grantId)?.revision===task.revision) recordedDays.add(grant.dayKey);
+    let day=task.completionDayKey??null;
+    if(day===null) {
+      // Legacy snapshots may predate the explicit day. The XP anchor must represent this very completion.
+      const grantId=index.decisions.get(task.taskId)?.grantId;
+      const grant=grantId?index.grants.get(grantId):undefined;
+      if(grant?.module==='tasks'&&grant.sourceId===task.taskId&&grant.anchorAt&&Date.parse(grant.anchorAt)===Date.parse(task.completedAt)
+        &&index.granted.get(grant.grantId)?.revision===task.revision) day=grant.dayKey;
+    }
+    if(day!==null) recordedDays.add(day);
+    if(task.parentId===null) principalCompletionDays.push(day);
   }
-  return {tasks:visible,withdrawn:all.filter(task=>task.withdrawnAt),undoBlocked,series:[...series.values()],xpDelta,xpDeltaByDay,recordedDays};
+  return {tasks:visible,withdrawn:all.filter(task=>task.withdrawnAt),undoBlocked,series:[...series.values()],xpDelta,xpDeltaByDay,recordedDays,principalCompletionDays};
 }

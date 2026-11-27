@@ -5,3 +5,5 @@ O recorte de níveis usa os eventos de XP de hábitos e tarefas já reconciliado
 [02 · Ofensivas no Briefing e em Ajustes](issues/02-ofensivas-no-briefing.md) entrega a sequência atual dos hábitos binários diários e a sequência global. Proteções, marcos e conquistas seguem nas próximas entregas de gamificação.
 
 [03 · Proteções de ofensiva](issues/03-protecoes-de-ofensiva.md) entrega a cota mensal, a correção retroativa e a confirmação pelo servidor. Marcos e conquistas seguem no recorte seguinte.
+
+[04 · Marcos de ofensiva e conquistas](issues/04-marcos-e-conquistas.md) entrega os marcos diários por hábito, o catálogo inicial e a confirmação do XP.

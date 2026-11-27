@@ -74,6 +74,6 @@ export function projectStreaks(today:string,habits:readonly {habitId:string;star
   const month=today.slice(0,7),yesterday=shiftDayKey(today,-1);
   const used=[...protection].filter(day=>day.startsWith(month));
   const recent=[...used,yesterday].filter(day=>day<today&&protection.has(day)).sort().at(-1)??null;
-  return {global:currentStreak(today,new Set(activity.keys()),{protection}),habits:habitsById,
+  return {global:currentStreak(today,new Set(activity.keys()),{protection}),habits:habitsById,protectedDays:protection,
     monthlyRemaining:MONTHLY_PROTECTIONS-used.length,recent:recent===null?null:{day:recent,provisional:!confirmed.has(recent)}};
 }

@@ -72,9 +72,13 @@ class TasksRuntimeTests {
         return send(method,path,token,key,body,false);
     }
     private HttpResponse<String> send(String method,String path,String token,String key,String body,boolean protections) throws Exception {
+        return send(method,path,token,key,body,protections,false);
+    }
+    private HttpResponse<String> send(String method,String path,String token,String key,String body,boolean protections,boolean rewards) throws Exception {
         var request=HttpRequest.newBuilder(URI.create("http://127.0.0.1:"+port+"/api/v1/"+path))
             .header("Content-Type","application/json").header("X-Ritmo-Protocol","m1.1").header("X-App-Version","0.1.0");
         if(protections) request.header("X-Ritmo-Streak-Protections","1");
+        if(rewards) request.header("X-Ritmo-Achievement-Rewards","1");
         if(key!=null) request.header("Idempotency-Key",key);
         if(token!=null) request.header("Authorization","Bearer "+token);
         request.method(method,body==null?HttpRequest.BodyPublishers.noBody():HttpRequest.BodyPublishers.ofString(body));
@@ -332,6 +336,78 @@ class TasksRuntimeTests {
             statement.execute("set local app.user_id='"+b.user()+"'");
             try(var rows=statement.executeQuery("select id from streak_protections where user_id='"+a.user()+"'")) {assertThat(rows.next()).isFalse();}
         }
+    }
+
+    private JsonNode rewardCall(Client client,String method,String path,String body,int expected) throws Exception {
+        var response=send(method,path,client.token(),method.equals("POST")?Json.id():null,body,true,true);
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(expected);
+        return Json.read(response.body());
+    }
+
+    private JsonNode rewardSnapshot(Client client) throws Exception {
+        var manifest=rewardCall(client,"POST","sync/snapshots","{}",201);
+        var page=rewardCall(client,"GET","sync/snapshots/"+manifest.path("snapshotId").asString()+"?cursor="+
+            manifest.path("firstPageCursor").asString(),null,200);
+        contract.validate("SnapshotPage",page);
+        return page;
+    }
+
+    private static List<JsonNode> rewardEntities(JsonNode entities) {
+        return StreamSupport.stream(entities.spliterator(),false).filter(entity->
+            entity.path("kind").asString().equals("achievement")||entity.at("/value/module").asString().equals("achievements")).toList();
+    }
+
+    @Test void rewardsReplayValidHistoryOnceAndRemainAfterTheSourceIsUndone() throws Exception {
+        var client=account("rewards-a");var device=device(client);var other=account("rewards-b");
+        String habit=Json.id();var start=java.time.LocalDate.parse("2026-11-16");
+        push(client,client.op(Json.id(),T0,habitCommand("habit.create",habit,start.toString(),"Caminhar")));
+        for(int offset:new int[]{0,1,3,4,5,6,7}) {
+            CLOCK.now=T0.plusSeconds(86400L*offset);
+            var mark=push(client,client.op(Json.id(),CLOCK.now,habitCommand("habit.mark",habit,start.plusDays(offset).toString(),"")));
+            assertThat(status(mark)).isEqualTo("accepted");
+        }
+        String lastDay=start.plusDays(7).toString();
+        String undo="""
+            {"type":"habit.unmark","habitId":"%s","dayKey":"%s","timeContext":%s}
+            """.formatted(habit,lastDay,CONTEXT);
+        String firstUndoId=Json.id();
+        push(client,client.op(firstUndoId,CLOCK.now,undo));
+        String oldCursor=firstPullCursor(client);
+        rewardCall(client,"GET","sync/pull?cursor="+oldCursor,null,409);
+
+        var before=rewardSnapshot(client);
+        assertThat(rewardEntities(before.path("entities"))).hasSize(2).anyMatch(e->e.at("/value/code").asString().equals("perfect_day"));
+        assertThat(rewardEntities(rewardSnapshot(other).path("entities"))).isEmpty();
+        String modern=before.path("pullCursor").asString();
+        try(var connection=DriverManager.getConnection(POSTGRES.getJdbcUrl(),"ritmo_domain","test-domain");var statement=connection.createStatement()) {
+            connection.setAutoCommit(false);
+            statement.execute("set local app.user_id='"+other.user()+"'");
+            try(var rows=statement.executeQuery("select id from user_achievements where user_id='"+client.user()+"'")) {assertThat(rows.next()).isFalse();}
+        }
+
+        String mark="""
+            {"type":"habit.mark","habitId":"%s","dayKey":"%s","timeContext":%s,"observedUndoIds":["%s"]}
+            """.formatted(habit,lastDay,CONTEXT,firstUndoId);
+        var body=Json.object();body.set("operations",Json.array().add(Json.read(client.op(Json.id(),CLOCK.now,mark)))
+            .add(Json.read(client.op(Json.id(),CLOCK.now,undo))));
+        var accepted=rewardCall(client,"POST","sync/push",body.toString(),200);
+        assertThat(accepted.at("/results/0/receipt/status").asString()).isEqualTo("accepted");
+        assertThat(accepted.at("/results/1/receipt/status").asString()).isEqualTo("accepted");
+
+        var pull=rewardCall(device,"GET","sync/pull?cursor="+modern,null,200);
+        org.assertj.core.api.Assertions.assertThatCode(()->contract.validate("PullResponse",pull)).as(pull.toString()).doesNotThrowAnyException();
+        var awards=new ArrayList<JsonNode>();
+        for(var change:pull.path("changes")) awards.addAll(rewardEntities(change.path("entities")));
+        assertThat(awards).hasSize(5);
+        assertThat(awards.stream().filter(entity->entity.path("kind").asString().equals("achievement"))
+            .map(entity->entity.at("/value/code").asString())).containsExactlyInAnyOrder("first_week","streak_7");
+        assertThat(awards.stream().filter(entity->entity.path("kind").asString().equals("xpGrant"))
+            .map(entity->entity.at("/value/budgetCost").asInt())).containsOnly(0);
+        assertThat(rewardEntities(rewardSnapshot(client).path("entities"))).hasSize(7);
+        var legacy=call("GET","sync/pull?cursor="+oldCursor,client.token(),null,null,200);
+        for(var change:legacy.path("changes")) assertThat(rewardEntities(change.path("entities"))).isEmpty();
+        var stable=rewardCall(client,"GET","sync/pull?cursor="+pull.path("nextCursor").asString(),null,200);
+        assertThat(stable.path("changes")).isEmpty();
     }
 
     @Test void replaysAndTwoClientsCompletingTheSameTaskGrantOnce() throws Exception {

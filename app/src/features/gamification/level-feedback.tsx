@@ -26,15 +26,14 @@ export function LevelSummary({totalXp,status}:{totalXp:number;status:ReactNode})
   </>;
 }
 
-export function LevelCelebration({level,dismiss}:{level:number;dismiss:()=>void}) {
+export function CelebrationBanner({message,dismissLabel,dismiss}:{message:string;dismissLabel:string;dismiss:()=>void}) {
   const t=useTheme();
   const insets=useSafeAreaInsets();
-  const message=pt.levelReached(level);
   useEffect(()=>{AccessibilityInfo.announceForAccessibility(message);},[message]);
 
   return <View pointerEvents="box-none" style={{position:'absolute',top:insets.top+t.space.small,
     left:insets.left+t.space.large,right:insets.right+t.space.large,alignItems:'center'}}>
-    <Touch accessibilityRole="button" accessibilityLabel={`${message}. ${pt.dismissLevelCelebration}`} onPress={dismiss}
+    <Touch accessibilityRole="button" accessibilityLabel={`${message}. ${dismissLabel}`} onPress={dismiss}
       style={{alignSelf:'center',minHeight:t.metrics.touch,minWidth:t.metrics.touch,justifyContent:'center',
         paddingHorizontal:t.space.inputInset,paddingVertical:t.space.small,borderRadius:t.radius.inner,
         borderWidth:t.metrics.border,borderColor:t.accent.line,backgroundColor:t.bg.elevated}}>

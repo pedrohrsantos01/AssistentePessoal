@@ -10,6 +10,7 @@ import {systemClock} from '../../core/sync/scheduler.ts';
 import {IdentityHttpError} from '../../core/identity/http-identity.ts';
 import {getDayKey,nextLogicalDayAt} from '../gamification/domain/day-key.ts';
 import {levelProgress} from '../gamification/domain/level.ts';
+import {DAILY_MILESTONES} from '../gamification/achievements.ts';
 import {nextGroupBoundaryAt} from '../tasks/domain/groups.ts';
 import {TASK_NOTES_MAX,normalizeTaskTitle,taskTitleCounter} from '../tasks/domain/title.ts';
 import {reorderWithinGroup} from '../tasks/domain/reorder.ts';
@@ -29,7 +30,8 @@ export type Runtime={readonly session:Session;readonly sync:SyncScheduler;readon
 export type JourneyState={gate:'entry'|'database'|'logout'|'initial'|'account';key:string|null;busy:boolean;error:string|null;
   local:ReturnType<AccountStore['presentation']>|null;day:string|null;instant:number;online:boolean;remote:string;writable:boolean;vaultUnavailable:boolean;authenticationRequired:boolean;recovery:DatabaseRecovery|null;operations:ReturnType<AccountStore['operationStates']>;recoveries:RecoveryItem[];sync:SyncState;snapshot:{staged:number}|null;canRetry:boolean;
   /** Q98 / Q238: a task deletion or a "pular esta" inside its 5 s local undo window; nothing is queued yet. */
-  taskDeletion?:TaskDeletion|null;levelCelebration?:number|null};
+  taskDeletion?:TaskDeletion|null;celebration?:Celebration|null};
+type Celebration={id:string;message:string;dismissLabel:string;level?:number;milestone?:true};
 export type TaskDeletion={taskId:string;title:string;subtasks:number;kind:'delete'|'skip'};
 /** `recurrence`: the canonical rule of the editor (null = não repete); absent when the form does not edit it. */
 export type TaskDraft={title:string;notes:string;status:'todo'|'doing'|'done'|'canceled';priority:TaskPriority;dueDate:string|null;dueAt:string|null;tagIds:string[];
@@ -52,8 +54,8 @@ export class Journey {
  private error:string|null=null;
  private snapshot!:JourneyState;
  private writingLocally=false;
- private levelCelebrations:number[]=[];
- private cancelLevelCelebration:(()=>void)|null=null;
+ private celebrations:Celebration[]=[];
+ private cancelCelebration:(()=>void)|null=null;
  private deletion:(TaskDeletion&{hidden:ReadonlySet<string>;at:string;cancel:()=>void;seriesId:string|null})|null=null;
  constructor(private runtime:Runtime,private nextId:()=>string,private clock:SyncClock=systemClock) {
   this.passwordRecovery=new PasswordRecovery(()=>runtime.identity,()=>this.snapshot?.online??false,clock);
@@ -104,30 +106,44 @@ export class Journey {
    });
   }
   if(this.snapshot&&state.key!==this.snapshot.key) {this.error=null;state.error=null;this.passwordRecovery.close();this.dropDeletion();state.taskDeletion=null;}
-  this.updateLevelCelebration(state);
+  this.updateCelebration(state);
   this.snapshot=state;performanceMark('refresh.published');for(const listener of this.listeners) listener();performanceMark('refresh.finished');
  };
- private updateLevelCelebration(state:JourneyState) {
+ private updateCelebration(state:JourneyState) {
   const before=this.snapshot;
   if(!before?.local||!state.local||before.key!==state.key||before.gate!=='account'||state.gate!=='account') {
-   this.levelCelebrations=[];
-  } else if(before.local.totalXp!==state.local.totalXp&&(this.writingLocally||this.levelCelebrations.length)) {
-   const level=levelProgress(state.local.totalXp).level;
-   this.levelCelebrations=this.levelCelebrations.filter(celebration=>celebration<=level);
-   if(this.writingLocally) {
+   this.celebrations=[];
+  } else {
+   const current=state.local;
+   const showStreaks=current.profile.streaksEnabled!==false;
+   const knownCodes=new Set(before.local.achievements.map(item=>item.code));
+   const knownMilestones=new Set(before.local.milestones.map(item=>item.id));
+   const newAchievements=current.achievements.filter(item=>!knownCodes.has(item.code));
+   const newMilestones=current.milestones.filter(item=>!knownMilestones.has(item.id));
+   const level=levelProgress(current.totalXp).level;
+   this.celebrations=this.celebrations.filter(item=>(item.level===undefined||item.level<=level)&&(!item.milestone||showStreaks));
+   const newlyConfirmed=current.achievements.some(item=>!item.pending&&!before.local?.achievements.some(old=>old.code===item.code&&!old.pending));
+   if(current.totalXp>before.local.totalXp&&(this.writingLocally||newMilestones.length>0||newlyConfirmed)) {
     const previous=levelProgress(before.local.totalXp).level;
-    for(let reached=previous+1;reached<=level;reached++) this.levelCelebrations.push(reached);
+    for(let reached=previous+1;reached<=level;reached++) this.celebrations.push({id:'level-'+reached,level:reached,
+     message:pt.levelReached(reached),dismissLabel:pt.dismissLevelCelebration});
+   }
+   for(const {code} of newAchievements) this.celebrations.push({id:code,
+    message:pt.achievementReached(pt.achievementTitles[code]),dismissLabel:pt.dismissReward});
+   if(showStreaks) for(const {id,amount} of newMilestones) {
+    const milestone=Object.entries(DAILY_MILESTONES).find(([,xp])=>xp===amount);
+    if(milestone) this.celebrations.push({id,message:pt.milestoneReached(Number(milestone[0])),dismissLabel:pt.dismissReward,milestone:true});
    }
   }
-  const current=this.levelCelebrations[0]??null;
-  if(current!==(before?.levelCelebration??null)) {
-   this.cancelLevelCelebration?.();
-   this.cancelLevelCelebration=current===null?null:this.clock.schedule(motion.levelCelebration,this.dismissLevelCelebration);
+  const current=this.celebrations[0]??null;
+  if(current!==(before?.celebration??null)) {
+   this.cancelCelebration?.();
+   this.cancelCelebration=current===null?null:this.clock.schedule(motion.levelCelebration,this.dismissCelebration);
   }
-  state.levelCelebration=current;
+  state.celebration=current;
  }
- dismissLevelCelebration=()=>{
-  this.levelCelebrations.shift();
+ dismissCelebration=()=>{
+  this.celebrations.shift();
   this.refresh();
  };
  private message(error:unknown,local=false) {
@@ -544,5 +560,5 @@ export class Journey {
  }
  discard(operationId:string) {return this.local(store=>store.discard([operationId]));}
  clearError() {this.error=null;this.refresh();}
- dispose() {this.dropDeletion();this.passwordRecovery.dispose();this.stopped=true;this.cancelClock?.();this.cancelLevelCelebration?.();this.detachStore?.();this.detach.forEach(unsubscribe=>unsubscribe());this.listeners.clear();this.runtime.close();}
+ dispose() {this.dropDeletion();this.passwordRecovery.dispose();this.stopped=true;this.cancelClock?.();this.cancelCelebration?.();this.detachStore?.();this.detach.forEach(unsubscribe=>unsubscribe());this.listeners.clear();this.runtime.close();}
 }

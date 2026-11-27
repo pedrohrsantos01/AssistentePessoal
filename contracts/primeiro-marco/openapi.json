@@ -730,6 +730,15 @@
             }
           },
           {
+            "name": "X-Ritmo-Achievement-Rewards",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            }
+          },
+          {
             "name": "X-Ritmo-Protocol",
             "in": "header",
             "required": true,
@@ -871,6 +880,15 @@
             }
           },
           {
+            "name": "X-Ritmo-Achievement-Rewards",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            }
+          },
+          {
             "name": "X-Ritmo-Protocol",
             "in": "header",
             "required": true,
@@ -976,6 +994,15 @@
         "parameters": [
           {
             "name": "X-Ritmo-Streak-Protections",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            }
+          },
+          {
+            "name": "X-Ritmo-Achievement-Rewards",
             "in": "header",
             "required": false,
             "schema": {
@@ -1135,6 +1162,15 @@
           },
           {
             "name": "X-Ritmo-Streak-Protections",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            }
+          },
+          {
+            "name": "X-Ritmo-Achievement-Rewards",
             "in": "header",
             "required": false,
             "schema": {
@@ -2470,6 +2506,113 @@
         ],
         "additionalProperties": false
       },
+      "RewardXpGrant": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "grantId": {
+                "$ref": "#/components/schemas/Id"
+              },
+              "sourceType": {
+                "const": "achievement"
+              },
+              "sourceId": {
+                "$ref": "#/components/schemas/Id"
+              },
+              "amount": {
+                "type": "integer",
+                "enum": [
+                  30,
+                  50,
+                  100,
+                  200,
+                  300,
+                  500
+                ]
+              },
+              "dayKey": {
+                "$ref": "#/components/schemas/Day"
+              },
+              "module": {
+                "const": "achievements"
+              },
+              "budgetCost": {
+                "const": 0
+              },
+              "active": {
+                "const": true
+              },
+              "revision": {
+                "$ref": "#/components/schemas/Revision"
+              }
+            },
+            "required": [
+              "grantId",
+              "sourceType",
+              "sourceId",
+              "amount",
+              "dayKey",
+              "module",
+              "budgetCost",
+              "active",
+              "revision"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "grantId": {
+                "$ref": "#/components/schemas/Id"
+              },
+              "sourceType": {
+                "const": "streak_milestone"
+              },
+              "sourceId": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-3[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+              },
+              "amount": {
+                "type": "integer",
+                "enum": [
+                  50,
+                  200,
+                  500,
+                  2000
+                ]
+              },
+              "dayKey": {
+                "$ref": "#/components/schemas/Day"
+              },
+              "module": {
+                "const": "achievements"
+              },
+              "budgetCost": {
+                "const": 0
+              },
+              "active": {
+                "const": true
+              },
+              "revision": {
+                "$ref": "#/components/schemas/Revision"
+              }
+            },
+            "required": [
+              "grantId",
+              "sourceType",
+              "sourceId",
+              "amount",
+              "dayKey",
+              "module",
+              "budgetCost",
+              "active",
+              "revision"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
       "XpGrant": {
         "oneOf": [
           {
@@ -2579,6 +2722,9 @@
               "revision"
             ],
             "additionalProperties": false
+          },
+          {
+            "$ref": "#/components/schemas/RewardXpGrant"
           }
         ]
       },
@@ -3227,8 +3373,90 @@
         ],
         "additionalProperties": false
       },
+      "Achievement": {
+        "type": "object",
+        "properties": {
+          "achievementId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "dayKey": {
+            "$ref": "#/components/schemas/Day"
+          },
+          "unlockedAt": {
+            "$ref": "#/components/schemas/Instant"
+          },
+          "revision": {
+            "$ref": "#/components/schemas/Revision"
+          }
+        },
+        "required": [
+          "achievementId",
+          "code",
+          "dayKey",
+          "unlockedAt",
+          "revision"
+        ],
+        "additionalProperties": false
+      },
+      "RewardEntity": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "achievement"
+              },
+              "value": {
+                "$ref": "#/components/schemas/Achievement"
+              }
+            },
+            "required": [
+              "kind",
+              "value"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "xpGrant"
+              },
+              "value": {
+                "$ref": "#/components/schemas/RewardXpGrant"
+              }
+            },
+            "required": [
+              "kind",
+              "value"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
       "Entity": {
         "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "achievement"
+              },
+              "value": {
+                "$ref": "#/components/schemas/Achievement"
+              }
+            },
+            "required": [
+              "kind",
+              "value"
+            ],
+            "additionalProperties": false
+          },
           {
             "type": "object",
             "properties": {
@@ -3736,6 +3964,36 @@
                 "type": "array",
                 "items": {
                   "$ref": "#/components/schemas/StreakProtectionEntity"
+                },
+                "minItems": 1,
+                "maxItems": 32
+              }
+            },
+            "required": [
+              "revision",
+              "operationResults",
+              "entities"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "revision": {
+                "$ref": "#/components/schemas/Revision"
+              },
+              "operationResults": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Receipt"
+                },
+                "minItems": 0,
+                "maxItems": 0
+              },
+              "entities": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/RewardEntity"
                 },
                 "minItems": 1,
                 "maxItems": 32

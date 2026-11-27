@@ -170,6 +170,41 @@ test('the protection notice follows the authoritative pull and a protected day p
  } finally {f.close();}
 });
 
+test('an offline achievement stays pending without XP, then confirmation preserves it without a second celebration',async()=>{
+ const f=fixture();
+ const id=(tail:number)=>'01996300-0000-7000-8000-'+String(tail).padStart(12,'0');
+ const serverTime='2026-10-09T13:00:00.000Z';
+ try {
+  await f.session.login('a@example.test','password');
+  f.journey.confirmTime({timezone:'UTC',dayStartHour:4});f.journey.create('Caminhar','walking','accent',true);
+  const account=f.session.account();
+  await mount(f);
+  await fireEvent.press(screen.getByRole('checkbox',{name:pt.habitLabel('Caminhar',false)}));
+  const earned=()=>screen.queryByRole('button',{name:/Conquista desbloqueada · Dia perfeito/});
+  expect(earned()).toBeOnTheScreen();
+  await fireEvent.press(earned()!);
+  await fireEvent.press(screen.getByRole('tab',{name:pt.settings}));
+  await fireEvent.press(screen.getByRole('button',{name:pt.achievements}));
+  expect(screen.getByText(pt.achievementPending)).toBeOnTheScreen();
+  expect(f.journey.state().local?.totalXp).toBe(10);
+
+  await fireEvent.press(screen.getByRole('tab',{name:pt.briefing}));
+  await fireEvent.press(screen.getByRole('checkbox',{checked:true}));
+  expect(f.journey.state().local?.totalXp).toBe(0);
+  await act(()=>account.applyPull({changes:[{revision:'1',operationResults:[],entities:[
+   {kind:'achievement',value:{achievementId:id(451),code:'perfect_day',dayKey:'2026-10-09',unlockedAt:serverTime,revision:'1'}},
+   {kind:'xpGrant',value:{grantId:id(452),sourceType:'achievement',sourceId:id(451),amount:30,
+    dayKey:'2026-10-09',module:'achievements',budgetCost:0,active:true,revision:'1'}},
+  ]}],nextCursor:'confirmed-award',hasMore:false,highWaterRevision:'1',serverTime}));
+  expect(screen.getByText(pt.totalXp(30))).toBeOnTheScreen();
+  expect(earned()).toBeNull();
+  await fireEvent.press(screen.getByRole('tab',{name:pt.settings}));
+  await fireEvent.press(screen.getByRole('button',{name:pt.achievements}));
+  expect(screen.getByText(pt.rewardXp(30))).toBeOnTheScreen();
+  expect(screen.queryByText(pt.achievementPending)).toBeNull();
+ } finally {f.close();}
+});
+
 test('a durable write failure keeps the form and step and never renders a successful habit',async()=>{
  const f=fixture();let fault:SQLite.Database|undefined;try {
   await f.session.login('a@example.test','password');f.journey.confirmTime({timezone:'UTC',dayStartHour:4});await mount(f);

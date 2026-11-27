@@ -77,11 +77,19 @@ S['AccountProfile'] = obj({'accountId':ref('Id'),'displayName':text(80),'timeCon
 S['Habit'] = obj({'habitId':ref('Id'),'title':text(),'habitType':{'const':'binary'},'scheduleKind':{'const':'daily'},'startDayKey':ref('Day'),'creationTimeContext':ref('TimeContext'),'iconKey':nullable(text(64)),'colorToken':nullable(text(64)),'sortOrder':integer(0,1000000),'createdAt':ref('Instant'),'updatedAt':ref('Instant'),'deletedAt':nullable(ref('Instant')),'revision':ref('Revision')})
 S['HabitDay'] = obj({'habitDayId':ref('Id'),'habitId':ref('Id'),'dayKey':ref('Day'),'done':{'type':'boolean'},'knownUndoIds':arr(ref('Id'),4096,unique=True),'revision':ref('Revision')})
 # sourceType/sourceId are additive: optional on habit grants/decisions (habitDayId keeps the M1 identity), required on task ones.
+def reward_grant(origin, source, amounts):
+    return obj({'grantId':ref('Id'),'sourceType':{'const':origin},'sourceId':source,
+        'amount':{'type':'integer','enum':amounts},'dayKey':ref('Day'),'module':{'const':'achievements'},
+        'budgetCost':{'const':0},'active':{'const':True},'revision':ref('Revision')})
+# Milestone source is a derived name-based UUID, independent of the UUIDv7 of its grant.
+MILESTONE_SOURCE = {'type':'string','pattern':r'^[0-9a-f]{8}-[0-9a-f]{4}-3[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'}
+S['RewardXpGrant'] = {'oneOf':[reward_grant('achievement',ref('Id'),[30,50,100,200,300,500]),
+    reward_grant('streak_milestone',MILESTONE_SOURCE,[50,200,500,2000])]}
 S['XpGrant'] = {'oneOf':[
     obj({'grantId':ref('Id'),'sourceType':{'const':'habit_log'},'sourceId':ref('Id'),'habitDayId':ref('Id'),'amount':{'type':'integer','const':10},'dayKey':ref('Day'),'module':{'const':'habits'},'budgetCost':{'type':'integer','const':10},'active':{'type':'boolean'},'revision':ref('Revision')},('sourceType','sourceId')),
     obj({'grantId':ref('Id'),'sourceType':{'const':'task_completion'},'sourceId':ref('Id'),'amount':{'type':'integer','enum':[5,8,12]},'dayKey':ref('Day'),'module':{'const':'tasks'},'budgetCost':{'type':'integer','enum':[5,8,10,12,16,24]},'active':{'type':'boolean'},
         # Issue 11 / Q196: anchor of the 24 h window (completedAt of the granting completion), so the app reverts like the server.
-        'anchorAt':ref('Instant'),'revision':ref('Revision')},('anchorAt',))]}
+        'anchorAt':ref('Instant'),'revision':ref('Revision')},('anchorAt',)),ref('RewardXpGrant')]}
 S['XpDecision'] = {'oneOf':[
     obj({'sourceType':{'const':'habit_log'},'sourceId':ref('Id'),'habitDayId':ref('Id'),'outcome':{'const':'granted'},'grantId':ref('Id'),'revision':ref('Revision')},('sourceType','sourceId')),
     obj({'sourceType':{'const':'habit_log'},'sourceId':ref('Id'),'habitDayId':ref('Id'),'outcome':{'const':'limit_reached'},'grantId':{'type':'null'},'revision':ref('Revision')},('sourceType','sourceId')),
@@ -108,7 +116,10 @@ S['Tombstone'] = obj({'entityKind':enum('habit','task','tag'),'entityId':ref('Id
 S['Tombstone']['dependentRequired']={'seriesId':['seriesPosition'],'seriesPosition':['seriesId']}
 S['StreakProtection'] = obj({'protectionId':ref('Id'),'dayKey':ref('Day'),'releasedAt':nullable(ref('Instant')),'revision':ref('Revision')})
 S['StreakProtectionEntity'] = obj({'kind':{'const':'streakProtection'},'value':ref('StreakProtection')})
-KINDS = {'profile':'AccountProfile','habit':'Habit','habitDay':'HabitDay','xpGrant':'XpGrant','xpDecision':'XpDecision','xpTransition':'XpTransition','xpBudget':'XpBudget','task':'Task','taskSeries':'TaskSeries','tag':'Tag','tombstone':'Tombstone','streakProtection':'StreakProtection'}
+S['Achievement'] = obj({'achievementId':ref('Id'),'code':text(80),'dayKey':ref('Day'),'unlockedAt':ref('Instant'),'revision':ref('Revision')})
+S['RewardEntity'] = {'oneOf':[obj({'kind':{'const':'achievement'},'value':ref('Achievement')}),
+    obj({'kind':{'const':'xpGrant'},'value':ref('RewardXpGrant')})]}
+KINDS = {'achievement':'Achievement','profile':'AccountProfile','habit':'Habit','habitDay':'HabitDay','xpGrant':'XpGrant','xpDecision':'XpDecision','xpTransition':'XpTransition','xpBudget':'XpBudget','task':'Task','taskSeries':'TaskSeries','tag':'Tag','tombstone':'Tombstone','streakProtection':'StreakProtection'}
 S['Entity'] = {'oneOf':[obj({'kind':{'const':kind},'value':ref(schema)}) for kind,schema in KINDS.items()]}
 S['FieldError'] = obj({'path':text(200),'code':enum('required','invalid','too_long','out_of_range','not_unique')})
 BUSINESS = ('validation_failed','title_unavailable','resource_inaccessible','day_invalid','id_content_conflict','dependency_rejected','dependency_cycle','context_limit_reached','successor_in_use')
@@ -125,6 +136,7 @@ S['PushResponse'] = obj({'results':arr({'oneOf':[ref('AcceptedResult'),ref('Reje
 S['ChangeEnvelope'] = {'oneOf':[
     obj({'revision':ref('Revision'),'operationResults':arr(ref('Receipt'),50,1),'entities':arr(ref('Entity'),32)}),
     obj({'revision':ref('Revision'),'operationResults':arr(ref('Receipt'),0),'entities':arr(ref('StreakProtectionEntity'),32,1)}),
+    obj({'revision':ref('Revision'),'operationResults':arr(ref('Receipt'),0),'entities':arr(ref('RewardEntity'),32,1)}),
 ]}
 S['PullResponse'] = obj({'changes':arr(ref('ChangeEnvelope'),500),'nextCursor':ref('Opaque'),'hasMore':{'type':'boolean'},'highWaterRevision':ref('Revision'),'serverTime':ref('Instant'),'streakProtectionsThrough':ref('Day')},('streakProtectionsThrough',))
 S['SnapshotManifest'] = obj({'snapshotId':ref('Id'),'highWaterRevision':ref('Revision'),'expiresAt':ref('Instant'),'entityCount':integer(),'firstPageCursor':ref('Opaque')})
@@ -167,6 +179,8 @@ add('/sync/snapshots/{snapshotId}','get','snapshotPage',None,'SnapshotPage',erro
 add('/sync/receipts','post','receipts','ReceiptsRequest','ReceiptsResponse',errors=(404,410))
 for path,method in [('/sync/pull','get'),('/sync/snapshots','post'),('/sync/snapshots/{snapshotId}','get')]:
     paths[path][method]['parameters'].append(param('X-Ritmo-Streak-Protections','header',{'type':'string','const':'1'},False))
+for path,method in (('/sync/push','post'),('/sync/pull','get'),('/sync/snapshots','post'),('/sync/snapshots/{snapshotId}','get')):
+    paths[path][method]['parameters'].append(param('X-Ritmo-Achievement-Rewards','header',{'type':'string','const':'1'},False))
 for pathitem in paths.values():
     for op in pathitem.values():
         op['parameters'].append(param('X-Ritmo-Protocol','header',{'type':'string','const':'m1.1'}))
@@ -313,6 +327,16 @@ example('reject-tombstone-series','Tombstone',{'entityKind':'taskSeries','entity
 example('tombstone-series-occurrence','Tombstone',{'entityKind':'task','entityId':ID(45),'deletedAt':TIME,'revision':'5','seriesId':ID(43),'seriesPosition':2})
 example('reject-tombstone-series-without-position','Tombstone',{'entityKind':'task','entityId':ID(45),'deletedAt':TIME,'revision':'5','seriesId':ID(43)},False)
 example('reject-unsupported-habit','CreateHabitCommand',{'type':'habit.create','habitId':ID(3),'title':'Beber','habitType':'quantitative','scheduleKind':'daily','startDayKey':'2026-09-25','timeContext':TC,'iconKey':None,'colorToken':None,'sortOrder':0},False)
+REWARD_GRANT={'grantId':ID(61),'sourceType':'achievement','sourceId':ID(62),'amount':30,'dayKey':'2026-09-25',
+    'module':'achievements','budgetCost':0,'active':True,'revision':'7'}
+example('server-achievement-and-award','PullResponse',{'changes':[{'revision':'7','operationResults':[],'entities':[
+    {'kind':'achievement','value':{'achievementId':ID(62),'code':'perfect_day','dayKey':'2026-09-25','unlockedAt':TIME,'revision':'7'}},
+    {'kind':'xpGrant','value':REWARD_GRANT}]}],'nextCursor':'fixture_cursor_after_7','hasMore':False,'highWaterRevision':'7','serverTime':TIME})
+example('reject-budgeted-reward','XpGrant',{**REWARD_GRANT,'budgetCost':30},False)
+example('reject-reversed-reward','XpGrant',{**REWARD_GRANT,'active':False},False)
+MILESTONE_GRANT={**REWARD_GRANT,'sourceType':'streak_milestone','sourceId':'a9a281df-ec79-332d-99bb-98b8b9f4da91','amount':50}
+example('milestone-grant','XpGrant',MILESTONE_GRANT)
+example('reject-milestone-with-unknown-prize','XpGrant',{**MILESTONE_GRANT,'amount':30},False)
 # Legacy examples deliberately omit the optional proof; current API fixtures include it.
 PROOF='672c1f30d1f6b4e70bd791cfb00e90a2a75aa80205fcaaf895794e376db15629'
 example('receipt-with-proof','Receipt',{**RECEIPT,'operationHash':PROOF})

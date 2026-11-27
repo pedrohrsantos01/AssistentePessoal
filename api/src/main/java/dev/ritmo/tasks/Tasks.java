@@ -392,6 +392,13 @@ public class Tasks {
             """,user).stream().map(value->LocalDate.parse(value.asString())).toList();
     }
 
+    public List<LocalDate> principalCompletionDays(String user) {
+        return db.rows("""
+            select jsonb_build_object('day',completion_day_key) from tasks where user_id=?::uuid and status='done'
+             and parent_id is null and deleted_at is null and withdrawn_at is null
+            """,user).stream().map(row->row.path("day").isNull()?null:LocalDate.parse(row.path("day").asString())).toList();
+    }
+
     /** Every task projection of the account. */
     public List<Entity> projections(String user) {return projections(user,null);}
     /**

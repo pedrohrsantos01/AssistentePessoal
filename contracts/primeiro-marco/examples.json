@@ -3844,6 +3844,113 @@
     }
   },
   {
+    "name": "server-achievement-and-award",
+    "schema": "PullResponse",
+    "valid": true,
+    "value": {
+      "changes": [
+        {
+          "revision": "7",
+          "operationResults": [],
+          "entities": [
+            {
+              "kind": "achievement",
+              "value": {
+                "achievementId": "01996300-0000-7000-8000-000000000062",
+                "code": "perfect_day",
+                "dayKey": "2026-09-25",
+                "unlockedAt": "2026-09-25T13:00:00Z",
+                "revision": "7"
+              }
+            },
+            {
+              "kind": "xpGrant",
+              "value": {
+                "grantId": "01996300-0000-7000-8000-000000000061",
+                "sourceType": "achievement",
+                "sourceId": "01996300-0000-7000-8000-000000000062",
+                "amount": 30,
+                "dayKey": "2026-09-25",
+                "module": "achievements",
+                "budgetCost": 0,
+                "active": true,
+                "revision": "7"
+              }
+            }
+          ]
+        }
+      ],
+      "nextCursor": "fixture_cursor_after_7",
+      "hasMore": false,
+      "highWaterRevision": "7",
+      "serverTime": "2026-09-25T13:00:00Z"
+    }
+  },
+  {
+    "name": "reject-budgeted-reward",
+    "schema": "XpGrant",
+    "valid": false,
+    "value": {
+      "grantId": "01996300-0000-7000-8000-000000000061",
+      "sourceType": "achievement",
+      "sourceId": "01996300-0000-7000-8000-000000000062",
+      "amount": 30,
+      "dayKey": "2026-09-25",
+      "module": "achievements",
+      "budgetCost": 30,
+      "active": true,
+      "revision": "7"
+    }
+  },
+  {
+    "name": "reject-reversed-reward",
+    "schema": "XpGrant",
+    "valid": false,
+    "value": {
+      "grantId": "01996300-0000-7000-8000-000000000061",
+      "sourceType": "achievement",
+      "sourceId": "01996300-0000-7000-8000-000000000062",
+      "amount": 30,
+      "dayKey": "2026-09-25",
+      "module": "achievements",
+      "budgetCost": 0,
+      "active": false,
+      "revision": "7"
+    }
+  },
+  {
+    "name": "milestone-grant",
+    "schema": "XpGrant",
+    "valid": true,
+    "value": {
+      "grantId": "01996300-0000-7000-8000-000000000061",
+      "sourceType": "streak_milestone",
+      "sourceId": "a9a281df-ec79-332d-99bb-98b8b9f4da91",
+      "amount": 50,
+      "dayKey": "2026-09-25",
+      "module": "achievements",
+      "budgetCost": 0,
+      "active": true,
+      "revision": "7"
+    }
+  },
+  {
+    "name": "reject-milestone-with-unknown-prize",
+    "schema": "XpGrant",
+    "valid": false,
+    "value": {
+      "grantId": "01996300-0000-7000-8000-000000000061",
+      "sourceType": "streak_milestone",
+      "sourceId": "a9a281df-ec79-332d-99bb-98b8b9f4da91",
+      "amount": 30,
+      "dayKey": "2026-09-25",
+      "module": "achievements",
+      "budgetCost": 0,
+      "active": true,
+      "revision": "7"
+    }
+  },
+  {
     "name": "receipt-with-proof",
     "schema": "Receipt",
     "valid": true,

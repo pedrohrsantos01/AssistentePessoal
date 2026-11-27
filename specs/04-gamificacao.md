@@ -131,12 +131,16 @@ Catálogo estático versionado em `src/features/gamification/achievements.ts`, c
 | Ofensiva global de 30 dias | 30 dias na ofensiva global | 200 |
 | Ofensiva global de 100 dias | 100 dias na ofensiva global | 500 |
 | 100 hábitos registrados | 100 registros de hábito | 100 |
-| 100 tarefas | 100 tarefas concluídas | 100 |
-| 500 tarefas | 500 tarefas concluídas | 300 |
-| Dia perfeito | um dia com todos os hábitos devidos cumpridos | 30 |
+| 100 tarefas | 100 tarefas principais concluídas | 100 |
+| 500 tarefas | 500 tarefas principais concluídas | 300 |
+| Dia perfeito | um dia com pelo menos um hábito devido e todos os hábitos devidos cumpridos | 30 |
 | 30 dias usando o app | 30 dias lógicos com registro explícito | 200 |
 
 A conquista de primeira ação por voz entra na fatia 10 (voz), não no catálogo inicial.
+
+Pedro confirmou em 27/11/2026 que a avaliação retroativa usa os registros que ainda são válidos e que subtarefas ficam fora dos totais de 100 e 500 tarefas. Uma tarefa principal ainda concluída, com dia lógico desconhecido, entra nos totais de conclusão. Dias distintos e ofensivas exigem datas comprovadas. O dia perfeito considera os hábitos devidos na data avaliada dentro do histórico disponível. Marcos de hábitos binários diários usam também o histórico de ofensivas já encerradas, com o dia do cumprimento que cruzou o marco. Marcos semanais serão avaliados quando os hábitos `times_per_week` tiverem registros sincronizáveis.
+
+Em Ajustes, a seção Gamificação mostra o estado pendente ou o XP confirmado de cada conquista alcançada. No app, a previsão é registrada junto à intenção local, sem acrescentar XP. Uma confirmação para a mesma conquista atualiza o estado sem reproduzir o banner.
 
 ## 6. Guardrails de bem-estar — obrigatórios
 
