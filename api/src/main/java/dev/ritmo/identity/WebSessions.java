@@ -209,7 +209,9 @@ public class WebSessions {
         var response=Json.object().put("contextId",c.path("context_id").asString()).put("installationId",c.path("installation_id").asString()).put("accountId",c.path("user_id").asString())
             .put("authenticatedAt",instant(c,"authenticated_at").toString()).put("idleExpiresAt",(idle.isBefore(absolute)?idle:absolute).toString()).put("absoluteExpiresAt",absolute.toString())
             .put("ownerEpoch",c.path("owner_epoch").asString()).put("ownerTabId",c.path("owner_tab_id").asString());
-        response.set("profile",Identity.profile(db,c.path("user_id").asString()));return response;
+        var profile=(tools.jackson.databind.node.ObjectNode)Identity.profile(db,c.path("user_id").asString());
+        profile.remove("streaksEnabled");
+        response.set("profile",profile);return response;
     }
     JsonNode inspect(String id,String secret,String epoch,String tab) {
         return transactions.execute(status->{

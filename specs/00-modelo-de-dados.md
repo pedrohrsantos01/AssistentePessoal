@@ -478,6 +478,8 @@ Regras de geração (Q102, Q104): concluir uma ocorrência gera a sucessora na m
 
 XP de tarefa (Q95): `xp_events.source_type = task_completion`, `module = tasks`. Excluir ou cancelar tarefa concluída reverte o XP se dentro de 24 h de `completed_at`; depois disso preserva. `canceled` nunca concede XP. Subtarefas não geram XP.
 
+**Físico aplicado — Flyway V12 (fatia 4, ofensivas).** `tasks.completion_day_key date null` mantém o `dayKey` aceito da conclusão atual, inclusive para subtarefas e `limit_reached`. Repetir uma conclusão conserva o primeiro dia aceito. Reabrir ou cancelar limpa o dia. O backfill usa a concessão original quando `xp_events.anchor_at = tasks.completed_at` e a transição `grant` tem a revisão da tarefa, com junções por usuário. O histórico restante fica com `null`, conforme decisão de 26/11/2026. Em SQLite, `completionDayKey` fica no envelope e na projeção existentes. A V12 também aplica `users.streaks_enabled boolean NOT NULL DEFAULT true` de Q125 com acesso por coluna e RLS existente.
+
 Ocorrência pulada (Q106, Q177 (15/11/2026)): `tasks.status = 'skipped'`, com a posição na série preservada. Não conta como concluída, não aparece em "Concluídas" e não concede XP.
 
 Exclusão da tarefa-pai (Q178 (15/11/2026)): `task.delete` da tarefa-pai exclui as subtarefas em cascata, na mesma transação. A confirmação informa "e N subtarefas" e o desfazer de 5 s restaura a tarefa-pai e todas as subtarefas.

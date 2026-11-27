@@ -4,7 +4,8 @@ import { sql } from 'drizzle-orm';
 import {operationHash} from '../sync/operation-hash.ts';
 import {retryDelay,retryAfterDelay} from '../sync/retry.ts';
 import type { BaseSQLiteDatabase } from 'drizzle-orm/sqlite-core';
-import { project } from '../../features/habits/domain/project.ts';
+import { project,projectHabitState } from '../../features/habits/domain/project.ts';
+import { projectStreaks } from '../../features/gamification/domain/streak.ts';
 import {projectTasks} from '../../features/tasks/domain/project.ts';
 import {presentTasks,TASK_LIST_POLICY,type TaskPresentation} from '../../features/tasks/domain/present.ts';
 import {searchQuery,searchRow,searchSource,searchText,type SearchHit} from '../../features/tasks/domain/search-index.ts';
@@ -35,6 +36,7 @@ export type AccountPresentation = Omit<ReturnType<typeof project>, 'habits'> & {
   profile: Extract<Entity,{kind:'profile'}>['value'];
   step: 'time_context' | 'first_habit' | 'complete';
   todayXp: number;
+  streaks: ReturnType<typeof projectStreaks>;
   habits: DecoratedHabit[];
   managementHabits: DecoratedHabit[];
   blockedCount: number;
@@ -124,9 +126,10 @@ export class AccountStore {
     const canonical=this.base().find(entity=>entity.kind==='profile');
     if(canonical?.kind!=='profile') throw new Error('profile_not_available');
     let profile=canonical.value;
-    for(const operation of this.pending()) if(operation.command.type==='profile.setOnboarding') {
+    for(const operation of this.pending()) {
       const command=operation.command;
-      profile={...profile,timeContext:command.timeContext,onboardedAt:command.completed?(profile.onboardedAt??operation.occurredAt):profile.onboardedAt};
+      if(command.type==='profile.setOnboarding') profile={...profile,timeContext:command.timeContext,onboardedAt:command.completed?(profile.onboardedAt??operation.occurredAt):profile.onboardedAt};
+      if(command.type==='profile.patch') profile={...profile,...command.patch};
     }
     return profile;
   }
@@ -164,7 +167,10 @@ export class AccountStore {
       &&this.cachedPresentation.hidden===hidden) {
       return this.cachedPresentation.value;
     }
-    const base=this.base(),pending=this.pending(),tasks=projectTasks(base,pending,zoneOf(base)),view=this.composeView(day,base,pending,tasks.xpDelta);
+    const base=this.base(),pending=this.pending(),tasks=projectTasks(base,pending,zoneOf(base));
+    const habits=projectHabitState(base,pending,day,true);
+    const started=new Set(habits.history.filter(habit=>habit.startDayKey<=day).map(habit=>habit.habitId));
+    const view=this.composeView({...habits.view,habits:habits.view.habits.filter(habit=>started.has(habit.habitId))},pending,tasks.xpDelta);
     // Q98: a deletion inside its 5 s local undo window is hidden from every surface without being queued.
     const visibleTasks=hidden.size?tasks.tasks.filter(task=>!hidden.has(task.taskId)&&!(task.parentId!==null&&hidden.has(task.parentId))):tasks.tasks;
     const metadata=new Map(base.flatMap(entity=>entity.kind==='habit'?[[entity.value.habitId,{iconKey:entity.value.iconKey,colorToken:entity.value.colorToken,sortOrder:entity.value.sortOrder}] as const]:[]));
@@ -183,7 +189,8 @@ export class AccountStore {
     const decorate=(habits:ReturnType<typeof project>['habits'])=>habits.map(habit=>({...habit,...metadata.get(habit.habitId),limitReached:base.some(entity=>entity.kind==='xpDecision'&&entity.value.outcome==='limit_reached'&&base.some(d=>d.kind==='habitDay'&&d.value.habitDayId===entity.value.habitDayId&&d.value.habitId===habit.habitId&&d.value.dayKey===day))}));
     const profile=this.profile();
     const value={...view,profile,step:this.onboardingStep(),todayXp:project(today,todayPending,day).totalXp+(tasks.xpDeltaByDay.get(day)??0),
-      habits:decorate(view.habits),managementHabits:decorate(project(base,pending,day,true).habits),
+      streaks:projectStreaks(day,habits.history,tasks.recordedDays),
+      habits:decorate(view.habits),managementHabits:decorate(habits.view.habits),
       blockedCount:this.recovery().filter(item=>!item.resolution).length,
       tasks:presentTasks(visibleTasks,civil,profile.timeContext.timezone,TASK_LIST_POLICY),
       taskDetails:{tasks:visibleTasks,tags:projectTags(base,pending),series:tasks.series,withdrawn:tasks.withdrawn,undoBlocked:tasks.undoBlocked}};
@@ -420,11 +427,10 @@ export class AccountStore {
   view(day:string) {
     this.guard();
     const base=this.base(),pending=this.pending();
-    return this.composeView(day,base,pending,projectTasks(base,pending,zoneOf(base)).xpDelta);
+    return this.composeView(project(base,pending,day),pending,projectTasks(base,pending,zoneOf(base)).xpDelta);
   }
-  private composeView(day:string,base:Entity[],pending:Operation[],taskXp:number) {
+  private composeView(habits:ReturnType<typeof project>,pending:Operation[],taskXp:number) {
     const rejected=this.db.get<{count:number}>(sql`select count(*) as count from sync_mutations where account_id=${this.accountId} and status='rejected' and json_extract(error,'$.resolution') is null`)?.count??0;
-    const habits=project(base,pending,day);
     return {...habits,totalXp:habits.totalXp+taskXp,pendingCount:pending.length,rejectedCount:rejected};
   }
   operationStates():{operation:Operation;status:'pending'|'in_flight'|'retry_wait'|'deferred'|'acknowledged'|'rejected'|'blocked_local';resolution:RecoveryResolution|null}[] {

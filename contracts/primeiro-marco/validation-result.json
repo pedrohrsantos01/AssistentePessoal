@@ -1,13 +1,13 @@
 {
   "openapi": "3.1.1",
-  "schemas": 78,
+  "schemas": 79,
   "endpoints": 11,
-  "fixtures_passed": 119,
-  "positive": 70,
-  "negative": 49,
+  "fixtures_passed": 126,
+  "positive": 74,
+  "negative": 52,
   "scope": "Transport document, JSON Schema fixtures, PostgreSQL syntax and SQLite constraints. No server/mobile integration or PostgreSQL execution tested.",
   "postgres_statements_parsed": 27,
   "sqlite_checks_passed": 8,
   "domain_fixture_checks_passed": 11,
-  "normalization_reference_unicode": "14.0.0"
+  "normalization_reference_unicode": "15.0.0"
 }

@@ -125,6 +125,7 @@ class TasksRuntimeTests {
 
         var done=push(client,client.op(Json.id(),T0.minusSeconds(60),complete(task,T0.minusSeconds(60),"2026-11-16")));
         assertThat(kind(done,"task").getFirst().path("status").asString()).isEqualTo("done");
+        assertThat(kind(done,"task").getFirst().path("completionDayKey").asString()).isEqualTo("2026-11-16");
         var grant=kind(done,"xpGrant").getFirst();
         assertThat(grant.path("sourceType").asString()).isEqualTo("task_completion");
         assertThat(grant.path("sourceId").asString()).isEqualTo(task);
@@ -140,6 +141,7 @@ class TasksRuntimeTests {
         var undone=push(client,client.op(Json.id(),T0,uncomplete(task)));
         assertThat(kind(undone,"task").getFirst().path("status").asString()).isEqualTo("todo");
         assertThat(kind(undone,"task").getFirst().path("completedAt").isNull()).isTrue();
+        assertThat(kind(undone,"task").getFirst().path("completionDayKey").isNull()).isTrue();
         assertThat(kind(undone,"xpGrant").getFirst().path("active").asBoolean()).isFalse();
         CLOCK.now=T0.plusSeconds(120);
         var redone=push(client,client.op(Json.id(),T0.plusSeconds(60),complete(task,T0.plusSeconds(60),"2026-11-16")));
@@ -162,7 +164,8 @@ class TasksRuntimeTests {
         assertThat(kind(late,"xpGrant")).isEmpty();
         assertThat(count("select count(*) from xp_events where user_id='"+client.user()+"' and active")).isEqualTo(1);
         // Preserved XP is definitive: completing and reopening again within 24 h of the new completion keeps it.
-        push(client,client.op(Json.id(),CLOCK.now,complete(task,CLOCK.now,"2026-11-17")));
+        var nextDay=push(client,client.op(Json.id(),CLOCK.now,complete(task,CLOCK.now,"2026-11-17")));
+        assertThat(kind(nextDay,"task").getFirst().path("completionDayKey").asString()).isEqualTo("2026-11-17");
         push(client,client.op(Json.id(),CLOCK.now,uncomplete(task)));
         assertThat(count("select count(*) from xp_events where user_id='"+client.user()+"' and active")).isEqualTo(1);
         assertThat(count("select count(*) from xp_events where user_id='"+client.user()+"'")).isEqualTo(1);
@@ -213,6 +216,7 @@ class TasksRuntimeTests {
         var limit=push(client,client.op(Json.id(),T0,complete(denied,T0,"2026-11-16")));
         assertThat(status(limit)).isEqualTo("accepted");
         assertThat(kind(limit,"task").getFirst().path("status").asString()).isEqualTo("done");
+        assertThat(kind(limit,"task").getFirst().path("completionDayKey").asString()).isEqualTo("2026-11-16");
         assertThat(kind(limit,"xpDecision").getFirst().path("outcome").asString()).isEqualTo("limit_reached");
         assertThat(kind(limit,"xpGrant")).isEmpty();
         assertThat(count("select consumed from xp_daily_budgets where user_id='"+client.user()+"' and module='tasks'")).isEqualTo(149);
@@ -222,6 +226,32 @@ class TasksRuntimeTests {
         assertThat(count("select count(*) from xp_events where user_id='"+client.user()+"'")).isEqualTo(7);
         // Habits keep their own cap (REQ-GAM-002a): the task budget never touches the habits row.
         assertThat(count("select count(*) from xp_daily_budgets where user_id='"+client.user()+"' and module='habits'")).isZero();
+    }
+
+    @Test void streakPreferenceConvergesThroughSyncAndNeverCrossesAccounts() throws Exception {
+        var a=account("streak-a");var b=account("streak-b");
+        String cursorA=firstPullCursor(a),cursorB=firstPullCursor(b);
+        String disable="{\"type\":\"profile.patch\",\"patch\":{\"streaksEnabled\":false}}";
+        String enable="{\"type\":\"profile.patch\",\"patch\":{\"streaksEnabled\":true}}";
+        var updated=push(a,a.op(Json.id(),T0,disable));
+        assertThat(kind(updated,"profile").getFirst().path("streaksEnabled").asBoolean()).isFalse();
+        var otherDevice=device(a);
+        var pulled=call("GET","sync/pull?cursor="+cursorA,otherDevice.token(),null,null,200);
+        assertThat(pulled.at("/changes/0/entities/0/value/streaksEnabled").asBoolean(true)).isFalse();
+        assertThat(call("GET","sync/pull?cursor="+cursorB,b.token(),null,null,200).path("changes")).isEmpty();
+        try(var connection=DriverManager.getConnection(POSTGRES.getJdbcUrl(),"ritmo_domain","test-domain");var statement=connection.createStatement()) {
+            connection.setAutoCommit(false);
+            statement.execute("set local app.user_id='"+b.user()+"'");
+            try(var rows=statement.executeQuery("select streaks_enabled from users where id='"+a.user()+"'")) {assertThat(rows.next()).isFalse();}
+            try(var rows=statement.executeQuery("select streaks_enabled from users where id='"+b.user()+"'")) {assertThat(rows.next()).isTrue();assertThat(rows.getBoolean(1)).isTrue();}
+        }
+        assertThat(kind(push(otherDevice,otherDevice.op(Json.id(),T0,enable)),"profile").getFirst().path("streaksEnabled").asBoolean()).isTrue();
+    }
+
+    private String firstPullCursor(Client client) throws Exception {
+        var manifest=call("POST","sync/snapshots",client.token(),null,"{}",201);
+        var page=call("GET","sync/snapshots/"+manifest.path("snapshotId").asString()+"?cursor="+manifest.path("firstPageCursor").asString(),client.token(),null,null,200);
+        return page.path("pullCursor").asString();
     }
 
     @Test void replaysAndTwoClientsCompletingTheSameTaskGrantOnce() throws Exception {

@@ -100,6 +100,21 @@ test('offline projection respects the cap with the doubled cost and marks limit_
   const budget:Entity={kind:'xpBudget',value:{dayKey:'2026-11-16',module:'tasks',consumed:141,dueHabitCount:0,limit:150,revision:'3'}};
   const view=projectTasks([budget],[create(1,'low','2026-11-16T15:00:00.000Z'),complete(1,'2026-11-16T15:00:05.000Z')]);
   assert.equal(view.xpDelta,0);assert.equal(view.tasks[0]!.limitReached,true);
+  assert.deepEqual([...view.recordedDays],['2026-11-16']);
+});
+
+test('a legacy cached task contributes the logical day only when its original XP grant proves the same completion',()=>{
+  const completedAt='2026-11-16T01:00:00.000Z';
+  const done:Task={...base,status:'done',completedAt,revision:'2'};
+  const grants:Entity[]=[
+    {kind:'xpGrant',value:{grantId:id(50),sourceType:'task_completion',sourceId:done.taskId,amount:5,
+      dayKey:'2026-11-15',module:'tasks',budgetCost:5,active:true,revision:'2',anchorAt:completedAt}},
+    {kind:'xpDecision',value:{sourceType:'task_completion',sourceId:done.taskId,outcome:'granted',grantId:id(50),revision:'2'}},
+    {kind:'xpTransition',value:{operationId:id(51),grantId:id(50),kind:'grant',acceptedAt:completedAt,revision:'2'}},
+  ];
+  assert.deepEqual([...projectTasks([{kind:'task',value:done},...grants],[],'Asia/Tokyo').recordedDays],['2026-11-15']);
+  assert.equal(projectTasks([{kind:'task',value:{...done,revision:'3'}},...grants],[]).recordedDays.size,0);
+  assert.deepEqual([...projectTasks([{kind:'task',value:{...done,revision:'3',completionDayKey:'2026-11-16'}}],[]).recordedDays],['2026-11-16']);
 });
 
 test('a canonical grant is reverted offline only within 24 h of its completion',()=>{

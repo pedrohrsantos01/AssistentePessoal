@@ -131,6 +131,60 @@
     }
   },
   {
+    "name": "patch-streak-preference",
+    "schema": "Operation",
+    "valid": true,
+    "value": {
+      "operationId": "01996300-0000-7000-8000-000000000010",
+      "deviceId": "01996300-0000-7000-8000-000000000002",
+      "clientSequence": 3,
+      "occurredAt": "2026-09-25T13:00:00Z",
+      "dependsOn": [],
+      "command": {
+        "type": "profile.patch",
+        "patch": {
+          "streaksEnabled": false
+        }
+      }
+    }
+  },
+  {
+    "name": "reject-non-boolean-streak-preference",
+    "schema": "Operation",
+    "valid": false,
+    "value": {
+      "operationId": "01996300-0000-7000-8000-000000000010",
+      "deviceId": "01996300-0000-7000-8000-000000000002",
+      "clientSequence": 3,
+      "occurredAt": "2026-09-25T13:00:00Z",
+      "dependsOn": [],
+      "command": {
+        "type": "profile.patch",
+        "patch": {
+          "streaksEnabled": 0
+        }
+      }
+    }
+  },
+  {
+    "name": "profile-streaks-disabled",
+    "schema": "AccountProfile",
+    "valid": true,
+    "value": {
+      "accountId": "01996300-0000-7000-8000-000000000001",
+      "displayName": "Pessoa de teste",
+      "timeContext": {
+        "timezone": "America/Sao_Paulo",
+        "dayStartHour": 4
+      },
+      "plan": "free",
+      "onboardedAt": "2026-09-25T13:00:00Z",
+      "analyticsConsentAt": null,
+      "revision": "1",
+      "streaksEnabled": false
+    }
+  },
+  {
     "name": "ack",
     "schema": "PushResponse",
     "valid": true,
@@ -3391,6 +3445,64 @@
       "updatedAt": "2026-09-25T13:00:00Z",
       "deletedAt": null,
       "revision": "4"
+    }
+  },
+  {
+    "name": "completed-task-logical-day",
+    "schema": "Task",
+    "valid": true,
+    "value": {
+      "taskId": "01996300-0000-7000-8000-000000000040",
+      "title": "Pagar conta",
+      "notes": null,
+      "status": "done",
+      "priority": "high",
+      "dueDate": "2026-09-26",
+      "dueAt": null,
+      "parentId": null,
+      "seriesId": null,
+      "seriesPosition": null,
+      "generatedUntouched": false,
+      "reminderEnabled": true,
+      "tagIds": [
+        "01996300-0000-7000-8000-000000000041"
+      ],
+      "completedAt": "2026-09-25T13:00:00Z",
+      "sortOrder": 0,
+      "createdAt": "2026-09-25T13:00:00Z",
+      "updatedAt": "2026-09-25T13:00:00Z",
+      "deletedAt": null,
+      "revision": "4",
+      "completionDayKey": "2026-09-25"
+    }
+  },
+  {
+    "name": "reject-task-completion-day-as-instant",
+    "schema": "Task",
+    "valid": false,
+    "value": {
+      "taskId": "01996300-0000-7000-8000-000000000040",
+      "title": "Pagar conta",
+      "notes": null,
+      "status": "done",
+      "priority": "high",
+      "dueDate": "2026-09-26",
+      "dueAt": null,
+      "parentId": null,
+      "seriesId": null,
+      "seriesPosition": null,
+      "generatedUntouched": false,
+      "reminderEnabled": true,
+      "tagIds": [
+        "01996300-0000-7000-8000-000000000041"
+      ],
+      "completedAt": "2026-09-25T13:00:00Z",
+      "sortOrder": 0,
+      "createdAt": "2026-09-25T13:00:00Z",
+      "updatedAt": "2026-09-25T13:00:00Z",
+      "deletedAt": null,
+      "revision": "4",
+      "completionDayKey": "2026-09-25T13:00:00Z"
     }
   },
   {

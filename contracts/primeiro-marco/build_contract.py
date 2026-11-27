@@ -27,6 +27,7 @@ S['Email'] = {**text(254,3), 'format':'email', 'description':'ASCII email, norma
 S['Password'] = {**text(128,8), 'writeOnly':True, 'description':'Count Unicode code points. Never trim or normalize.'}
 S['MetadataPatch'] = {**obj({'title':text(), 'iconKey':nullable(text(64)), 'colorToken':nullable(text(64)), 'sortOrder':integer(0,1000000)}, ('title','iconKey','colorToken','sortOrder')), 'minProperties':1}
 S['OnboardingCommand'] = obj({'type':{'const':'profile.setOnboarding'}, 'timeContext':ref('TimeContext'), 'completed':{'type':'boolean'}, 'analyticsConsent':{'type':'boolean'}})
+S['PatchProfileCommand'] = obj({'type':{'const':'profile.patch'},'patch':obj({'streaksEnabled':{'type':'boolean'}})})
 S['CreateHabitCommand'] = obj({'type':{'const':'habit.create'},'habitId':ref('Id'),'title':text(),'habitType':{'const':'binary'},'scheduleKind':{'const':'daily'},'startDayKey':ref('Day'),'timeContext':ref('TimeContext'),'iconKey':nullable(text(64)),'colorToken':nullable(text(64)),'sortOrder':integer(0,1000000)})
 S['PatchHabitCommand'] = obj({'type':{'const':'habit.patchMetadata'},'habitId':ref('Id'),'patch':ref('MetadataPatch')})
 S['MarkCommand'] = obj({'type':{'const':'habit.mark'},'habitId':ref('Id'),'dayKey':ref('Day'),'timeContext':ref('TimeContext'),'observedUndoIds':arr(ref('Id'),4096,unique=True)})
@@ -70,9 +71,9 @@ S['SplitSeriesCommand'] = obj({'type':{'const':'series.split'},'taskId':ref('Id'
 S['EndSeriesCommand'] = obj({'type':{'const':'series.end'},'seriesId':ref('Id')})
 TASK_COMMANDS = ('CreateTaskCommand','PatchTaskCommand','CompleteTaskCommand','UncompleteTaskCommand','DeleteTaskCommand','CreateTagCommand','PatchTagCommand','DeleteTagCommand',
     'SkipOccurrenceCommand','SplitSeriesCommand','EndSeriesCommand')
-S['Command'] = {'oneOf':[ref(x) for x in ('OnboardingCommand','CreateHabitCommand','PatchHabitCommand','MarkCommand','UnmarkCommand','DeleteHabitCommand')+TASK_COMMANDS]}
+S['Command'] = {'oneOf':[ref(x) for x in ('OnboardingCommand','PatchProfileCommand','CreateHabitCommand','PatchHabitCommand','MarkCommand','UnmarkCommand','DeleteHabitCommand')+TASK_COMMANDS]}
 S['Operation'] = obj({'operationId':ref('Id'),'deviceId':ref('Id'),'clientSequence':integer(1,9007199254740991),'occurredAt':ref('Instant'),'dependsOn':arr(ref('Id'),4096,unique=True),'supersedesOperationId':nullable(ref('Id')),'command':ref('Command')},('supersedesOperationId',))
-S['AccountProfile'] = obj({'accountId':ref('Id'),'displayName':text(80),'timeContext':ref('TimeContext'),'plan':{'const':'free'},'onboardedAt':nullable(ref('Instant')),'analyticsConsentAt':nullable(ref('Instant')),'revision':ref('Revision')})
+S['AccountProfile'] = obj({'accountId':ref('Id'),'displayName':text(80),'timeContext':ref('TimeContext'),'plan':{'const':'free'},'onboardedAt':nullable(ref('Instant')),'analyticsConsentAt':nullable(ref('Instant')),'revision':ref('Revision'),'streaksEnabled':{'type':'boolean'}},('streaksEnabled',))
 S['Habit'] = obj({'habitId':ref('Id'),'title':text(),'habitType':{'const':'binary'},'scheduleKind':{'const':'daily'},'startDayKey':ref('Day'),'creationTimeContext':ref('TimeContext'),'iconKey':nullable(text(64)),'colorToken':nullable(text(64)),'sortOrder':integer(0,1000000),'createdAt':ref('Instant'),'updatedAt':ref('Instant'),'deletedAt':nullable(ref('Instant')),'revision':ref('Revision')})
 S['HabitDay'] = obj({'habitDayId':ref('Id'),'habitId':ref('Id'),'dayKey':ref('Day'),'done':{'type':'boolean'},'knownUndoIds':arr(ref('Id'),4096,unique=True),'revision':ref('Revision')})
 # sourceType/sourceId are additive: optional on habit grants/decisions (habitDayId keeps the M1 identity), required on task ones.
@@ -90,9 +91,9 @@ S['XpTransition'] = obj({'operationId':ref('Id'),'grantId':ref('Id'),'kind':enum
 S['XpBudget'] = obj({'dayKey':ref('Day'),'module':enum('habits','tasks'),'consumed':integer(),'dueHabitCount':integer(),'limit':integer(150),'revision':ref('Revision')})
 S['Task'] = {**obj({'taskId':ref('Id'),'title':ref('TaskTitle'),'notes':ref('TaskNotes'),'status':enum('todo','doing','done','canceled','skipped'),'priority':ref('Priority'),
     'dueDate':nullable(ref('Day')),'dueAt':nullable(ref('Instant')),'parentId':nullable(ref('Id')),'seriesId':nullable(ref('Id')),'seriesPosition':nullable(integer(1)),
-    'generatedUntouched':{'type':'boolean'},'reminderEnabled':{'type':'boolean'},'tagIds':ref('TagIds'),'completedAt':nullable(ref('Instant')),'sortOrder':integer(0,1000000),
+    'generatedUntouched':{'type':'boolean'},'reminderEnabled':{'type':'boolean'},'tagIds':ref('TagIds'),'completedAt':nullable(ref('Instant')),'completionDayKey':nullable(ref('Day')),'sortOrder':integer(0,1000000),
     'withdrawnAt':nullable(ref('Instant')),'createdAt':ref('Instant'),'updatedAt':ref('Instant'),'deletedAt':nullable(ref('Instant')),'revision':ref('Revision')},
-    ('withdrawnAt',)),**ONE_DEADLINE}
+    ('withdrawnAt','completionDayKey',)),**ONE_DEADLINE}
 S['TaskSeries'] = obj({'seriesId':ref('Id'),'rrule':ref('RRule'),'anchorDate':ref('Day'),'untilDate':nullable(ref('Day')),'count':nullable(integer(1)),
     'endedAt':nullable(ref('Instant')),
     # Issue 11 / Q243: why the series stopped (split = "esta e as próximas", ended = series.end); null while active or before V9.
@@ -190,6 +191,9 @@ example('reset-confirm','ResetConfirmRequest',{'resetToken':'fixture_reset_token
 example('session','SessionResponse',SESSION)
 example('refreshed-session','RefreshResponse',{k:v for k,v in SESSION.items() if k != 'revokeToken'})
 example('push','PushRequest',{'operations':[OP]})
+example('patch-streak-preference','Operation',{**OP,'command':{'type':'profile.patch','patch':{'streaksEnabled':False}}})
+example('reject-non-boolean-streak-preference','Operation',{**OP,'command':{'type':'profile.patch','patch':{'streaksEnabled':0}}},False)
+example('profile-streaks-disabled','AccountProfile',{**PROFILE,'streaksEnabled':False})
 example('ack','PushResponse',{'results':[{'receipt':RECEIPT,'replayed':False,'projections':ENTITIES}],'serverTime':TIME})
 example('retry','PushResponse',{'results':[{'receipt':RECEIPT,'replayed':True,'projections':ENTITIES}],'serverTime':TIME})
 for code in ('title_unavailable','dependency_rejected','id_content_conflict','successor_in_use'):
@@ -281,6 +285,8 @@ example('pull-task-series','PullResponse',{'changes':[{'revision':'5','operation
     'entities':[{'kind':'taskSeries','value':SERIES},{'kind':'task','value':{**TASK,'seriesId':ID(43),'seriesPosition':2,'generatedUntouched':True,'revision':'5'}}]}],
     'nextCursor':'fixture_cursor_after_5','hasMore':False,'highWaterRevision':'5','serverTime':TIME})
 example('task-entity','Task',TASK)
+example('completed-task-logical-day','Task',{**TASK,'status':'done','completedAt':TIME,'completionDayKey':'2026-09-25'})
+example('reject-task-completion-day-as-instant','Task',{**TASK,'status':'done','completedAt':TIME,'completionDayKey':TIME},False)
 # Issue 08 / Q195: the undo of a completion withdraws the untouched successor (no tombstone); redo restores it.
 example('pull-task-withdrawn','PullResponse',{'changes':[{'revision':'6','operationResults':[{**RECEIPT,'acceptedRevision':'6'}],
     'entities':[{'kind':'task','value':{**TASK,'seriesId':ID(43),'seriesPosition':2,'generatedUntouched':True,'withdrawnAt':TIME,'revision':'6'}}]}],

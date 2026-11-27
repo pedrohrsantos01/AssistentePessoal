@@ -97,6 +97,42 @@ test('Briefing updates levels from real local XP and shows one dismissible celeb
   expect(screen.queryByRole('button',{name:/Você chegou ao nível/})).toBeNull();
  } finally {f.close();}
 });
+test('Briefing keeps yesterday’s streak open, counts a task and hides streaks through the offline preference',async()=>{
+ jest.setSystemTime(new Date('2026-10-09T03:59:59Z'));
+ const f=fixture({now:Date.now,schedule:(delay,run)=>{const timer=setTimeout(run,delay);return ()=>clearTimeout(timer);}});
+ try {
+  await f.session.login('a@example.test','password');
+  f.journey.confirmTime({timezone:'UTC',dayStartHour:4});
+  f.journey.create('Caminhar','walking','accent',true);
+  await mount(f);
+  await fireEvent.press(screen.getByRole('checkbox',{name:pt.habitLabel('Caminhar',false)}));
+  expect(screen.getByText(pt.globalStreak(1))).toBeOnTheScreen();
+  expect(screen.getByText(pt.habitStreak(1))).toBeOnTheScreen();
+  await act(()=>jest.advanceTimersByTime(1000));
+  expect(screen.getByRole('checkbox',{name:pt.habitLabel('Caminhar',false)})).toBeOnTheScreen();
+  expect(screen.getByText(pt.globalStreak(1))).toBeOnTheScreen();
+  await act(()=>{
+   f.journey.createTask('Pagar conta');
+   const task=f.journey.state().local!.taskDetails.tasks.find(item=>item.title==='Pagar conta')!;
+   f.journey.completeTask(task.taskId,false);
+  });
+  expect(screen.getByText(pt.globalStreak(2))).toBeOnTheScreen();
+  expect(screen.getByText(pt.habitStreak(1))).toBeOnTheScreen();
+  await fireEvent.press(screen.getByRole('tab',{name:pt.settings}));
+  await fireEvent.press(screen.getByRole('switch',{name:pt.streaksSetting,checked:true}));
+  expect(screen.getByRole('switch',{name:pt.streaksSetting,checked:false})).toBeOnTheScreen();
+  expect(f.session.account().operations().at(-1)?.command).toEqual({type:'profile.patch',patch:{streaksEnabled:false}});
+  await fireEvent.press(screen.getByRole('tab',{name:pt.briefing}));
+  expect(screen.queryByText(pt.globalStreak(2))).toBeNull();
+  expect(screen.queryByText(pt.habitStreak(1))).toBeNull();
+  expect(screen.getByText(pt.totalXp(15))).toBeOnTheScreen();
+  await fireEvent.press(screen.getByRole('tab',{name:pt.settings}));
+  await fireEvent.press(screen.getByRole('switch',{name:pt.streaksSetting,checked:false}));
+  await fireEvent.press(screen.getByRole('tab',{name:pt.briefing}));
+  expect(screen.getByText(pt.globalStreak(2))).toBeOnTheScreen();
+ } finally {f.close();}
+});
+
 test('a durable write failure keeps the form and step and never renders a successful habit',async()=>{
  const f=fixture();let fault:SQLite.Database|undefined;try {
   await f.session.login('a@example.test','password');f.journey.confirmTime({timezone:'UTC',dayStartHour:4});await mount(f);

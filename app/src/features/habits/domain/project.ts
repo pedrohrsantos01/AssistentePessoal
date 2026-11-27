@@ -1,6 +1,10 @@
 import type { Entity, Operation } from '../../../core/sync/protocol.ts';
 
 export function project(base: Entity[], pending: Operation[], day: string, includeNotStarted=false) {
+  return projectHabitState(base,pending,day,includeNotStarted).view;
+}
+
+export function projectHabitState(base: Entity[], pending: Operation[], day: string, includeNotStarted=false) {
   const deleted=new Set(base.flatMap(e=>e.kind==='tombstone'?[e.value.entityId]:e.kind==='habit'&&e.value.deletedAt?[e.value.habitId]:[]));
   for(const op of pending) if(op.command.type==='habit.delete') deleted.add(op.command.habitId);
   const habits = new Map(base.filter(e=>e.kind==='habit').map(e=>[e.value.habitId,e.value]));
@@ -28,14 +32,32 @@ export function project(base: Entity[], pending: Operation[], day: string, inclu
     }
   }
   const done = new Map([...days].map(([k,s])=>[k,(!s.localUndo&&s.done)||s.marks.some(m=>[...s.undos].every(id=>m.includes(id)))]));
-  let totalXp=base.filter(e=>e.kind==='xpGrant'&&e.value.active&&!(e.value.module==='habits'&&deletedDays.has(e.value.habitDayId))).reduce((sum,e)=>sum+(e.kind==='xpGrant'?e.value.amount:0),0);
-  for(const [key,state] of days) {
-    const grant=base.find(e=>e.kind==='xpGrant'&&e.value.module==='habits'&&e.value.habitDayId===state.habitDayId);
-    const denied=base.some(e=>e.kind==='xpDecision'&&e.value.habitDayId===state.habitDayId&&e.value.outcome==='limit_reached');
-    const current=grant?.kind==='xpGrant'&&grant.value.active?grant.value.amount:0;
-    totalXp+=(done.get(key)&&!denied?10:0)-current;
+  let totalXp=0;
+  const activeHabitXp=new Map<string,number>(),denied=new Set<string>(),recorded=new Map<string,Set<string>>();
+  for(const entity of base) {
+    if(entity.kind==='xpGrant'&&entity.value.active) {
+      const grant=entity.value;
+      if(grant.module==='habits') {
+        if(deletedDays.has(grant.habitDayId)) continue;
+        activeHabitXp.set(grant.habitDayId,grant.amount);
+      }
+      totalXp+=grant.amount;
+    }
+    if(entity.kind==='xpDecision'&&entity.value.habitDayId&&entity.value.outcome==='limit_reached') denied.add(entity.value.habitDayId);
   }
-  return {habits:[...habits.values()].filter(h=>!deleted.has(h.habitId)&&!h.deletedAt&&(includeNotStarted||h.startDayKey<=day))
+  for(const [key,state] of days) {
+    const fulfilled=done.get(key);
+    totalXp+=(fulfilled&&!denied.has(state.habitDayId)?10:0)-(activeHabitXp.get(state.habitDayId)??0);
+    const habit=habits.get(state.habitId);
+    if(fulfilled&&habit&&state.dayKey>=habit.startDayKey) {
+      let registered=recorded.get(state.habitId);
+      if(!registered) {registered=new Set();recorded.set(state.habitId,registered);}
+      registered.add(state.dayKey);
+    }
+  }
+  const active=[...habits.values()].filter(habit=>!deleted.has(habit.habitId)&&!habit.deletedAt);
+  const view={habits:active.filter(h=>includeNotStarted||h.startDayKey<=day)
     .sort((a,b)=>a.sortOrder-b.sortOrder||a.habitId.localeCompare(b.habitId))
     .map(h=>({habitId:h.habitId,title:h.title,done:done.get(h.habitId+':'+day)??false})),totalXp};
+  return {view,history:active.map(({habitId,startDayKey})=>({habitId,startDayKey,days:recorded.get(habitId)??new Set<string>()}))};
 }

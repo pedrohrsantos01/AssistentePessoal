@@ -14,7 +14,8 @@ export type ProjectedSeries=TaskSeries&{local:boolean};
  * `tasks` are the visible tasks; `withdrawn` the successors withdrawn by an undo and their subtasks (Q195), kept for
  * the redo; `undoBlocked` the done (or canceled) occurrences whose reopening is refused because the successor was used (REQ-TAR-005b).
  */
-export type TaskProjection={tasks:ProjectedTask[];withdrawn:ProjectedTask[];undoBlocked:ReadonlySet<string>;series:ProjectedSeries[];xpDelta:number;xpDeltaByDay:ReadonlyMap<string,number>};
+export type TaskProjection={tasks:ProjectedTask[];withdrawn:ProjectedTask[];undoBlocked:ReadonlySet<string>;series:ProjectedSeries[];
+  xpDelta:number;xpDeltaByDay:ReadonlyMap<string,number>;recordedDays:ReadonlySet<string>};
 
 /** Q102 (issue 08): a user change to a subtask is a change to its parent, which stops being an untouched successor. */
 function touchParent(tasks:Map<string,ProjectedTask>,task:ProjectedTask) {
@@ -38,14 +39,15 @@ function successorMoved(series:Map<string,ProjectedSeries>,task:ProjectedTask):b
 
 type Canonical={grant:TaskXpGrant|null;active:number;day:string|null};
 
-type XpIndex={decisions:Map<string,Extract<Entity,{kind:'xpDecision'}>['value']>;grants:Map<string,Extract<Entity,{kind:'xpGrant'}>['value']>;granted:Map<string,string>};
+type XpIndex={decisions:Map<string,Extract<Entity,{kind:'xpDecision'}>['value']>;grants:Map<string,Extract<Entity,{kind:'xpGrant'}>['value']>;
+  granted:Map<string,Extract<Entity,{kind:'xpTransition'}>['value']>};
 
 function indexXp(base:Entity[]):XpIndex {
   const index:XpIndex={decisions:new Map(),grants:new Map(),granted:new Map()};
   for(const e of base) {
     if(e.kind==='xpDecision'&&e.value.sourceType==='task_completion'&&e.value.sourceId) index.decisions.set(e.value.sourceId,e.value);
     if(e.kind==='xpGrant'&&e.value.module==='tasks') index.grants.set(e.value.grantId,e.value);
-    if(e.kind==='xpTransition'&&e.value.kind==='grant') index.granted.set(e.value.grantId,e.value.acceptedAt);
+    if(e.kind==='xpTransition'&&e.value.kind==='grant') index.granted.set(e.value.grantId,e.value);
   }
   return index;
 }
@@ -62,7 +64,7 @@ function canonicalXp(index:XpIndex,task:Task|undefined,taskId:string):Canonical 
   const granted=index.granted.get(grant.grantId);
   const anchor=grant.module==='tasks'&&grant.anchorAt?Date.parse(grant.anchorAt)
     :task?.status==='done'&&task.completedAt&&grant.active?Date.parse(task.completedAt)
-    :grant.active||!granted?Number.NEGATIVE_INFINITY:Date.parse(granted);
+    :grant.active||!granted?Number.NEGATIVE_INFINITY:Date.parse(granted.acceptedAt);
   return {grant:{decision:'granted',amount:grant.amount,dayKey:grant.dayKey,budgetCost:grant.budgetCost,anchor,active:grant.active},active:grant.active?grant.amount:0,day:grant.dayKey};
 }
 
@@ -94,7 +96,7 @@ function applyEdit(op:Operation,command:PatchOrDelete,tasks:Map<string,Projected
   if(patch.tagIds!==undefined) next.tagIds=patch.tagIds;
   if(patch.dueDate!==undefined) next={...next,dueDate:patch.dueDate,dueAt:patch.dueAt} as ProjectedTask;
   if(patch.status!==undefined&&task.status!=='skipped') {
-    if(task.status==='done') {reopen();next.completedAt=null;}
+    if(task.status==='done') {reopen();next.completedAt=null;next.completionDayKey=null;}
     next.status=patch.status;
   }
   tasks.set(task.taskId,next);
@@ -236,7 +238,7 @@ export function projectTasks(base:Entity[],pending:Operation[],timezone='UTC'):T
     const xpState=state(command.taskId);
     if(command.type==='task.complete') {
       if(task.status!=='done') {
-        tasks.set(task.taskId,{...task,status:'done',completedAt:command.completedAt,generatedUntouched:false});
+        tasks.set(task.taskId,{...task,status:'done',completedAt:command.completedAt,completionDayKey:command.dayKey,generatedUntouched:false});
         touchParent(tasks,task);
         // Q241 (20/11/2026) / Q266 (21/11/2026): a canceled or skipped occurrence already generated its successor
         // (Q237, Q177); completing it (another device, offline) marks it done with normal XP and adds none.
@@ -251,7 +253,7 @@ export function projectTasks(base:Entity[],pending:Operation[],timezone='UTC'):T
       const outcome=undoOutcome(tasks.values(),task,task.seriesId===null?[]:used.get(task.seriesId)??[],successorMoved(series,task));
       if(outcome.kind==='blocked') continue;
       if(outcome.kind==='withdraw') setWithdrawn(tasks,outcome.successorId,op.occurredAt);
-      tasks.set(task.taskId,{...task,status:'todo',completedAt:null,generatedUntouched:false});
+      tasks.set(task.taskId,{...task,status:'todo',completedAt:null,completionDayKey:null,generatedUntouched:false});
       touchParent(tasks,task);
       xpState.current=revertTaskXp(xpState.current,Date.parse(op.occurredAt)).grant;
     }
@@ -274,5 +276,14 @@ export function projectTasks(base:Entity[],pending:Operation[],timezone='UTC'):T
     series.set(seriesId,{...item,templateTagIds:item.templateTagIds.filter(tag=>!deletedTags.has(tag))});
   const all=[...tasks.values()],visible=all.filter(task=>!task.withdrawnAt),undoBlocked=new Set<string>();
   for(const task of visible) if((task.status==='done'||task.status==='canceled')&&task.seriesId!==null&&undoOutcome(visible,task,used.get(task.seriesId)??[],successorMoved(series,task)).kind==='blocked') undoBlocked.add(task.taskId);
-  return {tasks:visible,withdrawn:all.filter(task=>task.withdrawnAt),undoBlocked,series:[...series.values()],xpDelta,xpDeltaByDay};
+  const recordedDays=new Set<string>();
+  for(const task of visible) if(task.status==='done'&&task.completedAt) {
+    if(task.completionDayKey) {recordedDays.add(task.completionDayKey);continue;}
+    // Legacy snapshots may predate the explicit day. The XP anchor must represent this very completion.
+    const grantId=index.decisions.get(task.taskId)?.grantId;
+    const grant=grantId?index.grants.get(grantId):undefined;
+    if(grant?.module==='tasks'&&grant.sourceId===task.taskId&&grant.anchorAt&&Date.parse(grant.anchorAt)===Date.parse(task.completedAt)
+      &&index.granted.get(grant.grantId)?.revision===task.revision) recordedDays.add(grant.dayKey);
+  }
+  return {tasks:visible,withdrawn:all.filter(task=>task.withdrawnAt),undoBlocked,series:[...series.values()],xpDelta,xpDeltaByDay,recordedDays};
 }

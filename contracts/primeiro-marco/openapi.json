@@ -1415,6 +1415,31 @@
         ],
         "additionalProperties": false
       },
+      "PatchProfileCommand": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "const": "profile.patch"
+          },
+          "patch": {
+            "type": "object",
+            "properties": {
+              "streaksEnabled": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "streaksEnabled"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "type",
+          "patch"
+        ],
+        "additionalProperties": false
+      },
       "CreateHabitCommand": {
         "type": "object",
         "properties": {
@@ -2134,6 +2159,9 @@
             "$ref": "#/components/schemas/OnboardingCommand"
           },
           {
+            "$ref": "#/components/schemas/PatchProfileCommand"
+          },
+          {
             "$ref": "#/components/schemas/CreateHabitCommand"
           },
           {
@@ -2272,6 +2300,9 @@
           },
           "revision": {
             "$ref": "#/components/schemas/Revision"
+          },
+          "streaksEnabled": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -2809,6 +2840,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/Instant"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "completionDayKey": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Day"
               },
               {
                 "type": "null"

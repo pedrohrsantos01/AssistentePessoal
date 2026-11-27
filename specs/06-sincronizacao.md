@@ -186,6 +186,8 @@ Os nomes `habit.proposeRule`, `habit.addContribution`/`habit.revertContribution`
 
 `profile` passa a carregar os campos de preferência de spec/00 §13.6. `sync_deleted_ids` passa a aceitar `entity_kind` `task` e `tag`, além de `habit` (Q107); a ampliação do `CHECK` da V1 exige migration nova.
 
+O recorte de ofensivas sincroniza `profile.patch` com `patch.streaksEnabled` e entrega `streaksEnabled` no perfil nativo. A ausência no perfil legado equivale a `true`. O tipo `task` ganha `completionDayKey` opcional e anulável. O valor representa o `dayKey` aceito da conclusão atual, com recuperação do histórico comprovado conforme spec/00 §13.1. O adaptador HTTP PWA mantém o formato anterior do perfil e da tarefa. A implantação do contrato nativo segue Q262.
+
 **Nunca entram no pull, no feed ou em snapshot:** `assistant_actions` e `ai_usage_quota` (Q155, Q156); `ai_provider_credentials`, inclusive a chave BYOK, que só volta como últimos 4 dígitos por endpoint próprio (Q160); `calendar_accounts` com refresh token, `sync_token` e hash do canal (Q142, Q143); dessa tabela só a projeção sem segredos do kind `calendarAccount` entra no pull (Q181). Chave BYOK e tokens OAuth também nunca trafegam em envelopes de push: usam endpoints online próprios.
 
 ### 8.2.1 Nomes finais aplicados — fatia 6, issue 01 (15/11/2026)

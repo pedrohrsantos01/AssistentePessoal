@@ -182,6 +182,12 @@ export class Journey {
   try {getDayKey(new Date(this.clock.now()),context.timezone,context.dayStartHour);} catch {this.error=pt.invalidTimezone;this.refresh();return false;}
   return this.local(store=>store.saveTimeContext(context,this.nextId(),new Date(this.clock.now()).toISOString()));
  }
+ setStreaksEnabled(streaksEnabled:boolean) {
+  return this.local(store=>{
+   if((store.profile().streaksEnabled??true)===streaksEnabled) return;
+   store.enqueue({type:'profile.patch',patch:{streaksEnabled}},this.nextId(),new Date(this.clock.now()).toISOString());
+  });
+ }
  create(title:string,iconKey:string,colorToken:string,onboarding:boolean) {
   title=title.normalize('NFC').trim();
   if(!title||Array.from(title).length>120||Array.from(title).some(character=>/^[\uD800-\uDFFF]$/.test(character))) {this.error=pt.invalidHabit;this.refresh();return false;}

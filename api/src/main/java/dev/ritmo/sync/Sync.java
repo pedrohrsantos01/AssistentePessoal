@@ -138,6 +138,7 @@ public class Sync {
                 String type=operation.at("/command/type").asString();
                 boolean reconciled=false;
                 if(type.equals("profile.setOnboarding")) identity.onboard(user,operation.path("command"),revision);
+                else if(type.equals("profile.patch")) identity.patchPreferences(user,operation.path("command"),revision);
                 // Q194: a series command that met work of another device (position already generated) is reconciled.
                 else if(Tasks.handles(type)) reconciled=tasks.execute(user,operation,revision,identity.projections(user).getFirst().value().path("timeContext"));
                 else habits.execute(user,operation,revision,identity.projections(user).getFirst().value().path("timeContext"));

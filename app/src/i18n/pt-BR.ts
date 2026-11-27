@@ -11,6 +11,12 @@ const fieldLabels:Record<string,string>={
  colorToken:'Cor','/command/colorToken':'Cor','patch.colorToken':'Cor','/command/patch/colorToken':'Cor',
 };
 export const pt={
+ gamification:'Gamificação',
+ streaksSetting:'Séries e ofensivas',
+ streaksHelp:'Mostra seus dias seguidos com registro no Briefing.',
+ globalStreak:(days:number)=>days===1?'1 dia com registro':`${days} dias com registro`,
+ habitStreak:(days:number)=>days===1?'1 dia seguido':`${days} dias seguidos`,
+ habitStreakHint:(days:number,done:boolean):string=>`${pt.habitStreak(days)}. ${pt.toggleHint(done)}`,
  xpLevel:(level:number)=>`Nível ${level}`,
  levelProgress:(next:number)=>`Progresso para o nível ${next}`,
  levelXpRemaining:(remaining:number)=>`Faltam ${remaining.toLocaleString('pt-BR')} XP`,
@@ -26,7 +32,7 @@ export const pt={
  adults:'O Ritmo é para maiores de 18 anos. Consulte o aviso de privacidade antes de criar sua conta.',privacy:'Política de privacidade',
  privacyTitle:'Privacidade nesta versão para testes',privacyBody:'Esta versão usa e-mail e senha para a conta e salva hábitos, perfil e registros no aparelho e no servidor configurado. Credenciais ficam no cofre do dispositivo. Não há coleta de analytics, IA ou gravação de áudio neste recorte. A política final, com responsável, contato e fornecedores, será concluída antes do uso público.',
  syncDetails:'Ver sincronização',syncPillLabel:(status:string)=>`Sincronização: ${status}. Ver sincronização`,syncTitle:'Sincronização',reviewChanges:'Revisar alterações',syncHistory:'Ver histórico de intenções',syncGroups:{confirmed:'Confirmadas pelo servidor',local:'Salvas no aparelho',sending:'Enviando',refused:'Recusadas pelo servidor',uncertain:'Identidade incerta',blocked:'Bloqueadas no aparelho'},syncEmpty:'Nenhuma alteração registrada neste aparelho.',
- operationNames:{'profile.setOnboarding':'Configurar perfil','habit.create':'Criar hábito','habit.patchMetadata':'Editar hábito','habit.mark':'Marcar hábito','habit.unmark':'Desmarcar hábito','habit.delete':'Excluir hábito','task.create':'Criar tarefa','task.patch':'Editar tarefa','task.complete':'Concluir tarefa','task.uncomplete':'Reabrir tarefa','task.delete':'Excluir tarefa','tag.create':'Criar etiqueta','tag.patch':'Editar etiqueta','tag.delete':'Excluir etiqueta','task.skipOccurrence':'Pular ocorrência','series.split':'Alterar repetição','series.end':'Excluir série'},
+ operationNames:{'profile.patch':'Atualizar preferências','profile.setOnboarding':'Configurar perfil','habit.create':'Criar hábito','habit.patchMetadata':'Editar hábito','habit.mark':'Marcar hábito','habit.unmark':'Desmarcar hábito','habit.delete':'Excluir hábito','task.create':'Criar tarefa','task.patch':'Editar tarefa','task.complete':'Concluir tarefa','task.uncomplete':'Reabrir tarefa','task.delete':'Excluir tarefa','tag.create':'Criar etiqueta','tag.patch':'Editar etiqueta','tag.delete':'Excluir etiqueta','task.skipOccurrence':'Pular ocorrência','series.split':'Alterar repetição','series.end':'Excluir série'},
  operationStates:{pending:'○ Salvo no aparelho',in_flight:'↻ Enviando',retry_wait:'◷ Aguardando nova tentativa',deferred:'◷ Aguardando dependência',acknowledged:'✓ Confirmado pelo servidor',rejected:'! Recusado pelo servidor',blocked_local:'! Bloqueado no aparelho'},
  uncertainTitle:'Identidade ainda sem confirmação',uncertainBody:'Não foi possível provar qual intenção foi processada. Esta alteração e suas dependentes estão preservadas e bloqueadas para intervenção técnica. Você pode continuar com alterações independentes.',
  dependentUncertain:'Esta intenção depende de uma identidade ainda sem confirmação.',rejectedTitle:'Alteração recusada',localBlockedTitle:'Alteração bloqueada no aparelho',

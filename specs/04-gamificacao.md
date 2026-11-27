@@ -89,6 +89,8 @@ Curva (Q118, 15/11/2026): o nível 1 começa em **0 XP**. Para n ≥ 2, `xpParaN
 
 **REQ-GAM-010 — Ofensiva global.** Sequência de dias lógicos com **pelo menos um** registro explícito (hábito ou tarefa), preservada nas ausências cobertas por REQ-GAM-011. É esta que aparece na home. O avanço automático de um hábito negativo sem recaída não é registro explícito nem incrementa a global (R5-Q21).
 
+No recorte de ofensivas atuais, o Briefing deriva as contagens dos cumprimentos válidos de hábitos binários diários e das conclusões de tarefas, incluindo conclusões sem XP. Um dia em andamento mantém a sequência anterior até a próxima virada lógica. A contagem por hábito usa a janela de Q135. O dia da conclusão da tarefa vem do `dayKey` aceito. Para tarefas anteriores ao recorte, Pedro escolheu em 26/11/2026 contar os dias comprovados. A projeção reaproveita o dia do XP apenas quando instante e revisão da conclusão correspondem à concessão original. [Modelo e migration](00-modelo-de-dados.md#131-tarefas).
+
 **REQ-GAM-011 — Proteção de ofensivas (congelamento).** Aceito em R5-Q22: **dois dias lógicos protegidos por conta a cada mês civil**, automaticamente, sem acumular saldo para o mês seguinte. A cota não é por hábito. O mês de referência corresponde à data do dia lógico protegido; sincronizar depois não transfere seu consumo para outro mês.
 
 - Uma unidade cobre conjuntamente as ofensivas avaliadas por dia que precisariam de proteção naquele dia, incluindo a global quando necessário. Três hábitos devidos sem cumprimento no mesmo dia não gastam três unidades

@@ -164,6 +164,7 @@ class RetentionLifecycleTests {
             String user,token,device=Json.id(),habit=Json.id();tools.jackson.databind.node.ObjectNode body;
             // Predecessor-schema fixture: only register/push are used; the new reader requires V5.
             try(var predecessor=start(db,Map.of("spring.flyway.target","4","ritmo.sync-retention.enabled","false","ritmo.web.maintenance-enabled","false"))) {
+                PredecessorProfileShape.install(db);
                 var session=post(predecessor,"auth/register",null,Json.object().put("email",Json.id()+"@example.test").put("displayName","Pessoa").put("password","fixture-password").put("deviceId",device));
                 user=session.path("accountId").asString();token=session.path("accessToken").asString();
                 var occurredAt=Instant.now();
@@ -176,6 +177,7 @@ class RetentionLifecycleTests {
                 body=Json.object();body.set("operations",Json.array().add(operation));
                 assertThat(post(predecessor,"sync/push",token,body).at("/results/0/receipt/acceptedRevision").asString()).isEqualTo("1");
             }
+            PredecessorProfileShape.remove(db);
             try(var upgraded=start(db,Map.of("ritmo.sync-retention.enabled","false"))) {
                 var state=metadata(db,user);
                 assertThat(state.path("floor").asString()).isEqualTo("0");assertThat(state.path("envelopes").asInt()).isEqualTo(1);
@@ -186,8 +188,8 @@ class RetentionLifecycleTests {
                 assertThat(metadata(db,user).path("envelopes").asInt()).isEqualTo(1);
                 var cut=post(upgraded,"sync/snapshots",token,Json.object());assertThat(cut.path("highWaterRevision").asString()).isEqualTo("1");
                 try(var owner=DriverManager.getConnection(db.getJdbcUrl(),db.getUsername(),db.getPassword());
-                    var statement=owner.createStatement();var rows=statement.executeQuery("select version from flyway_schema_history where success order by installed_rank desc limit 1")) {
-                    rows.next();assertThat(rows.getString(1)).isEqualTo("9");
+                    var statement=owner.createStatement();var rows=statement.executeQuery("select version from flyway_schema_history where success and version='12'")) {
+                    assertThat(rows.next()).isTrue();
                 }
             }
         }
