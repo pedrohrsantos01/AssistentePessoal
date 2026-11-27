@@ -133,6 +133,43 @@ test('Briefing keeps yesterday’s streak open, counts a task and hides streaks 
  } finally {f.close();}
 });
 
+test('the protection notice follows the authoritative pull and a protected day preserves the count without raising XP',async()=>{
+ const f=fixture();
+ const id=(tail:number)=>'01996300-0000-7000-8000-'+String(tail).padStart(12,'0');
+ const serverTime='2026-10-09T13:00:00.000Z',day='2026-10-08';
+ try {
+  await f.session.login('a@example.test','password');
+  const account=f.session.account();
+  account.applyPull({changes:[{revision:'1',operationResults:[],entities:[
+   {kind:'profile',value:{...account.profile(),timeContext:{timezone:'UTC',dayStartHour:4},onboardedAt:serverTime,revision:'1'}},
+   {kind:'habit',value:{habitId:id(300),title:'Caminhar',habitType:'binary',scheduleKind:'daily',startDayKey:'2026-10-07',
+    creationTimeContext:{timezone:'UTC',dayStartHour:4},iconKey:null,colorToken:null,sortOrder:0,createdAt:serverTime,updatedAt:serverTime,deletedAt:null,revision:'1'}},
+   {kind:'habitDay',value:{habitDayId:id(301),habitId:id(300),dayKey:'2026-10-07',done:true,knownUndoIds:[],revision:'1'}},
+  ]}],nextCursor:'initial',hasMore:false,highWaterRevision:'1',serverTime});
+  await mount(f);
+  expect(screen.getByText(pt.streakProtectionPending('08/10'))).toBeOnTheScreen();
+  expect(screen.getByText(pt.globalStreak(1))).toBeOnTheScreen();
+  expect(screen.getByText(pt.totalXp(10))).toBeOnTheScreen();
+
+  await act(()=>account.applyPull({changes:[],nextCursor:'classified',hasMore:false,highWaterRevision:'1',serverTime,streakProtectionsThrough:day}));
+  expect(screen.queryByText(pt.streakProtectionPending('08/10'))).toBeNull();
+  expect(screen.getByText(pt.globalStreak(0))).toBeOnTheScreen();
+
+  await act(()=>account.applyPull({changes:[{revision:'2',operationResults:[],entities:[
+   {kind:'streakProtection',value:{protectionId:id(302),dayKey:day,releasedAt:null,revision:'2'}},
+  ]}],nextCursor:'confirmed',hasMore:false,highWaterRevision:'2',serverTime,streakProtectionsThrough:day}));
+  expect(screen.getByText(pt.streakProtectionUsed('08/10'))).toBeOnTheScreen();
+  expect(screen.getByText(pt.globalStreak(1))).toBeOnTheScreen();
+  expect(screen.getByText(pt.totalXp(10))).toBeOnTheScreen();
+  await fireEvent.press(screen.getByRole('tab',{name:pt.settings}));
+  expect(screen.getByText(pt.streakProtectionsRemaining(1))).toBeOnTheScreen();
+  await fireEvent.press(screen.getByRole('switch',{name:pt.streaksSetting,checked:true}));
+  expect(screen.queryByText(pt.streakProtectionsRemaining(1))).toBeNull();
+  await fireEvent.press(screen.getByRole('tab',{name:pt.briefing}));
+  expect(screen.queryByText(pt.streakProtectionUsed('08/10'))).toBeNull();
+ } finally {f.close();}
+});
+
 test('a durable write failure keeps the form and step and never renders a successful habit',async()=>{
  const f=fixture();let fault:SQLite.Database|undefined;try {
   await f.session.login('a@example.test','password');f.journey.confirmTime({timezone:'UTC',dayStartHour:4});await mount(f);

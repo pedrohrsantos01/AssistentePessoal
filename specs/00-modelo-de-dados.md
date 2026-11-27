@@ -519,6 +519,8 @@ Marca "Manter fuso" (Q179 (15/11/2026)): fica por instalação, no armazenamento
 
 Marcos de ofensiva (Q119, Q120): 7/30/100/365 dias por hábito; para `times_per_week`, 4/13/52 semanas com 50/200/500 XP. Pagos uma vez por hábito na vida: `source_type = streak_milestone`, identidade lógica `(user_id,habit_id,marco)`; o mapeamento físico para `source_id` é fixado na migration do incremento, sem permitir segunda concessão após arquivar/reativar. Marcos da ofensiva global são conquistas.
 
+**Físico aplicado — Flyway V13 e Drizzle 0004 (proteções).** `streak_protections` aplica as chaves e a RLS de Q123. O servidor preserva o ID da reserva ao liberar ou reativar o dia e publica cada alteração sob a revisão do envelope. A migration local aceita `streakProtection` em `canonical_entities` e guarda `sync_state.streak_protections_through`, o último dia avaliado no pull completo. O saldo é derivado dos dias ativos do mês.
+
 Catálogo inicial (Q122), `code` estável no seed: primeira semana (50); ofensiva global 7/30/100 (50/200/500); 100 hábitos registrados (100); 100 tarefas (100); 500 tarefas (300); dia perfeito (30); 30 dias lógicos com registro explícito (200). Conquista de voz entra na fatia 10. Nível (Q118): nível 1 = 0 XP; `100·n^1,5` arredondado à dezena mais próxima é o XP acumulado para chegar ao nível n; continua derivado em `user_progress`, nunca sincronizado.
 
 Preferências do perfil (Q125): `users.streaks_enabled` (default `true`) e `users.streak_reminder_time` (default nulo = desligado), sincronizadas por patch de perfil.

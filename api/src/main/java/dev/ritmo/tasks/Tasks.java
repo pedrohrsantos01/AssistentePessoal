@@ -385,6 +385,13 @@ public class Tasks {
     }
     private static String nullable(JsonNode node,String field) {return node.path(field).isNull()||node.path(field).isMissingNode()?null:node.path(field).asString();}
 
+    public List<LocalDate> streakDays(String user) {
+        return db.rows("""
+            select distinct to_jsonb(completion_day_key) from tasks where user_id=?::uuid and status='done'
+             and deleted_at is null and withdrawn_at is null and completion_day_key is not null
+            """,user).stream().map(value->LocalDate.parse(value.asString())).toList();
+    }
+
     /** Every task projection of the account. */
     public List<Entity> projections(String user) {return projections(user,null);}
     /**

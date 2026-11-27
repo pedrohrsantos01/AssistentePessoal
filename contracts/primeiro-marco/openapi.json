@@ -862,6 +862,15 @@
             }
           },
           {
+            "name": "X-Ritmo-Streak-Protections",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            }
+          },
+          {
             "name": "X-Ritmo-Protocol",
             "in": "header",
             "required": true,
@@ -965,6 +974,15 @@
           }
         },
         "parameters": [
+          {
+            "name": "X-Ritmo-Streak-Protections",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            }
+          },
           {
             "name": "X-Ritmo-Protocol",
             "in": "header",
@@ -1113,6 +1131,15 @@
             "required": true,
             "schema": {
               "$ref": "#/components/schemas/Opaque"
+            }
+          },
+          {
+            "name": "X-Ritmo-Streak-Protections",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "const": "1"
             }
           },
           {
@@ -3153,6 +3180,53 @@
           ]
         }
       },
+      "StreakProtection": {
+        "type": "object",
+        "properties": {
+          "protectionId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "dayKey": {
+            "$ref": "#/components/schemas/Day"
+          },
+          "releasedAt": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Instant"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "revision": {
+            "$ref": "#/components/schemas/Revision"
+          }
+        },
+        "required": [
+          "protectionId",
+          "dayKey",
+          "releasedAt",
+          "revision"
+        ],
+        "additionalProperties": false
+      },
+      "StreakProtectionEntity": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "streakProtection"
+          },
+          "value": {
+            "$ref": "#/components/schemas/StreakProtection"
+          }
+        },
+        "required": [
+          "kind",
+          "value"
+        ],
+        "additionalProperties": false
+      },
       "Entity": {
         "oneOf": [
           {
@@ -3323,6 +3397,22 @@
               },
               "value": {
                 "$ref": "#/components/schemas/Tombstone"
+              }
+            },
+            "required": [
+              "kind",
+              "value"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "streakProtection"
+              },
+              "value": {
+                "$ref": "#/components/schemas/StreakProtection"
               }
             },
             "required": [
@@ -3597,34 +3687,68 @@
         "additionalProperties": false
       },
       "ChangeEnvelope": {
-        "type": "object",
-        "properties": {
-          "revision": {
-            "$ref": "#/components/schemas/Revision"
-          },
-          "operationResults": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/Receipt"
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "revision": {
+                "$ref": "#/components/schemas/Revision"
+              },
+              "operationResults": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Receipt"
+                },
+                "minItems": 1,
+                "maxItems": 50
+              },
+              "entities": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Entity"
+                },
+                "minItems": 0,
+                "maxItems": 32
+              }
             },
-            "minItems": 1,
-            "maxItems": 50
+            "required": [
+              "revision",
+              "operationResults",
+              "entities"
+            ],
+            "additionalProperties": false
           },
-          "entities": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/Entity"
+          {
+            "type": "object",
+            "properties": {
+              "revision": {
+                "$ref": "#/components/schemas/Revision"
+              },
+              "operationResults": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Receipt"
+                },
+                "minItems": 0,
+                "maxItems": 0
+              },
+              "entities": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/StreakProtectionEntity"
+                },
+                "minItems": 1,
+                "maxItems": 32
+              }
             },
-            "minItems": 0,
-            "maxItems": 32
+            "required": [
+              "revision",
+              "operationResults",
+              "entities"
+            ],
+            "additionalProperties": false
           }
-        },
-        "required": [
-          "revision",
-          "operationResults",
-          "entities"
-        ],
-        "additionalProperties": false
+        ]
       },
       "PullResponse": {
         "type": "object",
@@ -3648,6 +3772,9 @@
           },
           "serverTime": {
             "$ref": "#/components/schemas/Instant"
+          },
+          "streakProtectionsThrough": {
+            "$ref": "#/components/schemas/Day"
           }
         },
         "required": [

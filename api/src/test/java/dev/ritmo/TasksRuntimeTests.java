@@ -66,10 +66,15 @@ class TasksRuntimeTests {
     static class TestTime {@Bean @Primary java.time.Clock taskClock() {return CLOCK;}}
     @BeforeEach void resetTime() {CLOCK.now=T0;}
     @LocalServerPort int port;
+    @org.springframework.beans.factory.annotation.Autowired dev.ritmo.shared.Contract contract;
 
     private HttpResponse<String> send(String method,String path,String token,String key,String body) throws Exception {
+        return send(method,path,token,key,body,false);
+    }
+    private HttpResponse<String> send(String method,String path,String token,String key,String body,boolean protections) throws Exception {
         var request=HttpRequest.newBuilder(URI.create("http://127.0.0.1:"+port+"/api/v1/"+path))
             .header("Content-Type","application/json").header("X-Ritmo-Protocol","m1.1").header("X-App-Version","0.1.0");
+        if(protections) request.header("X-Ritmo-Streak-Protections","1");
         if(key!=null) request.header("Idempotency-Key",key);
         if(token!=null) request.header("Authorization","Bearer "+token);
         request.method(method,body==null?HttpRequest.BodyPublishers.noBody():HttpRequest.BodyPublishers.ofString(body));
@@ -252,6 +257,81 @@ class TasksRuntimeTests {
         var manifest=call("POST","sync/snapshots",client.token(),null,"{}",201);
         var page=call("GET","sync/snapshots/"+manifest.path("snapshotId").asString()+"?cursor="+manifest.path("firstPageCursor").asString(),client.token(),null,null,200);
         return page.path("pullCursor").asString();
+    }
+
+    private JsonNode protectionCall(Client client,String method,String path,String body,int status) throws Exception {
+        var response=send(method,path,client.token(),null,body,true);
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(status);
+        return Json.read(response.body());
+    }
+
+    private JsonNode protectionSnapshot(Client client) throws Exception {
+        var manifest=protectionCall(client,"POST","sync/snapshots","{}",201);
+        return protectionCall(client,"GET","sync/snapshots/"+manifest.path("snapshotId").asString()+"?cursor="+manifest.path("firstPageCursor").asString(),null,200);
+    }
+
+    private static List<JsonNode> protectionChanges(JsonNode pull) {
+        var result=new ArrayList<JsonNode>();
+        for(var change:pull.path("changes")) for(var entity:change.path("entities")) if(entity.path("kind").asString().equals("streakProtection")) {
+            assertThat(change.path("operationResults")).isEmpty();
+            result.add(entity.path("value"));
+        }
+        return result;
+    }
+
+    private String habitCommand(String type,String habit,String day,String title) {
+        if(type.equals("habit.mark")) return """
+            {"type":"habit.mark","habitId":"%s","dayKey":"%s","timeContext":%s,"observedUndoIds":[]}
+            """.formatted(habit,day,CONTEXT);
+        return """
+            {"type":"habit.create","habitId":"%s","title":"%s","habitType":"binary","scheduleKind":"daily",
+            "startDayKey":"%s","timeContext":%s,"iconKey":null,"colorToken":null,"sortOrder":0}
+            """.formatted(habit,title,day,CONTEXT);
+    }
+
+    @Test void protectionsSynchronizeOnceAndOnlyACompleteCorrectionReleasesTheSharedDay() throws Exception {
+        var a=account("protection-a");var nextDevice=device(a);var b=account("protection-b");
+        String h1=Json.id(),h2=Json.id(),day="2026-11-16";
+        for(var habit:List.of(h1,h2)) {
+            assertThat(status(push(a,a.op(Json.id(),T0,habitCommand("habit.create",habit,day,habit))))).isEqualTo("accepted");
+            assertThat(status(push(a,a.op(Json.id(),T0,habitCommand("habit.mark",habit,day,""))))).isEqualTo("accepted");
+        }
+        String legacy=firstPullCursor(a),first=protectionSnapshot(a).path("pullCursor").asString();
+        String second=protectionSnapshot(nextDevice).path("pullCursor").asString();
+        protectionCall(a,"GET","sync/pull?cursor="+legacy,null,409);
+        CLOCK.now=T0.plusSeconds(4*86400L);
+
+        var initial=protectionCall(a,"GET","sync/pull?cursor="+first,null,200);
+        contract.validate("PullResponse",initial);
+        var protectedDays=protectionChanges(initial);
+        assertThat(initial.path("streakProtectionsThrough").asString()).isEqualTo("2026-11-19");
+        assertThat(protectedDays).extracting(value->value.path("dayKey").asString()).containsExactly("2026-11-17","2026-11-18");
+        assertThat(protectionChanges(protectionCall(nextDevice,"GET","sync/pull?cursor="+second,null,200))).isEqualTo(protectedDays);
+        assertThat(call("GET","sync/pull?cursor="+legacy,a.token(),null,null,200).path("changes")).isEmpty();
+        assertThat(count("select count(*) from xp_events where user_id='"+a.user()+"'")).isEqualTo(2);
+
+        String firstAbsence="2026-11-17";
+        assertThat(status(push(a,a.op(Json.id(),T0.plusSeconds(86400L),habitCommand("habit.mark",h1,firstAbsence,""))))).isEqualTo("accepted");
+        var partial=protectionCall(a,"GET","sync/pull?cursor="+initial.path("nextCursor").asString(),null,200);
+        assertThat(protectionChanges(partial)).isEmpty();
+        assertThat(status(push(nextDevice,nextDevice.op(Json.id(),T0.plusSeconds(86400L),habitCommand("habit.mark",h2,firstAbsence,""))))).isEqualTo("accepted");
+        var corrected=protectionCall(a,"GET","sync/pull?cursor="+partial.path("nextCursor").asString(),null,200);
+        contract.validate("PullResponse",corrected);
+        var changes=protectionChanges(corrected);
+        assertThat(changes).extracting(value->value.path("dayKey").asString()).containsExactly(firstAbsence,"2026-11-19");
+        assertThat(changes.getFirst().path("protectionId")).isEqualTo(protectedDays.getFirst().path("protectionId"));
+        assertThat(changes.getFirst().path("releasedAt").asString()).endsWith("Z");
+        assertThat(changes.getLast().path("releasedAt").isNull()).isTrue();
+        assertThat(protectionChanges(protectionCall(a,"GET","sync/pull?cursor="+corrected.path("nextCursor").asString(),null,200))).isEmpty();
+        assertThat(count("select count(*) from streak_protections where user_id='"+a.user()+"' and released_at is null")).isEqualTo(2);
+        assertThat(count("select count(*) from xp_events where user_id='"+a.user()+"'")).isEqualTo(4);
+        assertThat(java.util.stream.StreamSupport.stream(protectionSnapshot(b).path("entities").spliterator(),false)
+            .anyMatch(entity->entity.path("kind").asString().equals("streakProtection"))).isFalse();
+        try(var connection=DriverManager.getConnection(POSTGRES.getJdbcUrl(),"ritmo_domain","test-domain");var statement=connection.createStatement()) {
+            connection.setAutoCommit(false);
+            statement.execute("set local app.user_id='"+b.user()+"'");
+            try(var rows=statement.executeQuery("select id from streak_protections where user_id='"+a.user()+"'")) {assertThat(rows.next()).isFalse();}
+        }
     }
 
     @Test void replaysAndTwoClientsCompletingTheSameTaskGrantOnce() throws Exception {

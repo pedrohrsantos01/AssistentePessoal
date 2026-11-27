@@ -97,7 +97,11 @@ export class Journey {
    // Task groups turn at civil midnight, independently of the logical day of habits (REQ-BRF-005a, R4-Q18).
    const civilBoundary=nextGroupBoundaryAt(state.instant,timezone);
    const retryBoundary=state.sync.nextAttemptAt!==null&&state.sync.nextAttemptAt>state.instant?state.sync.nextAttemptAt:Infinity;
-   this.cancelClock=this.clock.schedule(Math.min(dayBoundary,civilBoundary,retryBoundary)-state.instant,this.refresh);
+   this.cancelClock=this.clock.schedule(Math.min(dayBoundary,civilBoundary,retryBoundary)-state.instant,()=>{
+    const previous=this.snapshot.day;
+    this.refresh();
+    if(previous&&this.snapshot.day!==previous&&this.snapshot.gate==='account') this.runtime.sync.requestSync();
+   });
   }
   if(this.snapshot&&state.key!==this.snapshot.key) {this.error=null;state.error=null;this.passwordRecovery.close();this.dropDeletion();state.taskDeletion=null;}
   this.updateLevelCelebration(state);

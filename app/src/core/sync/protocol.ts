@@ -71,6 +71,7 @@ export type XpDecision=(HabitSource|TaskSource) & {outcome:'granted'|'limit_reac
 export type Entity =
   | {kind:'habit';value:Habit}
   | {kind:'habitDay';value:{habitDayId:string;habitId:string;dayKey:string;done:boolean;knownUndoIds:string[];revision:string}}
+  | {kind:'streakProtection';value:{protectionId:string;dayKey:string;releasedAt:string|null;revision:string}}
   | {kind:'xpGrant';value:XpGrant}
   | {kind:'xpDecision';value:XpDecision}
   | {kind:'task';value:Task}
@@ -87,13 +88,14 @@ export type Receipt = {operationId:string;operationHash?:string;status:'accepted
 export type PushResult = {receipt:Receipt;replayed:boolean;projections?:Entity[]}
   | {operationId:string;status:'deferred';missingDependencyIds:string[]};
 export type Change = {revision:string;operationResults:Receipt[];entities:Entity[]};
-export type Pull = {changes:Change[];nextCursor:string;hasMore:boolean;highWaterRevision:string;serverTime:string};
+export type Pull = {changes:Change[];nextCursor:string;hasMore:boolean;highWaterRevision:string;serverTime:string;streakProtectionsThrough?:string};
 export function entityKey(entity:Entity):string {
   const {kind,value} = entity;
   switch(kind) {
     case 'profile': return value.accountId;
     case 'habit': return value.habitId;
     case 'habitDay': return value.habitDayId;
+    case 'streakProtection': return value.protectionId;
     // Habit decisions keep their M1 key; task decisions are keyed by their source.
     case 'xpDecision': return value.habitDayId??value.sourceId;
     case 'xpGrant': return value.grantId;

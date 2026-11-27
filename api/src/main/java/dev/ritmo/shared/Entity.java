@@ -6,6 +6,7 @@ public record Entity(String kind, JsonNode value) {
             case "profile" -> value.path("accountId").asString();
             case "habit" -> value.path("habitId").asString();
             case "habitDay" -> value.path("habitDayId").asString();
+            case "streakProtection" -> value.path("protectionId").asString();
             // Habit decisions keep their M1 key; task decisions are keyed by their source (spec/06 §8).
             case "xpDecision" -> value.has("habitDayId")?value.path("habitDayId").asString():value.path("sourceId").asString();
             case "xpGrant" -> value.path("grantId").asString();

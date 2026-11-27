@@ -519,6 +519,100 @@
     }
   },
   {
+    "name": "pull-server-protection",
+    "schema": "PullResponse",
+    "valid": true,
+    "value": {
+      "changes": [
+        {
+          "revision": "3",
+          "operationResults": [],
+          "entities": [
+            {
+              "kind": "streakProtection",
+              "value": {
+                "protectionId": "01996300-0000-7000-8000-000000000060",
+                "dayKey": "2026-09-24",
+                "releasedAt": null,
+                "revision": "3"
+              }
+            }
+          ]
+        }
+      ],
+      "nextCursor": "fixture_cursor_after_3",
+      "hasMore": false,
+      "highWaterRevision": "3",
+      "serverTime": "2026-09-25T13:00:00Z",
+      "streakProtectionsThrough": "2026-09-24"
+    }
+  },
+  {
+    "name": "reject-client-entities-without-receipt",
+    "schema": "ChangeEnvelope",
+    "valid": false,
+    "value": {
+      "revision": "3",
+      "operationResults": [],
+      "entities": [
+        {
+          "kind": "habitDay",
+          "value": {
+            "habitDayId": "01996300-0000-7000-8000-000000000004",
+            "habitId": "01996300-0000-7000-8000-000000000003",
+            "dayKey": "2026-09-25",
+            "done": true,
+            "knownUndoIds": [],
+            "revision": "3"
+          }
+        },
+        {
+          "kind": "xpGrant",
+          "value": {
+            "grantId": "01996300-0000-7000-8000-000000000005",
+            "habitDayId": "01996300-0000-7000-8000-000000000004",
+            "amount": 10,
+            "dayKey": "2026-09-25",
+            "module": "habits",
+            "budgetCost": 10,
+            "active": true,
+            "revision": "3"
+          }
+        },
+        {
+          "kind": "xpDecision",
+          "value": {
+            "habitDayId": "01996300-0000-7000-8000-000000000004",
+            "outcome": "granted",
+            "grantId": "01996300-0000-7000-8000-000000000005",
+            "revision": "3"
+          }
+        },
+        {
+          "kind": "xpBudget",
+          "value": {
+            "dayKey": "2026-09-25",
+            "module": "habits",
+            "consumed": 10,
+            "dueHabitCount": 1,
+            "limit": 150,
+            "revision": "3"
+          }
+        },
+        {
+          "kind": "xpTransition",
+          "value": {
+            "operationId": "01996300-0000-7000-8000-000000000010",
+            "grantId": "01996300-0000-7000-8000-000000000005",
+            "kind": "grant",
+            "acceptedAt": "2026-09-25T13:00:00Z",
+            "revision": "3"
+          }
+        }
+      ]
+    }
+  },
+  {
     "name": "snapshot-request",
     "schema": "EmptyRequest",
     "valid": true,

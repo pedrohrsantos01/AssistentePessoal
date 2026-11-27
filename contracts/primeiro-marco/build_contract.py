@@ -106,7 +106,9 @@ S['Tag'] = obj({'tagId':ref('Id'),'name':ref('TagName'),'colorToken':nullable(te
 S['Tombstone'] = obj({'entityKind':enum('habit','task','tag'),'entityId':ref('Id'),'deletedAt':ref('Instant'),'revision':ref('Revision'),
     'seriesId':ref('Id'),'seriesPosition':integer(1)},('seriesId','seriesPosition'))
 S['Tombstone']['dependentRequired']={'seriesId':['seriesPosition'],'seriesPosition':['seriesId']}
-KINDS = {'profile':'AccountProfile','habit':'Habit','habitDay':'HabitDay','xpGrant':'XpGrant','xpDecision':'XpDecision','xpTransition':'XpTransition','xpBudget':'XpBudget','task':'Task','taskSeries':'TaskSeries','tag':'Tag','tombstone':'Tombstone'}
+S['StreakProtection'] = obj({'protectionId':ref('Id'),'dayKey':ref('Day'),'releasedAt':nullable(ref('Instant')),'revision':ref('Revision')})
+S['StreakProtectionEntity'] = obj({'kind':{'const':'streakProtection'},'value':ref('StreakProtection')})
+KINDS = {'profile':'AccountProfile','habit':'Habit','habitDay':'HabitDay','xpGrant':'XpGrant','xpDecision':'XpDecision','xpTransition':'XpTransition','xpBudget':'XpBudget','task':'Task','taskSeries':'TaskSeries','tag':'Tag','tombstone':'Tombstone','streakProtection':'StreakProtection'}
 S['Entity'] = {'oneOf':[obj({'kind':{'const':kind},'value':ref(schema)}) for kind,schema in KINDS.items()]}
 S['FieldError'] = obj({'path':text(200),'code':enum('required','invalid','too_long','out_of_range','not_unique')})
 BUSINESS = ('validation_failed','title_unavailable','resource_inaccessible','day_invalid','id_content_conflict','dependency_rejected','dependency_cycle','context_limit_reached','successor_in_use')
@@ -120,8 +122,11 @@ S['RejectedResult'] = obj({'receipt':ref('RejectedReceipt'),'replayed':{'type':'
 S['DeferredResult'] = obj({'operationId':ref('Id'),'status':{'const':'deferred'},'missingDependencyIds':arr(ref('Id'),4096,1,True)})
 S['PushRequest'] = obj({'operations':arr(ref('Operation'),50,1)})
 S['PushResponse'] = obj({'results':arr({'oneOf':[ref('AcceptedResult'),ref('RejectedResult'),ref('DeferredResult')]},50,1),'serverTime':ref('Instant')})
-S['ChangeEnvelope'] = obj({'revision':ref('Revision'),'operationResults':arr(ref('Receipt'),50,1),'entities':arr(ref('Entity'),32)})
-S['PullResponse'] = obj({'changes':arr(ref('ChangeEnvelope'),500),'nextCursor':ref('Opaque'),'hasMore':{'type':'boolean'},'highWaterRevision':ref('Revision'),'serverTime':ref('Instant')})
+S['ChangeEnvelope'] = {'oneOf':[
+    obj({'revision':ref('Revision'),'operationResults':arr(ref('Receipt'),50,1),'entities':arr(ref('Entity'),32)}),
+    obj({'revision':ref('Revision'),'operationResults':arr(ref('Receipt'),0),'entities':arr(ref('StreakProtectionEntity'),32,1)}),
+]}
+S['PullResponse'] = obj({'changes':arr(ref('ChangeEnvelope'),500),'nextCursor':ref('Opaque'),'hasMore':{'type':'boolean'},'highWaterRevision':ref('Revision'),'serverTime':ref('Instant'),'streakProtectionsThrough':ref('Day')},('streakProtectionsThrough',))
 S['SnapshotManifest'] = obj({'snapshotId':ref('Id'),'highWaterRevision':ref('Revision'),'expiresAt':ref('Instant'),'entityCount':integer(),'firstPageCursor':ref('Opaque')})
 S['SnapshotPage'] = obj({'snapshotId':ref('Id'),'highWaterRevision':ref('Revision'),'entities':arr(ref('Entity'),500),'nextPageCursor':nullable(ref('Opaque')),'complete':{'type':'boolean'},'pullCursor':nullable(ref('Opaque'))})
 S['ReceiptsRequest'] = obj({'snapshotId':ref('Id'),'operationIds':arr(ref('Id'),50,1,True)})
@@ -160,6 +165,8 @@ add('/sync/pull','get','pull',None,'PullResponse',errors=(409,),parameters=(para
 add('/sync/snapshots','post','createSnapshot','EmptyRequest','SnapshotManifest','201')
 add('/sync/snapshots/{snapshotId}','get','snapshotPage',None,'SnapshotPage',errors=(404,410),parameters=(param('snapshotId','path',ref('Id')),param('cursor','query',ref('Opaque'))))
 add('/sync/receipts','post','receipts','ReceiptsRequest','ReceiptsResponse',errors=(404,410))
+for path,method in [('/sync/pull','get'),('/sync/snapshots','post'),('/sync/snapshots/{snapshotId}','get')]:
+    paths[path][method]['parameters'].append(param('X-Ritmo-Streak-Protections','header',{'type':'string','const':'1'},False))
 for pathitem in paths.values():
     for op in pathitem.values():
         op['parameters'].append(param('X-Ritmo-Protocol','header',{'type':'string','const':'m1.1'}))
@@ -200,6 +207,10 @@ for code in ('title_unavailable','dependency_rejected','id_content_conflict','su
     example(code,'PushResponse',{'results':[{'receipt':{'operationId':ID(10),'status':'rejected','error':{'code':code,'fields':[],'dependencyIds':[ID(9)] if code=='dependency_rejected' else []}},'replayed':False}],'serverTime':TIME})
 example('deferred','PushResponse',{'results':[{'operationId':ID(10),'status':'deferred','missingDependencyIds':[ID(9)]}],'serverTime':TIME})
 example('pull','PullResponse',{'changes':[{'revision':'3','operationResults':[RECEIPT],'entities':ENTITIES}],'nextCursor':'fixture_cursor_after_3','hasMore':False,'highWaterRevision':'3','serverTime':TIME})
+example('pull-server-protection','PullResponse',{'changes':[{'revision':'3','operationResults':[],'entities':[{'kind':'streakProtection',
+    'value':{'protectionId':ID(60),'dayKey':'2026-09-24','releasedAt':None,'revision':'3'}}]}],
+    'nextCursor':'fixture_cursor_after_3','hasMore':False,'highWaterRevision':'3','serverTime':TIME,'streakProtectionsThrough':'2026-09-24'})
+example('reject-client-entities-without-receipt','ChangeEnvelope',{'revision':'3','operationResults':[],'entities':ENTITIES},False)
 example('snapshot-request','EmptyRequest',{})
 example('snapshot-manifest','SnapshotManifest',{'snapshotId':ID(20),'highWaterRevision':'3','expiresAt':'2026-09-25T13:15:00Z','entityCount':7,'firstPageCursor':'fixture_snapshot_page_0'})
 example('snapshot-page','SnapshotPage',{'snapshotId':ID(20),'highWaterRevision':'3','entities':[{'kind':'profile','value':PROFILE},{'kind':'habit','value':HABIT}]+ENTITIES,'nextPageCursor':None,'complete':True,'pullCursor':'fixture_cursor_after_3'})

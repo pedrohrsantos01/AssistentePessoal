@@ -18,6 +18,7 @@ export class HttpSync {
     const client=this.compatibility?.client??CLIENT;
     const headers:Record<string,string>={'Content-Type':'application/json','X-Ritmo-Protocol':client.protocol,'X-App-Version':client.appVersion,Authorization:'Bearer '+await this.token(false)};
     if(path==='push') headers['Idempotency-Key']=this.nextId();
+    if(path.startsWith('pull')||path.startsWith('snapshots')) headers['X-Ritmo-Streak-Protections']='1';
     const init:RequestInit={method,headers,signal:AbortSignal.timeout(15000)};
     if(body!==undefined) init.body=JSON.stringify(body);
     current();

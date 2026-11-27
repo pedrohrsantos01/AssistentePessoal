@@ -13,6 +13,10 @@ const fieldLabels:Record<string,string>={
 export const pt={
  gamification:'Gamificação',
  streaksSetting:'Séries e ofensivas',
+ streakProtectionIcon:'🛡️',
+ streakProtectionUsed:(date:string)=>`Uma proteção preservou suas séries em ${date}.`,
+ streakProtectionPending:(date:string)=>`Proteção prevista para ${date}. Aguardando sincronização.`,
+ streakProtectionsRemaining:(remaining:number)=>remaining===1?'1 de 2 proteções disponível neste mês':`${remaining} de 2 proteções disponíveis neste mês`,
  streaksHelp:'Mostra seus dias seguidos com registro no Briefing.',
  globalStreak:(days:number)=>days===1?'1 dia com registro':`${days} dias com registro`,
  habitStreak:(days:number)=>days===1?'1 dia seguido':`${days} dias seguidos`,

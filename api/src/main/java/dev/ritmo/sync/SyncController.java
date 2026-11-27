@@ -15,15 +15,18 @@ class SyncController {
         return sync.push(jwt.getSubject(),batch,body);
     }
 
-    @GetMapping("/pull") JsonNode pull(@AuthenticationPrincipal Jwt jwt,@RequestParam(required=false) String cursor) {
-        return sync.pull(jwt.getSubject(),cursor);
+    @GetMapping("/pull") JsonNode pull(@AuthenticationPrincipal Jwt jwt,@RequestParam(required=false) String cursor,
+        @RequestHeader(name="X-Ritmo-Streak-Protections",required=false) String protections) {
+        return sync.pull(jwt.getSubject(),cursor,500,"1".equals(protections));
     }
     @PostMapping("/snapshots") @ResponseStatus(org.springframework.http.HttpStatus.CREATED)
-    JsonNode snapshot(@AuthenticationPrincipal Jwt jwt,@RequestBody String raw) {
-        contract.validate("EmptyRequest",Json.read(raw));return sync.snapshot(jwt.getSubject());
+    JsonNode snapshot(@AuthenticationPrincipal Jwt jwt,@RequestBody String raw,
+        @RequestHeader(name="X-Ritmo-Streak-Protections",required=false) String protections) {
+        contract.validate("EmptyRequest",Json.read(raw));return sync.snapshot(jwt.getSubject(),"1".equals(protections));
     }
-    @GetMapping("/snapshots/{snapshotId}") JsonNode page(@AuthenticationPrincipal Jwt jwt,@PathVariable String snapshotId,@RequestParam String cursor) {
-        contract.validate("Id",Json.MAPPER.valueToTree(snapshotId));return sync.snapshotPage(jwt.getSubject(),snapshotId,cursor);
+    @GetMapping("/snapshots/{snapshotId}") JsonNode page(@AuthenticationPrincipal Jwt jwt,@PathVariable String snapshotId,@RequestParam String cursor,
+        @RequestHeader(name="X-Ritmo-Streak-Protections",required=false) String protections) {
+        contract.validate("Id",Json.MAPPER.valueToTree(snapshotId));return sync.snapshotPage(jwt.getSubject(),snapshotId,cursor,"1".equals(protections));
     }
     @PostMapping("/receipts") JsonNode receipts(@AuthenticationPrincipal Jwt jwt,@RequestBody String raw) {
         var body=Json.read(raw);contract.validate("ReceiptsRequest",body);return sync.receipts(jwt.getSubject(),body);

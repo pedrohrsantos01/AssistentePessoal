@@ -100,6 +100,8 @@ No recorte de ofensivas atuais, o Briefing deriva as contagens dos cumprimentos 
 - Clientes precisam convergir para os mesmos dias protegidos e o mesmo saldo da conta; contadores locais por hábito não são fonte da verdade
 - Q123 (15/11/2026): as proteções são **calculadas pelo servidor** e gravadas em `streak_protections` (`UNIQUE (user_id, day_key)`), entregues ao app pelo pull `streakProtection`. Offline, o app mostra uma projeção provisória, substituída pelo estado do servidor na sincronização
 
+Em 27/11/2026 Pedro decidiu aplicar a proteção ao histórico disponível. A avaliação usa apenas dias lógicos encerrados, em ordem cronológica, e reserva primeiro as unidades confirmadas que ainda sustentam uma série. A previsão do app acompanha os fatos locais. O pull completo confirma a avaliação até o último dia lógico encerrado no servidor. No recorte atual os fatos elegíveis são os de hábitos binários diários e conclusões válidas de tarefas. [Sincronização](06-sincronizacao.md#82-kinds-de-pull).
+
 **REQ-GAM-011a — Proteção após correção retroativa.** Aceito em R6-Q24: quando registros retroativos eliminarem a necessidade de proteção de todas as ofensivas daquele dia, a unidade deixa de consumir a cota do mês original. Corrigir só um dos hábitos não devolve a unidade se outro hábito ou a global ainda depender dela. A unidade pode proteger outra ausência no mesmo mês, mas nunca é transferida para um mês posterior. O recálculo precisa convergir entre aparelhos sem duplicar saldo. Esta devolução não altera a regra de não devolver teto de XP ao desfazer uma ação.
 
 **REQ-GAM-012 — Registro retroativo restaura ofensiva.** Dentro da janela de 7 dias (REQ-HAB-006), registrar um dia perdido recalcula e pode restaurar a série.

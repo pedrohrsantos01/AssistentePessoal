@@ -13,6 +13,15 @@ import tools.jackson.databind.JsonNode;
 public class Habits {
     private final Sql db; private final ApplicationEventPublisher events; private final Clock clock;
     public Habits(@Qualifier("domainSql") Sql db,ApplicationEventPublisher events,Clock clock) {this.db=db;this.events=events;this.clock=clock;}
+    public record RecordedDay(String habitId,LocalDate day) {}
+    public List<RecordedDay> streakDays(String user) {
+        return db.rows("""
+            select jsonb_build_object('habitId',h.id,'dayKey',d.day_key) from habit_day_states d
+            join habits h on h.user_id=d.user_id and h.id=d.habit_id
+            where d.user_id=?::uuid and d.done and h.deleted_at is null and h.type='binary'
+             and h.schedule_kind='daily' and d.day_key>=h.start_day_key
+            """,user).stream().map(row->new RecordedDay(row.path("habitId").asString(),LocalDate.parse(row.path("dayKey").asString()))).toList();
+    }
     public void execute(String user,JsonNode operation,String revision,JsonNode profileTimeContext) {
         var command=operation.path("command");
         String type=command.path("type").asString(),habit=command.path("habitId").asString();

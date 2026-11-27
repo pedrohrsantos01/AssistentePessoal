@@ -72,6 +72,11 @@ function zoneOf(base:readonly Entity[]):string {
   const profile=base.find(entity=>entity.kind==='profile');
   return profile?.kind==='profile'?profile.value.timeContext.timezone:'UTC';
 }
+function changesStreakActivity(command:Command) {
+  return command.type==='habit.mark'||command.type==='habit.unmark'||command.type==='habit.delete'||
+    command.type==='task.complete'||command.type==='task.uncomplete'||command.type==='task.delete'||
+    command.type==='task.patch'&&command.patch.status!==undefined;
+}
 export class AccountStore {
   constructor(private db:LocalDatabase,readonly accountId:string,readonly deviceId:string,private shutdown:()=>void,private guard:(write?:boolean)=>void=()=>{}) {
     this.guard();
@@ -188,8 +193,11 @@ export class AccountStore {
     const todayPending=pending.filter(op=>!('dayKey' in op.command)||op.command.dayKey===day);
     const decorate=(habits:ReturnType<typeof project>['habits'])=>habits.map(habit=>({...habit,...metadata.get(habit.habitId),limitReached:base.some(entity=>entity.kind==='xpDecision'&&entity.value.outcome==='limit_reached'&&base.some(d=>d.kind==='habitDay'&&d.value.habitDayId===entity.value.habitDayId&&d.value.habitId===habit.habitId&&d.value.dayKey===day))}));
     const profile=this.profile();
+    const protections=new Set(base.flatMap(entity=>entity.kind==='streakProtection'&&entity.value.releasedAt===null?[entity.value.dayKey]:[]));
+    const confirmedThrough=pending.some(operation=>changesStreakActivity(operation.command))?undefined:
+      this.db.get<{streak_protections_through:string|null}>(sql`select streak_protections_through from sync_state where account_id=${this.accountId}`)?.streak_protections_through??undefined;
     const value={...view,profile,step:this.onboardingStep(),todayXp:project(today,todayPending,day).totalXp+(tasks.xpDeltaByDay.get(day)??0),
-      streaks:projectStreaks(day,habits.history,tasks.recordedDays),
+      streaks:projectStreaks(day,habits.history,tasks.recordedDays,protections,confirmedThrough),
       habits:decorate(view.habits),managementHabits:decorate(habits.view.habits),
       blockedCount:this.recovery().filter(item=>!item.resolution).length,
       tasks:presentTasks(visibleTasks,civil,profile.timeContext.timezone,TASK_LIST_POLICY),
@@ -550,8 +558,14 @@ export class AccountStore {
   applyAck(results:PushResult[],now:number=Date.now()) {
     this.guard(true);
     this.transaction(tx=>{
+      let activityChanged=false;
       for(const result of results) {
         if('receipt' in result) {
+          if(result.receipt.status!=='rejected'&&!activityChanged) {
+            const intent=tx.get<{envelope:string}>(sql`select envelope from sync_mutations where account_id=${this.accountId}
+              and operation_id=${result.receipt.operationId} and status!='acknowledged'`);
+            if(intent) activityChanged=changesStreakActivity((JSON.parse(intent.envelope) as Operation).command);
+          }
           this.recognize(tx,result.receipt);
           for(const entity of result.projections??[]) this.incorporate(tx,entity);
         } else {
@@ -562,6 +576,8 @@ export class AccountStore {
             where account_id=${this.accountId} and operation_id=${result.operationId}`);
         }
       }
+      // The ACK commits activity; the following pull confirms its effect on protections.
+      if(activityChanged) tx.run(sql`update sync_state set streak_protections_through=null where account_id=${this.accountId}`);
       this.rebuild(tx);
     });
   }
@@ -574,6 +590,9 @@ export class AccountStore {
       }
       this.rebuild(tx);
       tx.run(sql`update sync_state set cursor=${page.nextCursor} where account_id=${this.accountId}`);
+      if(!page.hasMore&&page.streakProtectionsThrough!==undefined) {
+        tx.run(sql`update sync_state set streak_protections_through=${page.streakProtectionsThrough} where account_id=${this.accountId}`);
+      }
     });
   }
   beginSnapshot(snapshotId:string,revision:string,cursor:string,expiresAt:string) {
@@ -603,7 +622,7 @@ export class AccountStore {
       for(const row of rows) this.incorporate(tx,JSON.parse(row.payload) as Entity);
       for(const receipt of receipts) this.recognize(tx,receipt);
       this.rebuild(tx);
-      tx.run(sql`update sync_state set cursor=${cursor},snapshot_id=null,snapshot_revision=null,snapshot_cursor=null,snapshot_expires_at=null where account_id=${this.accountId}`);
+      tx.run(sql`update sync_state set cursor=${cursor},snapshot_id=null,snapshot_revision=null,snapshot_cursor=null,snapshot_expires_at=null,streak_protections_through=null where account_id=${this.accountId}`);
       tx.run(sql`delete from snapshot_staging where account_id=${this.accountId}`);
     });
   }
