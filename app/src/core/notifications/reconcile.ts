@@ -7,6 +7,7 @@ import type {DesiredNotification,ReconcileOperations,ScheduledNotification} from
 function fingerprint(item:DesiredNotification):string {
   const common=[item.kind,item.key,item.at,item.channel,item.quickAction];
   if(item.kind==='habitGroup') return JSON.stringify([...common,item.dayKey,item.count]);
+  if(item.kind==='streak') return JSON.stringify([...common,item.dayKey]);
   return JSON.stringify(item.kind==='habit'?[...common,item.title,item.habitId,item.dayKey]:[...common,item.title,item.taskId,item.dueDate,item.dueAt]);
 }
 

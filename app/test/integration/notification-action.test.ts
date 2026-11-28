@@ -18,7 +18,7 @@ async function register(device:string) {
   return await response.json() as {accountId:string;accessToken:string};
 }
 
-test('a notification action recorded offline converges as one fulfilment and one XP grant, even when two devices answer (REQ-HAB-008b)',async()=>{
+test('two offline answers to a notification converge as one fulfilment and one confirmed achievement (REQ-HAB-008b)',async()=>{
   const deviceA=id(),deviceB=id(),habit=id(),directory=mkdtempSync(join(tmpdir(),'ritmo-notification-e2e-'));
   const session=await register(deviceA),api=new HttpSync(root!,session.accountId,()=>session.accessToken,id);
   const now=new Date(),created=new Date(now.getTime()-60_000).toISOString();
@@ -48,7 +48,8 @@ test('a notification action recorded offline converges as one fulfilment and one
     await synchronize(a,api);await synchronize(b,api);await synchronize(a,api);
     for(const store of [a,b]) {
       assert.equal(store.view(day).habits[0]?.done,true);
-      assert.equal(store.view(day).totalXp,10);
+      assert.equal(store.view(day).totalXp,40);
+      assert.deepEqual(store.presentation(day).achievements.map(({code,pending})=>[code,pending]),[['perfect_day',false]]);
       assert.equal(store.view(day).pendingCount,0);
       assert.equal(store.recovery().length,0);
     }

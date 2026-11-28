@@ -80,6 +80,29 @@ function notificationDevice() {
  return {runtime,request,settings,tap:(target:NotificationTarget)=>{deliver?.(target);}};
 }
 
+test('the streak reminder saves a chosen time offline, offers permission and turns off in one tap',async()=>{
+ const device=notificationDevice(),f=fixture(device.runtime);
+ try {
+  await f.session.login('a@example.test','password');f.journey.skip();
+  await mount(f);await fireEvent.press(screen.getByRole('tab',{name:pt.settings}));
+  const time=()=>screen.getByLabelText(pt.streakReminderTime);
+  expect(time()).toHaveDisplayValue('');
+  await fireEvent.changeText(time(),'24:00');
+  await fireEvent.press(screen.getByRole('button',{name:pt.streakReminderSaved}));
+  expect(screen.getByText(pt.streakReminderInvalid)).toBeOnTheScreen();
+  await fireEvent.changeText(time(),'23:00');
+  await fireEvent.press(screen.getByRole('button',{name:pt.streakReminderSaved}));
+  expect(f.session.account().operations().at(-1)?.command).toEqual({type:'profile.patch',patch:{streakReminderTime:'23:00'}});
+  await waitFor(()=>expect(screen.getByRole('button',{name:pt.allowNotifications})).toBeOnTheScreen());
+  expect(device.request).not.toHaveBeenCalled();
+  await fireEvent.press(screen.getByRole('button',{name:pt.allowNotifications}));
+  await waitFor(()=>expect(screen.getByText(pt.notificationPermissionDenied)).toBeOnTheScreen());
+  await fireEvent.press(screen.getByRole('button',{name:pt.streakReminderOff}));
+  expect(time()).toHaveDisplayValue('');
+  expect(f.session.account().operations().at(-1)?.command).toEqual({type:'profile.patch',patch:{streakReminderTime:null}});
+ } finally {f.close();device.runtime.close();}
+});
+
 test('denying Android permission preserves the saved task and leaves an inline settings action once',async()=>{
  const native=notificationDevice(),f=fixture(native.runtime);try {
   await f.session.login('a@example.test','password');f.journey.skip();f.journey.createTask('Consulta');

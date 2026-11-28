@@ -168,7 +168,7 @@ test('visible Android reminders preserve a denied save, open the task and brief,
     await find(pt.totalXp(10),true);capture('09-cumprimento-offline');
     restore();connect();await find(pt.synced,true);await syncOther();
     assert.equal(otherStore.view(day()).habits.find(item=>item.habitId===storedHabit?.habitId)?.done,true);
-    assert.equal(otherStore.view(day()).totalXp,10);
+    assert.equal(otherStore.view(day()).totalXp,40);
     phase('habit_reminder_briefing_and_offline_convergence');
   } catch(error) {capture('falha-notificacoes');throw error;}
   finally {

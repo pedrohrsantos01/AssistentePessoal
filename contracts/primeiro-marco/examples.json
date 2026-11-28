@@ -185,6 +185,76 @@
     }
   },
   {
+    "name": "patch-streak-reminder-23:00",
+    "schema": "Operation",
+    "valid": true,
+    "value": {
+      "operationId": "01996300-0000-7000-8000-000000000010",
+      "deviceId": "01996300-0000-7000-8000-000000000002",
+      "clientSequence": 3,
+      "occurredAt": "2026-09-25T13:00:00Z",
+      "dependsOn": [],
+      "command": {
+        "type": "profile.patch",
+        "patch": {
+          "streakReminderTime": "23:00"
+        }
+      }
+    }
+  },
+  {
+    "name": "patch-streak-reminder-None",
+    "schema": "Operation",
+    "valid": true,
+    "value": {
+      "operationId": "01996300-0000-7000-8000-000000000010",
+      "deviceId": "01996300-0000-7000-8000-000000000002",
+      "clientSequence": 3,
+      "occurredAt": "2026-09-25T13:00:00Z",
+      "dependsOn": [],
+      "command": {
+        "type": "profile.patch",
+        "patch": {
+          "streakReminderTime": null
+        }
+      }
+    }
+  },
+  {
+    "name": "reject-streak-reminder-incorrect-time",
+    "schema": "Operation",
+    "valid": false,
+    "value": {
+      "operationId": "01996300-0000-7000-8000-000000000010",
+      "deviceId": "01996300-0000-7000-8000-000000000002",
+      "clientSequence": 3,
+      "occurredAt": "2026-09-25T13:00:00Z",
+      "dependsOn": [],
+      "command": {
+        "type": "profile.patch",
+        "patch": {
+          "streakReminderTime": "24:00"
+        }
+      }
+    }
+  },
+  {
+    "name": "reject-empty-profile-patch",
+    "schema": "Operation",
+    "valid": false,
+    "value": {
+      "operationId": "01996300-0000-7000-8000-000000000010",
+      "deviceId": "01996300-0000-7000-8000-000000000002",
+      "clientSequence": 3,
+      "occurredAt": "2026-09-25T13:00:00Z",
+      "dependsOn": [],
+      "command": {
+        "type": "profile.patch",
+        "patch": {}
+      }
+    }
+  },
+  {
     "name": "mark-by-notification",
     "schema": "Operation",
     "valid": true,

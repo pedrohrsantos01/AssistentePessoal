@@ -1,6 +1,8 @@
 import {planNotifications} from './plan.ts';
 import {diff} from './reconcile.ts';
 import type {DesiredNotification,PlanInput,ScheduledNotification} from './types.ts';
+import {getDayKey} from '../../features/gamification/domain/day-key.ts';
+import {shiftDayKey} from '../../features/gamification/domain/streak.ts';
 
 export type NotificationPermission='unknown'|'undetermined'|'denied'|'granted'|'unavailable';
 type DevicePermission={status:'undetermined'|'denied'|'granted';canAskAgain:boolean};
@@ -11,7 +13,7 @@ export type NotificationTarget=
   | {accountId:string;kind:'task.complete';taskId:string}
   | {accountId:string;kind:'habit.mark';habitId:string;dayKey:string};
 type DeviceNotification={notificationId:string;accountId:string|null;subject?:
-  {kind:'task';taskId:string}|{kind:'habit';habitId:string;dayKey:string}};
+  {kind:'task';taskId:string}|{kind:'habit';habitId:string;dayKey:string}|{kind:'streak';dayKey:string}};
 
 export type NotificationDevice={
   supported:boolean;
@@ -253,15 +255,23 @@ export class NotificationRuntime {
     const present=entries.filter(entry=>deviceIds.has(entry.notificationId));
     const matching=present.filter(entry=>entry.timezone===timezone);
     const storedIds=new Set(matching.map(entry=>entry.notificationId));
-    const desired=permission==='granted'?planNotifications(snapshot.plan):[];
+    const {now,profile}=snapshot.plan;
+    const today=getDayKey(now,timezone,profile.dayStartHour);
+    const recentlyPresented=new Set(presented.map(entry=>entry.notificationId));
+    // Keep the elapsed reminder's identity across reopening, tray dismissal and nearby timezone changes.
+    const elapsed=entries.filter(entry=>entry.notification.kind==='streak'&&entry.notification.dayKey>=shiftDayKey(today,-2)&&
+      (Date.parse(entry.notification.at)<=now.getTime()||recentlyPresented.has(entry.notificationId)));
+    const retained=new Set(elapsed.map(entry=>entry.notificationId));
+    const used=new Set(elapsed.map(entry=>entry.notification.key));
+    const desired=permission==='granted'?planNotifications(snapshot.plan).filter(item=>!used.has(item.key)):[];
     const operations=diff(desired,matching,accountId);
     const cancel=[...ownPending.filter(entry=>!storedIds.has(entry.notificationId)).map(entry=>entry.notificationId),...operations.cancel];
 
-    for(const entry of entries) if(!deviceIds.has(entry.notificationId)) snapshot.schedule.remove(entry.notificationId);
+    for(const entry of entries) if(!deviceIds.has(entry.notificationId)&&!retained.has(entry.notificationId)) snapshot.schedule.remove(entry.notificationId);
     for(const id of cancel) {
       if(!current()) return;
       await this.device.cancel(id);
-      if(current()) snapshot.schedule.remove(id);
+      if(current()&&!retained.has(id)) snapshot.schedule.remove(id);
     }
     for(const item of operations.schedule) {
       if(!current()) return;
@@ -275,6 +285,8 @@ export class NotificationRuntime {
 
 function obsolete(subject:DeviceNotification['subject'],plan:PlanInput) {
   if(!subject) return false;
+  if(subject.kind==='streak') return !plan.streakReminder?.atRisk||
+    subject.dayKey!==getDayKey(plan.now,plan.profile.timezone,plan.profile.dayStartHour);
   if(subject.kind==='habit') return !plan.habits.some(habit=>habit.habitId===subject.habitId&&habit.reminderTimes.length>0)||
     plan.completions.some(completion=>completion.habitId===subject.habitId&&completion.dayKey===subject.dayKey);
   return !plan.tasks.some(task=>task.taskId===subject.taskId&&task.parentId===null&&task.reminderEnabled&&

@@ -1,8 +1,8 @@
-import {useState} from 'react';
+import {useState,type ReactNode} from 'react';
 import {View} from 'react-native';
 import {pt} from '../../i18n/pt-BR.ts';
 import {useTheme} from '../../theme/theme.tsx';
-import {Card,SwitchRow,Touch,Type} from '../../ui/primitives.tsx';
+import {Button,Card,Input,SwitchRow,Touch,Type} from '../../ui/primitives.tsx';
 import {ACHIEVEMENTS,type AchievementProgress} from './achievements.ts';
 
 export function GlobalStreak({count}:{count:number}) {
@@ -22,15 +22,29 @@ export function StreakProtectionNotice({day,provisional}:{day:string;provisional
   </Card>;
 }
 
-export function StreakSettings({enabled,writable,remaining,achievements,onChange}:{enabled:boolean;writable:boolean;remaining:number;
-  achievements:readonly AchievementProgress[];onChange:(value:boolean)=>void}) {
+export function StreakSettings({enabled,writable,remaining,achievements,reminderTime,onChange,onReminderChange,notice}:{
+  enabled:boolean;writable:boolean;remaining:number;achievements:readonly AchievementProgress[];reminderTime:string|null;
+  onChange:(value:boolean)=>void;onReminderChange:(time:string|null)=>boolean;notice:ReactNode;
+}) {
   const t=useTheme();
   const [expanded,setExpanded]=useState(false);
+  const [draft,setDraft]=useState<string|null>(null);
+  const time=(draft??reminderTime??'').trim();
+  const save=(value:string|null)=>{if(onReminderChange(value)) setDraft(null);};
   return <View style={{gap:t.space.small}}>
     <Type size="caption" mono medium header tone="secondary" style={{letterSpacing:t.metrics.sectionLetter,marginHorizontal:t.space.micro}}>{pt.gamification}</Type>
     <Card decorated={false} style={{paddingHorizontal:t.space.inputInset,paddingVertical:t.space.tiny}}>
       <SwitchRow label={pt.streaksSetting} description={pt.streaksHelp} checked={enabled} disabled={!writable} onPress={()=>onChange(!enabled)}/>
-      {enabled&&<Type size="caption" tone="secondary">{pt.streakProtectionsRemaining(remaining)}</Type>}
+      {enabled&&<>
+        <Type size="caption" tone="secondary">{pt.streakProtectionsRemaining(remaining)}</Type>
+        <View style={{gap:t.space.small,paddingVertical:t.space.compact}}>
+          <Input label={pt.streakReminderTime} caption={pt.streakReminderFormat} value={draft??reminderTime??''}
+            onChangeText={setDraft} maxLength={5} editable={writable}/>
+          <Button compact secondary label={pt.streakReminderSaved} disabled={!writable||!time||time===reminderTime} onPress={()=>save(time)}/>
+          {reminderTime!==null&&<Button compact secondary label={pt.streakReminderOff} disabled={!writable} onPress={()=>save(null)}/>}
+          {notice}
+        </View>
+      </>}
       <Touch onPress={()=>setExpanded(value=>!value)} accessibilityRole="button" accessibilityLabel={pt.achievements}
         accessibilityState={{expanded}} style={{minHeight:t.metrics.preferenceRow,
           justifyContent:'space-between',alignItems:'center',flexDirection:'row',gap:t.space.small}}>

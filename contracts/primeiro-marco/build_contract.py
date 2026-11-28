@@ -29,7 +29,7 @@ S['ReminderTimesInput'] = {"type":"array", "items":{"type":"string"}, "descripti
 S['ReminderTimes'] = arr(ref('LocalTime'),3)
 S['MetadataPatch'] = {**obj({'title':text(), 'iconKey':nullable(text(64)), 'colorToken':nullable(text(64)), 'sortOrder':integer(0,1000000), 'reminderTimes':ref('ReminderTimesInput')}, ('title','iconKey','colorToken','sortOrder','reminderTimes')), 'minProperties':1}
 S['OnboardingCommand'] = obj({'type':{'const':'profile.setOnboarding'}, 'timeContext':ref('TimeContext'), 'completed':{'type':'boolean'}, 'analyticsConsent':{'type':'boolean'}})
-S['PatchProfileCommand'] = obj({'type':{'const':'profile.patch'},'patch':obj({'streaksEnabled':{'type':'boolean'}})})
+S['PatchProfileCommand'] = obj({'type':{'const':'profile.patch'},'patch':{**obj({'streaksEnabled':{'type':'boolean'},'streakReminderTime':nullable(ref('LocalTime'))},('streaksEnabled','streakReminderTime')),'minProperties':1}})
 S['CreateHabitCommand'] = obj({'type':{'const':'habit.create'},'habitId':ref('Id'),'title':text(),'habitType':{'const':'binary'},'scheduleKind':{'const':'daily'},'startDayKey':ref('Day'),'timeContext':ref('TimeContext'),'iconKey':nullable(text(64)),'colorToken':nullable(text(64)),'sortOrder':integer(0,1000000),'reminderTimes':ref('ReminderTimesInput')}, ('reminderTimes',))
 S['PatchHabitCommand'] = obj({'type':{'const':'habit.patchMetadata'},'habitId':ref('Id'),'patch':ref('MetadataPatch')})
 S['MarkCommand'] = obj({'type':{'const':'habit.mark'},'habitId':ref('Id'),'dayKey':ref('Day'),'timeContext':ref('TimeContext'),'observedUndoIds':arr(ref('Id'),4096,unique=True),'source':enum('manual','notification')}, ('source',))
@@ -75,7 +75,7 @@ TASK_COMMANDS = ('CreateTaskCommand','PatchTaskCommand','CompleteTaskCommand','U
     'SkipOccurrenceCommand','SplitSeriesCommand','EndSeriesCommand')
 S['Command'] = {'oneOf':[ref(x) for x in ('OnboardingCommand','PatchProfileCommand','CreateHabitCommand','PatchHabitCommand','MarkCommand','UnmarkCommand','DeleteHabitCommand')+TASK_COMMANDS]}
 S['Operation'] = obj({'operationId':ref('Id'),'deviceId':ref('Id'),'clientSequence':integer(1,9007199254740991),'occurredAt':ref('Instant'),'dependsOn':arr(ref('Id'),4096,unique=True),'supersedesOperationId':nullable(ref('Id')),'command':ref('Command')},('supersedesOperationId',))
-S['AccountProfile'] = obj({'accountId':ref('Id'),'displayName':text(80),'timeContext':ref('TimeContext'),'plan':{'const':'free'},'onboardedAt':nullable(ref('Instant')),'analyticsConsentAt':nullable(ref('Instant')),'revision':ref('Revision'),'streaksEnabled':{'type':'boolean'}},('streaksEnabled',))
+S['AccountProfile'] = obj({'accountId':ref('Id'),'displayName':text(80),'timeContext':ref('TimeContext'),'plan':{'const':'free'},'onboardedAt':nullable(ref('Instant')),'analyticsConsentAt':nullable(ref('Instant')),'revision':ref('Revision'),'streaksEnabled':{'type':'boolean'},'streakReminderTime':nullable(ref('LocalTime'))},('streaksEnabled','streakReminderTime'))
 S['Habit'] = obj({'habitId':ref('Id'),'title':text(),'habitType':{'const':'binary'},'scheduleKind':{'const':'daily'},'startDayKey':ref('Day'),'creationTimeContext':ref('TimeContext'),'iconKey':nullable(text(64)),'colorToken':nullable(text(64)),'sortOrder':integer(0,1000000),'createdAt':ref('Instant'),'updatedAt':ref('Instant'),'deletedAt':nullable(ref('Instant')),'revision':ref('Revision'),'reminderTimes':ref('ReminderTimes')}, ('reminderTimes',))
 S['HabitDay'] = obj({'habitDayId':ref('Id'),'habitId':ref('Id'),'dayKey':ref('Day'),'done':{'type':'boolean'},'knownUndoIds':arr(ref('Id'),4096,unique=True),'revision':ref('Revision')})
 # sourceType/sourceId are additive: optional on habit grants/decisions (habitDayId keeps the M1 identity), required on task ones.
@@ -217,6 +217,10 @@ example('push','PushRequest',{'operations':[OP]})
 example('patch-streak-preference','Operation',{**OP,'command':{'type':'profile.patch','patch':{'streaksEnabled':False}}})
 example('reject-non-boolean-streak-preference','Operation',{**OP,'command':{'type':'profile.patch','patch':{'streaksEnabled':0}}},False)
 example('profile-streaks-disabled','AccountProfile',{**PROFILE,'streaksEnabled':False})
+for value in ('23:00',None):
+    example(f'patch-streak-reminder-{value}','Operation',{**OP,'command':{'type':'profile.patch','patch':{'streakReminderTime':value}}})
+example('reject-streak-reminder-incorrect-time','Operation',{**OP,'command':{'type':'profile.patch','patch':{'streakReminderTime':'24:00'}}},False)
+example('reject-empty-profile-patch','Operation',{**OP,'command':{'type':'profile.patch','patch':{}}},False)
 example('mark-by-notification','Operation',{**OP,'command':{**OP['command'],'source':'notification'}})
 example('reject-mark-source-outside-notification-slice','Operation',{**OP,'command':{**OP['command'],'source':'assistant_voice'}},False)
 example('ack','PushResponse',{'results':[{'receipt':RECEIPT,'replayed':False,'projections':ENTITIES}],'serverTime':TIME})

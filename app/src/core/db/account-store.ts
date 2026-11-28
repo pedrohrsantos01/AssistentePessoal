@@ -248,7 +248,12 @@ export class AccountStore {
     this.guard();
     if(this.cachedReminders?.revision!==this.mutationRevision)
       this.cachedReminders={revision:this.mutationRevision,value:projectHabitReminders(this.base(),this.pending())};
-    return {...this.cachedReminders.value,profile:view.profile.timeContext,now,tasks:view.taskDetails.tasks};
+    const time=view.profile.streakReminderTime;
+    const streakReminder=time&&view.profile.streaksEnabled!==false?{
+      time,atRisk:view.streaks.global>0&&!view.streaks.registeredToday&&view.streaks.monthlyRemaining===0,
+    }:undefined;
+    return {...this.cachedReminders.value,profile:view.profile.timeContext,now,tasks:view.taskDetails.tasks,
+      ...(streakReminder?{streakReminder}:{})};
   }
   private base(db=this.db):Entity[] {
     return db.all<Payload>(sql`select payload from canonical_entities where account_id=${this.accountId}`).map(r=>JSON.parse(r.payload) as Entity);

@@ -73,6 +73,36 @@ test('only saving the first reminder offers permission and the native request fo
   } finally {runtime.close();}
 });
 
+test('editing the streak time after its scheduled instant does not send another alert after reopening',async()=>{
+  const {native,preferences,snapshot,setPermission}=fixture();
+  setPermission({status:'granted',canAskAgain:true});
+  const pending=new Map<string,{notificationId:string;accountId:string}>();
+  let scheduled=0;
+  native.pending=async()=>[...pending.values()];
+  native.cancel=async id=>{pending.delete(id);};
+  native.schedule=async accountId=>{
+    const notificationId=String(++scheduled);pending.set(notificationId,{notificationId,accountId});return notificationId;
+  };
+  const plan=(now:string,time:string,atRisk=true)=>({...snapshot,plan:{...snapshot.plan,now:new Date(now),streakReminder:{time,atRisk}}});
+  const first=new NotificationRuntime(native,()=>preferences);
+  try {
+    await first.update(plan('2026-11-25T12:00:00Z','18:00'));
+    assert.equal(scheduled,1);
+    await first.update(plan('2026-11-25T13:00:00Z','19:00'));
+    assert.deepEqual([...pending.keys()],['2']);
+  } finally {first.close();}
+  pending.clear(); // Android already delivered it and the user dismissed it from the tray.
+  const reopened=new NotificationRuntime(native,()=>preferences);
+  try {
+    await reopened.update(plan('2026-11-25T22:30:00Z','20:00'));
+    assert.equal(scheduled,2);
+    await reopened.update(plan('2026-11-26T12:00:00Z','20:00'));
+    assert.deepEqual([...pending.keys()],['3']);
+    await reopened.update(plan('2026-11-26T13:00:00Z','20:00',false));
+    assert.deepEqual([...pending.keys()],[]);
+  } finally {reopened.close();}
+});
+
 test('a repeatedly reconciled schedule removes orphans, respects edits and cleans up on logout',async()=>{
   const {native,preferences,snapshot,setPermission}=fixture();
   setPermission({status:'granted',canAskAgain:true});

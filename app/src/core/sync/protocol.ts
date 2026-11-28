@@ -35,7 +35,7 @@ export type Command = CreateHabit | TaskCommand
   | {type:'habit.unmark';habitId:string;dayKey:string;timeContext:TimeContext}
   | {type:'habit.patchMetadata';habitId:string;patch:{title?:string;iconKey?:string|null;colorToken?:string|null;sortOrder?:number;reminderTimes?:string[]}}
   | {type:'profile.setOnboarding';timeContext:TimeContext;completed:boolean;analyticsConsent:boolean}
-  | {type:'profile.patch';patch:{streaksEnabled:boolean}};
+  | {type:'profile.patch';patch:({streaksEnabled:boolean;streakReminderTime?:string|null}|{streaksEnabled?:boolean;streakReminderTime:string|null})};
 
 export type Operation = {
   operationId:string;deviceId:string;clientSequence:number;occurredAt:string;dependsOn:string[];
@@ -83,7 +83,7 @@ export type Entity =
   | {kind:'tag';value:Tag}
   | {kind:'xpBudget';value:{dayKey:string;module:'habits'|'tasks';consumed:number;dueHabitCount:number;limit:number;revision:string}}
   | {kind:'xpTransition';value:{operationId:string;grantId:string;kind:'grant'|'reverse'|'restore';acceptedAt:string;revision:string}}
-  | {kind:'profile';value:{accountId:string;displayName:string;timeContext:TimeContext;plan:'free';onboardedAt:string|null;analyticsConsentAt:string|null;revision:string;streaksEnabled?:boolean}}
+  | {kind:'profile';value:{accountId:string;displayName:string;timeContext:TimeContext;plan:'free';onboardedAt:string|null;analyticsConsentAt:string|null;revision:string;streaksEnabled?:boolean;streakReminderTime?:string|null}}
   // Q271 (21/11/2026): a deleted series occurrence keeps its place (optional, additive).
   | {kind:'tombstone';value:{entityKind:'habit'|'task'|'tag';entityId:string;deletedAt:string;revision:string;seriesId?:string;seriesPosition?:number}};
 export type IdentityConflict={kind:'operation'|'sequence';originalOperationId:string;originalOperationHash:string};

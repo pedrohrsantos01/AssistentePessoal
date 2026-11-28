@@ -166,6 +166,8 @@ Origem: Q107, Q108, Q123, Q124, Q129, Q143, Q146, Q155 e Q160 (G27, G28, G43, G4
 | `assistantAction.report` | Desfecho da ação gravada pelo servidor no `/interpret` (confirmada, rejeitada, executada, desfeita). Desfazer é o comando de domínio inverso, enfileirado à parte (Q155) |
 | `profile.patch` (ampliado) | Preferências LWW por campo: `streaksEnabled`, `streakReminderTime` (Q125), `briefingLayout` (lista inteira, Q146), `briefingTime` (Q148) |
 
+No recorte de lembrete de ofensiva, `profile.patch` aceita `streakReminderTime` no formato `HH:MM` ou `null` para desligar. O pull e o snapshot nativos trazem o mesmo campo no perfil. Payloads nativos anteriores podem omiti-lo e o cliente interpreta ausência como desligado. O adaptador da PWA conserva a projeção anterior. A publicação do contrato nativo segue Q262.
+
 Os nomes `habit.proposeRule`, `habit.addContribution`/`habit.revertContribution`, o comando de registro negativo e `profile.patch` são designações deste spec; o contrato executável da fatia fixa o nome final sem mudar a semântica.
 
 ### 8.2 Kinds de pull

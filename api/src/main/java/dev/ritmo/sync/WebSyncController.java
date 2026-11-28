@@ -45,7 +45,7 @@ class WebSyncController {
     private static void keepWebShape(JsonNode entities) {
         for(var entity:entities) if(entity.path("value") instanceof ObjectNode value) {
             switch(entity.path("kind").asString()) {
-                case "profile" -> value.remove("streaksEnabled");
+                case "profile" -> {value.remove("streaksEnabled");value.remove("streakReminderTime");}
                 case "task" -> value.remove("completionDayKey");
                 case "habit" -> value.remove("reminderTimes");
                 default -> { }

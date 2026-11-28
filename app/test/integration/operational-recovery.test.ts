@@ -1,3 +1,4 @@
+import {getDayKey} from '../../src/features/gamification/domain/day-key.ts';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
@@ -24,14 +25,16 @@ test('quarantined historical copy preserves confirmed and offline SQLite work un
   let batchSequence=900;const nextBatchId=()=>id(++batchSequence);
   const f=fixture(compatibility=>new HttpIdentity(origin,compatibility));
   const identity=new HttpIdentity(source),email=randomUUID()+'@example.test',otherEmail=randomUUID()+'@example.test';
-  const at=new Date().toISOString(),day=at.slice(0,10),timeContext={timezone:'UTC',dayStartHour:0};
-  const create=(habitId:string,title:string)=>({type:'habit.create' as const,habitId,title,habitType:'binary' as const,scheduleKind:'daily' as const,
-    startDayKey:day,timeContext,iconKey:null,colorToken:null,sortOrder:0});
-  const mark=(habitId:string)=>({type:'habit.mark' as const,habitId,dayKey:day,timeContext,observedUndoIds:[]});
+  const at=new Date().toISOString();
   try {
     const previous=await identity.register(email,'fixture-password','Recovered account',id(2));
     const stranger=await identity.register(otherEmail,'fixture-password','Other account',id(90));
     await f.session.login(email,'fixture-password');const accountId=f.session.account().accountId;
+    const {timeContext}=f.session.account().profile();
+    const day=getDayKey(new Date(at),timeContext.timezone,timeContext.dayStartHour);
+    const create=(habitId:string,title:string)=>({type:'habit.create' as const,habitId,title,habitType:'binary' as const,scheduleKind:'daily' as const,
+      startDayKey:day,timeContext,iconKey:null,colorToken:null,sortOrder:0});
+    const mark=(habitId:string)=>({type:'habit.mark' as const,habitId,dayKey:day,timeContext,observedUndoIds:[]});
     f.session.account().enqueue(create(id(3),'Old habit deleted after cut'),id(10),at);
     f.session.account().enqueue(mark(id(3)),id(11),at);
     await f.session.synchronize(source);

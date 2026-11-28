@@ -15,6 +15,7 @@ function asEntry(request:NativeRequest):DeviceEntry|null {
   const accountId=typeof data.accountId==='string'?data.accountId:null;
   const entry={notificationId:request.identifier,accountId};
   if(data.kind==='task'&&typeof data.taskId==='string') return {...entry,subject:{kind:'task',taskId:data.taskId}};
+  if(data.kind==='streak'&&typeof data.dayKey==='string') return {...entry,subject:{kind:'streak',dayKey:data.dayKey}};
   if(data.kind==='habit'&&typeof data.habitId==='string'&&typeof data.dayKey==='string') {
     return {...entry,subject:{kind:'habit',habitId:data.habitId,dayKey:data.dayKey}};
   }
@@ -28,6 +29,7 @@ function permissionOf(value:Notifications.NotificationPermissionsStatus) {
 
 function contentFor(accountId:string,item:DesiredNotification,timezone:string):Notifications.NotificationContentInput {
   const data={source:MARKER,accountId,kind:item.kind};
+  if(item.kind==='streak') return {title:pt.streakNotificationTitle,body:pt.streakNotificationBody,data:{...data,dayKey:item.dayKey}};
   if(item.kind==='habitGroup') return {title:pt.notificationHabitGroupTitle(item.count),data};
   if(item.kind==='habit') return {title:item.title,body:pt.notificationHabitBody,data:{...data,habitId:item.habitId,dayKey:item.dayKey}};
   const deadline=draftOf(item,timezone);
@@ -44,6 +46,8 @@ function androidNotifications():NotificationDevice {
       importance:Notifications.AndroidImportance.DEFAULT,lockscreenVisibility:Notifications.AndroidNotificationVisibility.PUBLIC}),
     Notifications.setNotificationChannelAsync('tasks',{name:pt.notificationTasksChannel,
       importance:Notifications.AndroidImportance.DEFAULT,lockscreenVisibility:Notifications.AndroidNotificationVisibility.PUBLIC}),
+    Notifications.setNotificationChannelAsync('gamification',{name:pt.gamification,
+      importance:Notifications.AndroidImportance.DEFAULT,lockscreenVisibility:Notifications.AndroidNotificationVisibility.PRIVATE}),
   ]).then(()=>undefined).catch(error=>{channels=null;throw error;});
   const entries=(requests:NativeRequest[])=>requests.map(asEntry).filter(entry=>entry!==null);
 

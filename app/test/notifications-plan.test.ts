@@ -24,6 +24,25 @@ test('budget 64 = 40 habits + 24 tasks',()=>{
   assert.deepEqual(NOTIFICATION_BUDGET,{total:64,habits:40,tasks:24});
 });
 
+test('the global streak reminder fits only in a free slot and accepts an explicitly chosen night hour',()=>{
+  const streakReminder={time:'23:00',atRisk:true};
+  const expected={kind:'streak',key:'streak:2026-11-22',dayKey:'2026-11-22',
+    at:'2026-11-23T02:00:00.000Z',channel:'gamification',quickAction:false};
+  const withSlot=planNotifications(input({streakReminder,habits:heavy,tasks:timedTasks(23)}));
+  assert.equal(withSlot.length,64);assert.deepEqual(withSlot.find(item=>item.kind==='streak'),expected);
+  const full=input({habits:heavy,tasks:timedTasks(24)});
+  assert.deepEqual(planNotifications({...full,streakReminder}),planNotifications(full));
+  assert.deepEqual(planNotifications(input({streakReminder:{...streakReminder,atRisk:false}})),[]);
+});
+
+test('a reminder scheduled after midnight still belongs to the current logical day',()=>{
+  const current=input({profile:{...SP,dayStartHour:4},streakReminder:{time:'02:00',atRisk:true}});
+  const plan=planNotifications(current);
+  assert.equal(plan[0]?.key,'streak:2026-11-22');
+  assert.equal(plan[0]?.at,'2026-11-23T05:00:00.000Z');
+  assert.deepEqual(planNotifications({...current,now:new Date('2026-11-23T05:01:00.000Z')}),[]);
+});
+
 test('tasks alone use the habit quota and never exceed 64 (0/1/24/40/41/64/65/100 candidates)',()=>{
   for(const [count,expected] of [[0,0],[1,1],[24,24],[40,40],[41,41],[64,64],[65,64],[100,64]] as const) {
     const plan=planNotifications(input({tasks:timedTasks(count)}));

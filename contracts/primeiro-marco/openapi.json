@@ -1507,12 +1507,21 @@
             "properties": {
               "streaksEnabled": {
                 "type": "boolean"
+              },
+              "streakReminderTime": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/LocalTime"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
             },
-            "required": [
-              "streaksEnabled"
-            ],
-            "additionalProperties": false
+            "required": [],
+            "additionalProperties": false,
+            "minProperties": 1
           }
         },
         "required": [
@@ -2394,6 +2403,16 @@
           },
           "streaksEnabled": {
             "type": "boolean"
+          },
+          "streakReminderTime": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LocalTime"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [

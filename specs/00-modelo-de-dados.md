@@ -527,6 +527,8 @@ Catálogo inicial (Q122), `code` estável no seed: primeira semana (50); ofensiv
 
 Preferências do perfil (Q125): `users.streaks_enabled` (default `true`) e `users.streak_reminder_time` (default nulo = desligado), sincronizadas por patch de perfil.
 
+**Físico aplicado — Flyway V15.** `streak_reminder_time` é `time without time zone` com precisão de minuto e pertence ao perfil da conta. O módulo Identity conserva a RLS e os grants por coluna. O SQLite usa a projeção canônica do perfil. O diário integrado inclui `0003_notifications`, `0004_streak_protections` e `0005_achievement_rewards`. A abertura reconhece a prévia da gamificação que já aplicou `0004` ou `0005` sem `0003` e aplica em uma transação a migration independente de notificações.
+
 Card "Bom te ver de volta" (Q126, Q180 (15/11/2026)): aparece após ≥ 7 dias lógicos sem registro explícito na conta. O critério é derivado dos dados sincronizados, sem campo novo e sem instante de última abertura.
 
 ### 13.4 Agenda
@@ -570,6 +572,7 @@ Chave de cifragem da BYOK (Q183 (15/11/2026)): chave própria `RITMO_AI_CREDENTI
 Não sincronizadas, sem tabela no Postgres; seguem as regras de migration local de spec/06 §5:
 
 - **Mapa de notificações agendadas** por instalação: identificador do agendamento do sistema ↔ entidade de origem (hábito/tarefa/briefing/ofensiva) e horário previsto. Serve para cancelar/reagendar sem duplicar e para o orçamento de 64 agendamentos (até 40 para hábitos e 24 mais a sobra de hábitos para tarefas, Q276). A migration local `0003_notifications.sql` guarda `notification_schedule` com chave `(account_id, notification_id)`, `notification_payload` para o item planejado e `profile_timezone` usado no conteúdo. A projeção permite reconstruir o mapa. Q256: logout e troca de conta cancelam as notificações da conta e ignoram ações antigas de outra conta.
+- **Deduplicação do lembrete de ofensiva**: a chave `streak:<dia lógico>` usa o mesmo mapa local por conta. As entradas recentes que já chegaram ao horário programado continuam no mapa para evitar outro aviso do mesmo dia após reabrir ou trocar o horário. A reconciliação descarta entradas anteriores aos dois dias lógicos anteriores quando volta a atualizar o agendamento.
 - **Permissão e aviso de negação**: a migration da instalação `0002_notification_permission.sql` guarda `notification_permission` com `prompt_handled` e `denied_notice_shown`. A confirmação do pedido registra a tentativa antes do diálogo do sistema. O aviso aparece uma vez por instalação (Q115/Q191/Q255). O item permanente fica em Ajustes.
 - **Conquistas pendentes**: celebração local sem XP até a confirmação do servidor (Q124), na projeção, não na base canônica.
 - **Proteções provisórias**: projeção offline até o pull de `streakProtection` (Q123).

@@ -150,6 +150,8 @@ Gamificação de comportamento pessoal tem risco real de dano. Estas regras são
 
 **REQ-GAM-018 — Proibida notificação de aversão à perda agressiva.** No máximo **uma** lembrança por dia sobre ofensiva em risco, enviada no horário definido pelo usuário, nunca à noite por padrão, e desligável em um toque. Q125 (15/11/2026): o horário fica em `users.streak_reminder_time`, sincronizado e editável em Ajustes; o padrão é nulo, que significa lembrete **desligado**.
 
+Pedro confirmou em 27/11/2026 que o lembrete acompanha a ofensiva global ativa quando o dia lógico ainda não tem registro explícito e nenhuma proteção pode ser usada. O planejador usa uma vaga livre do teto compartilhado de 64. A decisão usa a projeção local de atividade e proteção. Ao reconciliar, o aparelho agenda somente o risco que pode avaliar no dia lógico corrente e cancela o aviso quando recebe um registro ou quando a pessoa desliga a preferência. A mesma instalação programa no máximo um disparo que chega ao horário por dia lógico.
+
 **REQ-GAM-019 — Sem punição por ausência.** Voltar depois de 30 dias sumido não gera tela de vergonha, não mostra contagem de dias perdidos, não zera XP. A tela de retorno é acolhedora e mostra o que ainda está lá. Q126 (15/11/2026): ao voltar após **≥ 7 dias lógicos sem registro explícito na conta** (critério derivado dos dados sincronizados, sem campo novo; Q180, 15/11/2026), o Briefing mostra o card "Bom te ver de volta" (spec/08), sem contagem de dias perdidos; não há tela separada.
 
 O card usa o histórico confirmado e a mesma evidência de dia explícito da ofensiva global. Cumprimentos ainda na fila permanecem na projeção otimista de hábitos e tarefas. O card é reavaliado na virada lógica e quando a base recebe confirmações.

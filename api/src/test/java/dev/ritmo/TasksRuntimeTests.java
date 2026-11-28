@@ -257,6 +257,38 @@ class TasksRuntimeTests {
         assertThat(kind(push(otherDevice,otherDevice.op(Json.id(),T0,enable)),"profile").getFirst().path("streaksEnabled").asBoolean()).isTrue();
     }
 
+    @Test void streakReminderTimeSyncsPerFieldAndIsolatedAcrossAccounts() throws Exception {
+        var a=account("reminder-time");var peer=device(a);var b=account("reminder-time-other");
+        assertThat(protectionSnapshot(a).path("entities").get(0).at("/value/streakReminderTime").isNull()).isTrue();
+        var timePatch=push(a,a.op(Json.id(),T0,
+            """
+            {"type":"profile.patch","patch":{"streakReminderTime":"23:00"}}
+            """));
+        assertThat(kind(timePatch,"profile").getFirst().path("streakReminderTime").asString()).isEqualTo("23:00");
+        var toggle=push(peer,peer.op(Json.id(),T0,
+            """
+            {"type":"profile.patch","patch":{"streaksEnabled":false}}
+            """));
+        assertThat(kind(toggle,"profile").getFirst().path("streakReminderTime").asString()).isEqualTo("23:00");
+        assertThat(protectionSnapshot(b).path("entities").get(0).at("/value/streakReminderTime").isNull()).isTrue();
+        var clear=push(peer,peer.op(Json.id(),T0,
+            """
+            {"type":"profile.patch","patch":{"streakReminderTime":null}}
+            """));
+        assertThat(kind(clear,"profile").getFirst().path("streakReminderTime").isNull()).isTrue();
+        assertThat(kind(clear,"profile").getFirst().path("streaksEnabled").asBoolean()).isFalse();
+        var invalid=Json.object();
+        invalid.set("operations",Json.array().add(Json.read(a.op(Json.id(),T0,
+            """
+            {"type":"profile.patch","patch":{"streakReminderTime":"24:00"}}
+            """))));
+        call("POST","sync/push",a.token(),Json.id(),invalid.toString(),400);
+        try(var connection=DriverManager.getConnection(POSTGRES.getJdbcUrl(),"ritmo_domain","test-domain");var statement=connection.createStatement()) {
+            connection.setAutoCommit(false);statement.execute("set local app.user_id='"+b.user()+"'");
+            try(var rows=statement.executeQuery("select streak_reminder_time from users where id='"+a.user()+"'")) {assertThat(rows.next()).isFalse();}
+        }
+    }
+
     private String firstPullCursor(Client client) throws Exception {
         var manifest=call("POST","sync/snapshots",client.token(),null,"{}",201);
         var page=call("GET","sync/snapshots/"+manifest.path("snapshotId").asString()+"?cursor="+manifest.path("firstPageCursor").asString(),client.token(),null,null,200);

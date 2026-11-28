@@ -276,6 +276,15 @@ export class Journey {
    store.enqueue({type:'profile.patch',patch:{streaksEnabled}},this.nextId(),new Date(this.clock.now()).toISOString());
   });
  }
+ setStreakReminderTime(time:string|null) {
+  if(time!==null&&!validReminderTimes([time])) {this.error=pt.streakReminderInvalid;this.refresh();return false;}
+  const saved=this.local(store=>{
+   if((store.profile().streakReminderTime??null)===time) return;
+   store.enqueue({type:'profile.patch',patch:{streakReminderTime:time}},this.nextId(),new Date(this.clock.now()).toISOString());
+  });
+  if(saved&&time!==null) this.offerNotificationPermission();
+  return saved;
+ }
  create(title:string,iconKey:string,colorToken:string,onboarding:boolean,reminderTimes?:string[]) {
   title=title.normalize('NFC').trim();
   if(!title||Array.from(title).length>120||Array.from(title).some(character=>/^[\uD800-\uDFFF]$/.test(character))) {this.error=pt.invalidHabit;this.refresh();return false;}

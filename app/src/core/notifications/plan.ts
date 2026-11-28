@@ -86,6 +86,22 @@ export function planNotifications(input:PlanInput):DesiredNotification[] {
   const tasks=taskCandidates(input);
   const habits=fitHabits(habitCandidates(input),NOTIFICATION_BUDGET.habits);
   const taskRoom=NOTIFICATION_BUDGET.tasks+Math.max(0,NOTIFICATION_BUDGET.habits-habits.length);
-  return [...habits,...tasks.slice(0,taskRoom)]
-    .sort((a,b)=>a.at-b.at||a.notification.key.localeCompare(b.notification.key)).map(candidate=>candidate.notification);
+  const selected=[...habits,...tasks.slice(0,taskRoom)];
+  const reminder=selected.length<NOTIFICATION_BUDGET.total?streakCandidate(input):null;
+  if(reminder) selected.push(reminder);
+  return selected.sort((a,b)=>a.at-b.at||a.notification.key.localeCompare(b.notification.key)).map(candidate=>candidate.notification);
+}
+
+function streakCandidate({profile,now,streakReminder}:PlanInput):Candidate|null {
+  if(!streakReminder?.atRisk) return null;
+  const {timezone,dayStartHour}=profile;
+  const dayKey=getDayKey(now,timezone,dayStartHour),civil=getDayKey(now,timezone,0);
+  // A manually chosen civil hour can fall on either civil date of the current logical day.
+  for(const date of [civil,civilPlus(civil,1)]) {
+    const at=zonedInstant(date,streakReminder.time,timezone);
+    if(at>now.getTime()&&getDayKey(new Date(at),timezone,dayStartHour)===dayKey) {
+      return {at,notification:{kind:'streak',key:'streak:'+dayKey,dayKey,at:new Date(at).toISOString(),channel:'gamification',quickAction:false}};
+    }
+  }
+  return null;
 }

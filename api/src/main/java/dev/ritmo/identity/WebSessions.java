@@ -211,6 +211,7 @@ public class WebSessions {
             .put("ownerEpoch",c.path("owner_epoch").asString()).put("ownerTabId",c.path("owner_tab_id").asString());
         var profile=(tools.jackson.databind.node.ObjectNode)Identity.profile(db,c.path("user_id").asString());
         profile.remove("streaksEnabled");
+        profile.remove("streakReminderTime");
         response.set("profile",profile);return response;
     }
     JsonNode inspect(String id,String secret,String epoch,String tab) {
