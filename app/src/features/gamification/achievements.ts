@@ -9,7 +9,7 @@ export function isAchievementCode(code:string):code is AchievementCode {return O
 export type AchievementProgress={code:AchievementCode;day:string;pending:boolean};
 export const DAILY_MILESTONES={7:50,30:200,100:500,365:2000} as const;
 
-type HabitHistory={habitId:string;startDayKey:string;days:ReadonlySet<string>};
+type HabitHistory={habitId:string;startDayKey:string;days:ReadonlySet<string>;registeredDays?:ReadonlySet<string>};
 type Milestone={habitId:string;days:number;amount:number;day:string};
 
 function streakThresholds(days:readonly string[],protection:ReadonlySet<string>) {
@@ -34,8 +34,14 @@ export function evaluateRewards(today:string,habits:readonly HabitHistory[],task
  principalCompletions:readonly (string|null)[],protection:ReadonlySet<string>) {
  const catalog=new Map<AchievementCode,string>(),milestones:Milestone[]=[];
  const habitCountByDay=new Map<string,number>();
+ const registrationsByDay=new Map<string,number>();
+ const explicitDays=new Set(taskDays);
  for(const habit of habits) {
   const days=[...habit.days].filter(day=>day>=habit.startDayKey&&day<=today).sort();
+  for(const day of habit.registeredDays??days) if(day>=habit.startDayKey&&day<=today) {
+   explicitDays.add(day);
+   registrationsByDay.set(day,(registrationsByDay.get(day)??0)+1);
+  }
   for(const day of days) habitCountByDay.set(day,(habitCountByDay.get(day)??0)+1);
   const crossings=streakThresholds(days,protection);
   for(const [length,amount] of Object.entries(DAILY_MILESTONES)) {
@@ -43,7 +49,7 @@ export function evaluateRewards(today:string,habits:readonly HabitHistory[],task
    if(day) milestones.push({habitId:habit.habitId,days:Number(length),amount,day});
   }
  }
- const explicit=[...new Set([...habitCountByDay.keys(),...taskDays])].filter(day=>day<=today).sort();
+ const explicit=[...explicitDays].filter(day=>day<=today).sort();
  const record=(code:AchievementCode,day:string|undefined)=>{if(day) catalog.set(code,day);};
  record('first_week',explicit[6]);
  const global=streakThresholds(explicit,protection);
@@ -52,11 +58,12 @@ export function evaluateRewards(today:string,habits:readonly HabitHistory[],task
  const starts=habits.map(habit=>habit.startDayKey).sort();
  let due=0,habitsRecorded=0;
  let nextStart=starts[due];
- for(const [day,count] of [...habitCountByDay].sort(([a],[b])=>a.localeCompare(b))) {
+ for(const [day,count] of [...registrationsByDay].sort(([a],[b])=>a.localeCompare(b))) {
   while(nextStart!==undefined&&nextStart<=day) nextStart=starts[++due];
   habitsRecorded+=count;
   if(habitsRecorded>=100&&!catalog.has('habits_100')) catalog.set('habits_100',day);
-  if(count===due&&!catalog.has('perfect_day')) catalog.set('perfect_day',day);
+  const completed=habitCountByDay.get(day)??0;
+  if(completed>0&&completed===due&&!catalog.has('perfect_day')) catalog.set('perfect_day',day);
  }
  const datedTasks=principalCompletions.flatMap(day=>day!==null&&day<=today?[day]:[]).sort();
  const taskCount=datedTasks.length+principalCompletions.filter(day=>day===null).length;

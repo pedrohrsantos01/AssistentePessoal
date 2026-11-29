@@ -88,6 +88,8 @@ Aceito em R3-Q11, [ADR-017](../docs/adr/0017-reconciliacao-de-registros-e-correc
 
 Semântica aprovada em R3-Q12. Representação aprovada em Q127/Q128 (15/11/2026): cada lançamento é uma linha de `habit_contributions` (id gerado no cliente, hábito, `day_key`, `amount`, `reverted_at`); o total do dia é a soma das contribuições vigentes e `done` é derivado da meta do dia. `amount` é `numeric(12,3)`; a unidade é texto livre de até 20 caracteres. O campo `habit_logs.amount` isolado não atende ao contrato.
 
+O recorte quantitativo diário usa a folha do Briefing para adicionar valores e desfazer um lançamento de hoje. A linha do hábito mostra o total do dia e sua meta. Um lançamento válido já é atividade explícita para a ofensiva global, mesmo com meta parcial. O cumprimento e a ofensiva do próprio hábito exigem atingir a meta daquele dia. [Recorte de entrega](../.scratch/habitos-ampliados/issues/01-habitos-quantitativos-diarios.md).
+
 ### REQ-HAB-006 — Registro retroativo
 Como usuário, quero marcar que cumpri um hábito ontem, porque esqueci de registrar.
 

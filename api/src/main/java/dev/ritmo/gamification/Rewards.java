@@ -32,8 +32,8 @@ public class Rewards {
 
     /** Planning and applying run under the same account lock as sync revisions. */
     public List<Grant> plan(String user,LocalDate today,Map<String,LocalDate> starts,
-        Map<LocalDate,Set<String>> activity,List<LocalDate> tasks,Set<LocalDate> protections) {
-        var eligible=RewardPolicy.evaluate(today,starts,activity,tasks,protections);
+        Map<LocalDate,Set<String>> activity,Map<LocalDate,Integer> habitRegistrations,List<LocalDate> tasks,Set<LocalDate> protections) {
+        var eligible=RewardPolicy.evaluate(today,starts,activity,habitRegistrations,tasks,protections);
         if(eligible.isEmpty()) return List.of();
         var catalog=new HashMap<String,Integer>();
         db.rows("""

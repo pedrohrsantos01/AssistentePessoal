@@ -56,7 +56,12 @@ export type AccountPresentation = Omit<ReturnType<typeof project>, 'habits'> & {
     withdrawn:ProjectedTask[];undoBlocked:ReadonlySet<string>};
 };
 const NO_HIDDEN_TASKS:ReadonlySet<string>=new Set();
-function canEarnReward(command:Command) {return command.type==='habit.mark'||command.type==='task.complete';}
+function isQuantitativeContribution(command:Command) {
+  return command.type==='habit.addContribution'||command.type==='habit.revertContribution';
+}
+function updatesRewards(command:Command) {
+  return command.type==='habit.mark'||command.type==='task.complete'||isQuantitativeContribution(command);
+}
 function confirmedProtections(base:readonly Entity[]) {
   return new Set(base.flatMap(entity=>entity.kind==='streakProtection'&&entity.value.releasedAt===null?[entity.value.dayKey]:[]));
 }
@@ -64,6 +69,7 @@ function confirmedProtections(base:readonly Entity[]) {
 function references(command:Command):string[] {
   const refs:string[]=[];
   if('habitId' in command) refs.push('habit:'+command.habitId);
+  if(command.type==='habit.revertContribution') refs.push('contribution:'+command.contributionId);
   if('taskId' in command) refs.push('task:'+command.taskId);
   if('tagId' in command) refs.push('tag:'+command.tagId);
   if(command.type==='task.create'&&command.parentId!==null) refs.push('task:'+command.parentId);
@@ -75,6 +81,7 @@ function references(command:Command):string[] {
 /** Entities an intent creates or changes; issue 07 adds the series and the successor ids generated on the client (Q194). */
 function owners(command:Command):string[] {
   const own='habitId' in command?['habit:'+command.habitId]:'taskId' in command?['task:'+command.taskId]:'tagId' in command?['tag:'+command.tagId]:[];
+  if(command.type==='habit.addContribution') own.push('contribution:'+command.contributionId);
   if(command.type==='task.create'&&command.series) own.push('series:'+command.series.seriesId);
   if(command.type==='series.split'||command.type==='series.end') own.push('series:'+command.seriesId);
   if((command.type==='task.complete'||command.type==='task.skipOccurrence'||command.type==='task.patch')&&command.successorTaskId)
@@ -87,6 +94,7 @@ function zoneOf(base:readonly Entity[]):string {
 }
 function changesStreakActivity(command:Command) {
   return command.type==='habit.mark'||command.type==='habit.unmark'||command.type==='habit.delete'||
+    isQuantitativeContribution(command)||
     command.type==='task.complete'||command.type==='task.uncomplete'||command.type==='task.delete'||
     command.type==='task.patch'&&command.patch.status!==undefined;
 }
@@ -138,7 +146,7 @@ export class AccountStore {
       const outer=this.batching;this.batching=true;
       try {
         const operations=intents.map(intent=>this.enqueue(intent.command,intent.operationId,intent.occurredAt));
-        if(!outer) this.rebuild(tx,intents.filter(intent=>canEarnReward(intent.command)).at(-1)?.occurredAt);
+        if(!outer) this.rebuild(tx,intents.filter(intent=>updatesRewards(intent.command)).at(-1)?.occurredAt);
         return operations;
       }
       finally {this.batching=outer;}
@@ -210,8 +218,8 @@ export class AccountStore {
           reminderTimes:patch.reminderTimes??previous?.reminderTimes??[]});
       }
     }
-    const today=base.filter(entity=>!['habitDay','xpGrant','xpDecision'].includes(entity.kind)||
-      (entity.kind==='habitDay'||entity.kind==='xpGrant')&&entity.value.dayKey===day||
+    const today=base.filter(entity=>!['habitDay','habitContribution','xpGrant','xpDecision'].includes(entity.kind)||
+      (entity.kind==='habitDay'||entity.kind==='habitContribution'||entity.kind==='xpGrant')&&entity.value.dayKey===day||
       entity.kind==='xpDecision'&&base.some(dayEntity=>dayEntity.kind==='habitDay'&&dayEntity.value.habitDayId===entity.value.habitDayId&&dayEntity.value.dayKey===day));
     const todayPending=pending.filter(op=>!('dayKey' in op.command)||op.command.dayKey===day);
     const decorate=(habits:ReturnType<typeof project>['habits'])=>habits.map(habit=>({...habit,...metadata.get(habit.habitId),limitReached:base.some(entity=>entity.kind==='xpDecision'&&entity.value.outcome==='limit_reached'&&base.some(d=>d.kind==='habitDay'&&d.value.habitDayId===entity.value.habitDayId&&d.value.habitId===habit.habitId&&d.value.dayKey===day))}));
@@ -287,7 +295,7 @@ export class AccountStore {
         values(${this.accountId},${operationId},${this.deviceId},${state.next_sequence},${JSON.stringify(operation)},${JSON.stringify(dependsOn)},'pending')`);
       tx.run(sql`update sync_state set next_sequence=next_sequence+1 where account_id=${this.accountId}`);
       // The durable intent and the rebuilt projection commit together.
-      if(!this.batching) this.rebuild(tx,canEarnReward(command)?occurredAt:undefined);
+      if(!this.batching) this.rebuild(tx,updatesRewards(command)?occurredAt:undefined);
       return operation;
     });
   }
@@ -425,7 +433,7 @@ export class AccountStore {
         }
       }
       tx.run(sql`update sync_state set next_sequence=${sequence} where account_id=${this.accountId}`);
-      this.rebuild(tx,replacements.filter(operation=>canEarnReward(operation.command)).at(-1)?.occurredAt);
+      this.rebuild(tx,replacements.filter(operation=>updatesRewards(operation.command)).at(-1)?.occurredAt);
       return replacements;
     });
   }
@@ -450,8 +458,9 @@ export class AccountStore {
         if(Object.keys(ACHIEVEMENTS).every(code=>known.has(code))) return;
         const {protectedDays}=projectStreaks(today,habitState.history,tasks.recordedDays,confirmedProtections(base));
         const [newlyEligible]=evaluateRewards(today,habitState.history,tasks.recordedDays,tasks.principalCompletionDays,protectedDays);
+        db.run(sql`delete from local_pending_achievements where account_id=${this.accountId}`);
         for(const [code,day] of newlyEligible) if(!known.has(code)) {
-          db.run(sql`insert into local_pending_achievements(account_id,code,day_key) values(${this.accountId},${code},${day}) on conflict do nothing`);
+          db.run(sql`insert into local_pending_achievements(account_id,code,day_key) values(${this.accountId},${code},${day})`);
         }
       }
     }
@@ -632,13 +641,15 @@ export class AccountStore {
   applyAck(results:PushResult[],now:number=Date.now()) {
     this.guard(true);
     this.transaction(tx=>{
-      let activityChanged=false;
+      let activityChanged=false,quantityChanged=false;
       for(const result of results) {
         if('receipt' in result) {
-          if(result.receipt.status!=='rejected'&&!activityChanged) {
-            const intent=tx.get<{envelope:string}>(sql`select envelope from sync_mutations where account_id=${this.accountId}
-              and operation_id=${result.receipt.operationId} and status!='acknowledged'`);
-            if(intent) activityChanged=changesStreakActivity((JSON.parse(intent.envelope) as Operation).command);
+          const intent=tx.get<{envelope:string}>(sql`select envelope from sync_mutations where account_id=${this.accountId}
+            and operation_id=${result.receipt.operationId} and status!='acknowledged'`);
+          if(intent) {
+            const command=(JSON.parse(intent.envelope) as Operation).command;
+            activityChanged||=result.receipt.status!=='rejected'&&changesStreakActivity(command);
+            quantityChanged||=isQuantitativeContribution(command);
           }
           this.recognize(tx,result.receipt);
           for(const entity of result.projections??[]) this.incorporate(tx,entity);
@@ -652,7 +663,7 @@ export class AccountStore {
       }
       // The ACK commits activity; the following pull confirms its effect on protections.
       if(activityChanged) tx.run(sql`update sync_state set streak_protections_through=null where account_id=${this.accountId}`);
-      this.rebuild(tx);
+      this.rebuild(tx,quantityChanged?new Date(now).toISOString():undefined);
     });
   }
   applyPull(page:Pull) {
@@ -662,7 +673,8 @@ export class AccountStore {
         for(const receipt of change.operationResults) this.recognize(tx,receipt);
         for(const entity of change.entities) this.incorporate(tx,entity);
       }
-      this.rebuild(tx);
+      const receivedQuantity=!page.hasMore&&page.changes.some(change=>change.entities.some(entity=>entity.kind==='habitContribution'));
+      this.rebuild(tx,receivedQuantity?page.serverTime:undefined);
       tx.run(sql`update sync_state set cursor=${page.nextCursor} where account_id=${this.accountId}`);
       if(!page.hasMore&&page.streakProtectionsThrough!==undefined) {
         tx.run(sql`update sync_state set streak_protections_through=${page.streakProtectionsThrough} where account_id=${this.accountId}`);

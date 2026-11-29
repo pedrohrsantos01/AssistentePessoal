@@ -17,7 +17,7 @@ function asEntry(request:NativeRequest):DeviceEntry|null {
   if(data.kind==='task'&&typeof data.taskId==='string') return {...entry,subject:{kind:'task',taskId:data.taskId}};
   if(data.kind==='streak'&&typeof data.dayKey==='string') return {...entry,subject:{kind:'streak',dayKey:data.dayKey}};
   if(data.kind==='habit'&&typeof data.habitId==='string'&&typeof data.dayKey==='string') {
-    return {...entry,subject:{kind:'habit',habitId:data.habitId,dayKey:data.dayKey}};
+    return {...entry,subject:{kind:'habit',habitId:data.habitId,dayKey:data.dayKey,...(data.quantitative===true?{quantitative:true as const}:{})}};
   }
   return data.kind==='habitGroup'?entry:{...entry,accountId:null};
 }
@@ -31,7 +31,8 @@ function contentFor(accountId:string,item:DesiredNotification,timezone:string):N
   const data={source:MARKER,accountId,kind:item.kind};
   if(item.kind==='streak') return {title:pt.streakNotificationTitle,body:pt.streakNotificationBody,data:{...data,dayKey:item.dayKey}};
   if(item.kind==='habitGroup') return {title:pt.notificationHabitGroupTitle(item.count),data};
-  if(item.kind==='habit') return {title:item.title,body:pt.notificationHabitBody,data:{...data,habitId:item.habitId,dayKey:item.dayKey}};
+  if(item.kind==='habit') return {title:item.title,body:item.quantitative?pt.quantitativeReminderBody:pt.notificationHabitBody,
+    data:{...data,habitId:item.habitId,dayKey:item.dayKey,...(item.quantitative?{quantitative:true}:{})}};
   const deadline=draftOf(item,timezone);
   return {title:item.title,body:pt.notificationTaskBody([deadline.date,deadline.time].filter(Boolean).join(' ')),
     data:{...data,taskId:item.taskId}};
@@ -82,8 +83,10 @@ function androidNotifications():NotificationDevice {
         if(!entry?.accountId||entry.notificationId===lastId) return;
         lastId=entry.notificationId;
         Notifications.clearLastNotificationResponse();
-        listener(entry.subject?.kind==='task'?{kind:'task',accountId:entry.accountId,taskId:entry.subject.taskId}:
-          {kind:'briefing',accountId:entry.accountId});
+        if(entry.subject?.kind==='task') listener({kind:'task',accountId:entry.accountId,taskId:entry.subject.taskId});
+        else if(entry.subject?.kind==='habit'&&entry.subject.quantitative)
+          listener({kind:'habit.quantity',accountId:entry.accountId,habitId:entry.subject.habitId});
+        else listener({kind:'briefing',accountId:entry.accountId});
       };
       const subscription=Notifications.addNotificationResponseReceivedListener(open);
       open(Notifications.getLastNotificationResponse());

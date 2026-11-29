@@ -45,7 +45,7 @@ public class Sync {
     private List<Entity> changed(String user,String revision,String type) {
         var all=new ArrayList<Entity>();
         java.util.function.Consumer<List<Entity>> add=entities->entities.stream().filter(e->e.value().path("revision").asString().equals(revision)).forEach(all::add);
-        add.accept(identity.projections(user));add.accept(habits.projections(user));
+        add.accept(identity.projections(user));add.accept(habits.projections(user,revision));
         if(Tasks.handles(type)) all.addAll(tasks.projections(user,revision));
         add.accept(xp.projections(user));
         return all;
@@ -92,7 +92,7 @@ public class Sync {
                     outcome=process(user,operation,cycles);
                     String type=operation.at("/command/type").asString();
                     if(includeRewards&&outcome.at("/receipt/acceptedRevision").isString()
-                        &&(type.equals("habit.mark")||type.equals("task.complete"))) {
+                        &&(type.equals("habit.mark")||type.equals("habit.addContribution")||type.equals("task.complete"))) {
                         recomputeGamification(user,state(user).path("revision").asLong(),true);
                     }
                     if(outcome.at("/receipt/error/identityConflict").isObject()) uncertain.add(id);
@@ -209,9 +209,12 @@ public class Sync {
         var time=clock.instant();
         var today=LogicalDay.of(time,identity.projections(user).getFirst().value().path("timeContext"));
         var activity=new HashMap<LocalDate,Set<String>>();
+        var habitRegistrations=new HashMap<LocalDate,Integer>();
         for(var day:habits.streakDays(user)) {
             var series=activity.computeIfAbsent(day.day(),key->new HashSet<>());
-            series.add(day.habitId());series.add("global");
+            if(day.completed()) series.add(day.habitId());
+            series.add("global");
+            if(includeRewards) habitRegistrations.merge(day.day(),1,Integer::sum);
         }
         for(var day:tasks.streakDays(user)) activity.computeIfAbsent(day,key->new HashSet<>()).add("global");
         var updates=protections.plan(user,today,activity);
@@ -223,7 +226,8 @@ public class Sync {
             publishServerChange(user,revision,time,entities);
         }
         if(includeRewards) {
-            var awards=rewards.plan(user,today,habits.dailyHabitStarts(user),activity,tasks.principalCompletionDays(user),protections.activeDays(user));
+            var awards=rewards.plan(user,today,habits.dailyHabitStarts(user),activity,habitRegistrations,
+                tasks.principalCompletionDays(user),protections.activeDays(user));
             for(int offset=0;offset<awards.size();offset+=16) {
                 high=Math.addExact(high,1);
                 String revision=Long.toString(high);
@@ -299,11 +303,16 @@ public class Sync {
     }
     public JsonNode snapshot(String user,boolean includeProtections) {return snapshot(user,includeProtections,false);}
     public JsonNode snapshot(String user,boolean includeProtections,boolean includeRewards) {
+        return snapshot(user,includeProtections,includeRewards,false);
+    }
+    JsonNode webSnapshot(String user) {return snapshot(user,false,false,true);}
+    private JsonNode snapshot(String user,boolean includeProtections,boolean includeRewards,boolean legacyWeb) {
         return transactions.run(user,()->{
             lock(user);var state=state(user);
             if(includeProtections) {recomputeGamification(user,state.path("revision").asLong(),includeRewards);state=state(user);}
             String id=Json.id(),expires=clock.instant().plusSeconds(900).toString();
             var all=projections(user);
+            if(legacyWeb) all.removeIf(entity->quantitativeShape(entity.kind(),entity.value()));
             if(includeProtections) all.addAll(protections.projections(user));
             if(includeRewards) all.addAll(rewards.projections(user));
             all.sort(java.util.Comparator.comparing(Entity::key));
@@ -315,6 +324,10 @@ public class Sync {
             return Json.object().put("snapshotId",id).put("highWaterRevision",state.path("revision").asString())
                 .put("expiresAt",expires).put("entityCount",all.size()).put("firstPageCursor",pageCursor(user,id,0,includeProtections,includeRewards));
         });
+    }
+    static boolean quantitativeShape(String kind,JsonNode value) {
+        return kind.equals("habitRule")||kind.equals("habitContribution")||
+            kind.equals("habit")&&value.path("habitType").asString().equals("quantitative");
     }
     private String pageCursor(String user,String id,int position,boolean includeProtections,boolean includeRewards) {
         return cursors.seal(Json.object().put("kind","snapshot").put("user",user).put("snapshot",id).put("position",position)

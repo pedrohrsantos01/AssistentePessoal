@@ -9,11 +9,12 @@ type DevicePermission={status:'undetermined'|'denied'|'granted';canAskAgain:bool
 type NotificationState={permission:NotificationPermission;prompt:boolean;offerPending:boolean;deniedNotice:boolean};
 export type NotificationTarget=
   | {accountId:string;kind:'briefing'}
+  | {accountId:string;kind:'habit.quantity';habitId:string}
   | {accountId:string;kind:'task';taskId:string}
   | {accountId:string;kind:'task.complete';taskId:string}
   | {accountId:string;kind:'habit.mark';habitId:string;dayKey:string};
 type DeviceNotification={notificationId:string;accountId:string|null;subject?:
-  {kind:'task';taskId:string}|{kind:'habit';habitId:string;dayKey:string}|{kind:'streak';dayKey:string}};
+  {kind:'task';taskId:string}|{kind:'habit';habitId:string;dayKey:string;quantitative?:true}|{kind:'streak';dayKey:string}};
 
 export type NotificationDevice={
   supported:boolean;

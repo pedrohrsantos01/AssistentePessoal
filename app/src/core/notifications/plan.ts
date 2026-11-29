@@ -55,7 +55,8 @@ function habitCandidates({habits,completions,profile,now,activeStreakHabitIds}:P
       if(at<=now.getTime()||dayKey>last||dayKey<habit.startDayKey||done.has(habit.habitId+':'+dayKey)) continue;
       const iso=new Date(at).toISOString();
       candidates.push({at,dayKey,streak:activeStreakHabitIds?.has(habit.habitId)??false,sortOrder:habit.sortOrder,habitId:habit.habitId,
-        notification:{kind:'habit',key:`habit:${habit.habitId}:${dayKey}:${time}`,at:iso,channel:'habits',habitId:habit.habitId,dayKey,title:habit.title,quickAction:true}});
+        notification:{kind:'habit',key:`habit:${habit.habitId}:${dayKey}:${time}`,at:iso,channel:'habits',habitId:habit.habitId,dayKey,title:habit.title,
+          quickAction:!habit.quantitative,...(habit.quantitative?{quantitative:true}:{})}});
     }
   }
   return candidates.sort((a,b)=>a.dayKey.localeCompare(b.dayKey)||Number(b.streak)-Number(a.streak)||a.at-b.at

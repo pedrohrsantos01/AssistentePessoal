@@ -17,7 +17,7 @@ final class RewardPolicy {
     private RewardPolicy() {}
 
     static List<Award> evaluate(LocalDate today, Map<String,LocalDate> habitStarts,
-        Map<LocalDate,Set<String>> activity, List<LocalDate> tasks, Set<LocalDate> protections) {
+        Map<LocalDate,Set<String>> activity, Map<LocalDate,Integer> habitRegistrations,List<LocalDate> tasks, Set<LocalDate> protections) {
         var result=new ArrayList<Award>();
         var habitDays=new HashMap<String,List<LocalDate>>();
         var explicit=new ArrayList<LocalDate>();
@@ -33,8 +33,9 @@ final class RewardPolicy {
                 habitDays.computeIfAbsent(id,key->new ArrayList<>()).add(day);
                 done++;
             }
-            if(registrations<100&&registrations+done>=100) result.add(new Award("habits_100",null,null,day));
-            registrations+=done;
+            int registered=habitRegistrations.getOrDefault(day,0);
+            if(registrations<100&&registrations+registered>=100) result.add(new Award("habits_100",null,null,day));
+            registrations+=registered;
             if(!perfect&&done>0&&done==due) {
                 result.add(new Award("perfect_day",null,null,day));
                 perfect=true;

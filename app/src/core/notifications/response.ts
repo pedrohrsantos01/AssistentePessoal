@@ -34,7 +34,7 @@ export function applyHabitAction(store:AccountStore,data:HabitActionData,now:Dat
     const distance=daysBetween(data.dayKey,getDayKey(now,timeContext.timezone,timeContext.dayStartHour));
     if(distance<0||distance>RETROACTIVE_DAYS) {outcome='out_of_window';return null;}
     const habit=store.view(data.dayKey).habits.find(item=>item.habitId===data.habitId);
-    if(!habit) return null;
+    if(!habit||habit.quantitative) return null;
     if(habit.done) {outcome='already_done';return null;}
     return {type:'habit.mark',habitId:data.habitId,dayKey:data.dayKey,timeContext,
       observedUndoIds:store.observedUndoIds(data.habitId,data.dayKey),source:'notification'};

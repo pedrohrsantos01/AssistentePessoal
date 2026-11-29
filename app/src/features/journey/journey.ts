@@ -26,6 +26,7 @@ import {SUBTASK_LIMIT,TASK_TAG_LIMIT,tagNameCounter,tagNameTaken} from '../tasks
 import {pt} from '../../i18n/pt-BR.ts';
 import {titleKey} from '../habits/domain/title.ts';
 import {validReminderTimes} from '../habits/domain/reminder-times.ts';
+import {parseHabitAmount} from '../habits/domain/quantitative.ts';
 import {habitIcons} from '../habits/catalog.ts';
 import {habitPickerColors,motion} from '../../theme/tokens.ts';
 export type HabitDraft={title:string;iconKey:string|null;colorToken:string|null;reminderTimes?:string[]};
@@ -188,12 +189,13 @@ export class Journey {
  async resolveNotificationPrompt(request:boolean) {await this.runtime.notifications?.resolvePrompt(request);}
  async openNotificationSettings() {await this.runtime.notifications?.openSettings();}
  dismissNotificationDeniedNotice() {this.runtime.notifications?.dismissDeniedNotice();}
- subscribeNotificationTap(listener:(target:Extract<NotificationTarget,{kind:'briefing'|'task'}>)=>void) {
+ subscribeNotificationTap(listener:(target:Extract<NotificationTarget,{kind:'briefing'|'task'|'habit.quantity'}>)=>void) {
   return this.runtime.notifications?.subscribeTap(target=>{
    const view=this.snapshot.local;
    if(this.snapshot.gate!=='account'||view?.profile.accountId!==target.accountId) return;
    if(target.kind==='task'&&!view.taskDetails.tasks.some(task=>task.taskId===target.taskId)) return;
-   if(target.kind==='briefing'||target.kind==='task') listener(target);
+   if(target.kind==='habit.quantity'&&!view.habits.some(habit=>habit.habitId===target.habitId&&habit.quantitative)) return;
+   if(target.kind==='briefing'||target.kind==='task'||target.kind==='habit.quantity') listener(target);
    else this.applyNotificationAction(target);
   })??(()=>{});
  }
@@ -285,14 +287,20 @@ export class Journey {
   if(saved&&time!==null) this.offerNotificationPermission();
   return saved;
  }
- create(title:string,iconKey:string,colorToken:string,onboarding:boolean,reminderTimes?:string[]) {
+ create(title:string,iconKey:string,colorToken:string,onboarding:boolean,reminderTimes?:string[],quantity?:{targetAmount:string;unit:string}) {
   title=title.normalize('NFC').trim();
   if(!title||Array.from(title).length>120||Array.from(title).some(character=>/^[\uD800-\uDFFF]$/.test(character))) {this.error=pt.invalidHabit;this.refresh();return false;}
   if(reminderTimes&&!validReminderTimes(reminderTimes)) {this.error=pt.invalidReminderTimes;this.refresh();return false;}
+  const targetAmount=quantity?parseHabitAmount(quantity.targetAmount):null,unit=quantity?.unit.normalize('NFC').trim()??'';
+  if(quantity&&!targetAmount) {this.error=pt.invalidHabitAmount;this.refresh();return false;}
+  if(quantity&&(!unit||Array.from(unit).length>20||Array.from(unit).some(character=>/^[\uD800-\uDFFF]$/.test(character)))) {
+   this.error=pt.invalidHabitUnit;this.refresh();return false;
+  }
   const saved=this.local(store=>{
    const context=store.profile().timeContext,day=getDayKey(new Date(this.clock.now()),context.timezone,context.dayStartHour),view=store.presentation(day);
    if(view.managementHabits.some(habit=>titleKey(habit.title)===titleKey(title))) throw new Error('duplicate_habit');
-   const command:CreateHabit={type:'habit.create',habitId:this.nextId(),title,habitType:'binary',scheduleKind:'daily',startDayKey:day,timeContext:context,iconKey,colorToken,sortOrder:view.managementHabits.length,
+   const command:CreateHabit={type:'habit.create',habitId:this.nextId(),title,scheduleKind:'daily',startDayKey:day,timeContext:context,iconKey,colorToken,sortOrder:view.managementHabits.length,
+    ...(!onboarding&&targetAmount?{habitType:'quantitative',targetAmount,unit}:{habitType:'binary'}),
     ...(!onboarding&&reminderTimes?.length?{reminderTimes:[...reminderTimes]}:{})};
    const at=new Date(this.clock.now()).toISOString();
    if(onboarding) store.finishOnboarding(command,this.nextId(),this.nextId(),at);else store.enqueue(command,this.nextId(),at);
@@ -305,12 +313,35 @@ export class Journey {
   return profileToggle(()=>this.local(store=>{
    const context=performanceSpan('toggle.profile',()=>store.profile().timeContext),dayKey=performanceSpan('toggle.day',()=>getDayKey(new Date(this.clock.now()),context.timezone,context.dayStartHour));
    const habit=performanceSpan('toggle.view',()=>store.view(dayKey).habits.find(item=>item.habitId===habitId));
-   if(!habit||habit.done!==expectedDone) return;
+   if(!habit||habit.quantitative||habit.done!==expectedDone) return;
    const command=performanceSpan('toggle.command',()=>habit.done?{type:'habit.unmark' as const,habitId,dayKey,timeContext:context}:
     {type:'habit.mark' as const,habitId,dayKey,timeContext:context,observedUndoIds:store.observedUndoIds(habitId,dayKey)});
    const id=performanceSpan('toggle.identity',()=>this.nextId()),at=new Date(this.clock.now()).toISOString();
    store.enqueue(command,id,at);
   }));
+ }
+ addHabitContribution(habitId:string,input:string) {
+  const amount=parseHabitAmount(input);
+  if(!amount) {this.error=pt.invalidHabitAmount;this.refresh();return false;}
+  return this.changeHabitContribution(habitId,{amount});
+ }
+ revertHabitContribution(habitId:string,contributionId:string) {
+  return this.changeHabitContribution(habitId,{contributionId});
+ }
+ private changeHabitContribution(habitId:string,change:{amount:string}|{contributionId:string}) {
+  return this.local(store=>{
+   const at=new Date(this.clock.now()),timeContext=store.profile().timeContext;
+   const dayKey=getDayKey(at,timeContext.timezone,timeContext.dayStartHour);
+   const habit=store.view(dayKey).habits.find(item=>item.habitId===habitId)?.quantitative;
+   if(!habit) throw new Error('habit_unavailable');
+   const context={habitId,dayKey,timeContext};
+   if('contributionId' in change) {
+    if(!habit.contributions.some(entry=>entry.contributionId===change.contributionId)) throw new Error('habit_unavailable');
+    store.enqueue({type:'habit.revertContribution',...context,...change},this.nextId(),at.toISOString());
+   } else {
+    store.enqueue({type:'habit.addContribution',...context,contributionId:this.nextId(),...change},this.nextId(),at.toISOString());
+   }
+  });
  }
  edit(habitId:string,baseline:HabitDraft,draft:HabitDraft) {
   const title=draft.title===baseline.title?baseline.title:draft.title.normalize('NFC').trim();

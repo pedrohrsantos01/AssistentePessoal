@@ -147,6 +147,36 @@ test('a task notification opens only the current account task after navigation i
  } finally {f.close();native.runtime.close();}
 });
 
+test('a quantitative habit saves decimal values offline and opens its registration sheet from a reminder',async()=>{
+ const native=notificationDevice(),f=fixture(native.runtime);
+ try {
+  await f.session.login('a@example.test','password');f.journey.skip();await mount(f);
+  await fireEvent.press(screen.getByRole('button',{name:pt.firstHabitCreate}));
+  await fireEvent.changeText(screen.getByLabelText(pt.habitName),'Beber água');
+  await fireEvent.press(screen.getByRole('radio',{name:'Quantidade'}));
+  expect(screen.getByRole('button',{name:pt.createHabit})).toBeDisabled();
+  await fireEvent.changeText(screen.getByLabelText('Meta diária'),'1,2');
+  await fireEvent.changeText(screen.getByLabelText('Unidade'),'L');
+  await fireEvent.press(screen.getByRole('button',{name:pt.createHabit}));
+  const current=f.journey.state().local!,habitId=current.habits[0]!.habitId;
+  await fireEvent.press(screen.getByRole('button',{name:/Registrar valor para Beber água/}));
+  await fireEvent.changeText(screen.getByLabelText('Valor registrado'),'0,5');
+  await fireEvent.press(screen.getByRole('button',{name:'Salvar registro'}));
+  expect(screen.getByText('0,5 de 1,2 L')).toBeOnTheScreen();
+  await act(()=>native.tap({accountId:current.profile.accountId,kind:'habit.quantity',habitId}));
+  expect(screen.getByRole('header',{name:'Registrar valor'})).toBeOnTheScreen();
+  await fireEvent.press(screen.getByRole('button',{name:'Usar último valor de 0,5 L'}));
+  expect(screen.getByLabelText('Valor registrado')).toHaveDisplayValue('0,5');
+  await fireEvent.changeText(screen.getByLabelText('Valor registrado'),'0.7');
+  await fireEvent.press(screen.getByRole('button',{name:'Salvar registro'}));
+  expect(screen.getByText('1,2 de 1,2 L')).toBeOnTheScreen();
+  await fireEvent.press(screen.getByRole('button',{name:/Registrar valor para Beber água/}));
+  await fireEvent.press(screen.getByRole('button',{name:/Desfazer registro [0-9]+ de 0,5 L/}));
+  expect(f.session.account().operations().at(-1)?.command.type).toBe('habit.revertContribution');
+  expect(screen.getByText('0,7 de 1,2 L')).toBeOnTheScreen();
+ } finally {f.close();native.runtime.close();}
+});
+
 test('a recurrence with an inferred deadline keeps its saved editor for permission denial',async()=>{
  const native=notificationDevice(),f=fixture(native.runtime);try {
   await f.session.login('a@example.test','password');f.journey.skip();f.journey.createTask('Regar plantas');

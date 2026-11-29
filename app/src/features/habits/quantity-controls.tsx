@@ -1,0 +1,77 @@
+import {useState} from 'react';
+import {View} from 'react-native';
+import type {DecoratedHabit} from '../../core/db/account-store.ts';
+import {pt} from '../../i18n/pt-BR.ts';
+import {useTheme} from '../../theme/theme.tsx';
+import {Banner,Button,Input,Sheet,Touch,Type} from '../../ui/primitives.tsx';
+import type {Journey} from '../journey/journey.ts';
+import {habitGlyph} from './catalog.ts';
+import {parseHabitAmount} from './domain/quantitative.ts';
+
+type HabitType='binary'|'quantitative';
+type Quantity=NonNullable<DecoratedHabit['quantitative']>;
+type QuantitativeHabit=DecoratedHabit&{quantitative:Quantity};
+
+export function HabitTypeFields({type,writable,fixed,onChange}:{type:HabitType;writable:boolean;fixed:boolean;onChange:(type:HabitType)=>void}) {
+ const t=useTheme(),choices:readonly HabitType[]=fixed?[type]:['binary','quantitative'];
+ return <View style={{gap:t.space.small}}>
+  <Type size="label" semibold>{pt.habitType}</Type>
+  {choices.map(choice=>{
+   const label=choice==='binary'?pt.binaryHabit:pt.quantitativeHabit;
+   const content=<><Type semibold>{label}</Type><Type size="status" tone="secondary">
+    {choice==='binary'?pt.binaryExplanation:pt.quantitativeExplanation}</Type></>;
+   const selected=choice===type;
+   const style={gap:t.space.tiny,minHeight:t.metrics.habitRow,paddingHorizontal:t.space.inputInset,paddingVertical:t.space.small,
+    borderWidth:t.metrics.controlBorder,borderRadius:t.radius.inner,borderColor:selected?t.accent.text:t.border.interactive,
+    backgroundColor:selected?t.bg.welcomeAccentSoft:t.bg.transparent};
+   return fixed?<View key={choice} style={style}>{content}</View>:
+    <Touch key={choice} accessibilityRole="radio" accessibilityLabel={label} accessibilityState={{checked:selected,disabled:!writable}}
+     disabled={!writable} onPress={()=>onChange(choice)} style={style}>{content}</Touch>;
+  })}
+ </View>;
+}
+
+export function QuantitativeHabitRow({habit,writable,open,index,streak,status}:{habit:QuantitativeHabit;writable:boolean;
+ open:()=>void;index:number;streak:number;status:string}) {
+ const t=useTheme(),{amount,target,unit}=habit.quantitative,progress=pt.habitQuantityProgress(amount,target,unit);
+ return <Touch accessibilityRole="button" accessibilityLabel={pt.habitQuantityLabel(habit.title,progress)}
+  accessibilityState={{disabled:!writable}} disabled={!writable} dimWhenDisabled={false} onPress={open} dialogKey={'quantity:'+habit.habitId}
+  style={{minHeight:t.metrics.habitRow,paddingVertical:t.space.compact,gap:t.space.controlGap,flexDirection:'row',alignItems:'center',
+   borderTopWidth:index?t.metrics.border:t.space.none,borderTopColor:t.border.decorative}}>
+  <Type size="tile">{habitGlyph(habit.iconKey)}</Type>
+  <View style={{flex:1,gap:t.space.tiny}}>
+   <Type>{habit.title}</Type><Type size="caption" mono tone="secondary">{progress}</Type>
+   {habit.done&&<Type size="caption" tone="secondary">{habit.limitReached?pt.habitDoneWithoutXp:pt.habitTargetReached}</Type>}
+   {status!==pt.operationStates.acknowledged&&<Type size="caption" mono tone="secondary">{status}</Type>}
+   {streak>0&&<Type size="caption" mono tone="secondary">{pt.habitStreak(streak)}</Type>}
+  </View>
+  <Type tone="secondary">{pt.symbols.chevron}</Type>
+ </Touch>;
+}
+
+export function HabitContributionSheet({habit,journey,writable,error,close}:{habit:QuantitativeHabit;journey:Journey;
+ writable:boolean;error:string|null;close:()=>void}) {
+ const t=useTheme(),[input,setInput]=useState(''),{amount,target,unit,lastAmount,contributions}=habit.quantitative;
+ const canSave=writable&&parseHabitAmount(input)!==null;
+ const save=()=>{if(canSave&&journey.addHabitContribution(habit.habitId,input)) close();};
+ return <Sheet label={pt.habitRegistration} onClose={close}>
+  <Type semibold>{habit.title}</Type><Type tone="secondary">{pt.habitQuantityProgress(amount,target,unit)}</Type>
+  <Input label={pt.habitRegisteredValue} value={input} onChangeText={setInput} editable={writable}
+   keyboardType="decimal-pad" maxLength={13} onSubmitEditing={save}
+   caption={input&&parseHabitAmount(input)===null?pt.invalidHabitAmount:undefined}/>
+  {lastAmount&&<Button compact secondary disabled={!writable} label={pt.useLastHabitValue(lastAmount,unit)}
+   onPress={()=>setInput(pt.habitAmount(lastAmount))}/>}
+  {error&&<Banner message={error} error/>}
+  <Button label={pt.saveHabitContribution} disabled={!canSave} onPress={save}/>
+  {contributions.length>0&&<View style={{gap:t.space.small}}>
+   <Type size="label" semibold header>{pt.habitEntriesToday}</Type>
+   {contributions.map(({contributionId,amount:value},index)=><View key={contributionId} style={{gap:t.space.tiny,
+    paddingTop:t.space.small,borderTopWidth:t.metrics.border,borderTopColor:t.border.decorative}}>
+    <Type size="body">{pt.habitAmount(value)} {unit}</Type>
+    <Button compact secondary disabled={!writable} label={pt.undoHabitContribution(index,value,unit)}
+     displayLabel={pt.habitUndoContribution} onPress={()=>journey.revertHabitContribution(habit.habitId,contributionId)}/>
+   </View>)}
+  </View>}
+  <Button label={pt.close} secondary onPress={close}/>
+ </Sheet>;
+}

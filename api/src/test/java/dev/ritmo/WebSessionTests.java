@@ -317,6 +317,28 @@ class WebSessionTests {
         var updatedPage=ok(call(a.path("sync/snapshots/"+updated.path("snapshotId").asString()),Json.object().put("pageCursor",updated.path("firstPageCursor").asString()),a.cookies(),headers),200);
         sessions.validateWeb("SnapshotPage",updatedPage);
         assertThat(updatedPage.path("entities")).anyMatch(entity->entity.at("/value/habitId").equals(reminder.path("habitId")));
+
+        var quantitative=((ObjectNode)createOperation(a.install())).put("clientSequence",3);
+        var habitCommand=(ObjectNode)quantitative.path("command");
+        habitCommand.put("title","Beber água").put("habitType","quantitative").put("targetAmount","1.000").put("unit","L");
+        var quantitativeBatch=Json.object().set("operations",Json.array().add(quantitative));
+        headers.put("Idempotency-Key",Json.id());
+        error(call(a.path("sync/push"),quantitativeBatch,a.cookies(),headers),400,"invalid_request");
+        assertThat(sync.push(a.account(),Json.id(),quantitativeBatch).at("/results/0/receipt/status").asString()).isEqualTo("accepted");
+        var contribution=Json.object().put("type","habit.addContribution").put("amount","1.000").put("contributionId",Json.id())
+            .put("habitId",habitCommand.path("habitId").asString()).put("dayKey",habitCommand.path("startDayKey").asString())
+            .set("timeContext",habitCommand.path("timeContext"));
+        var recorded=((ObjectNode)createOperation(a.install())).put("clientSequence",4).set("command",contribution);
+        assertThat(sync.push(a.account(),Json.id(),Json.object().set("operations",Json.array().add(recorded)))
+            .at("/results/0/receipt/status").asString()).isEqualTo("accepted");
+        var legacyPull=ok(call(a.path("sync/pull"),Json.object().put("cursor",updatedPage.path("pullCursor").asString()).put("limit",2),a.cookies(),headers),200);
+        sessions.validateWeb("PullResponse",legacyPull);
+        assertThat(legacyPull.path("changes").size()).isEqualTo(2);
+        var legacyManifest=ok(call(a.path("sync/snapshots"),Json.object(),a.cookies(),headers),201);
+        var legacyPage=ok(call(a.path("sync/snapshots/"+legacyManifest.path("snapshotId").asString()),
+            Json.object().put("pageCursor",legacyManifest.path("firstPageCursor").asString()),a.cookies(),headers),200);
+        sessions.validateWeb("SnapshotPage",legacyPage);
+        assertThat(legacyPage.path("entities").size()).isEqualTo(legacyManifest.path("entityCount").asInt());
     }
     String resetToken(Context c) {
         byte[] secret=new byte[32];new java.security.SecureRandom().nextBytes(secret);String token=Base64.getUrlEncoder().withoutPadding().encodeToString(secret);

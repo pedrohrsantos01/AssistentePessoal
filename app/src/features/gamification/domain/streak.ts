@@ -56,7 +56,7 @@ export function currentStreak(today:string,registered:ReadonlySet<string>,window
   return streak;
 }
 
-export function projectStreaks(today:string,habits:readonly {habitId:string;startDayKey:string;days:ReadonlySet<string>}[],taskDays:Iterable<string>,
+export function projectStreaks(today:string,habits:readonly {habitId:string;startDayKey:string;days:ReadonlySet<string>;registeredDays?:ReadonlySet<string>}[],taskDays:Iterable<string>,
   confirmed:ReadonlySet<string>,sealedThrough?:string) {
   const activity=new Map<string,Set<string>>();
   const record=(day:string,series:string)=>{
@@ -65,7 +65,10 @@ export function projectStreaks(today:string,habits:readonly {habitId:string;star
     else activity.set(day,new Set([series,GLOBAL]));
   };
   for(const day of taskDays) record(day,GLOBAL);
-  for(const habit of habits) for(const day of habit.days) record(day,habit.habitId);
+  for(const habit of habits) {
+    for(const day of habit.days) record(day,habit.habitId);
+    for(const day of habit.registeredDays??[]) record(day,GLOBAL);
+  }
   const protection=planStreakProtections(today,activity,confirmed,sealedThrough);
   const habitsById=new Map<string,number>();
   for(const habit of habits) {

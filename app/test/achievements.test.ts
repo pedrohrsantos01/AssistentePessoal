@@ -27,6 +27,18 @@ test('task rewards count known valid principal tasks without requiring a proved 
  assert.equal(evaluateRewards(today,[],[],Array<null>(100).fill(null),new Set())[0].get('tasks_100'),today);
 });
 
+test('a quantitative habit counts once per logical day for the catalog even below its target',()=>{
+ const start='2026-08-01',today=shiftDayKey(start,99);
+ const binary={habitId:'binary',startDayKey:start,days:new Set(Array.from({length:99},(_,i)=>shiftDayKey(start,i)))};
+ const quantitative={habitId:'quantitative',startDayKey:start,days:new Set<string>(),registeredDays:new Set([today,today])};
+ const [catalog,milestones]=evaluateRewards(today,[binary,quantitative],[],[],new Set());
+ assert.equal(catalog.get('habits_100'),today);
+ assert.equal(catalog.has('perfect_day'),false);
+ assert.equal(milestones.some(item=>item.habitId==='quantitative'),false);
+ const afterReversal={...quantitative,registeredDays:new Set<string>()};
+ assert.equal(evaluateRewards(today,[binary,afterReversal],[],[],new Set())[0].has('habits_100'),false);
+});
+
 test('the daily habit and global streak recognize every catalog threshold at its original day',()=>{
  const start='2025-11-01';
  const days=Array.from({length:365},(_,index)=>shiftDayKey(start,index));

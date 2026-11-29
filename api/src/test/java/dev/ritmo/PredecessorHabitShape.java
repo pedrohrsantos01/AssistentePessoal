@@ -1,5 +1,7 @@
 package dev.ritmo;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.SQLException;
 
@@ -7,10 +9,13 @@ import java.sql.SQLException;
 final class PredecessorHabitShape {
     private PredecessorHabitShape() {}
 
-    static void allowCurrentProducer(Connection owner) throws SQLException {
-        try(var statement=owner.createStatement()) {
+    static void allowCurrentProducer(Connection owner) throws SQLException,IOException {
+        try(var statement=owner.createStatement();
+            var quantities=PredecessorHabitShape.class.getResourceAsStream("/db/migration/V16__daily_quantitative_habits.sql")) {
             statement.execute("alter table habits add column reminder_times text[] not null default '{}'");
             statement.execute("alter table habit_binary_facts add column source text not null default 'manual'");
+            if(quantities==null) throw new IOException("Missing V16 migration fixture");
+            statement.execute(new String(quantities.readAllBytes(),StandardCharsets.UTF_8));
         }
     }
 
@@ -25,7 +30,11 @@ final class PredecessorHabitShape {
             update.setString(1,user);update.executeUpdate();
         }
         try(var statement=owner.createStatement()) {
-            statement.execute("alter table habits drop column reminder_times");
+            statement.execute("drop table habit_contributions,habit_rules");
+            statement.execute("""
+                alter table habits drop column reminder_times,drop column unit,drop constraint habits_type_check,
+                 add constraint habits_type_check check(type='binary')
+                """);
             statement.execute("alter table habit_binary_facts drop column source");
         }
     }

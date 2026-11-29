@@ -1,0 +1,73 @@
+package dev.ritmo.habits;
+
+import dev.ritmo.shared.BusinessFailure;
+import dev.ritmo.shared.Entity;
+import dev.ritmo.shared.Json;
+import dev.ritmo.shared.Sql;
+import java.util.List;
+import tools.jackson.databind.JsonNode;
+
+/** Quantitative contributions are immutable except for a one-way reversal. */
+final class Quantities {
+    private final Sql db;
+
+    Quantities(Sql db) {this.db=db;}
+
+    void firstRule(String user,String habit,String day,String amount,String occurred,String now,String revision) {
+        db.execute("""
+            insert into habit_rules(user_id,id,habit_id,schedule_kind,effective_day_key,target_amount,proposed_at,accepted_at,revision)
+            values(?::uuid,?::uuid,?::uuid,'daily',?::date,?::numeric,?::timestamptz,?::timestamptz,?::bigint)
+            """,user,Json.id(),habit,day,amount,occurred,now,revision);
+    }
+
+    boolean record(String user,String habit,String day,JsonNode command,String occurred,String now,String revision) {
+        String id=command.path("contributionId").asString();
+        if(command.path("type").asString().equals("habit.addContribution")) {
+            String amount=command.path("amount").asString();
+            var existing=db.rows("""
+                select to_jsonb(habit_id=?::uuid and day_key=?::date and amount=?::numeric and occurred_at=?::timestamptz)
+                from habit_contributions where user_id=?::uuid and id=?::uuid
+                """,habit,day,amount,occurred,user,id);
+            if(existing.isEmpty()) {
+                db.execute("""
+                    insert into habit_contributions(user_id,id,habit_id,day_key,amount,occurred_at,revision)
+                    values(?::uuid,?::uuid,?::uuid,?::date,?::numeric,?::timestamptz,?::bigint)
+                    """,user,id,habit,day,amount,occurred,revision);
+            } else if(!existing.getFirst().asBoolean()) throw new BusinessFailure("id_content_conflict");
+        } else {
+            db.one("""
+                select to_jsonb(id) from habit_contributions where user_id=?::uuid and id=?::uuid and habit_id=?::uuid and day_key=?::date
+                """,user,id,habit,day);
+            db.execute("""
+                update habit_contributions set reverted_at=?::timestamptz,revision=?::bigint
+                where user_id=?::uuid and id=?::uuid and habit_id=?::uuid and day_key=?::date and reverted_at is null
+                """,now,revision,user,id,habit,day);
+        }
+        return db.one("""
+            select to_jsonb(coalesce((
+                select sum(amount) from habit_contributions where user_id=?::uuid and habit_id=?::uuid and day_key=?::date and reverted_at is null
+            ),0)>=(
+                select target_amount from habit_rules where user_id=?::uuid and habit_id=?::uuid and effective_day_key<=?::date
+                order by effective_day_key desc limit 1
+            ))
+            """,user,habit,day,user,habit,day).asBoolean();
+    }
+
+    void appendProjections(String user,String revision,List<Entity> into) {
+        db.rows("""
+            select jsonb_build_object('habitRuleId',r.id,'habitId',r.habit_id,'scheduleKind',r.schedule_kind,'targetAmount',r.target_amount::text,
+            'effectiveDayKey',r.effective_day_key,'revision',r.revision::text,
+            'proposedAt',to_char(r.proposed_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
+            'acceptedAt',to_char(r.accepted_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'))
+            from habit_rules r join habits h on h.user_id=r.user_id and h.id=r.habit_id
+            where r.user_id=?::uuid and h.deleted_at is null and (?::bigint is null or r.revision=?::bigint)
+            """,user,revision,revision).forEach(value->into.add(new Entity("habitRule",value)));
+        db.rows("""
+            select jsonb_build_object('contributionId',c.id,'habitId',c.habit_id,'dayKey',c.day_key,'amount',c.amount::text,
+            'occurredAt',to_char(c.occurred_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
+            'revertedAt',to_char(c.reverted_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),'revision',c.revision::text)
+            from habit_contributions c join habits h on h.user_id=c.user_id and h.id=c.habit_id
+            where c.user_id=?::uuid and h.deleted_at is null and (?::bigint is null or c.revision=?::bigint)
+            """,user,revision,revision).forEach(value->into.add(new Entity("habitContribution",value)));
+    }
+}

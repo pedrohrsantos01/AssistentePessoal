@@ -170,6 +170,8 @@ No recorte de lembrete de ofensiva, `profile.patch` aceita `streakReminderTime` 
 
 Os nomes `habit.proposeRule`, `habit.addContribution`/`habit.revertContribution`, o comando de registro negativo e `profile.patch` são designações deste spec; o contrato executável da fatia fixa o nome final sem mudar a semântica.
 
+No recorte quantitativo diário, `habit.create` com `habitType=quantitative` exige `unit` e `targetAmount`. `habit.addContribution` envia `habitId`, `contributionId` gerado no cliente, `dayKey`, `timeContext` e `amount`. `habit.revertContribution` recebe a mesma identidade e contexto do dia, sem valor. `targetAmount` e `amount` trafegam como texto decimal positivo com ponto e três casas, preservando a precisão de `numeric(12,3)`. As projeções `habitRule` e `habitContribution` trazem a vigência da regra e a reversão do lançamento, respectivamente. O estado `habitDay` mantém a identidade do cumprimento usada pelo XP. A PWA preserva o formato do M1 e a publicação do contrato nativo segue Q262.
+
 ### 8.2 Kinds de pull
 
 | Kind | Conteúdo |

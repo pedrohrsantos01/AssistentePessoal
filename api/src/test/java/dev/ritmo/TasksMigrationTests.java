@@ -91,7 +91,7 @@ class TasksMigrationTests {
                 assertThat(snapshot.path("entityCount").asInt()).isEqualTo(7);
             }
             try(var connection=DriverManager.getConnection(db.getJdbcUrl(),db.getUsername(),db.getPassword());var statement=connection.createStatement()) {
-                try(var rows=statement.executeQuery("select string_agg(version,',' order by installed_rank) from flyway_schema_history where success and installed_rank>(select installed_rank from flyway_schema_history where version='6')")) {rows.next();assertThat(rows.getString(1)).isEqualTo("7,7.1,8,9,10,11,12,13,14,15");}
+                try(var rows=statement.executeQuery("select string_agg(version,',' order by installed_rank) from flyway_schema_history where success and installed_rank>(select installed_rank from flyway_schema_history where version='6')")) {rows.next();assertThat(rows.getString(1)).isEqualTo("7,7.1,8,9,10,11,12,13,14,15,16");}
                 try(var rows=statement.executeQuery("select count(*) from sync_operation_receipts where affected_keys @> '[\"xpBudget:2026-09-25:habits\"]'")) {rows.next();assertThat(rows.getInt(1)).isEqualTo(1);}
                 try(var rows=statement.executeQuery("select count(*) from xp_events where active")) {rows.next();assertThat(rows.getInt(1)).isEqualTo(1);}
                 try(var rows=statement.executeQuery("select relforcerowsecurity from pg_class where relname='sync_operation_receipts'")) {rows.next();assertThat(rows.getBoolean(1)).isTrue();}

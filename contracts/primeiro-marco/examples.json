@@ -4061,7 +4061,7 @@
     }
   },
   {
-    "name": "reject-unsupported-habit",
+    "name": "reject-quantitative-habit-without-target-and-unit",
     "schema": "CreateHabitCommand",
     "valid": false,
     "value": {
@@ -4078,6 +4078,91 @@
       "iconKey": null,
       "colorToken": null,
       "sortOrder": 0
+    }
+  },
+  {
+    "name": "create-quantitative-habit",
+    "schema": "Command",
+    "valid": true,
+    "value": {
+      "type": "habit.create",
+      "habitId": "01996300-0000-7000-8000-000000000003",
+      "title": "Beber",
+      "habitType": "quantitative",
+      "scheduleKind": "daily",
+      "startDayKey": "2026-09-25",
+      "timeContext": {
+        "timezone": "America/Sao_Paulo",
+        "dayStartHour": 4
+      },
+      "iconKey": null,
+      "colorToken": null,
+      "sortOrder": 0,
+      "targetAmount": "2.000",
+      "unit": "L"
+    }
+  },
+  {
+    "name": "add-quantitative-contribution",
+    "schema": "Command",
+    "valid": true,
+    "value": {
+      "type": "habit.addContribution",
+      "habitId": "01996300-0000-7000-8000-000000000003",
+      "contributionId": "01996300-0000-7000-8000-000000000023",
+      "dayKey": "2026-09-25",
+      "timeContext": {
+        "timezone": "America/Sao_Paulo",
+        "dayStartHour": 4
+      },
+      "amount": "0.500"
+    }
+  },
+  {
+    "name": "reject-zero-contribution",
+    "schema": "Command",
+    "valid": false,
+    "value": {
+      "type": "habit.addContribution",
+      "habitId": "01996300-0000-7000-8000-000000000003",
+      "contributionId": "01996300-0000-7000-8000-000000000023",
+      "dayKey": "2026-09-25",
+      "timeContext": {
+        "timezone": "America/Sao_Paulo",
+        "dayStartHour": 4
+      },
+      "amount": "0.000"
+    }
+  },
+  {
+    "name": "reject-contribution-with-extra-precision",
+    "schema": "Command",
+    "valid": false,
+    "value": {
+      "type": "habit.addContribution",
+      "habitId": "01996300-0000-7000-8000-000000000003",
+      "contributionId": "01996300-0000-7000-8000-000000000023",
+      "dayKey": "2026-09-25",
+      "timeContext": {
+        "timezone": "America/Sao_Paulo",
+        "dayStartHour": 4
+      },
+      "amount": "0.1234"
+    }
+  },
+  {
+    "name": "revert-quantitative-contribution",
+    "schema": "Command",
+    "valid": true,
+    "value": {
+      "type": "habit.revertContribution",
+      "habitId": "01996300-0000-7000-8000-000000000003",
+      "contributionId": "01996300-0000-7000-8000-000000000023",
+      "dayKey": "2026-09-25",
+      "timeContext": {
+        "timezone": "America/Sao_Paulo",
+        "dayStartHour": 4
+      }
     }
   },
   {

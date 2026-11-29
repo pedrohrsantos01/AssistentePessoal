@@ -19,6 +19,13 @@ class WebSyncController {
     }
     @PostMapping("/push") JsonNode push(@PathVariable String contextId,@RequestBody JsonNode body,HttpServletRequest request,@RequestHeader("Idempotency-Key") String batch) {
         contract.validate("PushRequest",body);id(batch);
+        for(var operation:body.path("operations")) {
+            var command=operation.path("command");
+            String type=command.path("type").asString();
+            if(type.equals("habit.addContribution")||type.equals("habit.revertContribution")||
+                type.equals("habit.create")&&command.path("habitType").asString().equals("quantitative"))
+                throw new HttpFailure(400,"invalid_request");
+        }
         var response=sessions.authorized(credential(contextId,request),user->sync.push(user,batch,body));
         response.path("results").forEach(result->keepWebShape(result.path("projections")));
         return response;
@@ -31,7 +38,7 @@ class WebSyncController {
     }
     @PostMapping("/snapshots") @ResponseStatus(org.springframework.http.HttpStatus.CREATED)
     JsonNode snapshot(@PathVariable String contextId,@RequestBody JsonNode body,HttpServletRequest request) {
-        contract.validate("EmptyRequest",body);return sessions.authorized(credential(contextId,request),sync::snapshot);
+        contract.validate("EmptyRequest",body);return sessions.authorized(credential(contextId,request),sync::webSnapshot);
     }
     @PostMapping("/snapshots/{snapshotId}") JsonNode page(@PathVariable String contextId,@PathVariable String snapshotId,@RequestBody JsonNode body,HttpServletRequest request) {
         sessions.validateWeb("SnapshotPageRequest",body);id(snapshotId);
@@ -43,6 +50,12 @@ class WebSyncController {
         contract.validate("ReceiptsRequest",body);return sessions.authorized(credential(contextId,request),user->sync.receipts(user,body));
     }
     private static void keepWebShape(JsonNode entities) {
+        if(entities instanceof tools.jackson.databind.node.ArrayNode items) {
+            for(int index=items.size()-1;index>=0;index--) {
+                var item=items.get(index);
+                if(Sync.quantitativeShape(item.path("kind").asString(),item.path("value"))) items.remove(index);
+            }
+        }
         for(var entity:entities) if(entity.path("value") instanceof ObjectNode value) {
             switch(entity.path("kind").asString()) {
                 case "profile" -> {value.remove("streaksEnabled");value.remove("streakReminderTime");}

@@ -1,4 +1,5 @@
 import type { Entity, Operation } from '../../../core/sync/protocol.ts';
+import {projectQuantities} from './quantitative.ts';
 
 function habitState(base: Entity[], pending: Operation[]) {
   const deleted=new Set(base.flatMap(e=>e.kind==='tombstone'?[e.value.entityId]:e.kind==='habit'&&e.value.deletedAt?[e.value.habitId]:[]));
@@ -11,7 +12,8 @@ function habitState(base: Entity[], pending: Operation[]) {
     const c = op.command;
     if('habitId' in c&&deleted.has(c.habitId)) continue;
     if(c.type==='habit.create') habits.set(c.habitId,{
-      habitId:c.habitId,title:c.title.normalize('NFC').trim(),habitType:'binary',scheduleKind:'daily',
+      habitId:c.habitId,title:c.title.normalize('NFC').trim(),scheduleKind:'daily',
+      ...(c.habitType==='quantitative'?{habitType:'quantitative',unit:c.unit}:{habitType:'binary'}),
       startDayKey:c.startDayKey,creationTimeContext:c.timeContext,iconKey:c.iconKey,colorToken:c.colorToken,
       sortOrder:c.sortOrder,reminderTimes:c.reminderTimes??[],createdAt:op.occurredAt,updatedAt:op.occurredAt,deletedAt:null,revision:'0',
     });
@@ -27,14 +29,21 @@ function habitState(base: Entity[], pending: Operation[]) {
       days.set(key,state);
     }
   }
-  const done = new Map([...days].map(([k,s])=>[k,(!s.localUndo&&s.done)||s.marks.some(m=>[...s.undos].every(id=>m.includes(id)))]));
-  return {deleted,habits,deletedDays,days,done};
+  const quantities=projectQuantities(base,pending);
+  for(const [key,{habitId,dayKey}] of quantities.days) {
+    if(deleted.has(habitId)||days.has(key)) continue;
+    days.set(key,{habitDayId:key,habitId,dayKey,done:false,knownUndoIds:[],revision:'0',undos:new Set<string>(),marks:[],localUndo:false});
+  }
+  const done = new Map([...days].map(([key,s])=>[key,habits.get(s.habitId)?.habitType==='quantitative'
+    ?quantities.done(s.habitId,s.dayKey):(!s.localUndo&&s.done)||s.marks.some(m=>[...s.undos].every(id=>m.includes(id)))]));
+  return {deleted,habits,deletedDays,days,done,quantities};
 }
 
 export function projectHabitReminders(base:Entity[],pending:Operation[]) {
   const {deleted,habits,days,done}=habitState(base,pending);
-  const reminders=[...habits.values()].flatMap(({habitId,title,startDayKey,sortOrder,deletedAt,reminderTimes})=>
-    !deleted.has(habitId)&&!deletedAt&&reminderTimes?.length?[{habitId,title,startDayKey,sortOrder,reminderTimes}]:[]);
+  const reminders=[...habits.values()].flatMap(({habitId,title,startDayKey,sortOrder,deletedAt,reminderTimes,habitType})=>
+    !deleted.has(habitId)&&!deletedAt&&reminderTimes?.length?[{habitId,title,startDayKey,sortOrder,reminderTimes,
+      ...(habitType==='quantitative'?{quantitative:true as const}:{})}]:[]);
   const activeIds=new Set(reminders.map(habit=>habit.habitId));
   const completions=[...days].flatMap(([key,{habitId,dayKey}])=>activeIds.has(habitId)&&done.get(key)?[{habitId,dayKey}]:[]);
   return {habits:reminders,completions};
@@ -45,7 +54,7 @@ export function project(base: Entity[], pending: Operation[], day: string, inclu
 }
 
 export function projectHabitState(base: Entity[], pending: Operation[], day: string, includeNotStarted=false) {
-  const {deleted,habits,deletedDays,days,done}=habitState(base,pending);
+  const {deleted,habits,deletedDays,days,done,quantities}=habitState(base,pending);
   let totalXp=0;
   const activeHabitXp=new Map<string,number>(),denied=new Set<string>(),recorded=new Map<string,Set<string>>();
   for(const entity of base) {
@@ -70,8 +79,18 @@ export function projectHabitState(base: Entity[], pending: Operation[], day: str
     }
   }
   const active=[...habits.values()].filter(habit=>!deleted.has(habit.habitId)&&!habit.deletedAt);
+  const registered=new Map<string,Set<string>>();
+  for(const {habitId,dayKey} of quantities.days.values()) {
+    const habit=habits.get(habitId);
+    if(!habit||dayKey<habit.startDayKey) continue;
+    const dates=registered.get(habitId)??new Set<string>();
+    dates.add(dayKey);
+    registered.set(habitId,dates);
+  }
   const view={habits:active.filter(h=>includeNotStarted||h.startDayKey<=day)
     .sort((a,b)=>a.sortOrder-b.sortOrder||a.habitId.localeCompare(b.habitId))
-    .map(h=>({habitId:h.habitId,title:h.title,done:done.get(h.habitId+':'+day)??false})),totalXp};
-  return {view,history:active.map(({habitId,startDayKey})=>({habitId,startDayKey,days:recorded.get(habitId)??new Set<string>()}))};
+    .map(h=>({habitId:h.habitId,title:h.title,done:done.get(h.habitId+':'+day)??false,
+      ...(h.habitType==='quantitative'?{quantitative:quantities.summary(h.habitId,day<h.startDayKey?h.startDayKey:day,h.unit)}:{})})),totalXp};
+  return {view,history:active.map(({habitId,startDayKey,habitType})=>({habitId,startDayKey,days:recorded.get(habitId)??new Set<string>(),
+    ...(habitType==='quantitative'?{registeredDays:registered.get(habitId)??new Set<string>()}:{})}))};
 }

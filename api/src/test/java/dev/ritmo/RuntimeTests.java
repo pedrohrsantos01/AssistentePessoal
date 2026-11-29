@@ -304,6 +304,86 @@ class RuntimeTests {
             "timeContext":{"timezone":"America/Sao_Paulo","dayStartHour":4},"iconKey":null,"colorToken":null,"sortOrder":0}
             """.formatted(habit));
     }
+    @Test void quantitativeHabitConvergesAndRestoresTheOriginalAward() throws Exception {
+        String token=account("quantitative").path("accessToken").asString();
+        String habit=dev.ritmo.shared.Json.id(),first=dev.ritmo.shared.Json.id(),second=dev.ritmo.shared.Json.id();
+        var create=(tools.jackson.databind.node.ObjectNode)createCommand(habit);
+        create.put("habitType","quantitative").put("title","Beber água").put("targetAmount","1.200").put("unit","L");
+        assertThat(post("sync/push",token,batch(operation(dev.ritmo.shared.Json.id(),1,create)),200)
+            .at("/results/0/receipt/status").asString()).isEqualTo("accepted");
+        var initial=post("sync/snapshots",token,"{}",201);
+        var initialPage=getSync("snapshots/"+initial.path("snapshotId").asString()+"?cursor="+initial.path("firstPageCursor").asString(),token,200);
+        assertThat(initialPage.path("entities").toString()).contains("\"kind\":\"habitRule\"","\"targetAmount\":\"1.200\"");
+
+        var a=operation(dev.ritmo.shared.Json.id(),2,contribution("addContribution",habit,first,"0.500"));
+        var partial=post("sync/push",token,batch(a),200);
+        assertThat(projection(partial,"habitContribution").path("amount").asString()).isEqualTo("0.500");
+        assertThat(projection(partial,"habitDay").path("done").asBoolean()).isFalse();
+        assertThat(projection(partial,"xpGrant").isMissingNode()).isTrue();
+        assertThat(post("sync/push",token,batch(a),200).at("/results/0/replayed").asBoolean()).isTrue();
+
+        var b=(tools.jackson.databind.node.ObjectNode)operation(dev.ritmo.shared.Json.id(),1,contribution("addContribution",habit,second,"0.700"));
+        b.put("deviceId",dev.ritmo.shared.Json.id());
+        var completed=post("sync/push",token,batch(b),200);
+        assertThat(projection(completed,"habitDay").path("done").asBoolean()).isTrue();
+        var original=projection(completed,"xpGrant");
+        assertThat(original.path("amount").asInt()).isEqualTo(10);
+        assertThat(original.path("active").asBoolean()).isTrue();
+
+        var removed=post("sync/push",token,batch(operation(dev.ritmo.shared.Json.id(),3,
+            contribution("revertContribution",habit,first,null))),200);
+        assertThat(projection(removed,"habitDay").path("done").asBoolean()).isFalse();
+        assertThat(projection(removed,"xpGrant").path("active").asBoolean()).isFalse();
+
+        var restored=post("sync/push",token,batch(operation(dev.ritmo.shared.Json.id(),4,
+            contribution("addContribution",habit,dev.ritmo.shared.Json.id(),"0.500"))),200);
+        assertThat(projection(restored,"xpGrant").path("grantId")).isEqualTo(original.path("grantId"));
+        assertThat(projection(restored,"xpGrant").path("active").asBoolean()).isTrue();
+        assertThat(projection(restored,"xpBudget").path("consumed").asInt()).isEqualTo(10);
+        var feed=getSync("pull?cursor="+initialPage.path("pullCursor").asString(),token,200);
+        var changes=feed.path("changes");
+        assertThat(changes.toString()).contains(first,second,"\"kind\":\"habitContribution\"");
+        var current=post("sync/snapshots",token,"{}",201);
+        var currentPage=getSync("snapshots/"+current.path("snapshotId").asString()+"?cursor="+current.path("firstPageCursor").asString(),token,200);
+        var reverted=java.util.stream.StreamSupport.stream(currentPage.path("entities").spliterator(),false)
+            .filter(item->item.at("/value/contributionId").asString().equals(first)).findFirst().orElseThrow();
+        assertThat(reverted.at("/value/revertedAt").isString()).isTrue();
+
+        var outsideAccount=account("quantitative-outsider");
+        String outsider=outsideAccount.path("accessToken").asString(),outsideHabit=dev.ritmo.shared.Json.id();
+        create.put("habitId",outsideHabit);
+        assertThat(post("sync/push",outsider,batch(operation(dev.ritmo.shared.Json.id(),1,create)),200)
+            .at("/results/0/receipt/status").asString()).isEqualTo("accepted");
+        var denied=post("sync/push",outsider,batch(operation(dev.ritmo.shared.Json.id(),2,
+            contribution("revertContribution",outsideHabit,second,null))),200);
+        assertThat(denied.at("/results/0/receipt/error/code").asString()).isEqualTo("resource_inaccessible");
+        var foreign=post("sync/snapshots",outsider,"{}",201);
+        var page=getSync("snapshots/"+foreign.path("snapshotId").asString()+"?cursor="+foreign.path("firstPageCursor").asString(),outsider,200);
+        assertThat(page.path("entities").toString()).doesNotContain(habit,first,second);
+        try(var domain=connection("ritmo_domain","test-domain")) {
+            domain.setAutoCommit(false);
+            try(var setting=domain.prepareStatement("select set_config('app.user_id',?,true)")) {
+                setting.setString(1,outsideAccount.path("accountId").asString());setting.execute();
+            }
+            try(var query=domain.prepareStatement("select amount from habit_contributions where id=?::uuid")) {
+                query.setString(1,second);
+                try(var rows=query.executeQuery()) {assertThat(rows.next()).isFalse();}
+            }
+            domain.rollback();
+        }
+    }
+    private tools.jackson.databind.JsonNode contribution(String operation,String habit,String contribution,String amount) {
+        var command=dev.ritmo.shared.Json.object().put("type","habit."+operation).put("habitId",habit)
+            .put("contributionId",contribution).put("dayKey","2026-09-25");
+        command.set("timeContext",dev.ritmo.shared.Json.read("{\"timezone\":\"America/Sao_Paulo\",\"dayStartHour\":4}"));
+        if(amount!=null) command.put("amount",amount);
+        return command;
+    }
+    private tools.jackson.databind.JsonNode projection(tools.jackson.databind.JsonNode result,String kind) {
+        for(var item:result.at("/results/0/projections"))
+            if(item.path("kind").asString().equals(kind)) return item.path("value");
+        return result.path("missing");
+    }
     @Test void habitRemindersAppearInThePushPullAndSnapshot() throws Exception {
         var session=account("reminders");
         String token=session.path("accessToken").asString(),habit=dev.ritmo.shared.Json.id();
