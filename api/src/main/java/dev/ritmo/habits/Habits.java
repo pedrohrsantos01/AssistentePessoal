@@ -70,7 +70,7 @@ public class Habits {
                 values(?::uuid,?::uuid,?,?,?,?,'daily',?::date,?::jsonb,?,?,?::int,?::timestamptz,?::timestamptz,?::bigint,array(select jsonb_array_elements_text(?::jsonb)))
                 """,user,habit,title,key(title),habitType,unit,day,command.path("timeContext").toString(),nullable(command,"iconKey"),nullable(command,"colorToken"),
                 command.path("sortOrder").asString(),now,now,revision,reminderTimes(command));
-            if(habitType.equals("quantitative")) quantities.firstRule(user,habit,day,command.path("targetAmount").asString(),occurred,now,revision);
+            if(habitType.equals("quantitative")) quantities.insertRule(user,habit,day,command.path("targetAmount").asString(),occurred,now,revision);
             return;
         }
         JsonNode existing=db.one("select jsonb_build_object('start',start_day_key,'type',type) from habits where user_id=?::uuid and id=?::uuid and deleted_at is null",user,habit);
@@ -97,6 +97,21 @@ public class Habits {
             db.execute("update habits set revision=?::bigint,updated_at=?::timestamptz where user_id=?::uuid and id=?::uuid",revision,now,user,habit);
             return;
         }
+        if(type.equals("habit.proposeRule")) {
+            if(!existing.path("type").asString().equals("quantitative")) throw new BusinessFailure("resource_inaccessible");
+            LocalDate next=logicalDay(acceptedAt,profileTimeContext).plusDays(1),start=LocalDate.parse(existing.path("start").asString());
+            String effective=(next.isBefore(start)?start:next).toString();
+            quantities.insertRule(user,habit,effective,command.path("targetAmount").asString(),occurred,now,revision);
+            String op=operation.path("operationId").asString();
+            // Accepted contributions can be one day ahead of the profile's current day.
+            for(var saved:quantities.recordedSince(user,habit,effective)) {
+                String day=saved.path("dayKey").asString();
+                boolean done=quantities.fulfilled(user,habit,day);
+                if(done!=saved.path("done").asBoolean())
+                    publishDay(user,saved.path("id").asString(),day,done,revision,op,now);
+            }
+            return;
+        }
         if(contribution!=existing.path("type").asString().equals("quantitative")) throw new BusinessFailure("resource_inaccessible");
         String day=command.path("dayKey").asString(),op=operation.path("operationId").asString();
         LocalDate logical=logicalDay(Instant.parse(occurred),command.path("timeContext")),requested=LocalDate.parse(day);
@@ -105,6 +120,10 @@ public class Habits {
         String source=found.isEmpty()?Json.id():found.getFirst().asString();
         if(found.isEmpty()) db.execute("insert into habit_day_states(user_id,id,habit_id,day_key,done,revision) values(?::uuid,?::uuid,?::uuid,?::date,false,?::bigint)",user,source,habit,day,revision);
         boolean done=contribution?quantities.record(user,habit,day,command,occurred,now,revision):recordBinary(user,command,source,op,occurred,revision);
+        publishDay(user,source,day,done,revision,op,now);
+    }
+
+    private void publishDay(String user,String source,String day,boolean done,String revision,String op,String now) {
         db.execute("update habit_day_states set done=?::boolean,revision=?::bigint where user_id=?::uuid and id=?::uuid",Boolean.toString(done),revision,user,source);
         events.publishEvent(new HabitChanged(user,source,day,done,dueCount(user,day),revision,op,now));
     }

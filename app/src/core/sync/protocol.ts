@@ -37,6 +37,7 @@ export type Command = CreateHabit | TaskCommand
   | {type:'habit.unmark';habitId:string;dayKey:string;timeContext:TimeContext}
   | ({type:'habit.addContribution';amount:string}&ContributionContext)
   | ({type:'habit.revertContribution'}&ContributionContext)
+  | {type:'habit.proposeRule';habitId:string;targetAmount:string}
   | {type:'habit.patchMetadata';habitId:string;patch:{title?:string;iconKey?:string|null;colorToken?:string|null;sortOrder?:number;reminderTimes?:string[]}}
   | {type:'profile.setOnboarding';timeContext:TimeContext;completed:boolean;analyticsConsent:boolean}
   | {type:'profile.patch';patch:({streaksEnabled:boolean;streakReminderTime?:string|null}|{streaksEnabled?:boolean;streakReminderTime:string|null})};

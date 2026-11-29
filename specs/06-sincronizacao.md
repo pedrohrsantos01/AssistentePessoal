@@ -172,6 +172,8 @@ Os nomes `habit.proposeRule`, `habit.addContribution`/`habit.revertContribution`
 
 No recorte quantitativo diário, `habit.create` com `habitType=quantitative` exige `unit` e `targetAmount`. `habit.addContribution` envia `habitId`, `contributionId` gerado no cliente, `dayKey`, `timeContext` e `amount`. `habit.revertContribution` recebe a mesma identidade e contexto do dia, sem valor. `targetAmount` e `amount` trafegam como texto decimal positivo com ponto e três casas, preservando a precisão de `numeric(12,3)`. As projeções `habitRule` e `habitContribution` trazem a vigência da regra e a reversão do lançamento, respectivamente. O estado `habitDay` mantém a identidade do cumprimento usada pelo XP. A PWA preserva o formato do M1 e a publicação do contrato nativo segue Q262.
 
+O comando nativo `habit.proposeRule` aceita `habitId` e `targetAmount` no recorte da meta quantitativa diária. O servidor devolve a versão aceita no kind `habitRule` com a data efetiva. O reenvio usa a identidade dessa versão. As contribuições seguem independentes da proposta. A publicação exige um cliente que desempate versões da mesma data pela revisão e segue Q262.
+
 ### 8.2 Kinds de pull
 
 | Kind | Conteúdo |

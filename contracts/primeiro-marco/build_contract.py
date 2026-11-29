@@ -40,6 +40,7 @@ CONTRIBUTION_CONTEXT = {'habitId':ref('Id'),'contributionId':ref('Id'),'dayKey':
 S['AddHabitContributionCommand'] = obj({'type':{'const':'habit.addContribution'},**CONTRIBUTION_CONTEXT,'amount':ref('HabitAmount')})
 S['RevertHabitContributionCommand'] = obj({'type':{'const':'habit.revertContribution'},**CONTRIBUTION_CONTEXT})
 S['PatchHabitCommand'] = obj({'type':{'const':'habit.patchMetadata'},'habitId':ref('Id'),'patch':ref('MetadataPatch')})
+S['ProposeHabitRuleCommand'] = obj({'type':{'const':'habit.proposeRule'},'habitId':ref('Id'),'targetAmount':ref('HabitAmount')})
 S['MarkCommand'] = obj({'type':{'const':'habit.mark'},'habitId':ref('Id'),'dayKey':ref('Day'),'timeContext':ref('TimeContext'),'observedUndoIds':arr(ref('Id'),4096,unique=True),'source':enum('manual','notification')}, ('source',))
 S['UnmarkCommand'] = obj({'type':{'const':'habit.unmark'},'habitId':ref('Id'),'dayKey':ref('Day'),'timeContext':ref('TimeContext')})
 S['DeleteHabitCommand'] = obj({'type':{'const':'habit.delete'},'habitId':ref('Id')})
@@ -81,7 +82,7 @@ S['SplitSeriesCommand'] = obj({'type':{'const':'series.split'},'taskId':ref('Id'
 S['EndSeriesCommand'] = obj({'type':{'const':'series.end'},'seriesId':ref('Id')})
 TASK_COMMANDS = ('CreateTaskCommand','PatchTaskCommand','CompleteTaskCommand','UncompleteTaskCommand','DeleteTaskCommand','CreateTagCommand','PatchTagCommand','DeleteTagCommand',
     'SkipOccurrenceCommand','SplitSeriesCommand','EndSeriesCommand')
-S['Command'] = {'oneOf':[ref(x) for x in ('OnboardingCommand','PatchProfileCommand','CreateHabitCommand','PatchHabitCommand','MarkCommand','UnmarkCommand','DeleteHabitCommand','AddHabitContributionCommand','RevertHabitContributionCommand')+TASK_COMMANDS]}
+S['Command'] = {'oneOf':[ref(x) for x in ('OnboardingCommand','PatchProfileCommand','CreateHabitCommand','PatchHabitCommand','MarkCommand','UnmarkCommand','DeleteHabitCommand','AddHabitContributionCommand','RevertHabitContributionCommand','ProposeHabitRuleCommand')+TASK_COMMANDS]}
 S['Operation'] = obj({'operationId':ref('Id'),'deviceId':ref('Id'),'clientSequence':integer(1,9007199254740991),'occurredAt':ref('Instant'),'dependsOn':arr(ref('Id'),4096,unique=True),'supersedesOperationId':nullable(ref('Id')),'command':ref('Command')},('supersedesOperationId',))
 S['AccountProfile'] = obj({'accountId':ref('Id'),'displayName':text(80),'timeContext':ref('TimeContext'),'plan':{'const':'free'},'onboardedAt':nullable(ref('Instant')),'analyticsConsentAt':nullable(ref('Instant')),'revision':ref('Revision'),'streaksEnabled':{'type':'boolean'},'streakReminderTime':nullable(ref('LocalTime'))},('streaksEnabled','streakReminderTime'))
 HABIT_FIELDS = {'habitId':ref('Id'),'title':text(),'scheduleKind':{'const':'daily'},'startDayKey':ref('Day'),'creationTimeContext':ref('TimeContext'),'iconKey':nullable(text(64)),'colorToken':nullable(text(64)),'sortOrder':integer(0,1000000),'createdAt':ref('Instant'),'updatedAt':ref('Instant'),'deletedAt':nullable(ref('Instant')),'revision':ref('Revision'),'reminderTimes':ref('ReminderTimes')}
@@ -366,6 +367,9 @@ example('add-quantitative-contribution','Command',{**ADD_CONTRIBUTION,'amount':'
 example('reject-zero-contribution','Command',{**ADD_CONTRIBUTION,'amount':'0.000'},False)
 example('reject-contribution-with-extra-precision','Command',{**ADD_CONTRIBUTION,'amount':'0.1234'},False)
 example('revert-quantitative-contribution','Command',{**ADD_CONTRIBUTION,'type':'habit.revertContribution'})
+PROPOSE_TARGET = {'type':'habit.proposeRule','habitId':ID(3),'targetAmount':'2.000'}
+example('propose-quantitative-target','Command',PROPOSE_TARGET)
+example('reject-client-chosen-target-date','Command',{**PROPOSE_TARGET,'effectiveDayKey':'2026-09-25'},False)
 REWARD_GRANT={'grantId':ID(61),'sourceType':'achievement','sourceId':ID(62),'amount':30,'dayKey':'2026-09-25',
     'module':'achievements','budgetCost':0,'active':True,'revision':'7'}
 example('server-achievement-and-award','PullResponse',{'changes':[{'revision':'7','operationResults':[],'entities':[

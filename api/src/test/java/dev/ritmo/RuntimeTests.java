@@ -379,6 +379,66 @@ class RuntimeTests {
         if(amount!=null) command.put("amount",amount);
         return command;
     }
+    @Test void aQuantitativeTargetStartsAfterAcceptanceAndKeepsEachAcceptedVersion() throws Exception {
+        RESET_CLOCK.now=java.time.Instant.parse("2026-11-29T06:58:00Z");
+        String token=account("quantitative-target").path("accessToken").asString(),habit=dev.ritmo.shared.Json.id();
+        var profile=(tools.jackson.databind.node.ObjectNode)operation(dev.ritmo.shared.Json.id(),1,dev.ritmo.shared.Json.read("""
+            {"type":"profile.setOnboarding","timeContext":{"timezone":"America/Sao_Paulo","dayStartHour":4},
+            "completed":true,"analyticsConsent":false}
+            """));
+        profile.put("deviceId",dev.ritmo.shared.Json.id());
+        assertThat(post("sync/push",token,batch(profile),200).at("/results/0/receipt/status").asString()).isEqualTo("accepted");
+        var create=(tools.jackson.databind.node.ObjectNode)createCommand(habit);
+        create.put("habitType","quantitative").put("title","Beber água").put("targetAmount","1.000").put("unit","L")
+            .put("startDayKey","2026-11-27");
+        sendHabitAt(token,1,"2026-11-27T13:00:00Z",create);
+
+        var oldDay=sendHabitAmount(token,2,habit,"2026-11-28","2026-11-28T13:00:00Z","1.000");
+        assertThat(projection(oldDay,"xpGrant").path("active").asBoolean()).isTrue();
+        var ahead=sendHabitAmount(token,3,habit,"2026-11-29","2026-11-29T07:00:00Z","1.000");
+        var aheadGrant=projection(ahead,"xpGrant");
+        assertThat(aheadGrant.path("active").asBoolean()).isTrue();
+
+        var proposal=dev.ritmo.shared.Json.object().put("type","habit.proposeRule").put("habitId",habit).put("targetAmount","2.000");
+        var first=(tools.jackson.databind.node.ObjectNode)operation(dev.ritmo.shared.Json.id(),4,proposal);
+        first.put("occurredAt","2026-11-27T13:05:00Z");
+        var accepted=post("sync/push",token,batch(first),200);
+        var rule=projection(accepted,"habitRule");
+        assertThat(rule.path("effectiveDayKey").asString()).isEqualTo("2026-11-29");
+        assertThat(rule.path("targetAmount").asString()).isEqualTo("2.000");
+        assertThat(projection(accepted,"habitDay").path("dayKey").asString()).isEqualTo("2026-11-29");
+        assertThat(projection(accepted,"xpGrant").path("grantId")).isEqualTo(aheadGrant.path("grantId"));
+        assertThat(projection(accepted,"xpGrant").path("active").asBoolean()).isFalse();
+
+        var second=(tools.jackson.databind.node.ObjectNode)operation(dev.ritmo.shared.Json.id(),1,proposal.deepCopy().put("targetAmount","3.000"));
+        second.put("occurredAt","2026-11-27T12:00:00Z").put("deviceId",dev.ritmo.shared.Json.id());
+        var later=post("sync/push",token,batch(second),200);
+        assertThat(projection(later,"habitRule").path("effectiveDayKey")).isEqualTo(rule.path("effectiveDayKey"));
+        assertThat(projection(later,"habitRule").path("habitRuleId")).isNotEqualTo(rule.path("habitRuleId"));
+        RESET_CLOCK.advance(180);
+        var replay=post("sync/push",token,batch(first),200);
+        assertThat(replay.at("/results/0/replayed").asBoolean()).isTrue();
+        assertThat(projection(replay,"habitRule")).isEqualTo(rule);
+        assertThat(projection(sendHabitAmount(token,5,habit,"2026-11-28","2026-11-29T07:01:00Z","0.010"),
+            "habitDay").path("done").asBoolean()).isTrue();
+        assertThat(projection(sendHabitAmount(token,6,habit,"2026-11-29","2026-11-29T07:01:00Z","1.500"),
+            "habitDay").path("done").asBoolean()).isFalse();
+        var restored=sendHabitAmount(token,7,habit,"2026-11-29","2026-11-29T07:01:00Z","0.500");
+        assertThat(projection(restored,"xpGrant").path("grantId")).isEqualTo(aheadGrant.path("grantId"));
+        assertThat(projection(restored,"xpGrant").path("active").asBoolean()).isTrue();
+
+        String outsider=account("quantitative-target-outsider").path("accessToken").asString();
+        assertThat(sendHabitAt(outsider,1,"2026-11-29T07:01:00Z",proposal).at("/results/0/receipt/error/code").asString())
+            .isEqualTo("resource_inaccessible");
+    }
+    private tools.jackson.databind.JsonNode sendHabitAt(String token,int sequence,String at,tools.jackson.databind.JsonNode command) throws Exception {
+        var op=(tools.jackson.databind.node.ObjectNode)operation(dev.ritmo.shared.Json.id(),sequence,command);
+        return post("sync/push",token,batch(op.put("occurredAt",at)),200);
+    }
+    private tools.jackson.databind.JsonNode sendHabitAmount(String token,int sequence,String habit,String day,String at,String amount) throws Exception {
+        var command=(tools.jackson.databind.node.ObjectNode)contribution("addContribution",habit,dev.ritmo.shared.Json.id(),amount);
+        return sendHabitAt(token,sequence,at,command.put("dayKey",day));
+    }
     private tools.jackson.databind.JsonNode projection(tools.jackson.databind.JsonNode result,String kind) {
         for(var item:result.at("/results/0/projections"))
             if(item.path("kind").asString().equals(kind)) return item.path("value");

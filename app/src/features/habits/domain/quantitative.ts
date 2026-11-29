@@ -17,14 +17,15 @@ function decimal(amount:bigint):string {
 }
 
 export function projectQuantities(base:Entity[],pending:Operation[]) {
- const contributions=new Map<string,HabitContribution>(),rules=new Map<string,HabitRule[]>();
+ const contributions=new Map<string,HabitContribution>(),ruleDays=new Map<string,Map<string,HabitRule>>();
  const initialTargets=new Map<string,string>();
  for(const entity of base) {
   if(entity.kind==='habitContribution') contributions.set(entity.value.contributionId,entity.value);
   if(entity.kind==='habitRule') {
-   const list=rules.get(entity.value.habitId)??[];
-   list.push(entity.value);
-   rules.set(entity.value.habitId,list);
+   const rule=entity.value,dates=ruleDays.get(rule.habitId)??new Map<string,HabitRule>();
+   const previous=dates.get(rule.effectiveDayKey);
+   if(!previous||BigInt(rule.revision)>BigInt(previous.revision)) dates.set(rule.effectiveDayKey,rule);
+   ruleDays.set(rule.habitId,dates);
   }
  }
  for(const {command,occurredAt} of pending) {
@@ -39,7 +40,7 @@ export function projectQuantities(base:Entity[],pending:Operation[]) {
     contributions.set(command.contributionId,{...previous,revertedAt:occurredAt});
   }
  }
- for(const list of rules.values()) list.sort((a,b)=>b.effectiveDayKey.localeCompare(a.effectiveDayKey));
+ const rules=new Map([...ruleDays].map(([habitId,dates])=>[habitId,[...dates.values()].sort((a,b)=>b.effectiveDayKey.localeCompare(a.effectiveDayKey))]));
  const days=new Map<string,{habitId:string;dayKey:string;amount:bigint;entries:HabitContribution[]}>();
  const latest=new Map<string,HabitContribution>();
  for(const entry of contributions.values()) {
@@ -64,8 +65,10 @@ export function projectQuantities(base:Entity[],pending:Operation[]) {
    const required=target(habitId,dayKey);
    if(required===undefined) return undefined;
    const day=days.get(habitId+':'+dayKey);
+   const next=rules.get(habitId)?.filter(rule=>rule.effectiveDayKey>dayKey).at(-1);
    return {amount:decimal(day?.amount??0n),target:required,unit,lastAmount:latest.get(habitId)?.amount??null,
-    contributions:day?[...day.entries].sort(newest):[]};
+    contributions:day?[...day.entries].sort(newest):[],
+    ...(next?{nextTarget:{targetAmount:next.targetAmount,effectiveDayKey:next.effectiveDayKey}}:{})};
   },
  };
 }

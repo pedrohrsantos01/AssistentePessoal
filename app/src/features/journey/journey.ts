@@ -228,6 +228,7 @@ export class Journey {
   if(error instanceof Error&&error.message==='logout_required') return pt.sameAccountRequired;
   if(error instanceof Error&&error.message==='duplicate_habit') return pt.duplicateHabit;
   if(error instanceof Error&&error.message==='habit_unavailable') return pt.habitUnavailable;
+  if(error instanceof Error&&error.message==='habit_rule_waiting') return pt.habitTargetLocked;
   if(error instanceof Error&&error.message==='task_unavailable') return pt.taskUnavailable;
   if(error instanceof Error&&error.message==='successor_in_use') return pt.undoSuccessorInUse;
   if(error instanceof Error&&error.message==='invalid_recurrence') return pt.invalidRecurrence;
@@ -343,13 +344,16 @@ export class Journey {
    }
   });
  }
- edit(habitId:string,baseline:HabitDraft,draft:HabitDraft) {
+ edit(habitId:string,baseline:HabitDraft,draft:HabitDraft,proposedTarget?:string) {
   const title=draft.title===baseline.title?baseline.title:draft.title.normalize('NFC').trim();
   if(!title||Array.from(title).length>120||Array.from(title).some(character=>/^[\uD800-\uDFFF]$/.test(character))) {this.error=pt.invalidHabit;this.refresh();return false;}
   if(draft.reminderTimes&&!validReminderTimes(draft.reminderTimes)) {this.error=pt.invalidReminderTimes;this.refresh();return false;}
+  const targetAmount=proposedTarget===undefined?undefined:parseHabitAmount(proposedTarget);
+  if(targetAmount===null) {this.error=pt.invalidHabitAmount;this.refresh();return false;}
   const saved=this.local(store=>{
    const habits=store.presentation(this.snapshot.day!).managementHabits;
-   if(!habits.some(habit=>habit.habitId===habitId)) throw new Error('habit_unavailable');
+   const habit=habits.find(habit=>habit.habitId===habitId);
+   if(!habit||targetAmount!==undefined&&!habit.quantitative) throw new Error('habit_unavailable');
    if(habits.some(habit=>habit.habitId!==habitId&&titleKey(habit.title)===titleKey(title))) throw new Error('duplicate_habit');
    const patch:Extract<import('../../core/sync/protocol.ts').Command,{type:'habit.patchMetadata'}>['patch']={};
    if(title!==baseline.title) patch.title=title;
@@ -365,7 +369,13 @@ export class Journey {
    }
    if(draft.reminderTimes!==undefined&&draft.reminderTimes.join(',')!==(baseline.reminderTimes??[]).join(','))
     patch.reminderTimes=[...draft.reminderTimes];
-   if(Object.keys(patch).length) store.enqueue({type:'habit.patchMetadata',habitId,patch},this.nextId(),new Date(this.clock.now()).toISOString());
+   const intents:Command[]=[];
+   if(Object.keys(patch).length) intents.push({type:'habit.patchMetadata',habitId,patch});
+   if(targetAmount!==undefined) intents.push({type:'habit.proposeRule',habitId,targetAmount});
+   if(intents.length) {
+    const occurredAt=new Date(this.clock.now()).toISOString();
+    store.enqueueBatch(intents.map(command=>({command,operationId:this.nextId(),occurredAt})));
+   }
   });
   if(saved&&draft.reminderTimes?.length&&draft.reminderTimes.join(',')!==(baseline.reminderTimes??[]).join(',')) this.offerNotificationPermission();
   return saved;
@@ -667,6 +677,11 @@ export class Journey {
   else this.runtime.sync.retry();
  },this.snapshot.gate==='account'&&this.runtime.session.vaultRecovery().unavailable);}
  correct(operationId:string,command:Command,dependentIds:string[]) {
+  if(command.type==='habit.proposeRule') {
+   const targetAmount=parseHabitAmount(command.targetAmount);
+   if(!targetAmount) {this.error=pt.invalidHabitAmount;this.refresh();return false;}
+   command={...command,targetAmount};
+  }
   if('title' in command) {
    const title=command.title.normalize('NFC').trim();
    if(!title||Array.from(title).length>120||Array.from(title).some(c=>/^[\uD800-\uDFFF]$/.test(c))) {this.error=pt.invalidHabit;this.refresh();return false;}

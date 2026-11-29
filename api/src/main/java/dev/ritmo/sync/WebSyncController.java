@@ -22,7 +22,7 @@ class WebSyncController {
         for(var operation:body.path("operations")) {
             var command=operation.path("command");
             String type=command.path("type").asString();
-            if(type.equals("habit.addContribution")||type.equals("habit.revertContribution")||
+            if(type.equals("habit.addContribution")||type.equals("habit.revertContribution")||type.equals("habit.proposeRule")||
                 type.equals("habit.create")&&command.path("habitType").asString().equals("quantitative"))
                 throw new HttpFailure(400,"invalid_request");
         }

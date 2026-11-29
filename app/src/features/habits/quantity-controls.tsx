@@ -12,6 +12,16 @@ type HabitType='binary'|'quantitative';
 type Quantity=NonNullable<DecoratedHabit['quantitative']>;
 type QuantitativeHabit=DecoratedHabit&{quantitative:Quantity};
 
+export function habitTargetNotices(habit:DecoratedHabit):string[] {
+ const quantity=habit.quantitative;
+ if(!quantity) return [];
+ const {targetProposal}=habit,{nextTarget,unit}=quantity;
+ return [
+  ...(targetProposal?[pt.habitTargetPending(targetProposal.targetAmount,unit,targetProposal.replaceable)]:[]),
+  ...(nextTarget?[pt.habitTargetScheduled(nextTarget.targetAmount,unit,nextTarget.effectiveDayKey)]:[]),
+ ];
+}
+
 export function HabitTypeFields({type,writable,fixed,onChange}:{type:HabitType;writable:boolean;fixed:boolean;onChange:(type:HabitType)=>void}) {
  const t=useTheme(),choices:readonly HabitType[]=fixed?[type]:['binary','quantitative'];
  return <View style={{gap:t.space.small}}>

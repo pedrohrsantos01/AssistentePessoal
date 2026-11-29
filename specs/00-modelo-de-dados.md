@@ -503,6 +503,8 @@ Exclusão da tarefa-pai (Q178 (15/11/2026)): `task.delete` da tarefa-pai exclui 
 
 A V16 aplica o recorte quantitativo diário. Acrescenta `habits.unit`, permite o tipo `quantitative` com agenda `daily` e cria `habit_rules` e `habit_contributions` com RLS. A primeira regra do quantitativo vigora em `start_day_key`. Hábitos binários legados continuam com a agenda diária implícita. As contribuições referenciam o estado diário canônico pela chave composta da conta, do hábito e do dia. A soma de valores em vigor determina se esse cumprimento está ativo e conserva a identidade usada pela concessão de XP.
 
+A V17 preserva versões aceitas de metas com o mesmo `effective_day_key`, identificadas também pela revisão. A seleção usa a maior data efetiva menor ou igual ao dia de destino e, no empate, a maior revisão. A edição calcula a próxima virada lógica na data da aceitação e, se o hábito ainda não começou, a vigência mínima é `start_day_key`. A migration SQLite 0007 guarda `sync_mutations.rule_dispatched` ao iniciar o primeiro despacho de uma proposta, para conservar suas identidades mesmo se a contagem de tentativas voltar a zero.
+
 Hábito negativo (Q133): o registro do dia tem estado `resisted` (10 XP) ou `relapse`, exclusivos; vale a última ação aceita. Ausência de registro não é nenhum dos dois. Recaída zera a ofensiva sem reverter XP. A identidade lógica continua `(user_id,habit_id,day_key)` de §12.1; a migration do incremento estende a representação de §12.2 sem criar outra identidade de cumprimento.
 
 `times_per_week` (Q132): extras após a cota não geram XP e nunca contam como folga. Fuso (Q137): "Manter" no banner preserva o fuso do perfil e só afeta registros futuros; `effective_day_key` já gravado não muda.

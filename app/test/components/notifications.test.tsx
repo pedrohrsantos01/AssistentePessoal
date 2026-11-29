@@ -7,6 +7,8 @@ import {JourneyView} from '../../src/features/journey/screens.tsx';
 import {useNavigation} from '../../src/features/journey/navigation.ts';
 import {pt} from '../../src/i18n/pt-BR.ts';
 import {NotificationRuntime,type NotificationDevice,type NotificationTarget} from '../../src/core/notifications/runtime.ts';
+import {operationHash} from '../../src/core/sync/operation-hash.ts';
+import {shiftDayKey} from '../../src/features/gamification/domain/streak.ts';
 import {fixture} from './fixture.ts';
 
 const frame={frame:{x:0,y:0,width:390,height:844},insets:{top:0,left:0,right:0,bottom:0}};
@@ -175,6 +177,38 @@ test('a quantitative habit saves decimal values offline and opens its registrati
   expect(f.session.account().operations().at(-1)?.command.type).toBe('habit.revertContribution');
   expect(screen.getByText('0,7 de 1,2 L')).toBeOnTheScreen();
  } finally {f.close();native.runtime.close();}
+});
+
+test('editing the goal displays the offline proposal and then its confirmed effective day',async()=>{
+ const f=fixture();
+ try {
+  await f.session.login('a@example.test','password');f.journey.skip();
+  f.journey.create('Beber água','water','accent',false,[],{targetAmount:'1',unit:'L'});
+  await mount(f);
+  await fireEvent.press(screen.getByRole('tab',{name:pt.habits}));
+  const edit=()=>fireEvent.press(screen.getByRole('button',{name:pt.editLabel('Beber água')}));
+  await edit();
+  await fireEvent.changeText(screen.getByLabelText('Meta diária'),'2,5');
+  await fireEvent.press(screen.getByRole('button',{name:pt.saveHabit}));
+  expect(screen.getByText('Meta proposta de 2,5 L. Aguardando conexão.')).toBeOnTheScreen();
+  await edit();
+  expect(screen.getByLabelText('Meta diária')).toHaveDisplayValue('2,5');
+  expect(screen.getByText('Meta em vigor de 1 L.')).toBeOnTheScreen();
+  await fireEvent.changeText(screen.getByLabelText('Meta diária'),'3');
+  await fireEvent.press(screen.getByRole('button',{name:pt.saveHabit}));
+  const store=f.session.account(),operation=store.operations().find(op=>op.command.type==='habit.proposeRule')!;
+  expect(operation.command).toMatchObject({type:'habit.proposeRule',targetAmount:'3.000'});
+  const day=f.journey.state().day!,effectiveDayKey=shiftDayKey(day,1);
+  const habitId=f.journey.state().local!.managementHabits[0]!.habitId;
+  await act(()=>store.applyAck([{receipt:{operationId:operation.operationId,operationHash:operationHash(operation),
+   status:'accepted',acceptedRevision:'20'},replayed:false,projections:[{kind:'habitRule',value:{
+   habitRuleId:'01996300-0000-7000-8000-000000000800',habitId,revision:'20',scheduleKind:'daily',
+   targetAmount:'3.000',effectiveDayKey,proposedAt:operation.occurredAt,acceptedAt:operation.occurredAt,
+  }}]}],Date.parse(operation.occurredAt)));
+  expect(screen.getByText('Meta de 3 L a partir de 10/10/2026.')).toBeOnTheScreen();
+  await edit();
+  expect(screen.getByText('Meta em vigor de 1 L.')).toBeOnTheScreen();
+ } finally {f.close();}
 });
 
 test('a recurrence with an inferred deadline keeps its saved editor for permission denial',async()=>{

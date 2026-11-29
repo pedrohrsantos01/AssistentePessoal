@@ -13,7 +13,7 @@ final class Quantities {
 
     Quantities(Sql db) {this.db=db;}
 
-    void firstRule(String user,String habit,String day,String amount,String occurred,String now,String revision) {
+    void insertRule(String user,String habit,String day,String amount,String occurred,String now,String revision) {
         db.execute("""
             insert into habit_rules(user_id,id,habit_id,schedule_kind,effective_day_key,target_amount,proposed_at,accepted_at,revision)
             values(?::uuid,?::uuid,?::uuid,'daily',?::date,?::numeric,?::timestamptz,?::timestamptz,?::bigint)
@@ -43,14 +43,26 @@ final class Quantities {
                 where user_id=?::uuid and id=?::uuid and habit_id=?::uuid and day_key=?::date and reverted_at is null
                 """,now,revision,user,id,habit,day);
         }
+        return fulfilled(user,habit,day);
+    }
+
+    boolean fulfilled(String user,String habit,String day) {
         return db.one("""
             select to_jsonb(coalesce((
                 select sum(amount) from habit_contributions where user_id=?::uuid and habit_id=?::uuid and day_key=?::date and reverted_at is null
             ),0)>=(
                 select target_amount from habit_rules where user_id=?::uuid and habit_id=?::uuid and effective_day_key<=?::date
-                order by effective_day_key desc limit 1
+                order by effective_day_key desc,revision desc limit 1
             ))
             """,user,habit,day,user,habit,day).asBoolean();
+    }
+
+    List<JsonNode> recordedSince(String user,String habit,String effective) {
+        return db.rows("""
+            select jsonb_build_object('id',id,'dayKey',day_key,'done',done)
+            from habit_day_states where user_id=?::uuid and habit_id=?::uuid and day_key>=?::date
+            order by day_key
+            """,user,habit,effective);
     }
 
     void appendProjections(String user,String revision,List<Entity> into) {

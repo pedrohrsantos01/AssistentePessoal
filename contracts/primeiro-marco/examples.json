@@ -4166,6 +4166,27 @@
     }
   },
   {
+    "name": "propose-quantitative-target",
+    "schema": "Command",
+    "valid": true,
+    "value": {
+      "type": "habit.proposeRule",
+      "habitId": "01996300-0000-7000-8000-000000000003",
+      "targetAmount": "2.000"
+    }
+  },
+  {
+    "name": "reject-client-chosen-target-date",
+    "schema": "Command",
+    "valid": false,
+    "value": {
+      "type": "habit.proposeRule",
+      "habitId": "01996300-0000-7000-8000-000000000003",
+      "targetAmount": "2.000",
+      "effectiveDayKey": "2026-09-25"
+    }
+  },
+  {
     "name": "server-achievement-and-award",
     "schema": "PullResponse",
     "valid": true,

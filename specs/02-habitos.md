@@ -133,6 +133,8 @@ Q29 confirmou a exceção semanal: mudanças envolvendo `times_per_week` aguarda
 
 Q129 (15/11/2026): regras de agenda e meta ficam em `habit_rules`, versionada (agenda, meta, `proposed_at`, `accepted_at`, `effective_day_key`). O `effective_day_key` é calculado pelo servidor na aceitação e é **imutável** depois disso; mudanças posteriores no início do dia ou no fuso (Q137) não o recalculam. Existe no máximo **uma proposta pendente por hábito**. A corrida entre editar tipo/unidade sem histórico e um primeiro registro em outro aparelho segue Q130 (REQ-HAB-007). Não converter unidades nem reescrever o histórico silenciosamente.
 
+Na edição da meta quantitativa diária, Gestão mostra a meta que vale hoje e a proposta aguardando confirmação ou a data de vigência já aceita. A proposta ainda não despachada pode ser substituída. Após o primeiro despacho, a edição aguarda o desfecho da intenção preservada, enquanto lançamentos continuam disponíveis. Se várias propostas vigerem a partir da mesma data, aplica-se a versão com a última revisão aceita (R4-Q15). [Recorte de entrega](../.scratch/habitos-ampliados/issues/02-edicao-de-meta-diaria.md).
+
 ### REQ-HAB-008 — Lembretes locais
 **Critérios de aceite**
 - Cada horário em `reminder_times` agenda uma notificação local nos dias devidos. Q112 (15/11/2026): até 3 horários por hábito, vazio por padrão, sincronizado por LWW

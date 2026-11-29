@@ -34,6 +34,7 @@ export type DecoratedHabit = ReturnType<typeof project>['habits'][number] & {
   colorToken?: string | null;
   sortOrder?: number;
   reminderTimes?: readonly string[];
+  targetProposal?:{targetAmount:string;replaceable:boolean};
   limitReached: boolean;
 };
 export type AccountPresentation = Omit<ReturnType<typeof project>, 'habits'> & {
@@ -80,6 +81,7 @@ function references(command:Command):string[] {
 }
 /** Entities an intent creates or changes; issue 07 adds the series and the successor ids generated on the client (Q194). */
 function owners(command:Command):string[] {
+  if(command.type==='habit.proposeRule') return [];
   const own='habitId' in command?['habit:'+command.habitId]:'taskId' in command?['task:'+command.taskId]:'tagId' in command?['tag:'+command.tagId]:[];
   if(command.type==='habit.addContribution') own.push('contribution:'+command.contributionId);
   if(command.type==='task.create'&&command.series) own.push('series:'+command.series.seriesId);
@@ -222,7 +224,13 @@ export class AccountStore {
       (entity.kind==='habitDay'||entity.kind==='habitContribution'||entity.kind==='xpGrant')&&entity.value.dayKey===day||
       entity.kind==='xpDecision'&&base.some(dayEntity=>dayEntity.kind==='habitDay'&&dayEntity.value.habitDayId===entity.value.habitDayId&&dayEntity.value.dayKey===day));
     const todayPending=pending.filter(op=>!('dayKey' in op.command)||op.command.dayKey===day);
-    const decorate=(habits:ReturnType<typeof project>['habits'])=>habits.map(habit=>({...habit,...metadata.get(habit.habitId),limitReached:base.some(entity=>entity.kind==='xpDecision'&&entity.value.outcome==='limit_reached'&&base.some(d=>d.kind==='habitDay'&&d.value.habitDayId===entity.value.habitDayId&&d.value.habitId===habit.habitId&&d.value.dayKey===day))}));
+    const proposals=habits.view.habits.some(habit=>habit.quantitative)?this.targetProposals():undefined;
+    const decorate=(habits:ReturnType<typeof project>['habits'])=>habits.map(habit=>{
+      const proposal=proposals?.get(habit.habitId);
+      return {...habit,...metadata.get(habit.habitId),...(proposal?{targetProposal:{
+        targetAmount:proposal.targetAmount,replaceable:proposal.replaceable,
+      }}:{}),limitReached:base.some(entity=>entity.kind==='xpDecision'&&entity.value.outcome==='limit_reached'&&base.some(d=>d.kind==='habitDay'&&d.value.habitDayId===entity.value.habitDayId&&d.value.habitId===habit.habitId&&d.value.dayKey===day))};
+    });
     const profile=this.profile();
     const protections=confirmedProtections(base);
     const achievements=new Map<string,AchievementProgress>();
@@ -282,14 +290,41 @@ export class AccountStore {
     for(const item of this.recovery()) if(!item.resolution&&item.error.identity?.originalOperationId) ids.add(item.error.identity.originalOperationId);
     return [...ids];
   }
+  private targetProposals(db=this.db) {
+    const proposals=new Map<string,{operation:Operation;targetAmount:string;replaceable:boolean}>();
+    const rows=db.all<Pending&{rule_dispatched:number}>(sql`select envelope,status,rule_dispatched from sync_mutations
+      where account_id=${this.accountId} and json_extract(envelope,'$.command.type')='habit.proposeRule'
+      and (status in ('pending','in_flight','retry_wait','deferred') or (status='blocked_local' and
+      (json_extract(error,'$.identity') is not null or json_extract(error,'$.code') in ('retry_exhausted','identity_dependency_unresolved'))))
+      order by client_sequence`);
+    for(const row of rows) {
+      const operation=JSON.parse(row.envelope) as Operation,command=operation.command;
+      if(command.type==='habit.proposeRule') proposals.set(command.habitId,{
+        operation,targetAmount:command.targetAmount,replaceable:row.status==='pending'&&row.rule_dispatched===0,
+      });
+    }
+    return proposals;
+  }
   enqueue(command:Command,operationId:string,occurredAt:string):Operation {
     this.guard(true);
     return this.transaction(tx=>{
+      if(command.type==='habit.proposeRule') {
+        const previous=this.targetProposals(tx).get(command.habitId);
+        if(previous) {
+          if(!previous.replaceable) throw new Error('habit_rule_waiting');
+          const operation={...previous.operation,occurredAt,command};
+          tx.run(sql`update sync_mutations set envelope=${JSON.stringify(operation)}
+            where account_id=${this.accountId} and operation_id=${operation.operationId}`);
+          return operation;
+        }
+      }
       const state=tx.get<{next_sequence:number}>(sql`select next_sequence from sync_state where account_id=${this.accountId}`);
       if(!state||state.next_sequence>=Number.MAX_SAFE_INTEGER) throw new Error('sequence_exhausted');
       const previous=this.unconfirmed(tx);
       const refs=new Set(references(command));
-      const dependsOn=previous.filter(op=>owners(op.command).some(own=>refs.has(own))).map(op=>op.operationId);
+      const dependsOn=previous.filter(({command:parent})=>command.type==='habit.proposeRule'?
+        parent.type==='habit.create'&&parent.habitId===command.habitId:owners(parent).some(own=>refs.has(own)))
+        .map(op=>op.operationId);
       const operation:Operation={operationId,deviceId:this.deviceId,clientSequence:state.next_sequence,occurredAt,dependsOn,command};
       tx.run(sql`insert into sync_mutations(account_id,operation_id,device_id,client_sequence,envelope,dependencies,status)
         values(${this.accountId},${operationId},${this.deviceId},${state.next_sequence},${JSON.stringify(operation)},${JSON.stringify(dependsOn)},'pending')`);
@@ -410,6 +445,7 @@ export class AccountStore {
           if(original.command.type==='habit.mark'&&original.command.observedUndoIds.some(id=>!retained.has(remap(id)))) throw new Error('context_truncation_forbidden');
           command={...command,observedUndoIds};
         }
+        if(command.type==='habit.proposeRule'&&this.targetProposals(tx).has(command.habitId)) throw new Error('habit_rule_waiting');
         const dependsOn=new Set(original.dependsOn.map(remap));
         if(command.type==='habit.mark') for(const id of command.observedUndoIds) {
           if(corrections.some(item=>item.replacementId===id)||tx.get(sql`select operation_id from sync_mutations where account_id=${this.accountId} and operation_id=${id} and status!='acknowledged'`)) dependsOn.add(id);
@@ -556,6 +592,8 @@ export class AccountStore {
       const attempts=(tx.get<{attempts:number}>(sql`select attempts from sync_mutations where account_id=${this.accountId} and operation_id=${op.operationId}`)?.attempts??0)+1;
       const next=new Date(now+retryDelay(attempts,null,now)).toISOString();
       tx.run(sql`update sync_mutations set status='in_flight',attempts=${attempts},next_attempt_at=${next}
+        where account_id=${this.accountId} and operation_id=${op.operationId}`);
+      if(op.command.type==='habit.proposeRule') tx.run(sql`update sync_mutations set rule_dispatched=1
         where account_id=${this.accountId} and operation_id=${op.operationId}`);
     }});
   }
