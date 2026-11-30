@@ -174,6 +174,8 @@ No recorte quantitativo diário, `habit.create` com `habitType=quantitative` exi
 
 O comando nativo `habit.proposeRule` aceita `habitId` e `targetAmount` no recorte da meta quantitativa diária. O servidor devolve a versão aceita no kind `habitRule` com a data efetiva. O reenvio usa a identidade dessa versão. As contribuições seguem independentes da proposta. A publicação exige um cliente que desempate versões da mesma data pela revisão e segue Q262.
 
+Para hábitos binários no Android, `habit.create` aceita `scheduleKind: weekdays` com a lista de dias ISO únicos em `weekdays`. `habit.proposeRule` passa a aceitar `schedule` (diária ou dias fixos) como alternativa a `targetAmount`. A regra binária canônica retorna `targetAmount: null` e inclui `weekdays` quando aplicável. A agenda efetiva é a do dia de destino. O adaptador PWA de contrato legado continua aceitando criações binárias diárias e omite o kind `habitRule` e os hábitos criados com `scheduleKind: weekdays`.
+
 ### 8.2 Kinds de pull
 
 | Kind | Conteúdo |

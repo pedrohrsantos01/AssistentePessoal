@@ -5,6 +5,7 @@ import {operationHash} from '../sync/operation-hash.ts';
 import {retryDelay,retryAfterDelay} from '../sync/retry.ts';
 import type { BaseSQLiteDatabase } from 'drizzle-orm/sqlite-core';
 import { project,projectHabitReminders,projectHabitState } from '../../features/habits/domain/project.ts';
+import {dueOnHabitDay,scheduleOn,type HabitScheduleVersion} from '../../features/habits/domain/schedule.ts';
 import { projectStreaks } from '../../features/gamification/domain/streak.ts';
 import {shouldWelcomeBack} from '../../features/briefing/welcome-back.ts';
 import {getDayKey} from '../../features/gamification/domain/day-key.ts';
@@ -35,6 +36,9 @@ export type DecoratedHabit = ReturnType<typeof project>['habits'][number] & {
   sortOrder?: number;
   reminderTimes?: readonly string[];
   targetProposal?:{targetAmount:string;replaceable:boolean};
+  schedule?:import('../sync/protocol.ts').HabitSchedule;
+  nextSchedule?:HabitScheduleVersion;
+  scheduleProposal?:{schedule:import('../sync/protocol.ts').HabitSchedule;replaceable:boolean};
   limitReached: boolean;
 };
 export type AccountPresentation = Omit<ReturnType<typeof project>, 'habits'> & {
@@ -207,7 +211,8 @@ export class AccountStore {
     const base=this.base(),pending=this.pending(),tasks=projectTasks(base,pending,zoneOf(base));
     const habits=projectHabitState(base,pending,day,true);
     const started=new Set(habits.history.filter(habit=>habit.startDayKey<=day).map(habit=>habit.habitId));
-    const view=this.composeView({...habits.view,habits:habits.view.habits.filter(habit=>started.has(habit.habitId))},pending,tasks.xpDelta);
+    const view=this.composeView({...habits.view,habits:habits.view.habits.filter(habit=>started.has(habit.habitId)&&
+      dueOnHabitDay(habits.schedules.get(habit.habitId),day))},pending,tasks.xpDelta);
     // Q98: a deletion inside its 5 s local undo window is hidden from every surface without being queued.
     const visibleTasks=hidden.size?tasks.tasks.filter(task=>!hidden.has(task.taskId)&&!(task.parentId!==null&&hidden.has(task.parentId))):tasks.tasks;
     const metadata=new Map(base.flatMap(entity=>entity.kind==='habit'?[[entity.value.habitId,{iconKey:entity.value.iconKey,colorToken:entity.value.colorToken,sortOrder:entity.value.sortOrder,reminderTimes:entity.value.reminderTimes??[]}] as const]:[]));
@@ -224,12 +229,15 @@ export class AccountStore {
       (entity.kind==='habitDay'||entity.kind==='habitContribution'||entity.kind==='xpGrant')&&entity.value.dayKey===day||
       entity.kind==='xpDecision'&&base.some(dayEntity=>dayEntity.kind==='habitDay'&&dayEntity.value.habitDayId===entity.value.habitDayId&&dayEntity.value.dayKey===day));
     const todayPending=pending.filter(op=>!('dayKey' in op.command)||op.command.dayKey===day);
-    const proposals=habits.view.habits.some(habit=>habit.quantitative)?this.targetProposals():undefined;
-    const decorate=(habits:ReturnType<typeof project>['habits'])=>habits.map(habit=>{
+    const proposals=habits.view.habits.length?this.ruleProposals():undefined;
+    const decorate=(rows:ReturnType<typeof project>['habits'])=>rows.map(habit=>{
       const proposal=proposals?.get(habit.habitId);
-      return {...habit,...metadata.get(habit.habitId),...(proposal?{targetProposal:{
-        targetAmount:proposal.targetAmount,replaceable:proposal.replaceable,
-      }}:{}),limitReached:base.some(entity=>entity.kind==='xpDecision'&&entity.value.outcome==='limit_reached'&&base.some(d=>d.kind==='habitDay'&&d.value.habitDayId===entity.value.habitDayId&&d.value.habitId===habit.habitId&&d.value.dayKey===day))};
+      const versions=habits.schedules.get(habit.habitId),nextSchedule=versions?.filter(rule=>rule.effectiveDayKey>day).at(-1);
+      return {...habit,...metadata.get(habit.habitId),
+        ...(proposal?.command.targetAmount?{targetProposal:{targetAmount:proposal.command.targetAmount,replaceable:proposal.replaceable}}:{}),
+        ...(proposal?.command.schedule?{scheduleProposal:{schedule:proposal.command.schedule,replaceable:proposal.replaceable}}:{}),
+        ...(versions?{schedule:scheduleOn(versions,day)}:{}),...(nextSchedule?{nextSchedule}:{}),
+        limitReached:base.some(entity=>entity.kind==='xpDecision'&&entity.value.outcome==='limit_reached'&&base.some(d=>d.kind==='habitDay'&&d.value.habitDayId===entity.value.habitDayId&&d.value.habitId===habit.habitId&&d.value.dayKey===day))};
     });
     const profile=this.profile();
     const protections=confirmedProtections(base);
@@ -290,8 +298,8 @@ export class AccountStore {
     for(const item of this.recovery()) if(!item.resolution&&item.error.identity?.originalOperationId) ids.add(item.error.identity.originalOperationId);
     return [...ids];
   }
-  private targetProposals(db=this.db) {
-    const proposals=new Map<string,{operation:Operation;targetAmount:string;replaceable:boolean}>();
+  private ruleProposals(db=this.db) {
+    const proposals=new Map<string,{operation:Operation;command:Extract<Command,{type:'habit.proposeRule'}>;replaceable:boolean}>();
     const rows=db.all<Pending&{rule_dispatched:number}>(sql`select envelope,status,rule_dispatched from sync_mutations
       where account_id=${this.accountId} and json_extract(envelope,'$.command.type')='habit.proposeRule'
       and (status in ('pending','in_flight','retry_wait','deferred') or (status='blocked_local' and
@@ -300,7 +308,7 @@ export class AccountStore {
     for(const row of rows) {
       const operation=JSON.parse(row.envelope) as Operation,command=operation.command;
       if(command.type==='habit.proposeRule') proposals.set(command.habitId,{
-        operation,targetAmount:command.targetAmount,replaceable:row.status==='pending'&&row.rule_dispatched===0,
+        operation,command,replaceable:row.status==='pending'&&row.rule_dispatched===0,
       });
     }
     return proposals;
@@ -309,7 +317,7 @@ export class AccountStore {
     this.guard(true);
     return this.transaction(tx=>{
       if(command.type==='habit.proposeRule') {
-        const previous=this.targetProposals(tx).get(command.habitId);
+        const previous=this.ruleProposals(tx).get(command.habitId);
         if(previous) {
           if(!previous.replaceable) throw new Error('habit_rule_waiting');
           const operation={...previous.operation,occurredAt,command};
@@ -445,7 +453,7 @@ export class AccountStore {
           if(original.command.type==='habit.mark'&&original.command.observedUndoIds.some(id=>!retained.has(remap(id)))) throw new Error('context_truncation_forbidden');
           command={...command,observedUndoIds};
         }
-        if(command.type==='habit.proposeRule'&&this.targetProposals(tx).has(command.habitId)) throw new Error('habit_rule_waiting');
+        if(command.type==='habit.proposeRule'&&this.ruleProposals(tx).has(command.habitId)) throw new Error('habit_rule_waiting');
         const dependsOn=new Set(original.dependsOn.map(remap));
         if(command.type==='habit.mark') for(const id of command.observedUndoIds) {
           if(corrections.some(item=>item.replacementId===id)||tx.get(sql`select operation_id from sync_mutations where account_id=${this.accountId} and operation_id=${id} and status!='acknowledged'`)) dependsOn.add(id);

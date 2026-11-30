@@ -6,6 +6,7 @@ import dev.ritmo.shared.Sql;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.function.BiPredicate;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -32,8 +33,8 @@ public class Rewards {
 
     /** Planning and applying run under the same account lock as sync revisions. */
     public List<Grant> plan(String user,LocalDate today,Map<String,LocalDate> starts,
-        Map<LocalDate,Set<String>> activity,Map<LocalDate,Integer> habitRegistrations,List<LocalDate> tasks,Set<LocalDate> protections) {
-        var eligible=RewardPolicy.evaluate(today,starts,activity,habitRegistrations,tasks,protections);
+        Map<LocalDate,Set<String>> activity,Map<LocalDate,Integer> habitRegistrations,List<LocalDate> tasks,Set<LocalDate> protections,BiPredicate<String,LocalDate> isDue) {
+        var eligible=RewardPolicy.evaluate(today,starts,activity,habitRegistrations,tasks,protections,isDue);
         if(eligible.isEmpty()) return List.of();
         var catalog=new HashMap<String,Integer>();
         db.rows("""

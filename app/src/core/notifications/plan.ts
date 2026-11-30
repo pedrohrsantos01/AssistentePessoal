@@ -1,5 +1,6 @@
 import type {TaskPriority,TaskStatus} from '../sync/protocol.ts';
 import {getDayKey} from '../../features/gamification/domain/day-key.ts';
+import {dueOnHabitDay} from '../../features/habits/domain/schedule.ts';
 import {civilPlus,zonedInstant} from '../../features/tasks/domain/deadline.ts';
 import type {DesiredNotification,PlanInput,PlanTask} from './types.ts';
 // Local notification planner (REQ-HAB-008/008a, REQ-TAR-006/010; spec fatia 8 §4 and §6.1). Pure: projection in,
@@ -52,7 +53,8 @@ function habitCandidates({habits,completions,profile,now,activeStreakHabitIds}:P
   for(let civil=getDayKey(now,profile.timezone,0);civil<=civilPlus(last,1);civil=civilPlus(civil,1)) {
     for(const habit of withTimes) for(const time of new Set(habit.reminderTimes)) {
       const at=zonedInstant(civil,time,profile.timezone),dayKey=getDayKey(new Date(at),profile.timezone,profile.dayStartHour);
-      if(at<=now.getTime()||dayKey>last||dayKey<habit.startDayKey||done.has(habit.habitId+':'+dayKey)) continue;
+      if(at<=now.getTime()||dayKey>last||dayKey<habit.startDayKey||!dueOnHabitDay(habit.scheduleVersions,dayKey)||
+        done.has(habit.habitId+':'+dayKey)) continue;
       const iso=new Date(at).toISOString();
       candidates.push({at,dayKey,streak:activeStreakHabitIds?.has(habit.habitId)??false,sortOrder:habit.sortOrder,habitId:habit.habitId,
         notification:{kind:'habit',key:`habit:${habit.habitId}:${dayKey}:${time}`,at:iso,channel:'habits',habitId:habit.habitId,dayKey,title:habit.title,

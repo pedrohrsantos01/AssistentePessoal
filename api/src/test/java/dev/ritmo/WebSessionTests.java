@@ -331,9 +331,18 @@ class WebSessionTests {
         var recorded=((ObjectNode)createOperation(a.install())).put("clientSequence",4).set("command",contribution);
         assertThat(sync.push(a.account(),Json.id(),Json.object().set("operations",Json.array().add(recorded)))
             .at("/results/0/receipt/status").asString()).isEqualTo("accepted");
-        var legacyPull=ok(call(a.path("sync/pull"),Json.object().put("cursor",updatedPage.path("pullCursor").asString()).put("limit",2),a.cookies(),headers),200);
+        var weekdays=((ObjectNode)createOperation(a.install())).put("clientSequence",5);
+        var weekdaysCommand=(ObjectNode)weekdays.path("command");
+        weekdaysCommand.put("title","Alongar").put("scheduleKind","weekdays").set("weekdays",Json.array().add(1).add(3).add(5));
+        var weekdaysBatch=Json.object().set("operations",Json.array().add(weekdays));
+        headers.put("Idempotency-Key",Json.id());
+        error(call(a.path("sync/push"),weekdaysBatch,a.cookies(),headers),400,"invalid_request");
+        var weekdaysReceipt=sync.push(a.account(),Json.id(),weekdaysBatch).at("/results/0/receipt");
+        assertThat(weekdaysReceipt.path("status").asString()).as("native receipt %s",weekdaysReceipt).isEqualTo("accepted");
+
+        var legacyPull=ok(call(a.path("sync/pull"),Json.object().put("cursor",updatedPage.path("pullCursor").asString()).put("limit",3),a.cookies(),headers),200);
         sessions.validateWeb("PullResponse",legacyPull);
-        assertThat(legacyPull.path("changes").size()).isEqualTo(2);
+        assertThat(legacyPull.path("changes").size()).isEqualTo(3);
         var legacyManifest=ok(call(a.path("sync/snapshots"),Json.object(),a.cookies(),headers),201);
         var legacyPage=ok(call(a.path("sync/snapshots/"+legacyManifest.path("snapshotId").asString()),
             Json.object().put("pageCursor",legacyManifest.path("firstPageCursor").asString()),a.cookies(),headers),200);

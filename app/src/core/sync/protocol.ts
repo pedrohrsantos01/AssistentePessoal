@@ -1,9 +1,10 @@
 export type TimeContext = { timezone: string; dayStartHour: number };
 type HabitConfiguration={habitType:'binary'}|{habitType:'quantitative';unit:string};
+export type HabitSchedule={scheduleKind:'daily'}|{scheduleKind:'weekdays';weekdays:number[]};
 export type CreateHabit = {
-  type: 'habit.create'; habitId: string; title: string; scheduleKind: 'daily';
+  type: 'habit.create'; habitId: string; title: string;
   startDayKey: string; timeContext: TimeContext; iconKey: string | null; colorToken: string | null; sortOrder: number; reminderTimes?: string[];
-} & ({habitType:'binary'}|{habitType:'quantitative';unit:string;targetAmount:string});
+} & (({habitType:'binary'}&HabitSchedule)|{habitType:'quantitative';unit:string;targetAmount:string;scheduleKind:'daily'});
 type ContributionContext={habitId:string;contributionId:string;dayKey:string;timeContext:TimeContext};
 export type TaskPriority='none'|'low'|'medium'|'high';
 export type TaskStatus='todo'|'doing'|'done'|'canceled'|'skipped';
@@ -37,7 +38,7 @@ export type Command = CreateHabit | TaskCommand
   | {type:'habit.unmark';habitId:string;dayKey:string;timeContext:TimeContext}
   | ({type:'habit.addContribution';amount:string}&ContributionContext)
   | ({type:'habit.revertContribution'}&ContributionContext)
-  | {type:'habit.proposeRule';habitId:string;targetAmount:string}
+  | ({type:'habit.proposeRule';habitId:string}&({targetAmount:string;schedule?:never}|{schedule:HabitSchedule;targetAmount?:never}))
   | {type:'habit.patchMetadata';habitId:string;patch:{title?:string;iconKey?:string|null;colorToken?:string|null;sortOrder?:number;reminderTimes?:string[]}}
   | {type:'profile.setOnboarding';timeContext:TimeContext;completed:boolean;analyticsConsent:boolean}
   | {type:'profile.patch';patch:({streaksEnabled:boolean;streakReminderTime?:string|null}|{streaksEnabled?:boolean;streakReminderTime:string|null})};
@@ -49,8 +50,8 @@ export type Operation = {
 export type Habit = Omit<CreateHabit,'type'|'timeContext'|'habitType'> & HabitConfiguration & {
   creationTimeContext:TimeContext;createdAt:string;updatedAt:string;deletedAt:string|null;revision:string;
 };
-export type HabitRule={habitRuleId:string;habitId:string;scheduleKind:'daily';targetAmount:string;effectiveDayKey:string;
-  proposedAt:string;acceptedAt:string;revision:string};
+export type HabitRule={habitRuleId:string;habitId:string;targetAmount:string|null;effectiveDayKey:string;
+  proposedAt:string;acceptedAt:string;revision:string}&HabitSchedule;
 export type HabitContribution={contributionId:string;habitId:string;dayKey:string;amount:string;occurredAt:string;
   revertedAt:string|null;revision:string};
 export type Task={

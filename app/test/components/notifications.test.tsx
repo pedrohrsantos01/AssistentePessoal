@@ -227,3 +227,41 @@ test('a recurrence with an inferred deadline keeps its saved editor for permissi
   expect(screen.getByLabelText(pt.deadlineDate)).toHaveDisplayValue('09/10/2026');
  } finally {f.close();native.runtime.close();}
 });
+
+test('a fixed-weekday habit stays in management on a day off and only changes schedule after acceptance',async()=>{
+ const f=fixture();
+ try {
+  await f.session.login('a@example.test','password');f.journey.skip();
+  await mount(f);
+  await fireEvent.press(screen.getByRole('button',{name:pt.firstHabitCreate}));
+  await fireEvent.changeText(screen.getByLabelText(pt.habitName),'Caminhar');
+  await fireEvent.press(screen.getByRole('radio',{name:pt.habitScheduleWeekdays}));
+  expect(screen.getByRole('button',{name:pt.createHabit})).toBeDisabled();
+  await fireEvent.press(screen.getByRole('checkbox',{name:pt.weekdayNames.MO,checked:false}));
+  expect(screen.getByRole('checkbox',{name:pt.weekdayNames.MO,checked:true})).toBeOnTheScreen();
+  await fireEvent.press(screen.getByRole('button',{name:pt.createHabit}));
+  expect(screen.getByText(pt.noDueTitle)).toBeOnTheScreen();
+  const store=f.session.account();
+  expect(store.operations().at(-1)?.command).toMatchObject({type:'habit.create',scheduleKind:'weekdays',weekdays:[1]});
+  await fireEvent.press(screen.getByRole('tab',{name:pt.habits}));
+  await fireEvent.press(screen.getByRole('button',{name:pt.editLabel('Caminhar')}));
+  expect(screen.getByText(pt.habitScheduleCurrent('Seg'))).toBeOnTheScreen();
+  await fireEvent.press(screen.getByRole('checkbox',{name:pt.weekdayNames.MO,checked:true}));
+  await fireEvent.press(screen.getByRole('checkbox',{name:pt.weekdayNames.SA,checked:false}));
+  await fireEvent.press(screen.getByRole('button',{name:pt.saveHabit}));
+  expect(screen.getByText(pt.habitSchedulePending('Sáb',true))).toBeOnTheScreen();
+  const operation=store.operations().at(-1)!;
+  expect(operation.command).toMatchObject({type:'habit.proposeRule',schedule:{scheduleKind:'weekdays',weekdays:[6]}});
+  const today=f.journey.state().day!,tomorrow=shiftDayKey(today,1);
+  const habitId=f.journey.state().local!.managementHabits[0]!.habitId;
+  expect(store.presentation(tomorrow).habits).toHaveLength(0);
+  await act(()=>store.applyAck([{receipt:{operationId:operation.operationId,operationHash:operationHash(operation),
+   status:'accepted',acceptedRevision:'20'},replayed:false,projections:[{kind:'habitRule',value:{
+    habitRuleId:'01996300-0000-7000-8000-000000000800',habitId,revision:'20',scheduleKind:'weekdays',weekdays:[6],
+    targetAmount:null,effectiveDayKey:tomorrow,proposedAt:operation.occurredAt,acceptedAt:operation.occurredAt,
+   }}]}],Date.parse(operation.occurredAt)));
+  expect(screen.getByText(pt.habitScheduleScheduled('Sáb',tomorrow))).toBeOnTheScreen();
+  expect(store.presentation(today).habits).toHaveLength(0);
+  expect(store.presentation(tomorrow).habits).toHaveLength(1);
+ } finally {f.close();}
+});

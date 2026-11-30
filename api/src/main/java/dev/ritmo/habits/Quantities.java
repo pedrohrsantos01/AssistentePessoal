@@ -13,11 +13,23 @@ final class Quantities {
 
     Quantities(Sql db) {this.db=db;}
 
-    void insertRule(String user,String habit,String day,String amount,String occurred,String now,String revision) {
+    void insertRule(String user,String habit,String day,String amount,JsonNode schedule,String occurred,String now,String revision) {
+        String kind=schedule.path("scheduleKind").asString("daily");
         db.execute("""
-            insert into habit_rules(user_id,id,habit_id,schedule_kind,effective_day_key,target_amount,proposed_at,accepted_at,revision)
-            values(?::uuid,?::uuid,?::uuid,'daily',?::date,?::numeric,?::timestamptz,?::timestamptz,?::bigint)
-            """,user,Json.id(),habit,day,amount,occurred,now,revision);
+            insert into habit_rules(user_id,id,habit_id,schedule_kind,weekdays,effective_day_key,target_amount,proposed_at,accepted_at,revision)
+            values(?::uuid,?::uuid,?::uuid,?,
+             case when ?::jsonb is null then null else array(select value::int from jsonb_array_elements_text(?::jsonb)) end,
+             ?::date,?::numeric,?::timestamptz,?::timestamptz,?::bigint)
+            """,user,Json.id(),habit,kind,schedule.has("weekdays")?schedule.path("weekdays").toString():null,
+            schedule.has("weekdays")?schedule.path("weekdays").toString():null,day,amount,occurred,now,revision);
+    }
+
+    boolean isDue(String user,String habit,String day) {
+        return db.one("""
+            select to_jsonb(coalesce((select weekdays is null or extract(isodow from ?::date)::int=any(weekdays)
+            from habit_rules where user_id=?::uuid and habit_id=?::uuid and effective_day_key<=?::date
+            order by effective_day_key desc,revision desc limit 1),true))
+            """,day,user,habit,day).asBoolean();
     }
 
     boolean record(String user,String habit,String day,JsonNode command,String occurred,String now,String revision) {
@@ -71,6 +83,7 @@ final class Quantities {
             'effectiveDayKey',r.effective_day_key,'revision',r.revision::text,
             'proposedAt',to_char(r.proposed_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
             'acceptedAt',to_char(r.accepted_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'))
+            || case when r.weekdays is null then '{}'::jsonb else jsonb_build_object('weekdays',r.weekdays) end
             from habit_rules r join habits h on h.user_id=r.user_id and h.id=r.habit_id
             where r.user_id=?::uuid and h.deleted_at is null and (?::bigint is null or r.revision=?::bigint)
             """,user,revision,revision).forEach(value->into.add(new Entity("habitRule",value)));

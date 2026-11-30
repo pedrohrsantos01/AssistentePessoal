@@ -5,6 +5,7 @@ import dev.ritmo.shared.Json;
 import dev.ritmo.shared.Sql;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.function.BiPredicate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -25,9 +26,9 @@ public class StreakProtections {
     StreakProtections(@Qualifier("domainSql") Sql db) {this.db=db;}
 
     /** The sync account lock covers planning, applying, and publishing these adjustments. */
-    public List<Adjustment> plan(String user,LocalDate today,Map<LocalDate,Set<String>> activity) {
+    public List<Adjustment> plan(String user,LocalDate today,Map<LocalDate,Set<String>> activity,BiPredicate<String,LocalDate> isDue) {
         var active=activeDays(user);
-        var desired=StreakProtectionPolicy.plan(today,activity,active);
+        var desired=StreakProtectionPolicy.plan(today,activity,active,isDue);
         var changes=new ArrayList<Adjustment>();
         active.stream().filter(day->!desired.contains(day)).sorted().forEach(day->changes.add(new Adjustment(day,false)));
         desired.stream().filter(day->!active.contains(day)).sorted().forEach(day->changes.add(new Adjustment(day,true)));

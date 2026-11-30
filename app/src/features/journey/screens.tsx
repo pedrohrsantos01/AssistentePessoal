@@ -18,6 +18,9 @@ import checkIcon from '../../../assets/icons/check.png';
 import {DialogFocusScope} from '../../ui/dialog-focus.tsx';
 import {DeleteConfirmation,HabitManagement,HabitReminderFields,type HabitReminderRow} from '../habits/management.tsx';
 import {HabitContributionSheet,HabitTypeFields,QuantitativeHabitRow,habitTargetNotices} from '../habits/quantity-controls.tsx';
+import type {HabitSchedule} from '../../core/sync/protocol.ts';
+import {DAILY_HABIT,sameHabitSchedule,validHabitSchedule} from '../habits/domain/schedule.ts';
+import {HabitScheduleFields,habitScheduleLabel,habitScheduleNotices} from '../habits/schedule-controls.tsx';
 import {parseHabitAmount} from '../habits/domain/quantitative.ts';
 import {validReminderTimes} from '../habits/domain/reminder-times.ts';
 import {NotificationDeniedNotice,NotificationPermissionSheet,NotificationSettings,useReminderSave} from './notification-controls.tsx';
@@ -65,28 +68,32 @@ function HabitEditor({journey,state,habitId}:{journey:Journey;state:JourneyState
  if(!initial) return <Page><Back onPress={()=>{journey.clearError();nav.go('habits');}}/><Banner message={pt.habitUnavailable} error/></Page>;
  return <HabitForm journey={journey} state={state} onboarding={false} initial={{habitId:initial.habitId,title:initial.title,iconKey:initial.iconKey??null,
   colorToken:initial.colorToken??null,reminderTimes:[...(initial.reminderTimes??[])],
+  schedule:initial.scheduleProposal?.schedule??initial.nextSchedule?.schedule??initial.schedule??DAILY_HABIT,
   ...(initial.quantitative?{quantity:{targetAmount:pt.habitAmount(initial.targetProposal?.targetAmount??
    initial.quantitative.nextTarget?.targetAmount??initial.quantitative.target),unit:initial.quantitative.unit}}:{})}}/>;
 }
 function HabitForm({journey,state,onboarding,initial,onBackTime,draft}:{journey:Journey;state:JourneyState;onboarding:boolean;
- initial?:HabitDraft&{habitId:string;quantity?:{targetAmount:string;unit:string}};draft?:HabitDraft|undefined;onBackTime?:(draft:HabitDraft)=>void}) {
+ initial?:HabitDraft&{habitId:string;schedule:HabitSchedule;quantity?:{targetAmount:string;unit:string}};draft?:HabitDraft|undefined;onBackTime?:(draft:HabitDraft)=>void}) {
  const nav=useNavigation(),t=useTheme(),[baseline]=useState(initial),[title,setTitle]=useState(initial?.title??draft?.title??nav.draft),[icon,setIcon]=useState<string|null>(initial?initial.iconKey:draft?.iconKey??'meditation'),[color,setColor]=useState<string|null>(initial?initial.colorToken:draft?.colorToken??'accent'),[confirmDelete,setConfirmDelete]=useState(false);
  const [habitType,setHabitType]=useState<'binary'|'quantitative'>(initial?.quantity?'quantitative':'binary');
  const [targetAmount,setTargetAmount]=useState(initial?.quantity?.targetAmount??''),[unit,setUnit]=useState(initial?.quantity?.unit??'');
- const validGoal=habitType==='binary'||Boolean(parseHabitAmount(targetAmount)&&unit.trim()&&Array.from(unit.trim()).length<=20);
+ const [schedule,setSchedule]=useState(initial?.schedule??DAILY_HABIT);
+ const validGoal=habitType==='binary'?validHabitSchedule(schedule):Boolean(parseHabitAmount(targetAmount)&&unit.trim()&&Array.from(unit.trim()).length<=20);
  const [reminderRows,setReminderRows]=useState<HabitReminderRow[]>(()=> (initial?.reminderTimes??[]).map((time,id)=>({id,time})));
  const [checkedTimes,setCheckedTimes]=useState(false),reminderTimes=reminderRows.map(row=>row.time.trim()),validTimes=validReminderTimes(reminderTimes);
  const {saved,finish}=useReminderSave({journey,state},()=>{nav.setDraft('');nav.go(baseline?'habits':onboarding?'briefing':nav.formFrom);});
  const current=baseline?state.local!.managementHabits.find(habit=>habit.habitId===baseline.habitId):undefined;
  const available=!baseline||Boolean(current),writable=state.writable&&available&&!saved;
  const canEditTarget=writable&&current?.targetProposal?.replaceable!==false;
+ const canEditSchedule=writable&&current?.scheduleProposal?.replaceable!==false;
  const back=()=>{journey.clearError();if(saved) journey.dismissNotificationDeniedNotice();nav.go(baseline?'habits':nav.formFrom);};
  const save=()=>{
   if(!writable||!validGoal) return;
   if(!validTimes) {setCheckedTimes(true);return;}
   const targetChanged=baseline?.quantity&&parseHabitAmount(targetAmount)!==parseHabitAmount(baseline.quantity.targetAmount);
-  const committed=baseline?journey.edit(baseline.habitId,baseline,{title,iconKey:icon,colorToken:color,reminderTimes},targetChanged?targetAmount:undefined):
-   journey.create(title,icon!,color!,onboarding,reminderTimes,habitType==='quantitative'?{targetAmount,unit}:undefined);
+  const scheduleChanged=baseline&&habitType==='binary'&&!sameHabitSchedule(schedule,baseline.schedule);
+  const committed=baseline?journey.edit(baseline.habitId,baseline,{title,iconKey:icon,colorToken:color,reminderTimes},targetChanged?targetAmount:undefined,scheduleChanged?schedule:undefined):
+   journey.create(title,icon!,color!,onboarding,reminderTimes,habitType==='quantitative'?{targetAmount,unit}:undefined,habitType==='binary'?schedule:DAILY_HABIT);
   if(committed) finish(!onboarding&&reminderTimes.length>0);
  };
  const keys=[...habitPickerIcons,...(baseline?.iconKey&&Object.hasOwn(habitIcons,baseline.iconKey)&&!habitPickerIcons.includes(baseline.iconKey as HabitIcon)?[baseline.iconKey as HabitIcon]:[])],colors=[...Object.keys(habitPickerColors),...(baseline?.colorToken&&Object.hasOwn(t.habitColors,baseline.colorToken)&&!Object.hasOwn(habitPickerColors,baseline.colorToken)?[baseline.colorToken]:[])],{fontScale}=useWindowDimensions();
@@ -94,6 +101,11 @@ function HabitForm({journey,state,onboarding,initial,onBackTime,draft}:{journey:
   {onboarding&&<View style={{flexDirection:'row',flexWrap:'wrap',gap:t.space.small}}>{pt.suggestions.map(suggestion=><Touch key={suggestion.title} accessibilityRole="button" accessibilityLabel={pt.suggestionLabel(suggestion.title,habitGlyph(suggestion.icon))} accessibilityState={{selected:title===suggestion.title,disabled:!writable}} disabled={!writable} onPress={()=>{setTitle(suggestion.title);setIcon(suggestion.icon);}} style={{minHeight:t.metrics.touch,paddingHorizontal:t.space.inputInset,paddingVertical:t.space.small,borderRadius:t.metrics.pillRadius,borderWidth:t.metrics.controlBorder,borderColor:title===suggestion.title?t.accent.text:t.border.interactive,backgroundColor:title===suggestion.title?t.bg.welcomeAccentSoft:t.bg.transparent,justifyContent:'center'}}><Type size="context">{pt.suggestionLabel(suggestion.title,habitGlyph(suggestion.icon))}</Type></Touch>)}</View>}
   <Input label={pt.habitName} displayLabel={onboarding?pt.habitName:pt.name} caption={pt.habitCount(Array.from(title).length)} value={title} onChangeText={setTitle} onSubmitEditing={save} editable={writable}/>
   {!onboarding&&<><HabitTypeFields type={habitType} writable={writable} fixed={Boolean(baseline)} onChange={setHabitType}/>
+  {habitType==='binary'&&<><HabitScheduleFields schedule={schedule} writable={canEditSchedule} onChange={setSchedule} editing={Boolean(baseline)}/>
+   {current&&<View style={{gap:t.space.tiny}}>
+    <Type size="status" tone="secondary">{pt.habitScheduleCurrent(habitScheduleLabel(current.schedule??DAILY_HABIT))}</Type>
+    {habitScheduleNotices(current).map(message=><Type key={message} size="status" tone="secondary">{message}</Type>)}
+   </View>}</>}
   {habitType==='quantitative'&&<><Input label={pt.habitTarget} value={targetAmount} onChangeText={setTargetAmount}
     editable={canEditTarget} keyboardType="decimal-pad" maxLength={13}
     caption={targetAmount&&!parseHabitAmount(targetAmount)?pt.invalidHabitAmount:baseline&&canEditTarget?pt.habitTargetHelp:undefined}/>
@@ -106,7 +118,7 @@ function HabitForm({journey,state,onboarding,initial,onBackTime,draft}:{journey:
   <View style={{gap:t.space.small}}><Type size="label" semibold>{pt.icon}</Type>{Array.from({length:Math.ceil(keys.length/t.metrics.iconColumns)},(_,index)=>keys.slice(index*t.metrics.iconColumns,(index+1)*t.metrics.iconColumns)).map((row,index)=><View key={index} style={{flexDirection:'row',gap:t.space.compact}}>{row.map(key=><Touch key={key} accessibilityRole="radio" accessibilityLabel={pt.icons[key]} disabled={!writable} accessibilityState={{checked:icon===key,disabled:!writable}} onPress={()=>setIcon(key)} style={{flex:1,minHeight:t.metrics.button,borderRadius:t.radius.inner,borderWidth:t.metrics.controlBorder,borderColor:icon===key?t.accent.text:t.border.interactive,backgroundColor:icon===key?t.bg.welcomeAccentSoft:t.bg.transparent,alignItems:'center',justifyContent:'center'}}><Type size="section">{habitIcons[key]}</Type></Touch>)}{Array.from({length:t.metrics.iconColumns-row.length},(_,column)=><View key={column} style={{flex:1}}/>)}</View>)}</View>
   <View style={{gap:t.space.small}}><Type size="label" semibold>{pt.color}</Type>{Array.from({length:Math.ceil(colors.length/t.metrics.iconColumns)},(_,index)=>colors.slice(index*t.metrics.iconColumns,(index+1)*t.metrics.iconColumns)).map((row,index)=><View key={index} style={{flexDirection:'row',gap:t.space.compact}}>{row.map(key=><Touch key={key} accessibilityRole="radio" accessibilityLabel={pt.colors[key as keyof typeof pt.colors]} disabled={!writable} accessibilityState={{checked:color===key,disabled:!writable}} onPress={()=>setColor(key)} style={{flex:1,minHeight:t.metrics.colorChoice,paddingVertical:t.space.small,gap:t.space.micro,borderRadius:t.radius.inner,borderWidth:t.metrics.controlBorder,borderColor:color===key?t.habitColor(key):t.border.interactive,backgroundColor:color===key?t.habitSoft(t.habitColor(key)):t.bg.transparent,alignItems:'center',justifyContent:'center'}}><View accessible={false} style={{width:t.metrics.colorDot,height:t.metrics.colorDot,borderRadius:t.metrics.swatchRadius,backgroundColor:Object.hasOwn(habitPickerColors,key)?habitPickerColors[key as keyof typeof habitPickerColors]:t.habitColors[key as HabitColor]}}/><Type size="tab" style={{textAlign:'center'}}>{pt.colors[key as keyof typeof pt.colors]}</Type></Touch>)}{Array.from({length:t.metrics.iconColumns-row.length},(_,column)=><View key={column} style={{flex:1}}/>)}</View>)}</View></>}
   {baseline&&((icon!==null&&!Object.hasOwn(habitIcons,icon))||(color!==null&&!Object.hasOwn(t.habitColors,color)&&!Object.hasOwn(habitPickerColors,color)))&&<Type size="label" tone="secondary">{pt.metadataPreserved}</Type>}
-  {!onboarding&&<View style={{flexDirection:'row',alignItems:'center',gap:t.space.controlGap,paddingVertical:t.space.medium,paddingHorizontal:t.space.inputInset,borderWidth:t.metrics.border,borderStyle:'dashed',borderColor:t.habitColor(color),backgroundColor:t.habitSoft(t.habitColor(color)),borderRadius:t.radius.inner}}><View accessible={false} style={{width:t.space.small,height:t.space.small,borderRadius:t.metrics.pillRadius,backgroundColor:t.habitColor(color)}}/><Type size="tile">{habitGlyph(icon)}</Type><View style={{flex:1,flexDirection:fontScale>t.metrics.reflowScale?'column':'row',alignItems:fontScale>t.metrics.reflowScale?'flex-start':'center',gap:t.space.medium}}><Type style={{flex:fontScale>t.metrics.reflowScale?undefined:1,lineHeight:t.typeSize.body*t.line.row}}>{title.trim()||pt.habitExample}</Type><Type size="caption" mono tone="secondary">{pt.daily}</Type></View></View>}
+  {!onboarding&&<View style={{flexDirection:'row',alignItems:'center',gap:t.space.controlGap,paddingVertical:t.space.medium,paddingHorizontal:t.space.inputInset,borderWidth:t.metrics.border,borderStyle:'dashed',borderColor:t.habitColor(color),backgroundColor:t.habitSoft(t.habitColor(color)),borderRadius:t.radius.inner}}><View accessible={false} style={{width:t.space.small,height:t.space.small,borderRadius:t.metrics.pillRadius,backgroundColor:t.habitColor(color)}}/><Type size="tile">{habitGlyph(icon)}</Type><View style={{flex:1,flexDirection:fontScale>t.metrics.reflowScale?'column':'row',alignItems:fontScale>t.metrics.reflowScale?'flex-start':'center',gap:t.space.medium}}><Type style={{flex:fontScale>t.metrics.reflowScale?undefined:1,lineHeight:t.typeSize.body*t.line.row}}>{title.trim()||pt.habitExample}</Type><Type size="caption" mono tone="secondary" >{habitScheduleLabel(habitType==='binary'?schedule:DAILY_HABIT)}</Type></View></View>}
   {!onboarding&&<><HabitReminderFields rows={reminderRows} writable={writable} invalid={checkedTimes&&!validTimes} update={setReminderRows}/>
    <NotificationDeniedNotice journey={journey} state={state}/></>}
   {onboarding&&<View style={{flex:1}}/>}

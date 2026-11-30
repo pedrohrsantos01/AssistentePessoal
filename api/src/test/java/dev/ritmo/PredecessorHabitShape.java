@@ -11,11 +11,14 @@ final class PredecessorHabitShape {
 
     static void allowCurrentProducer(Connection owner) throws SQLException,IOException {
         try(var statement=owner.createStatement();
-            var quantities=PredecessorHabitShape.class.getResourceAsStream("/db/migration/V16__daily_quantitative_habits.sql")) {
+            var quantities=PredecessorHabitShape.class.getResourceAsStream("/db/migration/V16__daily_quantitative_habits.sql");
+            var weekdays=PredecessorHabitShape.class.getResourceAsStream("/db/migration/V18__fixed_habit_weekdays.sql")) {
             statement.execute("alter table habits add column reminder_times text[] not null default '{}'");
             statement.execute("alter table habit_binary_facts add column source text not null default 'manual'");
             if(quantities==null) throw new IOException("Missing V16 migration fixture");
             statement.execute(new String(quantities.readAllBytes(),StandardCharsets.UTF_8));
+            if(weekdays==null) throw new IOException("Missing V18 migration fixture");
+            statement.execute(new String(weekdays.readAllBytes(),StandardCharsets.UTF_8));
         }
     }
 
@@ -33,7 +36,8 @@ final class PredecessorHabitShape {
             statement.execute("drop table habit_contributions,habit_rules");
             statement.execute("""
                 alter table habits drop column reminder_times,drop column unit,drop constraint habits_type_check,
-                 add constraint habits_type_check check(type='binary')
+                 add constraint habits_type_check check(type='binary'),
+                 drop constraint habits_schedule_kind_check,add constraint habits_schedule_kind_check check(schedule_kind='daily')
                 """);
             statement.execute("alter table habit_binary_facts drop column source");
         }

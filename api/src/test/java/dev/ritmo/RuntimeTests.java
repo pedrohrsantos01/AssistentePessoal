@@ -435,6 +435,39 @@ class RuntimeTests {
         var op=(tools.jackson.databind.node.ObjectNode)operation(dev.ritmo.shared.Json.id(),sequence,command);
         return post("sync/push",token,batch(op.put("occurredAt",at)),200);
     }
+    @Test void fixedWeekdaysKeepHistoricDueDaysAndTreatFolgaAsExplicitActivityWithoutXp() throws Exception {
+        RESET_CLOCK.now=java.time.Instant.parse("2026-11-29T12:00:00Z");
+        String token=account("weekdays-habit").path("accessToken").asString(),habit=dev.ritmo.shared.Json.id();
+        var create=(tools.jackson.databind.node.ObjectNode)createCommand(habit);
+        create.put("startDayKey","2026-11-27").put("scheduleKind","weekdays");
+        create.set("weekdays",dev.ritmo.shared.Json.array().add(1).add(3).add(5));
+        var created=sendHabitAt(token,1,"2026-11-27T13:00:00Z",create);
+        assertThat(projection(created,"habitRule").path("scheduleKind").asString()).isEqualTo("weekdays");
+        var earlier=sendHabitMark(token,2,habit,"2026-11-27","2026-11-29T13:00:00Z");
+        assertThat(projection(earlier,"xpGrant").path("amount").asInt()).isEqualTo(10);
+        var folga=sendHabitMark(token,3,habit,"2026-11-29","2026-11-30T11:00:00Z");
+        assertThat(projection(folga,"habitDay").path("done").asBoolean()).isTrue();
+        assertThat(projection(folga,"xpGrant").isMissingNode()).isTrue();
+        var ahead=sendHabitMark(token,4,habit,"2026-11-30","2026-11-30T11:00:00Z");
+        assertThat(projection(ahead,"xpGrant").path("active").asBoolean()).isTrue();
+
+        var weekdays=dev.ritmo.shared.Json.object().put("scheduleKind","weekdays")
+            .set("weekdays",dev.ritmo.shared.Json.array().add(2));
+        var rule=dev.ritmo.shared.Json.object().put("type","habit.proposeRule").put("habitId",habit).set("schedule",weekdays);
+        var accepted=sendHabitAt(token,5,"2026-11-29T11:00:00Z",rule);
+        assertThat(projection(accepted,"habitRule").path("effectiveDayKey").asString()).isEqualTo("2026-11-30");
+        assertThat(projection(accepted,"xpGrant").path("active").asBoolean()).isFalse();
+        assertThat(projection(accepted,"xpGrant").path("grantId")).isEqualTo(projection(ahead,"xpGrant").path("grantId"));
+        assertThat(projection(accepted,"habitDay").path("done").asBoolean()).isTrue();
+        String outsider=account("weekdays-outsider").path("accessToken").asString();
+        assertThat(sendHabitAt(outsider,1,"2026-11-29T11:00:00Z",rule).at("/results/0/receipt/error/code").asString())
+            .isEqualTo("resource_inaccessible");
+    }
+    private tools.jackson.databind.JsonNode sendHabitMark(String token,int sequence,String habit,String day,String at) throws Exception {
+        return sendHabitAt(token,sequence,at,dev.ritmo.shared.Json.object().put("type","habit.mark").put("habitId",habit).put("dayKey",day)
+            .set("timeContext",dev.ritmo.shared.Json.read("{\"timezone\":\"America/Sao_Paulo\",\"dayStartHour\":4}"))
+            .set("observedUndoIds",dev.ritmo.shared.Json.array()));
+    }
     private tools.jackson.databind.JsonNode sendHabitAmount(String token,int sequence,String habit,String day,String at,String amount) throws Exception {
         var command=(tools.jackson.databind.node.ObjectNode)contribution("addContribution",habit,dev.ritmo.shared.Json.id(),amount);
         return sendHabitAt(token,sequence,at,command.put("dayKey",day));

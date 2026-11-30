@@ -7,6 +7,7 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.BiPredicate;
 
 final class StreakProtectionPolicy {
     private static final int MONTHLY_ALLOWANCE=2;
@@ -14,6 +15,11 @@ final class StreakProtectionPolicy {
     private StreakProtectionPolicy() {}
 
     static Set<LocalDate> plan(LocalDate today,Map<LocalDate,Set<String>> activity,Set<LocalDate> confirmed) {
+        return plan(today,activity,confirmed,(id,day)->true);
+    }
+
+    static Set<LocalDate> plan(LocalDate today,Map<LocalDate,Set<String>> activity,Set<LocalDate> confirmed,
+        BiPredicate<String,LocalDate> isDue) {
         var dates=new TreeSet<>(activity.keySet());
         dates.addAll(confirmed);
         dates.tailSet(today,true).clear();
@@ -23,7 +29,7 @@ final class StreakProtectionPolicy {
         confirmed.forEach(day->used.merge(YearMonth.from(day),1,Integer::sum));
         boolean released;
         do {
-            var pass=new Pass(activity,protectedDays,used);
+            var pass=new Pass(activity,protectedDays,used,isDue);
             LocalDate next=dates.first();
             for(var target:dates) {
                 // No live series means the empty days until the next fact or reservation are irrelevant.
@@ -41,22 +47,24 @@ final class StreakProtectionPolicy {
         private final Set<LocalDate> protectedDays;
         private final Map<YearMonth,Integer> used;
         private final Set<String> active=new HashSet<>();
+        private final BiPredicate<String,LocalDate> isDue;
         private boolean released;
 
-        Pass(Map<LocalDate,Set<String>> activity,Set<LocalDate> protectedDays,Map<YearMonth,Integer> used) {
-            this.activity=activity;this.protectedDays=protectedDays;this.used=used;
+        Pass(Map<LocalDate,Set<String>> activity,Set<LocalDate> protectedDays,Map<YearMonth,Integer> used,BiPredicate<String,LocalDate> isDue) {
+            this.activity=activity;this.protectedDays=protectedDays;this.used=used;this.isDue=isDue;
         }
 
         void step(LocalDate day) {
             var done=activity.getOrDefault(day,Set.of());
             var month=YearMonth.from(day);
-            boolean needed=!done.containsAll(active);
+            var missing=active.stream().filter(id->!done.contains(id)&&isDue.test(id,day)).toList();
+            boolean needed=!missing.isEmpty();
             if(protectedDays.contains(day)) {
                 if(!needed) {protectedDays.remove(day);used.merge(month,-1,Integer::sum);released=true;}
             } else if(needed&&used.getOrDefault(month,0)<MONTHLY_ALLOWANCE) {
                 protectedDays.add(day);used.merge(month,1,Integer::sum);
             }
-            if(!protectedDays.contains(day)) active.clear();
+            if(!protectedDays.contains(day)) active.removeAll(missing);
             active.addAll(done);
         }
     }

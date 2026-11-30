@@ -2,6 +2,7 @@ package dev.ritmo.gamification;
 import dev.ritmo.shared.*;
 import dev.ritmo.habits.HabitChanged;
 import dev.ritmo.habits.HabitDeleted;
+import dev.ritmo.habits.HabitScheduleChanged;
 import dev.ritmo.habits.Habits;
 import dev.ritmo.tasks.TaskCompletionChanged;
 import dev.ritmo.tasks.domain.TaskXp;
@@ -67,7 +68,16 @@ public class Gamification {
                     user,event.operationId(),grant.asString(),event.acceptedAt(),revision);
             }
         }
-        var budgets=db.rows("select to_jsonb(day_key) from xp_daily_budgets where user_id=?::uuid and module='habits' and day_key>=?::date",user,event.startDayKey());
+        refreshBudgetCounts(user,event.startDayKey(),revision);
+    }
+
+    @EventListener public void onHabitScheduleChanged(HabitScheduleChanged event) {
+        if(!TransactionSynchronizationManager.isActualTransactionActive()) throw new IllegalStateException("xp_requires_domain_transaction");
+        refreshBudgetCounts(event.userId(),event.effectiveDayKey(),event.revision());
+    }
+
+    private void refreshBudgetCounts(String user,String firstDay,String revision) {
+        var budgets=db.rows("select to_jsonb(day_key) from xp_daily_budgets where user_id=?::uuid and module='habits' and day_key>=?::date",user,firstDay);
         for(var day:budgets) db.execute("update xp_daily_budgets set due_habit_count=?::int,revision=?::bigint where user_id=?::uuid and module='habits' and day_key=?::date",
             Integer.toString(habits.dueCount(user,day.asString())),revision,user,day.asString());
     }

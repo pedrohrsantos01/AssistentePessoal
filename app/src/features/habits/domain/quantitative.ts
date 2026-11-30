@@ -21,7 +21,7 @@ export function projectQuantities(base:Entity[],pending:Operation[]) {
  const initialTargets=new Map<string,string>();
  for(const entity of base) {
   if(entity.kind==='habitContribution') contributions.set(entity.value.contributionId,entity.value);
-  if(entity.kind==='habitRule') {
+  if(entity.kind==='habitRule'&&entity.value.targetAmount!==null) {
    const rule=entity.value,dates=ruleDays.get(rule.habitId)??new Map<string,HabitRule>();
    const previous=dates.get(rule.effectiveDayKey);
    if(!previous||BigInt(rule.revision)>BigInt(previous.revision)) dates.set(rule.effectiveDayKey,rule);
@@ -68,7 +68,7 @@ export function projectQuantities(base:Entity[],pending:Operation[]) {
    const next=rules.get(habitId)?.filter(rule=>rule.effectiveDayKey>dayKey).at(-1);
    return {amount:decimal(day?.amount??0n),target:required,unit,lastAmount:latest.get(habitId)?.amount??null,
     contributions:day?[...day.entries].sort(newest):[],
-    ...(next?{nextTarget:{targetAmount:next.targetAmount,effectiveDayKey:next.effectiveDayKey}}:{})};
+    ...(next?.targetAmount?{nextTarget:{targetAmount:next.targetAmount,effectiveDayKey:next.effectiveDayKey}}:{})};
   },
  };
 }

@@ -99,6 +99,7 @@ Como usuário, quero marcar que cumpri um hábito ontem, porque esqueci de regis
 - Essa janela limita criar um novo retroativo; um registro feito legitimamente offline não expira por ficar mais de sete dias aguardando envio (REQ-SYN-018)
 - Registro retroativo **recalcula a ofensiva** e pode restaurá-la
 - Registro retroativo dá XP normal, mas conta no teto diário do `day_key` **de destino**, não do dia atual (impede farming de XP marcando 7 dias de uma vez)
+- Em hábito binário com agenda `weekdays`, um registro retroativo em folga é aceito como atividade explícita para a ofensiva global. O registro não gera XP de cumprimento diário e não incrementa a ofensiva do hábito. A elegibilidade é avaliada pela regra vigente na data registrada.
 - Não é possível registrar no futuro
 
 ### REQ-HAB-007 — Editar e arquivar hábito

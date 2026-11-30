@@ -2,6 +2,7 @@ import {planNotifications} from './plan.ts';
 import {diff} from './reconcile.ts';
 import type {DesiredNotification,PlanInput,ScheduledNotification} from './types.ts';
 import {getDayKey} from '../../features/gamification/domain/day-key.ts';
+import {dueOnHabitDay} from '../../features/habits/domain/schedule.ts';
 import {shiftDayKey} from '../../features/gamification/domain/streak.ts';
 
 export type NotificationPermission='unknown'|'undetermined'|'denied'|'granted'|'unavailable';
@@ -288,7 +289,8 @@ function obsolete(subject:DeviceNotification['subject'],plan:PlanInput) {
   if(!subject) return false;
   if(subject.kind==='streak') return !plan.streakReminder?.atRisk||
     subject.dayKey!==getDayKey(plan.now,plan.profile.timezone,plan.profile.dayStartHour);
-  if(subject.kind==='habit') return !plan.habits.some(habit=>habit.habitId===subject.habitId&&habit.reminderTimes.length>0)||
+  if(subject.kind==='habit') return !plan.habits.some(habit=>habit.habitId===subject.habitId&&habit.reminderTimes.length>0&&
+    dueOnHabitDay(habit.scheduleVersions,subject.dayKey))||
     plan.completions.some(completion=>completion.habitId===subject.habitId&&completion.dayKey===subject.dayKey);
   return !plan.tasks.some(task=>task.taskId===subject.taskId&&task.parentId===null&&task.reminderEnabled&&
     (task.dueDate!==null||task.dueAt!==null)&&(task.status==='todo'||task.status==='doing')&&!task.deletedAt&&!task.withdrawnAt);

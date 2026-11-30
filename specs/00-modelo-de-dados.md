@@ -505,6 +505,8 @@ A V16 aplica o recorte quantitativo diário. Acrescenta `habits.unit`, permite o
 
 A V17 preserva versões aceitas de metas com o mesmo `effective_day_key`, identificadas também pela revisão. A seleção usa a maior data efetiva menor ou igual ao dia de destino e, no empate, a maior revisão. A edição calcula a próxima virada lógica na data da aceitação e, se o hábito ainda não começou, a vigência mínima é `start_day_key`. A migration SQLite 0007 guarda `sync_mutations.rule_dispatched` ao iniciar o primeiro despacho de uma proposta, para conservar suas identidades mesmo se a contagem de tentativas voltar a zero.
 
+A V18 permite a agenda `weekdays` para hábitos binários. `habit_rules.weekdays` guarda de um a sete dias ISO (segunda = 1, domingo = 7) e o contrato exige valores distintos. A regra binária usa `target_amount = null`. Uma agenda binária inicial diária pode ser implícita e `habit_rules` é a fonte das versões vigentes. A mudança de frequência preserva a identidade dos registros e as versões anteriores. Um registro em folga continua sendo um fato binário de atividade, sem concessão de XP diário.
+
 Hábito negativo (Q133): o registro do dia tem estado `resisted` (10 XP) ou `relapse`, exclusivos; vale a última ação aceita. Ausência de registro não é nenhum dos dois. Recaída zera a ofensiva sem reverter XP. A identidade lógica continua `(user_id,habit_id,day_key)` de §12.1; a migration do incremento estende a representação de §12.2 sem criar outra identidade de cumprimento.
 
 `times_per_week` (Q132): extras após a cota não geram XP e nunca contam como folga. Fuso (Q137): "Manter" no banner preserva o fuso do perfil e só afeta registros futuros; `effective_day_key` já gravado não muda.

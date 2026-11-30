@@ -193,7 +193,7 @@ class RetentionLifecycleTests {
                 assertThat(metadata(db,user).path("envelopes").asInt()).isEqualTo(1);
                 var cut=post(upgraded,"sync/snapshots",token,Json.object());assertThat(cut.path("highWaterRevision").asString()).isEqualTo("1");
                 try(var owner=DriverManager.getConnection(db.getJdbcUrl(),db.getUsername(),db.getPassword());
-                    var statement=owner.createStatement();var rows=statement.executeQuery("select version from flyway_schema_history where success and version='17'")) {
+                    var statement=owner.createStatement();var rows=statement.executeQuery("select version from flyway_schema_history where success and version='18'")) {
                     assertThat(rows.next()).isTrue();
                 }
             }

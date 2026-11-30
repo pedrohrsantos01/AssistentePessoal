@@ -1535,6 +1535,49 @@
         "pattern": "^(0\\.(?!000)[0-9]{3}|[1-9][0-9]{0,8}\\.[0-9]{3})$",
         "description": "Positive numeric(12,3), encoded as a fixed-point decimal string."
       },
+      "HabitWeekdays": {
+        "type": "array",
+        "items": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 7
+        },
+        "minItems": 1,
+        "maxItems": 7,
+        "uniqueItems": true
+      },
+      "HabitSchedule": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "scheduleKind": {
+                "const": "daily"
+              }
+            },
+            "required": [
+              "scheduleKind"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "scheduleKind": {
+                "const": "weekdays"
+              },
+              "weekdays": {
+                "$ref": "#/components/schemas/HabitWeekdays"
+              }
+            },
+            "required": [
+              "scheduleKind",
+              "weekdays"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
       "CreateHabitCommand": {
         "oneOf": [
           {
@@ -1606,6 +1649,83 @@
               "iconKey",
               "colorToken",
               "sortOrder",
+              "habitType"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "habit.create"
+              },
+              "habitId": {
+                "$ref": "#/components/schemas/Id"
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              },
+              "scheduleKind": {
+                "const": "weekdays"
+              },
+              "startDayKey": {
+                "$ref": "#/components/schemas/Day"
+              },
+              "timeContext": {
+                "$ref": "#/components/schemas/TimeContext"
+              },
+              "iconKey": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "colorToken": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "sortOrder": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1000000
+              },
+              "reminderTimes": {
+                "$ref": "#/components/schemas/ReminderTimesInput"
+              },
+              "weekdays": {
+                "$ref": "#/components/schemas/HabitWeekdays"
+              },
+              "habitType": {
+                "const": "binary"
+              }
+            },
+            "required": [
+              "type",
+              "habitId",
+              "title",
+              "scheduleKind",
+              "startDayKey",
+              "timeContext",
+              "iconKey",
+              "colorToken",
+              "sortOrder",
+              "weekdays",
               "habitType"
             ],
             "additionalProperties": false
@@ -1776,24 +1896,48 @@
         "additionalProperties": false
       },
       "ProposeHabitRuleCommand": {
-        "type": "object",
-        "properties": {
-          "type": {
-            "const": "habit.proposeRule"
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "habit.proposeRule"
+              },
+              "habitId": {
+                "$ref": "#/components/schemas/Id"
+              },
+              "targetAmount": {
+                "$ref": "#/components/schemas/HabitAmount"
+              }
+            },
+            "required": [
+              "type",
+              "habitId",
+              "targetAmount"
+            ],
+            "additionalProperties": false
           },
-          "habitId": {
-            "$ref": "#/components/schemas/Id"
-          },
-          "targetAmount": {
-            "$ref": "#/components/schemas/HabitAmount"
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "habit.proposeRule"
+              },
+              "habitId": {
+                "$ref": "#/components/schemas/Id"
+              },
+              "schedule": {
+                "$ref": "#/components/schemas/HabitSchedule"
+              }
+            },
+            "required": [
+              "type",
+              "habitId",
+              "schedule"
+            ],
+            "additionalProperties": false
           }
-        },
-        "required": [
-          "type",
-          "habitId",
-          "targetAmount"
-        ],
-        "additionalProperties": false
+        ]
       },
       "MarkCommand": {
         "type": "object",
@@ -2621,7 +2765,11 @@
                 "maxLength": 120
               },
               "scheduleKind": {
-                "const": "daily"
+                "type": "string",
+                "enum": [
+                  "daily",
+                  "weekdays"
+                ]
               },
               "startDayKey": {
                 "$ref": "#/components/schemas/Day"
@@ -2840,44 +2988,99 @@
         "additionalProperties": false
       },
       "HabitRule": {
-        "type": "object",
-        "properties": {
-          "habitRuleId": {
-            "$ref": "#/components/schemas/Id"
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "habitRuleId": {
+                "$ref": "#/components/schemas/Id"
+              },
+              "habitId": {
+                "$ref": "#/components/schemas/Id"
+              },
+              "effectiveDayKey": {
+                "$ref": "#/components/schemas/Day"
+              },
+              "proposedAt": {
+                "$ref": "#/components/schemas/Instant"
+              },
+              "acceptedAt": {
+                "$ref": "#/components/schemas/Instant"
+              },
+              "revision": {
+                "$ref": "#/components/schemas/Revision"
+              },
+              "scheduleKind": {
+                "const": "daily"
+              },
+              "targetAmount": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/HabitAmount"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "habitRuleId",
+              "habitId",
+              "effectiveDayKey",
+              "proposedAt",
+              "acceptedAt",
+              "revision",
+              "scheduleKind",
+              "targetAmount"
+            ],
+            "additionalProperties": false
           },
-          "habitId": {
-            "$ref": "#/components/schemas/Id"
-          },
-          "scheduleKind": {
-            "const": "daily"
-          },
-          "targetAmount": {
-            "$ref": "#/components/schemas/HabitAmount"
-          },
-          "effectiveDayKey": {
-            "$ref": "#/components/schemas/Day"
-          },
-          "proposedAt": {
-            "$ref": "#/components/schemas/Instant"
-          },
-          "acceptedAt": {
-            "$ref": "#/components/schemas/Instant"
-          },
-          "revision": {
-            "$ref": "#/components/schemas/Revision"
+          {
+            "type": "object",
+            "properties": {
+              "habitRuleId": {
+                "$ref": "#/components/schemas/Id"
+              },
+              "habitId": {
+                "$ref": "#/components/schemas/Id"
+              },
+              "effectiveDayKey": {
+                "$ref": "#/components/schemas/Day"
+              },
+              "proposedAt": {
+                "$ref": "#/components/schemas/Instant"
+              },
+              "acceptedAt": {
+                "$ref": "#/components/schemas/Instant"
+              },
+              "revision": {
+                "$ref": "#/components/schemas/Revision"
+              },
+              "scheduleKind": {
+                "const": "weekdays"
+              },
+              "weekdays": {
+                "$ref": "#/components/schemas/HabitWeekdays"
+              },
+              "targetAmount": {
+                "type": "null"
+              }
+            },
+            "required": [
+              "habitRuleId",
+              "habitId",
+              "effectiveDayKey",
+              "proposedAt",
+              "acceptedAt",
+              "revision",
+              "scheduleKind",
+              "weekdays",
+              "targetAmount"
+            ],
+            "additionalProperties": false
           }
-        },
-        "required": [
-          "habitRuleId",
-          "habitId",
-          "scheduleKind",
-          "targetAmount",
-          "effectiveDayKey",
-          "proposedAt",
-          "acceptedAt",
-          "revision"
-        ],
-        "additionalProperties": false
+        ]
       },
       "HabitContribution": {
         "type": "object",

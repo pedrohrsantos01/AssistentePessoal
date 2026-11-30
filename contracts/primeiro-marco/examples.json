@@ -4103,6 +4103,136 @@
     }
   },
   {
+    "name": "create-fixed-weekday-habit",
+    "schema": "Command",
+    "valid": true,
+    "value": {
+      "type": "habit.create",
+      "habitId": "01996300-0000-7000-8000-000000000003",
+      "title": "Caminhar",
+      "habitType": "binary",
+      "scheduleKind": "weekdays",
+      "startDayKey": "2026-09-25",
+      "timeContext": {
+        "timezone": "America/Sao_Paulo",
+        "dayStartHour": 4
+      },
+      "iconKey": null,
+      "colorToken": null,
+      "sortOrder": 0,
+      "weekdays": [
+        1,
+        3,
+        5
+      ]
+    }
+  },
+  {
+    "name": "reject-empty-fixed-weekdays",
+    "schema": "Command",
+    "valid": false,
+    "value": {
+      "type": "habit.create",
+      "habitId": "01996300-0000-7000-8000-000000000003",
+      "title": "Caminhar",
+      "habitType": "binary",
+      "scheduleKind": "weekdays",
+      "startDayKey": "2026-09-25",
+      "timeContext": {
+        "timezone": "America/Sao_Paulo",
+        "dayStartHour": 4
+      },
+      "iconKey": null,
+      "colorToken": null,
+      "sortOrder": 0,
+      "weekdays": []
+    }
+  },
+  {
+    "name": "reject-repeated-fixed-weekdays",
+    "schema": "Command",
+    "valid": false,
+    "value": {
+      "type": "habit.create",
+      "habitId": "01996300-0000-7000-8000-000000000003",
+      "title": "Caminhar",
+      "habitType": "binary",
+      "scheduleKind": "weekdays",
+      "startDayKey": "2026-09-25",
+      "timeContext": {
+        "timezone": "America/Sao_Paulo",
+        "dayStartHour": 4
+      },
+      "iconKey": null,
+      "colorToken": null,
+      "sortOrder": 0,
+      "weekdays": [
+        1,
+        1
+      ]
+    }
+  },
+  {
+    "name": "reject-out-of-range-fixed-weekdays",
+    "schema": "Command",
+    "valid": false,
+    "value": {
+      "type": "habit.create",
+      "habitId": "01996300-0000-7000-8000-000000000003",
+      "title": "Caminhar",
+      "habitType": "binary",
+      "scheduleKind": "weekdays",
+      "startDayKey": "2026-09-25",
+      "timeContext": {
+        "timezone": "America/Sao_Paulo",
+        "dayStartHour": 4
+      },
+      "iconKey": null,
+      "colorToken": null,
+      "sortOrder": 0,
+      "weekdays": [
+        0,
+        8
+      ]
+    }
+  },
+  {
+    "name": "propose-habit-schedule",
+    "schema": "Command",
+    "valid": true,
+    "value": {
+      "type": "habit.proposeRule",
+      "habitId": "01996300-0000-7000-8000-000000000003",
+      "schedule": {
+        "scheduleKind": "weekdays",
+        "weekdays": [
+          2,
+          4
+        ]
+      }
+    }
+  },
+  {
+    "name": "fixed-weekday-rule",
+    "schema": "HabitRule",
+    "valid": true,
+    "value": {
+      "habitId": "01996300-0000-7000-8000-000000000003",
+      "habitRuleId": "01996300-0000-7000-8000-000000000024",
+      "scheduleKind": "weekdays",
+      "weekdays": [
+        1,
+        3,
+        5
+      ],
+      "targetAmount": null,
+      "effectiveDayKey": "2026-09-25",
+      "proposedAt": "2026-09-25T13:00:00Z",
+      "acceptedAt": "2026-09-25T13:00:00Z",
+      "revision": "5"
+    }
+  },
+  {
     "name": "add-quantitative-contribution",
     "schema": "Command",
     "valid": true,

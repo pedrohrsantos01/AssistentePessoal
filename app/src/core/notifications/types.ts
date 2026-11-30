@@ -1,9 +1,11 @@
 import type {TaskPriority,TaskStatus,TimeContext} from '../sync/protocol.ts';
+import type {HabitScheduleVersion} from '../../features/habits/domain/schedule.ts';
 // Data of the local notification planner (fatia 8, spec §6.1): the account's local projection in, notifications out.
 // Pure types: no expo-notifications, no core/db. Content is data; the adapter turns it into pt-BR text.
 
 /** Daily habit with its reminder times (`HH:MM` in the profile timezone, Q250/Q260). */
-export type PlanHabit={habitId:string;title:string;sortOrder:number;startDayKey:string;reminderTimes:readonly string[];quantitative?:true};
+export type PlanHabit={habitId:string;title:string;sortOrder:number;startDayKey:string;reminderTimes:readonly string[];quantitative?:true;
+  scheduleVersions?:readonly HabitScheduleVersion[]};
 /** Any task of the projection, subtasks included: the planner needs them for the quick action (Q258). */
 export type PlanTask={
   taskId:string;title:string;status:TaskStatus;priority:TaskPriority;parentId:string|null;reminderEnabled:boolean;

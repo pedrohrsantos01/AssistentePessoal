@@ -9,17 +9,17 @@ export function isAchievementCode(code:string):code is AchievementCode {return O
 export type AchievementProgress={code:AchievementCode;day:string;pending:boolean};
 export const DAILY_MILESTONES={7:50,30:200,100:500,365:2000} as const;
 
-type HabitHistory={habitId:string;startDayKey:string;days:ReadonlySet<string>;registeredDays?:ReadonlySet<string>};
+type HabitHistory={habitId:string;startDayKey:string;days:ReadonlySet<string>;registeredDays?:ReadonlySet<string>;isDue?:(day:string)=>boolean};
 type Milestone={habitId:string;days:number;amount:number;day:string};
 
-function streakThresholds(days:readonly string[],protection:ReadonlySet<string>) {
+function streakThresholds(days:readonly string[],protection:ReadonlySet<string>,isDue:(day:string)=>boolean=()=>true) {
  const crossings=new Map<number,string>();
  let length=0;
  let previous:string|undefined;
  for(const day of days) {
   if(previous!==undefined) {
    let between=shiftDayKey(previous,1);
-   while(between<day&&protection.has(between)) between=shiftDayKey(between,1);
+   while(between<day&&(!isDue(between)||protection.has(between))) between=shiftDayKey(between,1);
    if(between<day) length=0;
   }
   length++;
@@ -43,7 +43,7 @@ export function evaluateRewards(today:string,habits:readonly HabitHistory[],task
    registrationsByDay.set(day,(registrationsByDay.get(day)??0)+1);
   }
   for(const day of days) habitCountByDay.set(day,(habitCountByDay.get(day)??0)+1);
-  const crossings=streakThresholds(days,protection);
+  const crossings=streakThresholds(days,protection,habit.isDue);
   for(const [length,amount] of Object.entries(DAILY_MILESTONES)) {
    const day=crossings.get(Number(length));
    if(day) milestones.push({habitId:habit.habitId,days:Number(length),amount,day});
@@ -55,7 +55,8 @@ export function evaluateRewards(today:string,habits:readonly HabitHistory[],task
  const global=streakThresholds(explicit,protection);
  record('streak_7',global.get(7));record('streak_30',global.get(30));record('streak_100',global.get(100));
 
- const starts=habits.map(habit=>habit.startDayKey).sort();
+ const starts=habits.filter(habit=>!habit.isDue).map(habit=>habit.startDayKey).sort();
+ const scheduled=habits.filter(habit=>habit.isDue);
  let due=0,habitsRecorded=0;
  let nextStart=starts[due];
  for(const [day,count] of [...registrationsByDay].sort(([a],[b])=>a.localeCompare(b))) {
@@ -63,7 +64,8 @@ export function evaluateRewards(today:string,habits:readonly HabitHistory[],task
   habitsRecorded+=count;
   if(habitsRecorded>=100&&!catalog.has('habits_100')) catalog.set('habits_100',day);
   const completed=habitCountByDay.get(day)??0;
-  if(completed>0&&completed===due&&!catalog.has('perfect_day')) catalog.set('perfect_day',day);
+  if(completed>0&&!catalog.has('perfect_day')&&
+   completed===due+scheduled.filter(habit=>habit.startDayKey<=day&&habit.isDue?.(day)).length) catalog.set('perfect_day',day);
  }
  const datedTasks=principalCompletions.flatMap(day=>day!==null&&day<=today?[day]:[]).sort();
  const taskCount=datedTasks.length+principalCompletions.filter(day=>day===null).length;

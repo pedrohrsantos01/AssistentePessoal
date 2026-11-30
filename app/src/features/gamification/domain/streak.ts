@@ -1,4 +1,4 @@
-type StreakWindow = {firstDay?:string;days?:number;protection?:ReadonlySet<string>};
+type StreakWindow = {firstDay?:string;days?:number;protection?:ReadonlySet<string>;isDue?:(day:string)=>boolean};
 const MONTHLY_PROTECTIONS=2;
 const GLOBAL='global';
 const EMPTY:ReadonlySet<string>=new Set();
@@ -10,7 +10,8 @@ export function shiftDayKey(day:string,offset:number) {
 }
 
 /** Replay closed days. Retain a confirmed reservation while at least one series still needs it. */
-export function planStreakProtections(today:string,activity:ReadonlyMap<string,ReadonlySet<string>>,confirmed:ReadonlySet<string>,sealedThrough?:string) {
+export function planStreakProtections(today:string,activity:ReadonlyMap<string,ReadonlySet<string>>,confirmed:ReadonlySet<string>,sealedThrough?:string,
+ isDue:(series:string,day:string)=>boolean=()=>true) {
   const protectedDays=new Set(confirmed);
   const dates=[...new Set([...activity.keys(),...confirmed])].filter(day=>day<today).sort();
   const used=new Map<string,number>();
@@ -22,13 +23,14 @@ export function planStreakProtections(today:string,activity:ReadonlyMap<string,R
     released=false;
     const step=(day:string)=>{
       const done=activity.get(day)??EMPTY;
-      const needed=[...active].some(series=>!done.has(series));
+      const missing=[...active].filter(series=>isDue(series,day)&&!done.has(series));
+      const needed=missing.length>0;
       if(!sealedThrough||day>sealedThrough) {
         const reserved=protectedDays.has(day);
         if(reserved&&!needed) {protectedDays.delete(day);adjust(day,-1);released=true;}
         if(!reserved&&needed&&(used.get(day.slice(0,7))??0)<MONTHLY_PROTECTIONS) {protectedDays.add(day);adjust(day,1);}
       }
-      if(!protectedDays.has(day)) active.clear();
+      if(!protectedDays.has(day)) for(const series of missing) active.delete(series);
       for(const series of done) active.add(series);
     };
     let next=dates[0];
@@ -49,14 +51,16 @@ export function currentStreak(today:string,registered:ReadonlySet<string>,window
   for(let offset=0;offset<(window.days??Infinity);offset++) {
     const day=cursor.toISOString().slice(0,10);
     if(window.firstDay!==undefined&&day<window.firstDay) break;
-    if(registered.has(day)) streak++;
-    else if(offset>0&&!window.protection?.has(day)) break;
+    if(window.isDue?.(day)!==false) {
+      if(registered.has(day)) streak++;
+      else if(offset>0&&!window.protection?.has(day)) break;
+    }
     cursor.setUTCDate(cursor.getUTCDate()-1);
   }
   return streak;
 }
 
-export function projectStreaks(today:string,habits:readonly {habitId:string;startDayKey:string;days:ReadonlySet<string>;registeredDays?:ReadonlySet<string>}[],taskDays:Iterable<string>,
+export function projectStreaks(today:string,habits:readonly {habitId:string;startDayKey:string;days:ReadonlySet<string>;registeredDays?:ReadonlySet<string>;isDue?:(day:string)=>boolean}[],taskDays:Iterable<string>,
   confirmed:ReadonlySet<string>,sealedThrough?:string) {
   const activity=new Map<string,Set<string>>();
   const record=(day:string,series:string)=>{
@@ -69,10 +73,13 @@ export function projectStreaks(today:string,habits:readonly {habitId:string;star
     for(const day of habit.days) record(day,habit.habitId);
     for(const day of habit.registeredDays??[]) record(day,GLOBAL);
   }
-  const protection=planStreakProtections(today,activity,confirmed,sealedThrough);
+  const schedules=new Map(habits.flatMap(habit=>habit.isDue?[[habit.habitId,habit.isDue] as const]:[]));
+  const protection=planStreakProtections(today,activity,confirmed,sealedThrough,(series,day)=>schedules.get(series)?.(day)??true);
   const habitsById=new Map<string,number>();
   for(const habit of habits) {
-    habitsById.set(habit.habitId,currentStreak(today,habit.days,{firstDay:habit.startDayKey,days:400,protection}));
+    habitsById.set(habit.habitId,currentStreak(today,habit.days,{
+      firstDay:habit.startDayKey,days:400,protection,...(habit.isDue?{isDue:habit.isDue}:{}),
+    }));
   }
   const month=today.slice(0,7),yesterday=shiftDayKey(today,-1);
   const used=[...protection].filter(day=>day.startsWith(month));

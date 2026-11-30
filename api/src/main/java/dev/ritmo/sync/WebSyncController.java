@@ -23,7 +23,8 @@ class WebSyncController {
             var command=operation.path("command");
             String type=command.path("type").asString();
             if(type.equals("habit.addContribution")||type.equals("habit.revertContribution")||type.equals("habit.proposeRule")||
-                type.equals("habit.create")&&command.path("habitType").asString().equals("quantitative"))
+                type.equals("habit.create")&&(command.path("habitType").asString().equals("quantitative")||
+                    command.path("scheduleKind").asString().equals("weekdays")))
                 throw new HttpFailure(400,"invalid_request");
         }
         var response=sessions.authorized(credential(contextId,request),user->sync.push(user,batch,body));
@@ -53,7 +54,7 @@ class WebSyncController {
         if(entities instanceof tools.jackson.databind.node.ArrayNode items) {
             for(int index=items.size()-1;index>=0;index--) {
                 var item=items.get(index);
-                if(Sync.quantitativeShape(item.path("kind").asString(),item.path("value"))) items.remove(index);
+                if(Sync.expandedHabitShape(item.path("kind").asString(),item.path("value"))) items.remove(index);
             }
         }
         for(var entity:entities) if(entity.path("value") instanceof ObjectNode value) {
