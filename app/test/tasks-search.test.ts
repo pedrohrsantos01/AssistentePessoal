@@ -109,8 +109,9 @@ test('migration 0002 adds the FTS5 index and the store fills it from the existin
   cpSync(fileURLToPath(new URL('../drizzle',import.meta.url)),folder,{recursive:true});
   const journalPath=join(folder,'meta/_journal.json'),latest=readFileSync(journalPath,'utf8');
   const journal=JSON.parse(latest) as {entries:{tag:string}[]};
-  assert.equal(journal.entries.at(-1)?.tag,'0002_task_search');
-  writeFileSync(journalPath,JSON.stringify({...journal,entries:journal.entries.slice(0,2)}));
+  const searchIndex=journal.entries.findIndex(entry=>entry.tag==='0002_task_search');
+  assert.ok(searchIndex>0);
+  writeFileSync(journalPath,JSON.stringify({...journal,entries:journal.entries.slice(0,searchIndex)}));
   const old=openTestStore(path,account,device,()=>{},folder);
   try {old.seedProfile(profile);old.applyPull(pull([task(1,{title:'Reunião antiga'})]));assert.deepEqual(old.searchTasks('reuniao'),[]);}
   finally {old.close();}

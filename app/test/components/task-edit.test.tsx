@@ -28,7 +28,7 @@ test('the edit screen saves only changed fields and asks before leaving with cha
   await openList(f,'Pagar conta');
   await fireEvent.press(screen.getByRole('button',{name:pt.editTaskLabel('Pagar conta')}));
   expect(screen.getByRole('header',{name:pt.editTask})).toBeOnTheScreen();
-  // No reminder toggle in this slice; reminderEnabled stays untouched.
+  // A task without a deadline offers no reminder control.
   expect(screen.queryByText(/Lembrete/)).toBeNull();
   await fireEvent.changeText(screen.getByLabelText(pt.taskTitle),'Pagar luz');
   await fireEvent.press(screen.getByRole('button',{name:pt.back}));

@@ -730,6 +730,15 @@
             }
           },
           {
+            "name": "X-Ritmo-Achievement-Rewards",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            }
+          },
+          {
             "name": "X-Ritmo-Protocol",
             "in": "header",
             "required": true,
@@ -862,6 +871,24 @@
             }
           },
           {
+            "name": "X-Ritmo-Streak-Protections",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            }
+          },
+          {
+            "name": "X-Ritmo-Achievement-Rewards",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            }
+          },
+          {
             "name": "X-Ritmo-Protocol",
             "in": "header",
             "required": true,
@@ -965,6 +992,24 @@
           }
         },
         "parameters": [
+          {
+            "name": "X-Ritmo-Streak-Protections",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            }
+          },
+          {
+            "name": "X-Ritmo-Achievement-Rewards",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            }
+          },
           {
             "name": "X-Ritmo-Protocol",
             "in": "header",
@@ -1113,6 +1158,24 @@
             "required": true,
             "schema": {
               "$ref": "#/components/schemas/Opaque"
+            }
+          },
+          {
+            "name": "X-Ritmo-Streak-Protections",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            }
+          },
+          {
+            "name": "X-Ritmo-Achievement-Rewards",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "const": "1"
             }
           },
           {
@@ -1349,6 +1412,21 @@
         "writeOnly": true,
         "description": "Count Unicode code points. Never trim or normalize."
       },
+      "ReminderTimesInput": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Up to three HH:MM entries. The server returns a validation_failed receipt when it rejects their count or format."
+      },
+      "ReminderTimes": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/LocalTime"
+        },
+        "minItems": 0,
+        "maxItems": 3
+      },
       "MetadataPatch": {
         "type": "object",
         "properties": {
@@ -1385,6 +1463,9 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 1000000
+          },
+          "reminderTimes": {
+            "$ref": "#/components/schemas/ReminderTimesInput"
           }
         },
         "required": [],
@@ -1415,73 +1496,382 @@
         ],
         "additionalProperties": false
       },
-      "CreateHabitCommand": {
+      "PatchProfileCommand": {
         "type": "object",
         "properties": {
           "type": {
-            "const": "habit.create"
+            "const": "profile.patch"
+          },
+          "patch": {
+            "type": "object",
+            "properties": {
+              "streaksEnabled": {
+                "type": "boolean"
+              },
+              "streakReminderTime": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/LocalTime"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [],
+            "additionalProperties": false,
+            "minProperties": 1
+          }
+        },
+        "required": [
+          "type",
+          "patch"
+        ],
+        "additionalProperties": false
+      },
+      "HabitAmount": {
+        "type": "string",
+        "pattern": "^(0\\.(?!000)[0-9]{3}|[1-9][0-9]{0,8}\\.[0-9]{3})$",
+        "description": "Positive numeric(12,3), encoded as a fixed-point decimal string."
+      },
+      "HabitWeekdays": {
+        "type": "array",
+        "items": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 7
+        },
+        "minItems": 1,
+        "maxItems": 7,
+        "uniqueItems": true
+      },
+      "HabitSchedule": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "scheduleKind": {
+                "const": "daily"
+              }
+            },
+            "required": [
+              "scheduleKind"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "scheduleKind": {
+                "const": "weekdays"
+              },
+              "weekdays": {
+                "$ref": "#/components/schemas/HabitWeekdays"
+              }
+            },
+            "required": [
+              "scheduleKind",
+              "weekdays"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "CreateHabitCommand": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "habit.create"
+              },
+              "habitId": {
+                "$ref": "#/components/schemas/Id"
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              },
+              "scheduleKind": {
+                "const": "daily"
+              },
+              "startDayKey": {
+                "$ref": "#/components/schemas/Day"
+              },
+              "timeContext": {
+                "$ref": "#/components/schemas/TimeContext"
+              },
+              "iconKey": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "colorToken": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "sortOrder": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1000000
+              },
+              "reminderTimes": {
+                "$ref": "#/components/schemas/ReminderTimesInput"
+              },
+              "habitType": {
+                "const": "binary"
+              }
+            },
+            "required": [
+              "type",
+              "habitId",
+              "title",
+              "scheduleKind",
+              "startDayKey",
+              "timeContext",
+              "iconKey",
+              "colorToken",
+              "sortOrder",
+              "habitType"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "habit.create"
+              },
+              "habitId": {
+                "$ref": "#/components/schemas/Id"
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              },
+              "scheduleKind": {
+                "const": "weekdays"
+              },
+              "startDayKey": {
+                "$ref": "#/components/schemas/Day"
+              },
+              "timeContext": {
+                "$ref": "#/components/schemas/TimeContext"
+              },
+              "iconKey": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "colorToken": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "sortOrder": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1000000
+              },
+              "reminderTimes": {
+                "$ref": "#/components/schemas/ReminderTimesInput"
+              },
+              "weekdays": {
+                "$ref": "#/components/schemas/HabitWeekdays"
+              },
+              "habitType": {
+                "const": "binary"
+              }
+            },
+            "required": [
+              "type",
+              "habitId",
+              "title",
+              "scheduleKind",
+              "startDayKey",
+              "timeContext",
+              "iconKey",
+              "colorToken",
+              "sortOrder",
+              "weekdays",
+              "habitType"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "habit.create"
+              },
+              "habitId": {
+                "$ref": "#/components/schemas/Id"
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              },
+              "scheduleKind": {
+                "const": "daily"
+              },
+              "startDayKey": {
+                "$ref": "#/components/schemas/Day"
+              },
+              "timeContext": {
+                "$ref": "#/components/schemas/TimeContext"
+              },
+              "iconKey": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "colorToken": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "sortOrder": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1000000
+              },
+              "reminderTimes": {
+                "$ref": "#/components/schemas/ReminderTimesInput"
+              },
+              "habitType": {
+                "const": "quantitative"
+              },
+              "unit": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 20
+              },
+              "targetAmount": {
+                "$ref": "#/components/schemas/HabitAmount"
+              }
+            },
+            "required": [
+              "type",
+              "habitId",
+              "title",
+              "scheduleKind",
+              "startDayKey",
+              "timeContext",
+              "iconKey",
+              "colorToken",
+              "sortOrder",
+              "habitType",
+              "unit",
+              "targetAmount"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "AddHabitContributionCommand": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "const": "habit.addContribution"
           },
           "habitId": {
             "$ref": "#/components/schemas/Id"
           },
-          "title": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 120
+          "contributionId": {
+            "$ref": "#/components/schemas/Id"
           },
-          "habitType": {
-            "const": "binary"
-          },
-          "scheduleKind": {
-            "const": "daily"
-          },
-          "startDayKey": {
+          "dayKey": {
             "$ref": "#/components/schemas/Day"
           },
           "timeContext": {
             "$ref": "#/components/schemas/TimeContext"
           },
-          "iconKey": {
-            "anyOf": [
-              {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 64
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "colorToken": {
-            "anyOf": [
-              {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 64
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "sortOrder": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 1000000
+          "amount": {
+            "$ref": "#/components/schemas/HabitAmount"
           }
         },
         "required": [
           "type",
           "habitId",
-          "title",
-          "habitType",
-          "scheduleKind",
-          "startDayKey",
+          "contributionId",
+          "dayKey",
           "timeContext",
-          "iconKey",
-          "colorToken",
-          "sortOrder"
+          "amount"
+        ],
+        "additionalProperties": false
+      },
+      "RevertHabitContributionCommand": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "const": "habit.revertContribution"
+          },
+          "habitId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "contributionId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "dayKey": {
+            "$ref": "#/components/schemas/Day"
+          },
+          "timeContext": {
+            "$ref": "#/components/schemas/TimeContext"
+          }
+        },
+        "required": [
+          "type",
+          "habitId",
+          "contributionId",
+          "dayKey",
+          "timeContext"
         ],
         "additionalProperties": false
       },
@@ -1504,6 +1894,50 @@
           "patch"
         ],
         "additionalProperties": false
+      },
+      "ProposeHabitRuleCommand": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "habit.proposeRule"
+              },
+              "habitId": {
+                "$ref": "#/components/schemas/Id"
+              },
+              "targetAmount": {
+                "$ref": "#/components/schemas/HabitAmount"
+              }
+            },
+            "required": [
+              "type",
+              "habitId",
+              "targetAmount"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "habit.proposeRule"
+              },
+              "habitId": {
+                "$ref": "#/components/schemas/Id"
+              },
+              "schedule": {
+                "$ref": "#/components/schemas/HabitSchedule"
+              }
+            },
+            "required": [
+              "type",
+              "habitId",
+              "schedule"
+            ],
+            "additionalProperties": false
+          }
+        ]
       },
       "MarkCommand": {
         "type": "object",
@@ -1528,6 +1962,13 @@
             "minItems": 0,
             "maxItems": 4096,
             "uniqueItems": true
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "manual",
+              "notification"
+            ]
           }
         },
         "required": [
@@ -2134,6 +2575,9 @@
             "$ref": "#/components/schemas/OnboardingCommand"
           },
           {
+            "$ref": "#/components/schemas/PatchProfileCommand"
+          },
+          {
             "$ref": "#/components/schemas/CreateHabitCommand"
           },
           {
@@ -2147,6 +2591,15 @@
           },
           {
             "$ref": "#/components/schemas/DeleteHabitCommand"
+          },
+          {
+            "$ref": "#/components/schemas/AddHabitContributionCommand"
+          },
+          {
+            "$ref": "#/components/schemas/RevertHabitContributionCommand"
+          },
+          {
+            "$ref": "#/components/schemas/ProposeHabitRuleCommand"
           },
           {
             "$ref": "#/components/schemas/CreateTaskCommand"
@@ -2272,6 +2725,19 @@
           },
           "revision": {
             "$ref": "#/components/schemas/Revision"
+          },
+          "streaksEnabled": {
+            "type": "boolean"
+          },
+          "streakReminderTime": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LocalTime"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -2286,93 +2752,202 @@
         "additionalProperties": false
       },
       "Habit": {
-        "type": "object",
-        "properties": {
-          "habitId": {
-            "$ref": "#/components/schemas/Id"
-          },
-          "title": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 120
-          },
-          "habitType": {
-            "const": "binary"
-          },
-          "scheduleKind": {
-            "const": "daily"
-          },
-          "startDayKey": {
-            "$ref": "#/components/schemas/Day"
-          },
-          "creationTimeContext": {
-            "$ref": "#/components/schemas/TimeContext"
-          },
-          "iconKey": {
-            "anyOf": [
-              {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "habitId": {
+                "$ref": "#/components/schemas/Id"
+              },
+              "title": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 64
+                "maxLength": 120
               },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "colorToken": {
-            "anyOf": [
-              {
+              "scheduleKind": {
                 "type": "string",
-                "minLength": 1,
-                "maxLength": 64
+                "enum": [
+                  "daily",
+                  "weekdays"
+                ]
               },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "sortOrder": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 1000000
-          },
-          "createdAt": {
-            "$ref": "#/components/schemas/Instant"
-          },
-          "updatedAt": {
-            "$ref": "#/components/schemas/Instant"
-          },
-          "deletedAt": {
-            "anyOf": [
-              {
+              "startDayKey": {
+                "$ref": "#/components/schemas/Day"
+              },
+              "creationTimeContext": {
+                "$ref": "#/components/schemas/TimeContext"
+              },
+              "iconKey": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "colorToken": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "sortOrder": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1000000
+              },
+              "createdAt": {
                 "$ref": "#/components/schemas/Instant"
               },
-              {
-                "type": "null"
+              "updatedAt": {
+                "$ref": "#/components/schemas/Instant"
+              },
+              "deletedAt": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/Instant"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "revision": {
+                "$ref": "#/components/schemas/Revision"
+              },
+              "reminderTimes": {
+                "$ref": "#/components/schemas/ReminderTimes"
+              },
+              "habitType": {
+                "const": "binary"
               }
-            ]
+            },
+            "required": [
+              "habitId",
+              "title",
+              "scheduleKind",
+              "startDayKey",
+              "creationTimeContext",
+              "iconKey",
+              "colorToken",
+              "sortOrder",
+              "createdAt",
+              "updatedAt",
+              "deletedAt",
+              "revision",
+              "habitType"
+            ],
+            "additionalProperties": false
           },
-          "revision": {
-            "$ref": "#/components/schemas/Revision"
+          {
+            "type": "object",
+            "properties": {
+              "habitId": {
+                "$ref": "#/components/schemas/Id"
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              },
+              "scheduleKind": {
+                "const": "daily"
+              },
+              "startDayKey": {
+                "$ref": "#/components/schemas/Day"
+              },
+              "creationTimeContext": {
+                "$ref": "#/components/schemas/TimeContext"
+              },
+              "iconKey": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "colorToken": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "sortOrder": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1000000
+              },
+              "createdAt": {
+                "$ref": "#/components/schemas/Instant"
+              },
+              "updatedAt": {
+                "$ref": "#/components/schemas/Instant"
+              },
+              "deletedAt": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/Instant"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "revision": {
+                "$ref": "#/components/schemas/Revision"
+              },
+              "reminderTimes": {
+                "$ref": "#/components/schemas/ReminderTimes"
+              },
+              "habitType": {
+                "const": "quantitative"
+              },
+              "unit": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 20
+              }
+            },
+            "required": [
+              "habitId",
+              "title",
+              "scheduleKind",
+              "startDayKey",
+              "creationTimeContext",
+              "iconKey",
+              "colorToken",
+              "sortOrder",
+              "createdAt",
+              "updatedAt",
+              "deletedAt",
+              "revision",
+              "habitType",
+              "unit"
+            ],
+            "additionalProperties": false
           }
-        },
-        "required": [
-          "habitId",
-          "title",
-          "habitType",
-          "scheduleKind",
-          "startDayKey",
-          "creationTimeContext",
-          "iconKey",
-          "colorToken",
-          "sortOrder",
-          "createdAt",
-          "updatedAt",
-          "deletedAt",
-          "revision"
-        ],
-        "additionalProperties": false
+        ]
       },
       "HabitDay": {
         "type": "object",
@@ -2411,6 +2986,251 @@
           "revision"
         ],
         "additionalProperties": false
+      },
+      "HabitRule": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "habitRuleId": {
+                "$ref": "#/components/schemas/Id"
+              },
+              "habitId": {
+                "$ref": "#/components/schemas/Id"
+              },
+              "effectiveDayKey": {
+                "$ref": "#/components/schemas/Day"
+              },
+              "proposedAt": {
+                "$ref": "#/components/schemas/Instant"
+              },
+              "acceptedAt": {
+                "$ref": "#/components/schemas/Instant"
+              },
+              "revision": {
+                "$ref": "#/components/schemas/Revision"
+              },
+              "scheduleKind": {
+                "const": "daily"
+              },
+              "targetAmount": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/HabitAmount"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "habitRuleId",
+              "habitId",
+              "effectiveDayKey",
+              "proposedAt",
+              "acceptedAt",
+              "revision",
+              "scheduleKind",
+              "targetAmount"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "habitRuleId": {
+                "$ref": "#/components/schemas/Id"
+              },
+              "habitId": {
+                "$ref": "#/components/schemas/Id"
+              },
+              "effectiveDayKey": {
+                "$ref": "#/components/schemas/Day"
+              },
+              "proposedAt": {
+                "$ref": "#/components/schemas/Instant"
+              },
+              "acceptedAt": {
+                "$ref": "#/components/schemas/Instant"
+              },
+              "revision": {
+                "$ref": "#/components/schemas/Revision"
+              },
+              "scheduleKind": {
+                "const": "weekdays"
+              },
+              "weekdays": {
+                "$ref": "#/components/schemas/HabitWeekdays"
+              },
+              "targetAmount": {
+                "type": "null"
+              }
+            },
+            "required": [
+              "habitRuleId",
+              "habitId",
+              "effectiveDayKey",
+              "proposedAt",
+              "acceptedAt",
+              "revision",
+              "scheduleKind",
+              "weekdays",
+              "targetAmount"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "HabitContribution": {
+        "type": "object",
+        "properties": {
+          "contributionId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "habitId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "dayKey": {
+            "$ref": "#/components/schemas/Day"
+          },
+          "amount": {
+            "$ref": "#/components/schemas/HabitAmount"
+          },
+          "occurredAt": {
+            "$ref": "#/components/schemas/Instant"
+          },
+          "revertedAt": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Instant"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "revision": {
+            "$ref": "#/components/schemas/Revision"
+          }
+        },
+        "required": [
+          "contributionId",
+          "habitId",
+          "dayKey",
+          "amount",
+          "occurredAt",
+          "revertedAt",
+          "revision"
+        ],
+        "additionalProperties": false
+      },
+      "RewardXpGrant": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "grantId": {
+                "$ref": "#/components/schemas/Id"
+              },
+              "sourceType": {
+                "const": "achievement"
+              },
+              "sourceId": {
+                "$ref": "#/components/schemas/Id"
+              },
+              "amount": {
+                "type": "integer",
+                "enum": [
+                  30,
+                  50,
+                  100,
+                  200,
+                  300,
+                  500
+                ]
+              },
+              "dayKey": {
+                "$ref": "#/components/schemas/Day"
+              },
+              "module": {
+                "const": "achievements"
+              },
+              "budgetCost": {
+                "const": 0
+              },
+              "active": {
+                "const": true
+              },
+              "revision": {
+                "$ref": "#/components/schemas/Revision"
+              }
+            },
+            "required": [
+              "grantId",
+              "sourceType",
+              "sourceId",
+              "amount",
+              "dayKey",
+              "module",
+              "budgetCost",
+              "active",
+              "revision"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "grantId": {
+                "$ref": "#/components/schemas/Id"
+              },
+              "sourceType": {
+                "const": "streak_milestone"
+              },
+              "sourceId": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-3[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+              },
+              "amount": {
+                "type": "integer",
+                "enum": [
+                  50,
+                  200,
+                  500,
+                  2000
+                ]
+              },
+              "dayKey": {
+                "$ref": "#/components/schemas/Day"
+              },
+              "module": {
+                "const": "achievements"
+              },
+              "budgetCost": {
+                "const": 0
+              },
+              "active": {
+                "const": true
+              },
+              "revision": {
+                "$ref": "#/components/schemas/Revision"
+              }
+            },
+            "required": [
+              "grantId",
+              "sourceType",
+              "sourceId",
+              "amount",
+              "dayKey",
+              "module",
+              "budgetCost",
+              "active",
+              "revision"
+            ],
+            "additionalProperties": false
+          }
+        ]
       },
       "XpGrant": {
         "oneOf": [
@@ -2521,6 +3341,9 @@
               "revision"
             ],
             "additionalProperties": false
+          },
+          {
+            "$ref": "#/components/schemas/RewardXpGrant"
           }
         ]
       },
@@ -2809,6 +3632,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/Instant"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "completionDayKey": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Day"
               },
               {
                 "type": "null"
@@ -3112,8 +3945,137 @@
           ]
         }
       },
+      "StreakProtection": {
+        "type": "object",
+        "properties": {
+          "protectionId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "dayKey": {
+            "$ref": "#/components/schemas/Day"
+          },
+          "releasedAt": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Instant"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "revision": {
+            "$ref": "#/components/schemas/Revision"
+          }
+        },
+        "required": [
+          "protectionId",
+          "dayKey",
+          "releasedAt",
+          "revision"
+        ],
+        "additionalProperties": false
+      },
+      "StreakProtectionEntity": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "streakProtection"
+          },
+          "value": {
+            "$ref": "#/components/schemas/StreakProtection"
+          }
+        },
+        "required": [
+          "kind",
+          "value"
+        ],
+        "additionalProperties": false
+      },
+      "Achievement": {
+        "type": "object",
+        "properties": {
+          "achievementId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "dayKey": {
+            "$ref": "#/components/schemas/Day"
+          },
+          "unlockedAt": {
+            "$ref": "#/components/schemas/Instant"
+          },
+          "revision": {
+            "$ref": "#/components/schemas/Revision"
+          }
+        },
+        "required": [
+          "achievementId",
+          "code",
+          "dayKey",
+          "unlockedAt",
+          "revision"
+        ],
+        "additionalProperties": false
+      },
+      "RewardEntity": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "achievement"
+              },
+              "value": {
+                "$ref": "#/components/schemas/Achievement"
+              }
+            },
+            "required": [
+              "kind",
+              "value"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "xpGrant"
+              },
+              "value": {
+                "$ref": "#/components/schemas/RewardXpGrant"
+              }
+            },
+            "required": [
+              "kind",
+              "value"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
       "Entity": {
         "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "achievement"
+              },
+              "value": {
+                "$ref": "#/components/schemas/Achievement"
+              }
+            },
+            "required": [
+              "kind",
+              "value"
+            ],
+            "additionalProperties": false
+          },
           {
             "type": "object",
             "properties": {
@@ -3154,6 +4116,38 @@
               },
               "value": {
                 "$ref": "#/components/schemas/HabitDay"
+              }
+            },
+            "required": [
+              "kind",
+              "value"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "habitRule"
+              },
+              "value": {
+                "$ref": "#/components/schemas/HabitRule"
+              }
+            },
+            "required": [
+              "kind",
+              "value"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "habitContribution"
+              },
+              "value": {
+                "$ref": "#/components/schemas/HabitContribution"
               }
             },
             "required": [
@@ -3282,6 +4276,22 @@
               },
               "value": {
                 "$ref": "#/components/schemas/Tombstone"
+              }
+            },
+            "required": [
+              "kind",
+              "value"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "streakProtection"
+              },
+              "value": {
+                "$ref": "#/components/schemas/StreakProtection"
               }
             },
             "required": [
@@ -3556,34 +4566,98 @@
         "additionalProperties": false
       },
       "ChangeEnvelope": {
-        "type": "object",
-        "properties": {
-          "revision": {
-            "$ref": "#/components/schemas/Revision"
-          },
-          "operationResults": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/Receipt"
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "revision": {
+                "$ref": "#/components/schemas/Revision"
+              },
+              "operationResults": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Receipt"
+                },
+                "minItems": 1,
+                "maxItems": 50
+              },
+              "entities": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Entity"
+                },
+                "minItems": 0,
+                "maxItems": 32
+              }
             },
-            "minItems": 1,
-            "maxItems": 50
+            "required": [
+              "revision",
+              "operationResults",
+              "entities"
+            ],
+            "additionalProperties": false
           },
-          "entities": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/Entity"
+          {
+            "type": "object",
+            "properties": {
+              "revision": {
+                "$ref": "#/components/schemas/Revision"
+              },
+              "operationResults": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Receipt"
+                },
+                "minItems": 0,
+                "maxItems": 0
+              },
+              "entities": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/StreakProtectionEntity"
+                },
+                "minItems": 1,
+                "maxItems": 32
+              }
             },
-            "minItems": 0,
-            "maxItems": 32
+            "required": [
+              "revision",
+              "operationResults",
+              "entities"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "revision": {
+                "$ref": "#/components/schemas/Revision"
+              },
+              "operationResults": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Receipt"
+                },
+                "minItems": 0,
+                "maxItems": 0
+              },
+              "entities": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/RewardEntity"
+                },
+                "minItems": 1,
+                "maxItems": 32
+              }
+            },
+            "required": [
+              "revision",
+              "operationResults",
+              "entities"
+            ],
+            "additionalProperties": false
           }
-        },
-        "required": [
-          "revision",
-          "operationResults",
-          "entities"
-        ],
-        "additionalProperties": false
+        ]
       },
       "PullResponse": {
         "type": "object",
@@ -3607,6 +4681,9 @@
           },
           "serverTime": {
             "$ref": "#/components/schemas/Instant"
+          },
+          "streakProtectionsThrough": {
+            "$ref": "#/components/schemas/Day"
           }
         },
         "required": [

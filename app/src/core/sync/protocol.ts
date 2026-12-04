@@ -1,8 +1,11 @@
 export type TimeContext = { timezone: string; dayStartHour: number };
+type HabitConfiguration={habitType:'binary'}|{habitType:'quantitative';unit:string};
+export type HabitSchedule={scheduleKind:'daily'}|{scheduleKind:'weekdays';weekdays:number[]};
 export type CreateHabit = {
-  type: 'habit.create'; habitId: string; title: string; habitType: 'binary'; scheduleKind: 'daily';
-  startDayKey: string; timeContext: TimeContext; iconKey: string | null; colorToken: string | null; sortOrder: number;
-};
+  type: 'habit.create'; habitId: string; title: string;
+  startDayKey: string; timeContext: TimeContext; iconKey: string | null; colorToken: string | null; sortOrder: number; reminderTimes?: string[];
+} & (({habitType:'binary'}&HabitSchedule)|{habitType:'quantitative';unit:string;targetAmount:string;scheduleKind:'daily'});
+type ContributionContext={habitId:string;contributionId:string;dayKey:string;timeContext:TimeContext};
 export type TaskPriority='none'|'low'|'medium'|'high';
 export type TaskStatus='todo'|'doing'|'done'|'canceled'|'skipped';
 /** Q94: the deadline is a single field; at most one of dueDate (civil date) and dueAt (instant). */
@@ -31,21 +34,31 @@ export type TaskCommand=CreateTask
   | {type:'tag.delete';tagId:string};
 export type Command = CreateHabit | TaskCommand
   | {type:'habit.delete';habitId:string}
-  | {type:'habit.mark';habitId:string;dayKey:string;timeContext:TimeContext;observedUndoIds:string[]}
+  | {type:'habit.mark';habitId:string;dayKey:string;timeContext:TimeContext;observedUndoIds:string[];source?:'manual'|'notification'}
   | {type:'habit.unmark';habitId:string;dayKey:string;timeContext:TimeContext}
-  | {type:'habit.patchMetadata';habitId:string;patch:{title?:string;iconKey?:string|null;colorToken?:string|null;sortOrder?:number}}
-  | {type:'profile.setOnboarding';timeContext:TimeContext;completed:boolean;analyticsConsent:boolean};
+  | ({type:'habit.addContribution';amount:string}&ContributionContext)
+  | ({type:'habit.revertContribution'}&ContributionContext)
+  | ({type:'habit.proposeRule';habitId:string}&({targetAmount:string;schedule?:never}|{schedule:HabitSchedule;targetAmount?:never}))
+  | {type:'habit.patchMetadata';habitId:string;patch:{title?:string;iconKey?:string|null;colorToken?:string|null;sortOrder?:number;reminderTimes?:string[]}}
+  | {type:'profile.setOnboarding';timeContext:TimeContext;completed:boolean;analyticsConsent:boolean}
+  | {type:'profile.patch';patch:({streaksEnabled:boolean;streakReminderTime?:string|null}|{streaksEnabled?:boolean;streakReminderTime:string|null})};
+
 export type Operation = {
   operationId:string;deviceId:string;clientSequence:number;occurredAt:string;dependsOn:string[];
   command:Command;supersedesOperationId?:string|null;
 };
-export type Habit = Omit<CreateHabit,'type'|'timeContext'> & {
+export type Habit = Omit<CreateHabit,'type'|'timeContext'|'habitType'> & HabitConfiguration & {
   creationTimeContext:TimeContext;createdAt:string;updatedAt:string;deletedAt:string|null;revision:string;
 };
+export type HabitRule={habitRuleId:string;habitId:string;targetAmount:string|null;effectiveDayKey:string;
+  proposedAt:string;acceptedAt:string;revision:string}&HabitSchedule;
+export type HabitContribution={contributionId:string;habitId:string;dayKey:string;amount:string;occurredAt:string;
+  revertedAt:string|null;revision:string};
 export type Task={
   taskId:string;title:string;notes:string|null;status:TaskStatus;priority:TaskPriority;parentId:string|null;
   seriesId:string|null;seriesPosition:number|null;generatedUntouched:boolean;reminderEnabled:boolean;tagIds:string[];
   completedAt:string|null;sortOrder:number;createdAt:string;updatedAt:string;deletedAt:string|null;revision:string;
+  completionDayKey?:string|null;
   /** Q195 (issue 08): set while the successor is withdrawn by undoing the previous completion; redo clears it. */
   withdrawnAt?:string|null;
 } & Deadline;
@@ -64,11 +77,17 @@ export type XpGrant=
   | HabitSource & {grantId:string;amount:10;dayKey:string;module:'habits';budgetCost:10;active:boolean;revision:string}
   | TaskSource & {grantId:string;amount:5|8|12;dayKey:string;module:'tasks';budgetCost:number;active:boolean;revision:string;
     /** Q196 (issue 11): completedAt of the completion that produced the grant; anchors the 24 h window. */
-    anchorAt?:string};
+    anchorAt?:string}
+  | {sourceType:'achievement'|'streak_milestone';sourceId:string;habitDayId?:never;grantId:string;amount:number;dayKey:string;
+    module:'achievements';budgetCost:0;active:true;revision:string};
 export type XpDecision=(HabitSource|TaskSource) & {outcome:'granted'|'limit_reached';grantId:string|null;revision:string};
 export type Entity =
   | {kind:'habit';value:Habit}
   | {kind:'habitDay';value:{habitDayId:string;habitId:string;dayKey:string;done:boolean;knownUndoIds:string[];revision:string}}
+  | {kind:'habitRule';value:HabitRule}
+  | {kind:'habitContribution';value:HabitContribution}
+  | {kind:'streakProtection';value:{protectionId:string;dayKey:string;releasedAt:string|null;revision:string}}
+  | {kind:'achievement';value:{achievementId:string;code:string;dayKey:string;unlockedAt:string;revision:string}}
   | {kind:'xpGrant';value:XpGrant}
   | {kind:'xpDecision';value:XpDecision}
   | {kind:'task';value:Task}
@@ -76,7 +95,7 @@ export type Entity =
   | {kind:'tag';value:Tag}
   | {kind:'xpBudget';value:{dayKey:string;module:'habits'|'tasks';consumed:number;dueHabitCount:number;limit:number;revision:string}}
   | {kind:'xpTransition';value:{operationId:string;grantId:string;kind:'grant'|'reverse'|'restore';acceptedAt:string;revision:string}}
-  | {kind:'profile';value:{accountId:string;displayName:string;timeContext:TimeContext;plan:'free';onboardedAt:string|null;analyticsConsentAt:string|null;revision:string}}
+  | {kind:'profile';value:{accountId:string;displayName:string;timeContext:TimeContext;plan:'free';onboardedAt:string|null;analyticsConsentAt:string|null;revision:string;streaksEnabled?:boolean;streakReminderTime?:string|null}}
   // Q271 (21/11/2026): a deleted series occurrence keeps its place (optional, additive).
   | {kind:'tombstone';value:{entityKind:'habit'|'task'|'tag';entityId:string;deletedAt:string;revision:string;seriesId?:string;seriesPosition?:number}};
 export type IdentityConflict={kind:'operation'|'sequence';originalOperationId:string;originalOperationHash:string};
@@ -85,13 +104,17 @@ export type Receipt = {operationId:string;operationHash?:string;status:'accepted
 export type PushResult = {receipt:Receipt;replayed:boolean;projections?:Entity[]}
   | {operationId:string;status:'deferred';missingDependencyIds:string[]};
 export type Change = {revision:string;operationResults:Receipt[];entities:Entity[]};
-export type Pull = {changes:Change[];nextCursor:string;hasMore:boolean;highWaterRevision:string;serverTime:string};
+export type Pull = {changes:Change[];nextCursor:string;hasMore:boolean;highWaterRevision:string;serverTime:string;streakProtectionsThrough?:string};
 export function entityKey(entity:Entity):string {
   const {kind,value} = entity;
   switch(kind) {
     case 'profile': return value.accountId;
     case 'habit': return value.habitId;
     case 'habitDay': return value.habitDayId;
+    case 'habitRule': return value.habitRuleId;
+    case 'habitContribution': return value.contributionId;
+    case 'streakProtection': return value.protectionId;
+    case 'achievement': return value.achievementId;
     // Habit decisions keep their M1 key; task decisions are keyed by their source.
     case 'xpDecision': return value.habitDayId??value.sourceId;
     case 'xpGrant': return value.grantId;

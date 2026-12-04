@@ -1,9 +1,16 @@
 package dev.ritmo.habits;
 import dev.ritmo.shared.*;
+import jakarta.validation.Validator;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 import java.text.Normalizer;
 import java.time.*;
 import java.util.List;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.function.BiPredicate;
 import org.springframework.stereotype.Service;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.ApplicationEventPublisher;
@@ -12,14 +19,58 @@ import tools.jackson.databind.JsonNode;
 @Service
 public class Habits {
     private final Sql db; private final ApplicationEventPublisher events; private final Clock clock;
-    public Habits(@Qualifier("domainSql") Sql db,ApplicationEventPublisher events,Clock clock) {this.db=db;this.events=events;this.clock=clock;}
+    private final Validator validator; private final Quantities quantities;
+    public Habits(@Qualifier("domainSql") Sql db,ApplicationEventPublisher events,Clock clock,Validator validator) {
+        this.db=db;this.events=events;this.clock=clock;this.validator=validator;this.quantities=new Quantities(db);
+    }
+    private record ReminderTimes(@Size(max=3) List<@Pattern(regexp="([01][0-9]|2[0-3]):[0-5][0-9]") String> values) {}
+    public record RecordedDay(String habitId,LocalDate day,boolean completed) {}
+    public List<RecordedDay> streakDays(String user) {
+        return db.rows("""
+            select jsonb_build_object('habitId',h.id,'dayKey',d.day_key,'completed',d.done) from habit_day_states d
+            join habits h on h.user_id=d.user_id and h.id=d.habit_id
+            where d.user_id=?::uuid and h.deleted_at is null and d.day_key>=h.start_day_key
+              and (d.done or (h.type='quantitative' and exists(
+                select 1 from habit_contributions c where c.user_id=d.user_id and c.habit_id=d.habit_id
+                and c.day_key=d.day_key and c.reverted_at is null)))
+            """,user).stream().map(row->new RecordedDay(row.path("habitId").asString(),
+                LocalDate.parse(row.path("dayKey").asString()),row.path("completed").asBoolean())).toList();
+    }
+    public java.util.Map<String,LocalDate> habitStarts(String user) {
+        var starts=new java.util.HashMap<String,LocalDate>();
+        db.rows("""
+            select jsonb_build_object('id',id,'day',start_day_key) from habits
+            where user_id=?::uuid and deleted_at is null
+            """,user).forEach(row->starts.put(row.path("id").asString(),LocalDate.parse(row.path("day").asString())));
+        return starts;
+    }
+
+    private record Schedule(LocalDate effective,Set<Integer> weekdays) {}
+    public BiPredicate<String,LocalDate> dueSchedule(String user) {
+        var byHabit=new HashMap<String,List<Schedule>>();
+        for(var rule:db.rows("""
+            select jsonb_build_object('habitId',r.habit_id,'effective',r.effective_day_key,'weekdays',r.weekdays)
+            from habit_rules r join habits h on h.user_id=r.user_id and h.id=r.habit_id
+            where r.user_id=?::uuid and h.deleted_at is null and r.target_amount is null
+            order by r.effective_day_key desc,r.revision desc
+            """,user)) {
+            var weekdays=new HashSet<Integer>();
+            rule.path("weekdays").forEach(day->weekdays.add(day.asInt()));
+            byHabit.computeIfAbsent(rule.path("habitId").asString(),id->new ArrayList<>())
+                .add(new Schedule(LocalDate.parse(rule.path("effective").asString()),weekdays));
+        }
+        return (habit,day)->byHabit.getOrDefault(habit,List.of()).stream().filter(rule->!rule.effective().isAfter(day)).findFirst()
+            .map(rule->rule.weekdays().isEmpty()||rule.weekdays().contains(day.getDayOfWeek().getValue())).orElse(true);
+    }
+
     public void execute(String user,JsonNode operation,String revision,JsonNode profileTimeContext) {
         var command=operation.path("command");
         String type=command.path("type").asString(),habit=command.path("habitId").asString();
         Instant acceptedAt=clock.instant();
         String now=acceptedAt.toString(),occurred=operation.path("occurredAt").asString();
         if(Instant.parse(occurred).isAfter(acceptedAt.plusSeconds(86400))) throw new BusinessFailure("day_invalid");
-        if(type.equals("habit.create")||type.equals("habit.mark")||type.equals("habit.unmark")) {
+        boolean contribution=type.equals("habit.addContribution")||type.equals("habit.revertContribution");
+        if(type.equals("habit.create")||type.equals("habit.mark")||type.equals("habit.unmark")||contribution) {
             String target=command.path(type.equals("habit.create")?"startDayKey":"dayKey").asString();
             if(LocalDate.parse(target).isAfter(logicalDay(acceptedAt,profileTimeContext).plusDays(1))) throw new BusinessFailure("day_invalid");
         }
@@ -30,14 +81,23 @@ public class Habits {
             if(!db.rows("select to_jsonb(id) from habits where user_id=?::uuid and id=?::uuid",user,habit).isEmpty()) throw new BusinessFailure("id_content_conflict");
             String day=command.path("startDayKey").asString();
             if(!day.equals(logicalDay(Instant.parse(occurred),command.path("timeContext")).toString())) throw new BusinessFailure("day_invalid");
+            String habitType=command.path("habitType").asString();
+            String scheduleKind=command.path("scheduleKind").asString();
+            String unit=null;
+            if(habitType.equals("quantitative")) {
+                unit=Normalizer.normalize(command.path("unit").asString(),Normalizer.Form.NFC).strip();
+                if(unit.isBlank()||unit.codePointCount(0,unit.length())>20) throw new BusinessFailure("validation_failed");
+            }
             db.execute("""
-                insert into habits(user_id,id,title,title_key,type,schedule_kind,start_day_key,creation_time_context,icon,color,sort_order,created_at,updated_at,revision)
-                values(?::uuid,?::uuid,?,?,'binary','daily',?::date,?::jsonb,?,?,?::int,?::timestamptz,?::timestamptz,?::bigint)
-                """,user,habit,title,key(title),day,command.path("timeContext").toString(),nullable(command,"iconKey"),nullable(command,"colorToken"),
-                command.path("sortOrder").asString(),now,now,revision);
+                insert into habits(user_id,id,title,title_key,type,unit,schedule_kind,start_day_key,creation_time_context,icon,color,sort_order,created_at,updated_at,revision,reminder_times)
+                values(?::uuid,?::uuid,?,?,?,?,?,?::date,?::jsonb,?,?,?::int,?::timestamptz,?::timestamptz,?::bigint,array(select jsonb_array_elements_text(?::jsonb)))
+                """,user,habit,title,key(title),habitType,unit,scheduleKind,day,command.path("timeContext").toString(),nullable(command,"iconKey"),nullable(command,"colorToken"),
+                command.path("sortOrder").asString(),now,now,revision,reminderTimes(command));
+            if(habitType.equals("quantitative")||scheduleKind.equals("weekdays"))
+                quantities.insertRule(user,habit,day,command.path("targetAmount").asString(null),command,occurred,now,revision);
             return;
         }
-        JsonNode existing=db.one("select jsonb_build_object('start',start_day_key,'title',title) from habits where user_id=?::uuid and id=?::uuid and deleted_at is null",user,habit);
+        JsonNode existing=db.one("select jsonb_build_object('start',start_day_key,'type',type) from habits where user_id=?::uuid and id=?::uuid and deleted_at is null",user,habit);
         if(type.equals("habit.delete")) {
             var sources=db.rows("select to_jsonb(id) from habit_day_states where user_id=?::uuid and habit_id=?::uuid",user,habit).stream().map(v->v.asString()).toList();
             db.execute("update habits set deleted_at=?::timestamptz,updated_at=?::timestamptz,revision=?::bigint where user_id=?::uuid and id=?::uuid",now,now,revision,user,habit);
@@ -55,15 +115,55 @@ public class Habits {
             if(patch.has("iconKey")) db.execute("update habits set icon=? where user_id=?::uuid and id=?::uuid",nullable(patch,"iconKey"),user,habit);
             if(patch.has("colorToken")) db.execute("update habits set color=? where user_id=?::uuid and id=?::uuid",nullable(patch,"colorToken"),user,habit);
             if(patch.has("sortOrder")) db.execute("update habits set sort_order=?::int where user_id=?::uuid and id=?::uuid",patch.path("sortOrder").asString(),user,habit);
+            if(patch.has("reminderTimes")) db.execute("""
+                update habits set reminder_times=array(select jsonb_array_elements_text(?::jsonb)) where user_id=?::uuid and id=?::uuid
+                """,reminderTimes(patch),user,habit);
             db.execute("update habits set revision=?::bigint,updated_at=?::timestamptz where user_id=?::uuid and id=?::uuid",revision,now,user,habit);
             return;
         }
+        if(type.equals("habit.proposeRule")) {
+            boolean targetChange=command.has("targetAmount");
+            if(targetChange!=existing.path("type").asString().equals("quantitative")) throw new BusinessFailure("resource_inaccessible");
+            LocalDate next=logicalDay(acceptedAt,profileTimeContext).plusDays(1),start=LocalDate.parse(existing.path("start").asString());
+            String effective=(next.isBefore(start)?start:next).toString();
+            var recorded=quantities.recordedSince(user,habit,effective);
+            var priorDue=new HashMap<String,Boolean>();
+            if(!targetChange) for(var saved:recorded) {
+                String day=saved.path("dayKey").asString();
+                priorDue.put(day,quantities.isDue(user,habit,day));
+            }
+            quantities.insertRule(user,habit,effective,command.path("targetAmount").asString(null),command.path("schedule"),occurred,now,revision);
+            String op=operation.path("operationId").asString();
+            // Accepted contributions can be one day ahead of the profile's current day.
+            for(var saved:recorded) {
+                String day=saved.path("dayKey").asString();
+                boolean previous=saved.path("done").asBoolean();
+                boolean done=targetChange?quantities.fulfilled(user,habit,day):previous;
+                boolean due=targetChange||quantities.isDue(user,habit,day);
+                if(done!=previous||done&&!targetChange&&due!=priorDue.get(day))
+                    publishDay(user,saved.path("id").asString(),day,done,due,revision,op,now);
+            }
+            if(!targetChange) events.publishEvent(new HabitScheduleChanged(user,effective,revision));
+            return;
+        }
+        if(contribution!=existing.path("type").asString().equals("quantitative")) throw new BusinessFailure("resource_inaccessible");
         String day=command.path("dayKey").asString(),op=operation.path("operationId").asString();
         LocalDate logical=logicalDay(Instant.parse(occurred),command.path("timeContext")),requested=LocalDate.parse(day);
         if(requested.isBefore(logical.minusDays(7))||requested.isAfter(logical)||requested.isBefore(LocalDate.parse(existing.path("start").asString()))) throw new BusinessFailure("day_invalid");
         var found=db.rows("select to_jsonb(id) from habit_day_states where user_id=?::uuid and habit_id=?::uuid and day_key=?::date",user,habit,day);
         String source=found.isEmpty()?Json.id():found.getFirst().asString();
         if(found.isEmpty()) db.execute("insert into habit_day_states(user_id,id,habit_id,day_key,done,revision) values(?::uuid,?::uuid,?::uuid,?::date,false,?::bigint)",user,source,habit,day,revision);
+        boolean done=contribution?quantities.record(user,habit,day,command,occurred,now,revision):recordBinary(user,command,source,op,occurred,revision);
+        publishDay(user,source,day,done,quantities.isDue(user,habit,day),revision,op,now);
+    }
+
+    private void publishDay(String user,String source,String day,boolean done,boolean due,String revision,String op,String now) {
+        db.execute("update habit_day_states set done=?::boolean,revision=?::bigint where user_id=?::uuid and id=?::uuid",Boolean.toString(done),revision,user,source);
+        events.publishEvent(new HabitChanged(user,source,day,done&&due,dueCount(user,day),revision,op,now));
+    }
+
+    private boolean recordBinary(String user,JsonNode command,String source,String op,String occurred,String revision) {
+        String type=command.path("type").asString();
         if(type.equals("habit.mark")) {
             for(var undo:command.path("observedUndoIds")) {
                 var known=db.rows("select to_jsonb(operation_id) from habit_binary_facts where user_id=?::uuid and habit_day_id=?::uuid and operation_id=?::uuid and kind='unmark'",user,source,undo.asString());
@@ -72,24 +172,27 @@ public class Habits {
         }
         String kind=type.equals("habit.mark")?"mark":"unmark";
         if(!kind.equals("mark")&&db.one("select to_jsonb(count(*)) from habit_binary_facts where user_id=?::uuid and habit_day_id=?::uuid and kind='unmark'",user,source).asInt()>=4096) throw new BusinessFailure("context_limit_reached");
+        String origin=kind.equals("mark")?command.path("source").asString("manual"):"manual";
         db.execute("""
-            insert into habit_binary_facts(user_id,operation_id,habit_day_id,kind,occurred_at,time_context,accepted_revision)
-            values(?::uuid,?::uuid,?::uuid,?,?::timestamptz,?::jsonb,?::bigint)
-            """,user,op,source,kind,occurred,command.path("timeContext").toString(),revision);
+            insert into habit_binary_facts(user_id,operation_id,habit_day_id,kind,occurred_at,time_context,accepted_revision,source)
+            values(?::uuid,?::uuid,?::uuid,?,?::timestamptz,?::jsonb,?::bigint,?)
+            """,user,op,source,kind,occurred,command.path("timeContext").toString(),revision,origin);
         if(kind.equals("mark")) for(var undo:command.path("observedUndoIds")) db.execute(
             "insert into habit_mark_context(user_id,habit_day_id,mark_operation_id,undo_operation_id) values(?::uuid,?::uuid,?::uuid,?::uuid)",user,source,op,undo.asString());
-        boolean done=db.one("""
+        return db.one("""
             select to_jsonb(exists(select 1 from habit_binary_facts m where m.user_id=?::uuid and m.habit_day_id=?::uuid and m.kind='mark'
             and not exists(select 1 from habit_binary_facts u where u.user_id=m.user_id and u.habit_day_id=m.habit_day_id and u.kind='unmark'
             and not exists(select 1 from habit_mark_context c where c.user_id=m.user_id and c.habit_day_id=m.habit_day_id
             and c.mark_operation_id=m.operation_id and c.undo_operation_id=u.operation_id))))
             """,user,source).asBoolean();
-        db.execute("update habit_day_states set done=?::boolean,revision=?::bigint where user_id=?::uuid and id=?::uuid",Boolean.toString(done),revision,user,source);
-        int due=dueCount(user,day);
-        events.publishEvent(new HabitChanged(user,source,day,done,due,revision,op,now));
     }
     public int dueCount(String user,String day) {
-        return db.one("select to_jsonb(count(*)) from habits where user_id=?::uuid and deleted_at is null and start_day_key<=?::date",user,day).asInt();
+        return db.one("""
+            select to_jsonb(count(*)) from habits h where h.user_id=?::uuid and h.deleted_at is null and h.start_day_key<=?::date
+            and coalesce((select r.weekdays is null or extract(isodow from ?::date)::int=any(r.weekdays)
+              from habit_rules r where r.user_id=h.user_id and r.habit_id=h.id and r.effective_day_key<=?::date
+              order by r.effective_day_key desc,r.revision desc limit 1),true)
+            """,user,day,day,day).asInt();
     }
     public static LocalDate logicalDay(Instant instant,JsonNode context) {return LogicalDay.of(instant,context);}
     public static String key(String title) {
@@ -105,13 +208,25 @@ public class Habits {
             throw new BusinessFailure("title_unavailable");
     }
     private static String nullable(JsonNode node,String field) {return node.path(field).isNull()?null:node.path(field).asString();}
+    private String reminderTimes(JsonNode command) {
+        var times=command.path("reminderTimes");
+        if(times.isMissingNode()) return "[]";
+        var values=new ArrayList<String>();
+        times.forEach(value->values.add(value.asString()));
+        if(!validator.validate(new ReminderTimes(values)).isEmpty()) throw new BusinessFailure("validation_failed");
+        return times.toString();
+    }
     public List<Entity> projections(String user) {
+        return projections(user,null);
+    }
+    public List<Entity> projections(String user,String revision) {
         var result=new ArrayList<Entity>();
         db.rows("""
             select jsonb_build_object('habitId',id,'title',title,'habitType',type,'scheduleKind',schedule_kind,'startDayKey',start_day_key,
-            'creationTimeContext',creation_time_context,'iconKey',icon,'colorToken',color,'sortOrder',sort_order,
+            'creationTimeContext',creation_time_context,'iconKey',icon,'colorToken',color,'sortOrder',sort_order,'reminderTimes',reminder_times,
             'createdAt',to_char(created_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
             'updatedAt',to_char(updated_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),'deletedAt',null,'revision',revision::text)
+            || case when type='quantitative' then jsonb_build_object('unit',unit) else '{}'::jsonb end
             from habits where user_id=?::uuid and deleted_at is null
             """,user).forEach(v->result.add(new Entity("habit",v)));
         db.rows("""
@@ -120,6 +235,7 @@ public class Habits {
             where f.user_id=d.user_id and f.habit_day_id=d.id and f.kind='unmark'),'[]'::jsonb))
             from habit_day_states d where d.user_id=?::uuid
             """,user).forEach(v->result.add(new Entity("habitDay",v)));
+        quantities.appendProjections(user,revision,result);
         db.rows("""
             select jsonb_build_object('entityKind','habit','entityId',h.id,
             'deletedAt',to_char(h.deleted_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),'revision',d.deleted_revision::text)

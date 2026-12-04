@@ -131,6 +131,176 @@
     }
   },
   {
+    "name": "patch-streak-preference",
+    "schema": "Operation",
+    "valid": true,
+    "value": {
+      "operationId": "01996300-0000-7000-8000-000000000010",
+      "deviceId": "01996300-0000-7000-8000-000000000002",
+      "clientSequence": 3,
+      "occurredAt": "2026-09-25T13:00:00Z",
+      "dependsOn": [],
+      "command": {
+        "type": "profile.patch",
+        "patch": {
+          "streaksEnabled": false
+        }
+      }
+    }
+  },
+  {
+    "name": "reject-non-boolean-streak-preference",
+    "schema": "Operation",
+    "valid": false,
+    "value": {
+      "operationId": "01996300-0000-7000-8000-000000000010",
+      "deviceId": "01996300-0000-7000-8000-000000000002",
+      "clientSequence": 3,
+      "occurredAt": "2026-09-25T13:00:00Z",
+      "dependsOn": [],
+      "command": {
+        "type": "profile.patch",
+        "patch": {
+          "streaksEnabled": 0
+        }
+      }
+    }
+  },
+  {
+    "name": "profile-streaks-disabled",
+    "schema": "AccountProfile",
+    "valid": true,
+    "value": {
+      "accountId": "01996300-0000-7000-8000-000000000001",
+      "displayName": "Pessoa de teste",
+      "timeContext": {
+        "timezone": "America/Sao_Paulo",
+        "dayStartHour": 4
+      },
+      "plan": "free",
+      "onboardedAt": "2026-09-25T13:00:00Z",
+      "analyticsConsentAt": null,
+      "revision": "1",
+      "streaksEnabled": false
+    }
+  },
+  {
+    "name": "patch-streak-reminder-23:00",
+    "schema": "Operation",
+    "valid": true,
+    "value": {
+      "operationId": "01996300-0000-7000-8000-000000000010",
+      "deviceId": "01996300-0000-7000-8000-000000000002",
+      "clientSequence": 3,
+      "occurredAt": "2026-09-25T13:00:00Z",
+      "dependsOn": [],
+      "command": {
+        "type": "profile.patch",
+        "patch": {
+          "streakReminderTime": "23:00"
+        }
+      }
+    }
+  },
+  {
+    "name": "patch-streak-reminder-None",
+    "schema": "Operation",
+    "valid": true,
+    "value": {
+      "operationId": "01996300-0000-7000-8000-000000000010",
+      "deviceId": "01996300-0000-7000-8000-000000000002",
+      "clientSequence": 3,
+      "occurredAt": "2026-09-25T13:00:00Z",
+      "dependsOn": [],
+      "command": {
+        "type": "profile.patch",
+        "patch": {
+          "streakReminderTime": null
+        }
+      }
+    }
+  },
+  {
+    "name": "reject-streak-reminder-incorrect-time",
+    "schema": "Operation",
+    "valid": false,
+    "value": {
+      "operationId": "01996300-0000-7000-8000-000000000010",
+      "deviceId": "01996300-0000-7000-8000-000000000002",
+      "clientSequence": 3,
+      "occurredAt": "2026-09-25T13:00:00Z",
+      "dependsOn": [],
+      "command": {
+        "type": "profile.patch",
+        "patch": {
+          "streakReminderTime": "24:00"
+        }
+      }
+    }
+  },
+  {
+    "name": "reject-empty-profile-patch",
+    "schema": "Operation",
+    "valid": false,
+    "value": {
+      "operationId": "01996300-0000-7000-8000-000000000010",
+      "deviceId": "01996300-0000-7000-8000-000000000002",
+      "clientSequence": 3,
+      "occurredAt": "2026-09-25T13:00:00Z",
+      "dependsOn": [],
+      "command": {
+        "type": "profile.patch",
+        "patch": {}
+      }
+    }
+  },
+  {
+    "name": "mark-by-notification",
+    "schema": "Operation",
+    "valid": true,
+    "value": {
+      "operationId": "01996300-0000-7000-8000-000000000010",
+      "deviceId": "01996300-0000-7000-8000-000000000002",
+      "clientSequence": 3,
+      "occurredAt": "2026-09-25T13:00:00Z",
+      "dependsOn": [],
+      "command": {
+        "type": "habit.mark",
+        "habitId": "01996300-0000-7000-8000-000000000003",
+        "dayKey": "2026-09-25",
+        "timeContext": {
+          "timezone": "America/Sao_Paulo",
+          "dayStartHour": 4
+        },
+        "observedUndoIds": [],
+        "source": "notification"
+      }
+    }
+  },
+  {
+    "name": "reject-mark-source-outside-notification-slice",
+    "schema": "Operation",
+    "valid": false,
+    "value": {
+      "operationId": "01996300-0000-7000-8000-000000000010",
+      "deviceId": "01996300-0000-7000-8000-000000000002",
+      "clientSequence": 3,
+      "occurredAt": "2026-09-25T13:00:00Z",
+      "dependsOn": [],
+      "command": {
+        "type": "habit.mark",
+        "habitId": "01996300-0000-7000-8000-000000000003",
+        "dayKey": "2026-09-25",
+        "timeContext": {
+          "timezone": "America/Sao_Paulo",
+          "dayStartHour": 4
+        },
+        "observedUndoIds": [],
+        "source": "assistant_voice"
+      }
+    }
+  },
+  {
     "name": "ack",
     "schema": "PushResponse",
     "valid": true,
@@ -462,6 +632,100 @@
       "hasMore": false,
       "highWaterRevision": "3",
       "serverTime": "2026-09-25T13:00:00Z"
+    }
+  },
+  {
+    "name": "pull-server-protection",
+    "schema": "PullResponse",
+    "valid": true,
+    "value": {
+      "changes": [
+        {
+          "revision": "3",
+          "operationResults": [],
+          "entities": [
+            {
+              "kind": "streakProtection",
+              "value": {
+                "protectionId": "01996300-0000-7000-8000-000000000060",
+                "dayKey": "2026-09-24",
+                "releasedAt": null,
+                "revision": "3"
+              }
+            }
+          ]
+        }
+      ],
+      "nextCursor": "fixture_cursor_after_3",
+      "hasMore": false,
+      "highWaterRevision": "3",
+      "serverTime": "2026-09-25T13:00:00Z",
+      "streakProtectionsThrough": "2026-09-24"
+    }
+  },
+  {
+    "name": "reject-client-entities-without-receipt",
+    "schema": "ChangeEnvelope",
+    "valid": false,
+    "value": {
+      "revision": "3",
+      "operationResults": [],
+      "entities": [
+        {
+          "kind": "habitDay",
+          "value": {
+            "habitDayId": "01996300-0000-7000-8000-000000000004",
+            "habitId": "01996300-0000-7000-8000-000000000003",
+            "dayKey": "2026-09-25",
+            "done": true,
+            "knownUndoIds": [],
+            "revision": "3"
+          }
+        },
+        {
+          "kind": "xpGrant",
+          "value": {
+            "grantId": "01996300-0000-7000-8000-000000000005",
+            "habitDayId": "01996300-0000-7000-8000-000000000004",
+            "amount": 10,
+            "dayKey": "2026-09-25",
+            "module": "habits",
+            "budgetCost": 10,
+            "active": true,
+            "revision": "3"
+          }
+        },
+        {
+          "kind": "xpDecision",
+          "value": {
+            "habitDayId": "01996300-0000-7000-8000-000000000004",
+            "outcome": "granted",
+            "grantId": "01996300-0000-7000-8000-000000000005",
+            "revision": "3"
+          }
+        },
+        {
+          "kind": "xpBudget",
+          "value": {
+            "dayKey": "2026-09-25",
+            "module": "habits",
+            "consumed": 10,
+            "dueHabitCount": 1,
+            "limit": 150,
+            "revision": "3"
+          }
+        },
+        {
+          "kind": "xpTransition",
+          "value": {
+            "operationId": "01996300-0000-7000-8000-000000000010",
+            "grantId": "01996300-0000-7000-8000-000000000005",
+            "kind": "grant",
+            "acceptedAt": "2026-09-25T13:00:00Z",
+            "revision": "3"
+          }
+        }
+      ]
     }
   },
   {
@@ -831,6 +1095,37 @@
     }
   },
   {
+    "name": "create-with-reminders",
+    "schema": "Operation",
+    "valid": true,
+    "value": {
+      "operationId": "01996300-0000-7000-8000-000000000010",
+      "deviceId": "01996300-0000-7000-8000-000000000002",
+      "clientSequence": 3,
+      "occurredAt": "2026-09-25T13:00:00Z",
+      "dependsOn": [],
+      "command": {
+        "type": "habit.create",
+        "habitId": "01996300-0000-7000-8000-000000000003",
+        "title": "Caminhar",
+        "habitType": "binary",
+        "scheduleKind": "daily",
+        "startDayKey": "2026-09-25",
+        "timeContext": {
+          "timezone": "America/Sao_Paulo",
+          "dayStartHour": 4
+        },
+        "iconKey": null,
+        "colorToken": null,
+        "sortOrder": 0,
+        "reminderTimes": [
+          "07:30",
+          "21:00"
+        ]
+      }
+    }
+  },
+  {
     "name": "patch",
     "schema": "Operation",
     "valid": true,
@@ -889,6 +1184,96 @@
         "completed": true,
         "analyticsConsent": false
       }
+    }
+  },
+  {
+    "name": "clear-reminders",
+    "schema": "MetadataPatch",
+    "valid": true,
+    "value": {
+      "reminderTimes": []
+    }
+  },
+  {
+    "name": "habit-with-reminders",
+    "schema": "Habit",
+    "valid": true,
+    "value": {
+      "habitId": "01996300-0000-7000-8000-000000000003",
+      "title": "Caminhar",
+      "habitType": "binary",
+      "scheduleKind": "daily",
+      "startDayKey": "2026-09-25",
+      "creationTimeContext": {
+        "timezone": "America/Sao_Paulo",
+        "dayStartHour": 4
+      },
+      "iconKey": null,
+      "colorToken": null,
+      "sortOrder": 0,
+      "createdAt": "2026-09-25T13:00:00Z",
+      "updatedAt": "2026-09-25T13:00:00Z",
+      "deletedAt": null,
+      "revision": "2",
+      "reminderTimes": [
+        "07:30",
+        "21:00"
+      ]
+    }
+  },
+  {
+    "name": "reject-invalid-reminder-projection",
+    "schema": "Habit",
+    "valid": false,
+    "value": {
+      "habitId": "01996300-0000-7000-8000-000000000003",
+      "title": "Caminhar",
+      "habitType": "binary",
+      "scheduleKind": "daily",
+      "startDayKey": "2026-09-25",
+      "creationTimeContext": {
+        "timezone": "America/Sao_Paulo",
+        "dayStartHour": 4
+      },
+      "iconKey": null,
+      "colorToken": null,
+      "sortOrder": 0,
+      "createdAt": "2026-09-25T13:00:00Z",
+      "updatedAt": "2026-09-25T13:00:00Z",
+      "deletedAt": null,
+      "revision": "2",
+      "reminderTimes": [
+        "24:00"
+      ]
+    }
+  },
+  {
+    "name": "reject-too-many-reminders-in-projection",
+    "schema": "Habit",
+    "valid": false,
+    "value": {
+      "habitId": "01996300-0000-7000-8000-000000000003",
+      "title": "Caminhar",
+      "habitType": "binary",
+      "scheduleKind": "daily",
+      "startDayKey": "2026-09-25",
+      "creationTimeContext": {
+        "timezone": "America/Sao_Paulo",
+        "dayStartHour": 4
+      },
+      "iconKey": null,
+      "colorToken": null,
+      "sortOrder": 0,
+      "createdAt": "2026-09-25T13:00:00Z",
+      "updatedAt": "2026-09-25T13:00:00Z",
+      "deletedAt": null,
+      "revision": "2",
+      "reminderTimes": [
+        "00:00",
+        "07:30",
+        "16:15",
+        "23:59"
+      ]
     }
   },
   {
@@ -3394,6 +3779,64 @@
     }
   },
   {
+    "name": "completed-task-logical-day",
+    "schema": "Task",
+    "valid": true,
+    "value": {
+      "taskId": "01996300-0000-7000-8000-000000000040",
+      "title": "Pagar conta",
+      "notes": null,
+      "status": "done",
+      "priority": "high",
+      "dueDate": "2026-09-26",
+      "dueAt": null,
+      "parentId": null,
+      "seriesId": null,
+      "seriesPosition": null,
+      "generatedUntouched": false,
+      "reminderEnabled": true,
+      "tagIds": [
+        "01996300-0000-7000-8000-000000000041"
+      ],
+      "completedAt": "2026-09-25T13:00:00Z",
+      "sortOrder": 0,
+      "createdAt": "2026-09-25T13:00:00Z",
+      "updatedAt": "2026-09-25T13:00:00Z",
+      "deletedAt": null,
+      "revision": "4",
+      "completionDayKey": "2026-09-25"
+    }
+  },
+  {
+    "name": "reject-task-completion-day-as-instant",
+    "schema": "Task",
+    "valid": false,
+    "value": {
+      "taskId": "01996300-0000-7000-8000-000000000040",
+      "title": "Pagar conta",
+      "notes": null,
+      "status": "done",
+      "priority": "high",
+      "dueDate": "2026-09-26",
+      "dueAt": null,
+      "parentId": null,
+      "seriesId": null,
+      "seriesPosition": null,
+      "generatedUntouched": false,
+      "reminderEnabled": true,
+      "tagIds": [
+        "01996300-0000-7000-8000-000000000041"
+      ],
+      "completedAt": "2026-09-25T13:00:00Z",
+      "sortOrder": 0,
+      "createdAt": "2026-09-25T13:00:00Z",
+      "updatedAt": "2026-09-25T13:00:00Z",
+      "deletedAt": null,
+      "revision": "4",
+      "completionDayKey": "2026-09-25T13:00:00Z"
+    }
+  },
+  {
     "name": "pull-task-withdrawn",
     "schema": "PullResponse",
     "valid": true,
@@ -3618,7 +4061,7 @@
     }
   },
   {
-    "name": "reject-unsupported-habit",
+    "name": "reject-quantitative-habit-without-target-and-unit",
     "schema": "CreateHabitCommand",
     "valid": false,
     "value": {
@@ -3635,6 +4078,349 @@
       "iconKey": null,
       "colorToken": null,
       "sortOrder": 0
+    }
+  },
+  {
+    "name": "create-quantitative-habit",
+    "schema": "Command",
+    "valid": true,
+    "value": {
+      "type": "habit.create",
+      "habitId": "01996300-0000-7000-8000-000000000003",
+      "title": "Beber",
+      "habitType": "quantitative",
+      "scheduleKind": "daily",
+      "startDayKey": "2026-09-25",
+      "timeContext": {
+        "timezone": "America/Sao_Paulo",
+        "dayStartHour": 4
+      },
+      "iconKey": null,
+      "colorToken": null,
+      "sortOrder": 0,
+      "targetAmount": "2.000",
+      "unit": "L"
+    }
+  },
+  {
+    "name": "create-fixed-weekday-habit",
+    "schema": "Command",
+    "valid": true,
+    "value": {
+      "type": "habit.create",
+      "habitId": "01996300-0000-7000-8000-000000000003",
+      "title": "Caminhar",
+      "habitType": "binary",
+      "scheduleKind": "weekdays",
+      "startDayKey": "2026-09-25",
+      "timeContext": {
+        "timezone": "America/Sao_Paulo",
+        "dayStartHour": 4
+      },
+      "iconKey": null,
+      "colorToken": null,
+      "sortOrder": 0,
+      "weekdays": [
+        1,
+        3,
+        5
+      ]
+    }
+  },
+  {
+    "name": "reject-empty-fixed-weekdays",
+    "schema": "Command",
+    "valid": false,
+    "value": {
+      "type": "habit.create",
+      "habitId": "01996300-0000-7000-8000-000000000003",
+      "title": "Caminhar",
+      "habitType": "binary",
+      "scheduleKind": "weekdays",
+      "startDayKey": "2026-09-25",
+      "timeContext": {
+        "timezone": "America/Sao_Paulo",
+        "dayStartHour": 4
+      },
+      "iconKey": null,
+      "colorToken": null,
+      "sortOrder": 0,
+      "weekdays": []
+    }
+  },
+  {
+    "name": "reject-repeated-fixed-weekdays",
+    "schema": "Command",
+    "valid": false,
+    "value": {
+      "type": "habit.create",
+      "habitId": "01996300-0000-7000-8000-000000000003",
+      "title": "Caminhar",
+      "habitType": "binary",
+      "scheduleKind": "weekdays",
+      "startDayKey": "2026-09-25",
+      "timeContext": {
+        "timezone": "America/Sao_Paulo",
+        "dayStartHour": 4
+      },
+      "iconKey": null,
+      "colorToken": null,
+      "sortOrder": 0,
+      "weekdays": [
+        1,
+        1
+      ]
+    }
+  },
+  {
+    "name": "reject-out-of-range-fixed-weekdays",
+    "schema": "Command",
+    "valid": false,
+    "value": {
+      "type": "habit.create",
+      "habitId": "01996300-0000-7000-8000-000000000003",
+      "title": "Caminhar",
+      "habitType": "binary",
+      "scheduleKind": "weekdays",
+      "startDayKey": "2026-09-25",
+      "timeContext": {
+        "timezone": "America/Sao_Paulo",
+        "dayStartHour": 4
+      },
+      "iconKey": null,
+      "colorToken": null,
+      "sortOrder": 0,
+      "weekdays": [
+        0,
+        8
+      ]
+    }
+  },
+  {
+    "name": "propose-habit-schedule",
+    "schema": "Command",
+    "valid": true,
+    "value": {
+      "type": "habit.proposeRule",
+      "habitId": "01996300-0000-7000-8000-000000000003",
+      "schedule": {
+        "scheduleKind": "weekdays",
+        "weekdays": [
+          2,
+          4
+        ]
+      }
+    }
+  },
+  {
+    "name": "fixed-weekday-rule",
+    "schema": "HabitRule",
+    "valid": true,
+    "value": {
+      "habitId": "01996300-0000-7000-8000-000000000003",
+      "habitRuleId": "01996300-0000-7000-8000-000000000024",
+      "scheduleKind": "weekdays",
+      "weekdays": [
+        1,
+        3,
+        5
+      ],
+      "targetAmount": null,
+      "effectiveDayKey": "2026-09-25",
+      "proposedAt": "2026-09-25T13:00:00Z",
+      "acceptedAt": "2026-09-25T13:00:00Z",
+      "revision": "5"
+    }
+  },
+  {
+    "name": "add-quantitative-contribution",
+    "schema": "Command",
+    "valid": true,
+    "value": {
+      "type": "habit.addContribution",
+      "habitId": "01996300-0000-7000-8000-000000000003",
+      "contributionId": "01996300-0000-7000-8000-000000000023",
+      "dayKey": "2026-09-25",
+      "timeContext": {
+        "timezone": "America/Sao_Paulo",
+        "dayStartHour": 4
+      },
+      "amount": "0.500"
+    }
+  },
+  {
+    "name": "reject-zero-contribution",
+    "schema": "Command",
+    "valid": false,
+    "value": {
+      "type": "habit.addContribution",
+      "habitId": "01996300-0000-7000-8000-000000000003",
+      "contributionId": "01996300-0000-7000-8000-000000000023",
+      "dayKey": "2026-09-25",
+      "timeContext": {
+        "timezone": "America/Sao_Paulo",
+        "dayStartHour": 4
+      },
+      "amount": "0.000"
+    }
+  },
+  {
+    "name": "reject-contribution-with-extra-precision",
+    "schema": "Command",
+    "valid": false,
+    "value": {
+      "type": "habit.addContribution",
+      "habitId": "01996300-0000-7000-8000-000000000003",
+      "contributionId": "01996300-0000-7000-8000-000000000023",
+      "dayKey": "2026-09-25",
+      "timeContext": {
+        "timezone": "America/Sao_Paulo",
+        "dayStartHour": 4
+      },
+      "amount": "0.1234"
+    }
+  },
+  {
+    "name": "revert-quantitative-contribution",
+    "schema": "Command",
+    "valid": true,
+    "value": {
+      "type": "habit.revertContribution",
+      "habitId": "01996300-0000-7000-8000-000000000003",
+      "contributionId": "01996300-0000-7000-8000-000000000023",
+      "dayKey": "2026-09-25",
+      "timeContext": {
+        "timezone": "America/Sao_Paulo",
+        "dayStartHour": 4
+      }
+    }
+  },
+  {
+    "name": "propose-quantitative-target",
+    "schema": "Command",
+    "valid": true,
+    "value": {
+      "type": "habit.proposeRule",
+      "habitId": "01996300-0000-7000-8000-000000000003",
+      "targetAmount": "2.000"
+    }
+  },
+  {
+    "name": "reject-client-chosen-target-date",
+    "schema": "Command",
+    "valid": false,
+    "value": {
+      "type": "habit.proposeRule",
+      "habitId": "01996300-0000-7000-8000-000000000003",
+      "targetAmount": "2.000",
+      "effectiveDayKey": "2026-09-25"
+    }
+  },
+  {
+    "name": "server-achievement-and-award",
+    "schema": "PullResponse",
+    "valid": true,
+    "value": {
+      "changes": [
+        {
+          "revision": "7",
+          "operationResults": [],
+          "entities": [
+            {
+              "kind": "achievement",
+              "value": {
+                "achievementId": "01996300-0000-7000-8000-000000000062",
+                "code": "perfect_day",
+                "dayKey": "2026-09-25",
+                "unlockedAt": "2026-09-25T13:00:00Z",
+                "revision": "7"
+              }
+            },
+            {
+              "kind": "xpGrant",
+              "value": {
+                "grantId": "01996300-0000-7000-8000-000000000061",
+                "sourceType": "achievement",
+                "sourceId": "01996300-0000-7000-8000-000000000062",
+                "amount": 30,
+                "dayKey": "2026-09-25",
+                "module": "achievements",
+                "budgetCost": 0,
+                "active": true,
+                "revision": "7"
+              }
+            }
+          ]
+        }
+      ],
+      "nextCursor": "fixture_cursor_after_7",
+      "hasMore": false,
+      "highWaterRevision": "7",
+      "serverTime": "2026-09-25T13:00:00Z"
+    }
+  },
+  {
+    "name": "reject-budgeted-reward",
+    "schema": "XpGrant",
+    "valid": false,
+    "value": {
+      "grantId": "01996300-0000-7000-8000-000000000061",
+      "sourceType": "achievement",
+      "sourceId": "01996300-0000-7000-8000-000000000062",
+      "amount": 30,
+      "dayKey": "2026-09-25",
+      "module": "achievements",
+      "budgetCost": 30,
+      "active": true,
+      "revision": "7"
+    }
+  },
+  {
+    "name": "reject-reversed-reward",
+    "schema": "XpGrant",
+    "valid": false,
+    "value": {
+      "grantId": "01996300-0000-7000-8000-000000000061",
+      "sourceType": "achievement",
+      "sourceId": "01996300-0000-7000-8000-000000000062",
+      "amount": 30,
+      "dayKey": "2026-09-25",
+      "module": "achievements",
+      "budgetCost": 0,
+      "active": false,
+      "revision": "7"
+    }
+  },
+  {
+    "name": "milestone-grant",
+    "schema": "XpGrant",
+    "valid": true,
+    "value": {
+      "grantId": "01996300-0000-7000-8000-000000000061",
+      "sourceType": "streak_milestone",
+      "sourceId": "a9a281df-ec79-332d-99bb-98b8b9f4da91",
+      "amount": 50,
+      "dayKey": "2026-09-25",
+      "module": "achievements",
+      "budgetCost": 0,
+      "active": true,
+      "revision": "7"
+    }
+  },
+  {
+    "name": "reject-milestone-with-unknown-prize",
+    "schema": "XpGrant",
+    "valid": false,
+    "value": {
+      "grantId": "01996300-0000-7000-8000-000000000061",
+      "sourceType": "streak_milestone",
+      "sourceId": "a9a281df-ec79-332d-99bb-98b8b9f4da91",
+      "amount": 30,
+      "dayKey": "2026-09-25",
+      "module": "achievements",
+      "budgetCost": 0,
+      "active": true,
+      "revision": "7"
     }
   },
   {

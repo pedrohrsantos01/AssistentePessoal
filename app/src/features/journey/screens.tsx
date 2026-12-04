@@ -9,11 +9,21 @@ import {habitPickerColors,type HabitColor} from '../../theme/tokens.ts';
 import {Back,Banner,Button,Card,Decoration,Input,Link,Loading,Page,Sheet,Touch,Type} from '../../ui/primitives.tsx';
 import {habitGlyph,habitIcons,habitPickerIcons,type HabitIcon} from '../habits/catalog.ts';
 import {BriefingCards,type BriefingCardProvider} from '../briefing/providers.tsx';
+import {welcomeBackCard} from '../briefing/welcome-back-card.tsx';
+import {CelebrationBanner,LevelSummary} from '../gamification/level-feedback.tsx';
+import {GlobalStreak,StreakProtectionNotice,StreakSettings} from '../gamification/streak-controls.tsx';
 import {useNavigation,type Surface} from './navigation.ts';
 import type {Journey,JourneyState,HabitDraft} from './journey.ts';
 import checkIcon from '../../../assets/icons/check.png';
 import {DialogFocusScope} from '../../ui/dialog-focus.tsx';
-import {DeleteConfirmation,HabitManagement} from '../habits/management.tsx';
+import {DeleteConfirmation,HabitManagement,HabitReminderFields,type HabitReminderRow} from '../habits/management.tsx';
+import {HabitContributionSheet,HabitTypeFields,QuantitativeHabitRow,habitTargetNotices} from '../habits/quantity-controls.tsx';
+import type {HabitSchedule} from '../../core/sync/protocol.ts';
+import {DAILY_HABIT,sameHabitSchedule,validHabitSchedule} from '../habits/domain/schedule.ts';
+import {HabitScheduleFields,habitScheduleLabel,habitScheduleNotices} from '../habits/schedule-controls.tsx';
+import {parseHabitAmount} from '../habits/domain/quantitative.ts';
+import {validReminderTimes} from '../habits/domain/reminder-times.ts';
+import {NotificationDeniedNotice,NotificationPermissionSheet,NotificationSettings,useReminderSave} from './notification-controls.tsx';
 import {SyncPill,SyncPanel,InitialCopy,itemStatus,taskStatus} from './sync-state.tsx';
 import {TasksCard,tasksCardPriority} from '../tasks/briefing-card.tsx';
 import {TasksScreen} from '../tasks/list.tsx';
@@ -56,24 +66,63 @@ function TimeForm({journey,state,onConfirmed,editing=false}:{journey:Journey;sta
 function HabitEditor({journey,state,habitId}:{journey:Journey;state:JourneyState;habitId:string|null}) {
  const nav=useNavigation(),[initial]=useState(()=>state.local?.managementHabits.find(habit=>habit.habitId===habitId));
  if(!initial) return <Page><Back onPress={()=>{journey.clearError();nav.go('habits');}}/><Banner message={pt.habitUnavailable} error/></Page>;
- return <HabitForm journey={journey} state={state} onboarding={false} initial={{habitId:initial.habitId,title:initial.title,iconKey:initial.iconKey??null,colorToken:initial.colorToken??null}}/>;
+ return <HabitForm journey={journey} state={state} onboarding={false} initial={{habitId:initial.habitId,title:initial.title,iconKey:initial.iconKey??null,
+  colorToken:initial.colorToken??null,reminderTimes:[...(initial.reminderTimes??[])],
+  schedule:initial.scheduleProposal?.schedule??initial.nextSchedule?.schedule??initial.schedule??DAILY_HABIT,
+  ...(initial.quantitative?{quantity:{targetAmount:pt.habitAmount(initial.targetProposal?.targetAmount??
+   initial.quantitative.nextTarget?.targetAmount??initial.quantitative.target),unit:initial.quantitative.unit}}:{})}}/>;
 }
-function HabitForm({journey,state,onboarding,initial,onBackTime,draft}:{journey:Journey;state:JourneyState;onboarding:boolean;initial?:HabitDraft&{habitId:string};draft?:HabitDraft|undefined;onBackTime?:(draft:HabitDraft)=>void}) {
+function HabitForm({journey,state,onboarding,initial,onBackTime,draft}:{journey:Journey;state:JourneyState;onboarding:boolean;
+ initial?:HabitDraft&{habitId:string;schedule:HabitSchedule;quantity?:{targetAmount:string;unit:string}};draft?:HabitDraft|undefined;onBackTime?:(draft:HabitDraft)=>void}) {
  const nav=useNavigation(),t=useTheme(),[baseline]=useState(initial),[title,setTitle]=useState(initial?.title??draft?.title??nav.draft),[icon,setIcon]=useState<string|null>(initial?initial.iconKey:draft?.iconKey??'meditation'),[color,setColor]=useState<string|null>(initial?initial.colorToken:draft?.colorToken??'accent'),[confirmDelete,setConfirmDelete]=useState(false);
- const available=!baseline||state.local!.managementHabits.some(habit=>habit.habitId===baseline.habitId),writable=state.writable&&available;
- const back=()=>{journey.clearError();nav.go(baseline?'habits':nav.formFrom);};
- const save=()=>{const saved=baseline?journey.edit(baseline.habitId,baseline,{title,iconKey:icon,colorToken:color}):journey.create(title,icon!,color!,onboarding);if(saved) {nav.setDraft('');nav.go(baseline?'habits':onboarding?'briefing':nav.formFrom);}};
+ const [habitType,setHabitType]=useState<'binary'|'quantitative'>(initial?.quantity?'quantitative':'binary');
+ const [targetAmount,setTargetAmount]=useState(initial?.quantity?.targetAmount??''),[unit,setUnit]=useState(initial?.quantity?.unit??'');
+ const [schedule,setSchedule]=useState(initial?.schedule??DAILY_HABIT);
+ const validGoal=habitType==='binary'?validHabitSchedule(schedule):Boolean(parseHabitAmount(targetAmount)&&unit.trim()&&Array.from(unit.trim()).length<=20);
+ const [reminderRows,setReminderRows]=useState<HabitReminderRow[]>(()=> (initial?.reminderTimes??[]).map((time,id)=>({id,time})));
+ const [checkedTimes,setCheckedTimes]=useState(false),reminderTimes=reminderRows.map(row=>row.time.trim()),validTimes=validReminderTimes(reminderTimes);
+ const {saved,finish}=useReminderSave({journey,state},()=>{nav.setDraft('');nav.go(baseline?'habits':onboarding?'briefing':nav.formFrom);});
+ const current=baseline?state.local!.managementHabits.find(habit=>habit.habitId===baseline.habitId):undefined;
+ const available=!baseline||Boolean(current),writable=state.writable&&available&&!saved;
+ const canEditTarget=writable&&current?.targetProposal?.replaceable!==false;
+ const canEditSchedule=writable&&current?.scheduleProposal?.replaceable!==false;
+ const back=()=>{journey.clearError();if(saved) journey.dismissNotificationDeniedNotice();nav.go(baseline?'habits':nav.formFrom);};
+ const save=()=>{
+  if(!writable||!validGoal) return;
+  if(!validTimes) {setCheckedTimes(true);return;}
+  const targetChanged=baseline?.quantity&&parseHabitAmount(targetAmount)!==parseHabitAmount(baseline.quantity.targetAmount);
+  const scheduleChanged=baseline&&habitType==='binary'&&!sameHabitSchedule(schedule,baseline.schedule);
+  const committed=baseline?journey.edit(baseline.habitId,baseline,{title,iconKey:icon,colorToken:color,reminderTimes},targetChanged?targetAmount:undefined,scheduleChanged?schedule:undefined):
+   journey.create(title,icon!,color!,onboarding,reminderTimes,habitType==='quantitative'?{targetAmount,unit}:undefined,habitType==='binary'?schedule:DAILY_HABIT);
+  if(committed) finish(!onboarding&&reminderTimes.length>0);
+ };
  const keys=[...habitPickerIcons,...(baseline?.iconKey&&Object.hasOwn(habitIcons,baseline.iconKey)&&!habitPickerIcons.includes(baseline.iconKey as HabitIcon)?[baseline.iconKey as HabitIcon]:[])],colors=[...Object.keys(habitPickerColors),...(baseline?.colorToken&&Object.hasOwn(t.habitColors,baseline.colorToken)&&!Object.hasOwn(habitPickerColors,baseline.colorToken)?[baseline.colorToken]:[])],{fontScale}=useWindowDimensions();
  return <><Page hidden={confirmDelete} variant={onboarding?'onboarding':'habit'} footer={onboarding?undefined:<Footer surface="habits" go={nav.go}/>} back={onboarding?undefined:back}><SessionNotice state={state} journey={journey}/>{onboarding&&<Step step={2}/>}<Type size="title" semibold header>{baseline?pt.editHabit:onboarding?pt.firstHabit:pt.newHabit}</Type>{(onboarding||Boolean(baseline))&&<Type tone="secondary" style={{lineHeight:t.typeSize.body*t.line.onboarding}}>{baseline?pt.editExplanation:pt.habitExplanation}</Type>}
   {onboarding&&<View style={{flexDirection:'row',flexWrap:'wrap',gap:t.space.small}}>{pt.suggestions.map(suggestion=><Touch key={suggestion.title} accessibilityRole="button" accessibilityLabel={pt.suggestionLabel(suggestion.title,habitGlyph(suggestion.icon))} accessibilityState={{selected:title===suggestion.title,disabled:!writable}} disabled={!writable} onPress={()=>{setTitle(suggestion.title);setIcon(suggestion.icon);}} style={{minHeight:t.metrics.touch,paddingHorizontal:t.space.inputInset,paddingVertical:t.space.small,borderRadius:t.metrics.pillRadius,borderWidth:t.metrics.controlBorder,borderColor:title===suggestion.title?t.accent.text:t.border.interactive,backgroundColor:title===suggestion.title?t.bg.welcomeAccentSoft:t.bg.transparent,justifyContent:'center'}}><Type size="context">{pt.suggestionLabel(suggestion.title,habitGlyph(suggestion.icon))}</Type></Touch>)}</View>}
   <Input label={pt.habitName} displayLabel={onboarding?pt.habitName:pt.name} caption={pt.habitCount(Array.from(title).length)} value={title} onChangeText={setTitle} onSubmitEditing={save} editable={writable}/>
-  {!onboarding&&<><View style={{gap:t.space.small}}><Type size="label" semibold>{pt.habitType}</Type><View style={{gap:t.space.tiny,minHeight:t.metrics.habitRow,paddingHorizontal:t.space.inputInset,paddingVertical:t.space.small,borderWidth:t.metrics.controlBorder,borderRadius:t.radius.inner,borderColor:t.accent.text,backgroundColor:t.bg.welcomeAccentSoft}}><Type semibold>{pt.binaryHabit}</Type><Type size="status" tone="secondary">{pt.binaryExplanation}</Type></View></View>
+  {!onboarding&&<><HabitTypeFields type={habitType} writable={writable} fixed={Boolean(baseline)} onChange={setHabitType}/>
+  {habitType==='binary'&&<><HabitScheduleFields schedule={schedule} writable={canEditSchedule} onChange={setSchedule} editing={Boolean(baseline)}/>
+   {current&&<View style={{gap:t.space.tiny}}>
+    <Type size="status" tone="secondary">{pt.habitScheduleCurrent(habitScheduleLabel(current.schedule??DAILY_HABIT))}</Type>
+    {habitScheduleNotices(current).map(message=><Type key={message} size="status" tone="secondary">{message}</Type>)}
+   </View>}</>}
+  {habitType==='quantitative'&&<><Input label={pt.habitTarget} value={targetAmount} onChangeText={setTargetAmount}
+    editable={canEditTarget} keyboardType="decimal-pad" maxLength={13}
+    caption={targetAmount&&!parseHabitAmount(targetAmount)?pt.invalidHabitAmount:baseline&&canEditTarget?pt.habitTargetHelp:undefined}/>
+   {current?.quantitative&&<View style={{gap:t.space.tiny}}>
+    <Type size="status" tone="secondary">{pt.habitTargetCurrent(current.quantitative.target,current.quantitative.unit)}</Type>
+    {habitTargetNotices(current).map(message=><Type key={message} size="status" tone="secondary">{message}</Type>)}
+   </View>}
+   <Input label={pt.habitUnit} value={unit} onChangeText={setUnit} editable={writable&&!baseline} maxLength={40}
+    caption={Array.from(unit.trim()).length>20?pt.invalidHabitUnit:undefined}/></>}
   <View style={{gap:t.space.small}}><Type size="label" semibold>{pt.icon}</Type>{Array.from({length:Math.ceil(keys.length/t.metrics.iconColumns)},(_,index)=>keys.slice(index*t.metrics.iconColumns,(index+1)*t.metrics.iconColumns)).map((row,index)=><View key={index} style={{flexDirection:'row',gap:t.space.compact}}>{row.map(key=><Touch key={key} accessibilityRole="radio" accessibilityLabel={pt.icons[key]} disabled={!writable} accessibilityState={{checked:icon===key,disabled:!writable}} onPress={()=>setIcon(key)} style={{flex:1,minHeight:t.metrics.button,borderRadius:t.radius.inner,borderWidth:t.metrics.controlBorder,borderColor:icon===key?t.accent.text:t.border.interactive,backgroundColor:icon===key?t.bg.welcomeAccentSoft:t.bg.transparent,alignItems:'center',justifyContent:'center'}}><Type size="section">{habitIcons[key]}</Type></Touch>)}{Array.from({length:t.metrics.iconColumns-row.length},(_,column)=><View key={column} style={{flex:1}}/>)}</View>)}</View>
   <View style={{gap:t.space.small}}><Type size="label" semibold>{pt.color}</Type>{Array.from({length:Math.ceil(colors.length/t.metrics.iconColumns)},(_,index)=>colors.slice(index*t.metrics.iconColumns,(index+1)*t.metrics.iconColumns)).map((row,index)=><View key={index} style={{flexDirection:'row',gap:t.space.compact}}>{row.map(key=><Touch key={key} accessibilityRole="radio" accessibilityLabel={pt.colors[key as keyof typeof pt.colors]} disabled={!writable} accessibilityState={{checked:color===key,disabled:!writable}} onPress={()=>setColor(key)} style={{flex:1,minHeight:t.metrics.colorChoice,paddingVertical:t.space.small,gap:t.space.micro,borderRadius:t.radius.inner,borderWidth:t.metrics.controlBorder,borderColor:color===key?t.habitColor(key):t.border.interactive,backgroundColor:color===key?t.habitSoft(t.habitColor(key)):t.bg.transparent,alignItems:'center',justifyContent:'center'}}><View accessible={false} style={{width:t.metrics.colorDot,height:t.metrics.colorDot,borderRadius:t.metrics.swatchRadius,backgroundColor:Object.hasOwn(habitPickerColors,key)?habitPickerColors[key as keyof typeof habitPickerColors]:t.habitColors[key as HabitColor]}}/><Type size="tab" style={{textAlign:'center'}}>{pt.colors[key as keyof typeof pt.colors]}</Type></Touch>)}{Array.from({length:t.metrics.iconColumns-row.length},(_,column)=><View key={column} style={{flex:1}}/>)}</View>)}</View></>}
   {baseline&&((icon!==null&&!Object.hasOwn(habitIcons,icon))||(color!==null&&!Object.hasOwn(t.habitColors,color)&&!Object.hasOwn(habitPickerColors,color)))&&<Type size="label" tone="secondary">{pt.metadataPreserved}</Type>}
-  {!onboarding&&<View style={{flexDirection:'row',alignItems:'center',gap:t.space.controlGap,paddingVertical:t.space.medium,paddingHorizontal:t.space.inputInset,borderWidth:t.metrics.border,borderStyle:'dashed',borderColor:t.habitColor(color),backgroundColor:t.habitSoft(t.habitColor(color)),borderRadius:t.radius.inner}}><View accessible={false} style={{width:t.space.small,height:t.space.small,borderRadius:t.metrics.pillRadius,backgroundColor:t.habitColor(color)}}/><Type size="tile">{habitGlyph(icon)}</Type><View style={{flex:1,flexDirection:fontScale>t.metrics.reflowScale?'column':'row',alignItems:fontScale>t.metrics.reflowScale?'flex-start':'center',gap:t.space.medium}}><Type style={{flex:fontScale>t.metrics.reflowScale?undefined:1,lineHeight:t.typeSize.body*t.line.row}}>{title.trim()||pt.habitExample}</Type><Type size="caption" mono tone="secondary">{pt.daily}</Type></View></View>}
+  {!onboarding&&<View style={{flexDirection:'row',alignItems:'center',gap:t.space.controlGap,paddingVertical:t.space.medium,paddingHorizontal:t.space.inputInset,borderWidth:t.metrics.border,borderStyle:'dashed',borderColor:t.habitColor(color),backgroundColor:t.habitSoft(t.habitColor(color)),borderRadius:t.radius.inner}}><View accessible={false} style={{width:t.space.small,height:t.space.small,borderRadius:t.metrics.pillRadius,backgroundColor:t.habitColor(color)}}/><Type size="tile">{habitGlyph(icon)}</Type><View style={{flex:1,flexDirection:fontScale>t.metrics.reflowScale?'column':'row',alignItems:fontScale>t.metrics.reflowScale?'flex-start':'center',gap:t.space.medium}}><Type style={{flex:fontScale>t.metrics.reflowScale?undefined:1,lineHeight:t.typeSize.body*t.line.row}}>{title.trim()||pt.habitExample}</Type><Type size="caption" mono tone="secondary" >{habitScheduleLabel(habitType==='binary'?schedule:DAILY_HABIT)}</Type></View></View>}
+  {!onboarding&&<><HabitReminderFields rows={reminderRows} writable={writable} invalid={checkedTimes&&!validTimes} update={setReminderRows}/>
+   <NotificationDeniedNotice journey={journey} state={state}/></>}
   {onboarding&&<View style={{flex:1}}/>}
-  {!available&&<Banner message={pt.habitUnavailable} error/>}{state.error&&<Banner message={state.error} error/>}<Button label={baseline?pt.saveHabit:onboarding?pt.firstHabitAction:pt.createHabit} disabled={!writable||!title.trim()} onPress={save}/>
+  {!available&&<Banner message={pt.habitUnavailable} error/>}{state.error&&<Banner message={state.error} error/>}<Button dialogKey="habit-save" label={baseline?pt.saveHabit:onboarding?pt.firstHabitAction:pt.createHabit} disabled={!writable||!title.trim()||!validGoal} onPress={save}/>
   {baseline&&<Button dialogKey={'delete:'+baseline.habitId} label={pt.deleteHabit} secondary disabled={!writable} onPress={()=>{journey.clearError();setConfirmDelete(true);}}/>}
   {onboarding&&<><Link center label={pt.skip} disabled={!state.writable} onPress={()=>journey.skip()}/><Link center label={pt.back} onPress={()=>{nav.setDraft(title);onBackTime?.({title,iconKey:icon,colorToken:color});}}/><ExitOnboarding/></>}
  </Page>{confirmDelete&&baseline&&<DeleteConfirmation journey={journey} state={state} habit={baseline} close={()=>setConfirmDelete(false)} deleted={()=>{setConfirmDelete(false);nav.go('habits');}}/>}</>;
@@ -84,19 +133,27 @@ function briefingFormatters(timeZone:string) {
  if(!cached) {cached={hour:new Intl.DateTimeFormat('en-US',{timeZone,hour:'numeric',hourCycle:'h23'}),date:new Intl.DateTimeFormat('pt-BR',{timeZone,weekday:'long',day:'numeric',month:'long'})};formatters.set(timeZone,cached);}
  return cached;
 }
-const HabitRow=memo(function HabitRow({habitId,title,done,iconKey,colorToken,limitReached,writable,status,journey,index}:{habitId:string;title:string;done:boolean;iconKey:string|null|undefined;colorToken:string|null|undefined;limitReached:boolean;writable:boolean;status:string;journey:Journey;index:number}) {
+const HabitRow=memo(function HabitRow({habitId,title,done,iconKey,colorToken,limitReached,streak,writable,status,journey,index}:{habitId:string;title:string;done:boolean;iconKey:string|null|undefined;colorToken:string|null|undefined;limitReached:boolean;streak:number;writable:boolean;status:string;journey:Journey;index:number}) {
  useLayoutEffect(()=>{performanceMark('toggle.react');},[done]);
  const t=useTheme(),color=t.habitColor(colorToken),hasCustomColor=Boolean(colorToken&&Object.hasOwn(t.habitColors,colorToken));
- return <Touch testID={performanceTest?(done?'ritmo.perf.habit.done':'ritmo.perf.habit.open'):undefined} accessibilityRole="checkbox" accessibilityLabel={pt.habitLabel(title,done)} accessibilityHint={pt.toggleHint(done)} accessibilityState={{checked:done,disabled:!writable}} disabled={!writable} dimWhenDisabled={false} onPress={event=>{performanceMark('toggle.handler',event?.nativeEvent?.timestamp);journey.toggle(habitId,done);}} style={{minHeight:t.metrics.habitRow,paddingVertical:t.space.compact,gap:t.space.controlGap,flexDirection:'row',alignItems:'center',borderTopWidth:index?t.metrics.border:t.space.none,borderTopColor:t.border.decorative}}>
+ return <Touch testID={performanceTest?(done?'ritmo.perf.habit.done':'ritmo.perf.habit.open'):undefined} accessibilityRole="checkbox" accessibilityLabel={pt.habitLabel(title,done)} accessibilityHint={streak>0?pt.habitStreakHint(streak,done):pt.toggleHint(done)} accessibilityState={{checked:done,disabled:!writable}} disabled={!writable} dimWhenDisabled={false} onPress={event=>{performanceMark('toggle.handler',event?.nativeEvent?.timestamp);journey.toggle(habitId,done);}} style={{minHeight:t.metrics.habitRow,paddingVertical:t.space.compact,gap:t.space.controlGap,flexDirection:'row',alignItems:'center',borderTopWidth:index?t.metrics.border:t.space.none,borderTopColor:t.border.decorative}}>
   <View accessible={false} importantForAccessibility="no-hide-descendants" style={{opacity:writable?1:t.metrics.disabledOpacity,width:t.metrics.touch,minHeight:t.metrics.touch,marginLeft:-t.space.small,alignItems:'center',justifyContent:'center'}}><View style={{width:t.metrics.check,height:t.metrics.check,borderRadius:t.radius.check,borderWidth:t.metrics.controlBorder,borderColor:done||hasCustomColor?color:t.border.interactive,backgroundColor:done?color:t.bg.transparent,alignItems:'center',justifyContent:'center'}}><Image source={checkIcon} tintColor={done?t.text.onAccent:t.bg.transparent} style={{width:t.space.large,height:t.space.large}}/></View></View>
-  <Type size="tile">{habitGlyph(iconKey)}</Type><View style={{flex:1,gap:t.space.tiny}}><Type style={{lineHeight:t.typeSize.body*t.line.row}}>{title}</Type><Type size="caption" mono tone="secondary">{status===pt.operationStates.acknowledged?(done?(limitReached?pt.habitDoneWithoutXp:pt.habitDone):pt.habitIdle):status}</Type>{limitReached&&done&&<Type size="caption" mono tone="secondary">{pt.xpLimit}</Type>}</View>
+  <Type size="tile">{habitGlyph(iconKey)}</Type><View style={{flex:1,gap:t.space.tiny}}><Type style={{lineHeight:t.typeSize.body*t.line.row}}>{title}</Type><Type size="caption" mono tone="secondary">{status===pt.operationStates.acknowledged?(done?(limitReached?pt.habitDoneWithoutXp:pt.habitDone):pt.habitIdle):status}</Type>{streak>0&&<Type size="caption" mono tone="secondary">{pt.habitStreak(streak)}</Type>}{limitReached&&done&&<Type size="caption" mono tone="secondary">{pt.xpLimit}</Type>}</View>
  </Touch>;
 });
 function CardTitle({xp=false,count}:{xp?:boolean;count?:string}) {const t=useTheme();return <View style={{flexDirection:'row',gap:t.space.controlGap,alignItems:'center'}}><Type>{xp?pt.symbols.xp:pt.symbols.habits}</Type><Type semibold header style={{flex:1}}>{xp?pt.xp:pt.todayHabits}</Type>{count!==undefined&&<Type size="status" mono tone="secondary">{count}</Type>}</View>;}
 function HabitsCard({state,journey}:{state:JourneyState;journey:Journey}) {
- const local=state.local!,t=useTheme(),done=local.habits.filter(habit=>habit.done).length;
+ const local=state.local!,t=useTheme(),openQuantity=useNavigation(nav=>nav.openQuantity),done=local.habits.filter(habit=>habit.done).length;
  return <Card style={{gap:t.space.none,paddingBottom:t.space.compact}}><View testID={performanceTest?'ritmo.perf.local-cards':undefined} style={{marginBottom:t.space.micro}}><CardTitle count={pt.ratio(done,local.habits.length)}/></View>
-  {local.habits.map((habit,index)=><HabitRow key={habit.habitId} index={index} habitId={habit.habitId} title={habit.title} done={habit.done} iconKey={habit.iconKey} colorToken={habit.colorToken} limitReached={habit.limitReached} writable={state.writable} status={itemStatus(state,habit.habitId,state.day??undefined)} journey={journey}/>)}
+  {local.habits.map((habit,index)=>{
+   const streak=local.profile.streaksEnabled===false?0:local.streaks.habits.get(habit.habitId)??0;
+   return habit.quantitative?<QuantitativeHabitRow key={habit.habitId} habit={{...habit,quantitative:habit.quantitative}}
+    index={index} streak={streak} writable={state.writable} status={itemStatus(state,habit.habitId,state.day??undefined)}
+    open={()=>{journey.clearError();openQuantity(habit.habitId);}}/>:
+    <HabitRow key={habit.habitId} index={index} habitId={habit.habitId} title={habit.title} done={habit.done} iconKey={habit.iconKey}
+      colorToken={habit.colorToken} limitReached={habit.limitReached} streak={streak} writable={state.writable}
+      status={itemStatus(state,habit.habitId,state.day??undefined)} journey={journey}/>;
+  })}
  </Card>;
 }
 function NoDue() {return <Card><CardTitle/><Type size="tile" semibold header>{pt.noDueTitle}</Type><Type size="context" tone="secondary">{pt.noDueBody}</Type></Card>;}
@@ -116,9 +173,13 @@ function Dashboard({state,journey,surface}:{state:JourneyState;journey:Journey;s
  const greeting=pt.greeting(hour<12?'morning':hour<18?'afternoon':'evening',local.profile.displayName);
  const date=fmt.date.format(now).replace('-feira','').toLocaleUpperCase('pt-BR');
  return <Page briefing footer={<Footer surface={surface} go={nav.go}/>}><SessionNotice state={state} journey={journey}/>
-  {surface==='settings'?<><Type size="title" semibold header style={{paddingTop:t.space.micro,paddingHorizontal:t.space.tiny}}>{pt.settings}</Type><View style={{gap:t.space.small}}><Type size="caption" mono medium header tone="secondary" style={{letterSpacing:t.metrics.sectionLetter,marginHorizontal:t.space.micro}}>{pt.profile}</Type><Card decorated={false} style={{paddingHorizontal:t.space.inputInset,paddingVertical:t.space.tiny,gap:t.space.none}}><ProfileRow label={pt.name} value={local.profile.displayName} index={0}/><ProfileRow label={pt.timezone} value={local.profile.timeContext.timezone} index={1}/><ProfileRow label={pt.dayStart} value={pt.hour(local.profile.timeContext.dayStartHour)} index={2}/><Touch accessibilityRole="button" accessibilityLabel={pt.editTimeContext} disabled={!state.writable} accessibilityState={{disabled:!state.writable}} onPress={()=>{journey.clearError();nav.go('time');}} style={{minHeight:t.metrics.preferenceRow,paddingVertical:t.space.small,flexDirection:'row',alignItems:'center',borderTopWidth:t.metrics.border,borderTopColor:t.border.decorative,gap:t.space.medium}}><Type style={{flex:1,color:t.text.link}}>{pt.editTimeContext}</Type><Type tone="secondary" style={{opacity:state.writable?1:t.metrics.disabledOpacity}}>{pt.symbols.chevron}</Type></Touch></Card></View><AppearanceSection/><View style={{gap:t.space.small}}><Type size="caption" mono medium header tone="secondary" style={{letterSpacing:t.metrics.sectionLetter,marginHorizontal:t.space.micro}}>{pt.app}</Type><Card decorated={false} style={{paddingHorizontal:t.space.inputInset,paddingVertical:t.space.tiny,gap:t.space.none}}><View style={{paddingVertical:t.space.small,minHeight:t.metrics.preferenceRow,gap:t.space.small}}><View style={{gap:t.space.tiny}}><Type>{pt.sync}</Type><Type size="caption" mono tone="secondary">{state.remote}</Type></View><Button dialogKey="settings-sync" compact secondary label={pt.syncDetails} onPress={()=>nav.go('sync')}/></View><Touch accessibilityRole="button" accessibilityLabel={pt.retry} disabled={!state.canRetry} accessibilityState={{disabled:!state.canRetry}} onPress={()=>{void journey.retry();}} style={{minHeight:t.metrics.preferenceRow,paddingVertical:t.space.small,justifyContent:'center',borderTopWidth:t.metrics.border,borderTopColor:t.border.decorative}}><Type style={{color:t.text.link}}>{pt.retry}</Type></Touch><Touch accessibilityRole="button" accessibilityLabel={pt.privacy} dialogKey="settings-privacy" onPress={()=>nav.setPrivacy(true)} style={{minHeight:t.metrics.preferenceRow,paddingVertical:t.space.small,flexDirection:'row',alignItems:'center',borderTopWidth:t.metrics.border,borderTopColor:t.border.decorative,gap:t.space.medium}}><Type style={{flex:1}}>{pt.privacy}</Type><Type tone="secondary">{pt.symbols.chevron}</Type></Touch></Card></View><Button dialogKey="settings-logout" label={pt.logout} secondary onPress={()=>nav.setLogout(true)}/></>:
-  <><View testID={performanceTest?'ritmo.perf.briefing':undefined} style={{paddingTop:t.space.micro,paddingHorizontal:t.space.tiny,gap:t.space.compact}}><Type size="caption" mono tone="secondary" style={{letterSpacing:t.metrics.stepLetter}}>{date}</Type><Type size="title" semibold header style={{lineHeight:t.typeSize.title*t.line.briefing}}>{greeting}</Type><View style={{flexDirection:'row',flexWrap:'wrap',alignItems:'center',gap:t.space.small,marginTop:t.space.micro}}><View style={{alignSelf:'center',borderWidth:t.metrics.border,borderColor:t.accent.line,borderRadius:t.metrics.pillRadius,paddingVertical:t.metrics.xpInset,paddingHorizontal:t.space.controlGap}}><Type size="caption" mono tone="accent">{pt.totalXp(local.totalXp)}</Type></View><SyncPill compact state={state}/></View>{local.pendingCount>0&&<Type size="caption" mono tone="secondary">{pt.xpProvisional}</Type>}</View>
-   <BriefingCards providers={[provider,tasksProvider]} context={{state,create,toggle:(id,done)=>journey.toggle(id,done)}}/>
+  {surface!=='settings'&&<NotificationDeniedNotice journey={journey} state={state}/>}
+  {surface==='settings'?<><Type size="title" semibold header style={{paddingTop:t.space.micro,paddingHorizontal:t.space.tiny}}>{pt.settings}</Type><View style={{gap:t.space.small}}><Type size="caption" mono medium header tone="secondary" style={{letterSpacing:t.metrics.sectionLetter,marginHorizontal:t.space.micro}}>{pt.profile}</Type><Card decorated={false} style={{paddingHorizontal:t.space.inputInset,paddingVertical:t.space.tiny,gap:t.space.none}}><ProfileRow label={pt.name} value={local.profile.displayName} index={0}/><ProfileRow label={pt.timezone} value={local.profile.timeContext.timezone} index={1}/><ProfileRow label={pt.dayStart} value={pt.hour(local.profile.timeContext.dayStartHour)} index={2}/><Touch accessibilityRole="button" accessibilityLabel={pt.editTimeContext} disabled={!state.writable} accessibilityState={{disabled:!state.writable}} onPress={()=>{journey.clearError();nav.go('time');}} style={{minHeight:t.metrics.preferenceRow,paddingVertical:t.space.small,flexDirection:'row',alignItems:'center',borderTopWidth:t.metrics.border,borderTopColor:t.border.decorative,gap:t.space.medium}}><Type style={{flex:1,color:t.text.link}}>{pt.editTimeContext}</Type><Type tone="secondary" style={{opacity:state.writable?1:t.metrics.disabledOpacity}}>{pt.symbols.chevron}</Type></Touch></Card></View><AppearanceSection/><NotificationSettings journey={journey} state={state}/><StreakSettings enabled={local.profile.streaksEnabled??true} writable={state.writable} remaining={local.streaks.monthlyRemaining} achievements={local.achievements} reminderTime={local.profile.streakReminderTime??null}
+    onChange={value=>journey.setStreaksEnabled(value)} onReminderChange={value=>journey.setStreakReminderTime(value)}
+    notice={<NotificationDeniedNotice journey={journey} state={state}/>}/><View style={{gap:t.space.small}}><Type size="caption" mono medium header tone="secondary" style={{letterSpacing:t.metrics.sectionLetter,marginHorizontal:t.space.micro}}>{pt.app}</Type><Card decorated={false} style={{paddingHorizontal:t.space.inputInset,paddingVertical:t.space.tiny,gap:t.space.none}}><View style={{paddingVertical:t.space.small,minHeight:t.metrics.preferenceRow,gap:t.space.small}}><View style={{gap:t.space.tiny}}><Type>{pt.sync}</Type><Type size="caption" mono tone="secondary">{state.remote}</Type></View><Button dialogKey="settings-sync" compact secondary label={pt.syncDetails} onPress={()=>nav.go('sync')}/></View><Touch accessibilityRole="button" accessibilityLabel={pt.retry} disabled={!state.canRetry} accessibilityState={{disabled:!state.canRetry}} onPress={()=>{void journey.retry();}} style={{minHeight:t.metrics.preferenceRow,paddingVertical:t.space.small,justifyContent:'center',borderTopWidth:t.metrics.border,borderTopColor:t.border.decorative}}><Type style={{color:t.text.link}}>{pt.retry}</Type></Touch><Touch accessibilityRole="button" accessibilityLabel={pt.privacy} dialogKey="settings-privacy" onPress={()=>nav.setPrivacy(true)} style={{minHeight:t.metrics.preferenceRow,paddingVertical:t.space.small,flexDirection:'row',alignItems:'center',borderTopWidth:t.metrics.border,borderTopColor:t.border.decorative,gap:t.space.medium}}><Type style={{flex:1}}>{pt.privacy}</Type><Type tone="secondary">{pt.symbols.chevron}</Type></Touch></Card></View><Button dialogKey="settings-logout" label={pt.logout} secondary onPress={()=>nav.setLogout(true)}/></>:
+  <><View testID={performanceTest?'ritmo.perf.briefing':undefined} style={{paddingTop:t.space.micro,paddingHorizontal:t.space.tiny,gap:t.space.compact}}><Type size="caption" mono tone="secondary" style={{letterSpacing:t.metrics.stepLetter}}>{date}</Type><Type size="title" semibold header style={{lineHeight:t.typeSize.title*t.line.briefing}}>{greeting}</Type><LevelSummary totalXp={local.totalXp} status={<>{local.profile.streaksEnabled!==false&&<GlobalStreak count={local.streaks.global}/>}<SyncPill compact state={state}/></>}/>{local.pendingCount>0&&<Type size="caption" mono tone="secondary">{pt.xpProvisional}</Type>}</View>
+   {local.profile.streaksEnabled!==false&&local.streaks.recent&&<StreakProtectionNotice {...local.streaks.recent}/>}
+   <BriefingCards providers={[welcomeBackCard,provider,tasksProvider]} context={{state,create,toggle:(id,done)=>journey.toggle(id,done)}}/>
   </>}
   {state.error&&<Banner message={state.error} error/>}
  </Page>;
@@ -136,6 +197,18 @@ export function JourneyView({journey}:{journey:Journey}) {
  useEffect(()=>{if(state.gate==='account'||state.gate==='initial') AccessibilityInfo.announceForAccessibility(state.remote);},[state.remote,state.key,state.gate]);
  useEffect(()=>nav.bind(state.key,state.gate),[state.key,state.gate,nav.bind]);
  const surface=nav.key===state.key&&nav.gate===state.gate?nav.surface:state.key?'briefing':'welcome';
+ const readyForNotification=!reset.view&&state.gate==='account'&&state.local?.step==='complete'&&nav.key===state.key&&nav.gate==='account'&&
+  !nav.privacy&&!nav.logout&&surface!=='sync'&&!state.notificationPrompt&&!state.notificationOfferPending;
+ useEffect(()=>{
+  if(!readyForNotification) return;
+  return journey.subscribeNotificationTap(target=>{
+   const current=journey.state(),navigation=useNavigation.getState();
+   if(current.key!==state.key||current.gate!=='account'||navigation.key!==current.key) return;
+   if(target.kind==='briefing') navigation.go('briefing');
+   else if(target.kind==='habit.quantity') {journey.clearError();navigation.openQuantity(target.habitId);}
+   else if(current.local?.taskDetails.tasks.some(task=>task.taskId===target.taskId)) navigation.editTask(target.taskId);
+  });
+ },[journey,readyForNotification,state.key]);
  useEffect(()=>{const subscription=BackHandler.addEventListener('hardwareBackPress',()=>{
   if(reset.view){journey.passwordRecovery.close();return true;}
   // taskEdit owns its back (confirmation of unsaved changes, issue 04).
@@ -155,7 +228,7 @@ export function JourneyView({journey}:{journey:Journey}) {
  else if(state.local&&surface==='habits') content=<HabitManagement key={state.key} journey={journey} state={state} footer={<Footer surface={surface} go={nav.go}/>} notice={<SessionNotice state={state} journey={journey}/>} create={()=>{journey.clearError();nav.create();}} edit={id=>{journey.clearError();nav.edit(id);}}/>;
  else if(state.local&&(surface==='tasks'||surface==='tasksDone')) {
   const props={tasks:state.local.tasks,writable:state.writable,status:(id:string)=>taskStatus(state,id),error:state.error,toggle:taskToggle(journey,state),
-   footer:<Footer surface="tasks" go={nav.go}/>,notice:<><SessionNotice state={state} journey={journey}/><DeletionUndo deletion={state.taskDeletion} undo={()=>journey.undoDeletion()}/></>,
+   footer:<Footer surface="tasks" go={nav.go}/>,notice:<><SessionNotice state={state} journey={journey}/><NotificationDeniedNotice journey={journey} state={state}/><DeletionUndo deletion={state.taskDeletion} undo={()=>journey.undoDeletion()}/></>,
    edit:(id:string)=>{journey.clearError();nav.editTask(id);}};
   content=surface==='tasks'?<TasksScreen key={state.key} {...props} create={title=>journey.createTask(title)} showDone={()=>{journey.clearError();nav.go('tasksDone');}}
    tags={state.local.taskDetails.tags} manageTags={()=>{journey.clearError();nav.go('tags');}}
@@ -169,6 +242,17 @@ export function JourneyView({journey}:{journey:Journey}) {
   notice={<SessionNotice state={state} journey={journey}/>} back={()=>{journey.clearError();nav.go('tasks');}}/>;
  else if(state.local) content=<Dashboard key={state.key} state={state} journey={journey} surface={surface}/>;
  else content=<Loading message={pt.loading}/>;
- const sheetsAllowed=!reset.view&&nav.key===state.key&&nav.gate===state.gate&&(state.gate==='entry'||state.gate==='account'),syncAllowed=sheetsAllowed&&state.gate==='account'&&surface==='sync',backgroundHidden=sheetsAllowed&&(nav.privacy||nav.logout||syncAllowed);
- return <DialogFocusScope identity={journey} scope={focusScope}><View style={{flex:1}} accessibilityElementsHidden={backgroundHidden} importantForAccessibility={backgroundHidden?'no-hide-descendants':'auto'}>{content}</View>{sheetsAllowed&&<Sheets journey={journey}/>}{sheetsAllowed&&state.local&&<ParentCompletionDialog journey={journey} state={state}/>}{syncAllowed&&<SyncPanel key={state.key} journey={journey} state={state}/ >}</DialogFocusScope>;
+ const sheetsAllowed=!reset.view&&nav.key===state.key&&nav.gate===state.gate&&(state.gate==='entry'||state.gate==='account');
+ const syncAllowed=sheetsAllowed&&state.gate==='account'&&surface==='sync';
+ const permissionAllowed=sheetsAllowed&&state.gate==='account'&&state.local?.step==='complete'&&!nav.privacy&&!nav.logout&&!syncAllowed&&state.notificationPrompt;
+ const registration=sheetsAllowed&&surface==='briefing'&&!nav.privacy&&!nav.logout&&!permissionAllowed?
+  state.local?.habits.find(habit=>habit.habitId===nav.quantityHabitId):undefined;
+ const backgroundHidden=sheetsAllowed&&(nav.privacy||nav.logout||syncAllowed||permissionAllowed||Boolean(registration?.quantitative));
+ return <DialogFocusScope identity={journey} scope={focusScope}><View style={{flex:1}} accessibilityElementsHidden={backgroundHidden} importantForAccessibility={backgroundHidden?'no-hide-descendants':'auto'}>{content}{!backgroundHidden&&state.celebration&&<CelebrationBanner key={state.celebration.id} message={state.celebration.message} dismissLabel={state.celebration.dismissLabel} dismiss={journey.dismissCelebration}/>}</View>
+  {sheetsAllowed&&<Sheets journey={journey}/>}{sheetsAllowed&&state.local&&!permissionAllowed&&<ParentCompletionDialog journey={journey} state={state}/>}
+  {syncAllowed&&<SyncPanel key={state.key} journey={journey} state={state}/ >}{permissionAllowed&&<NotificationPermissionSheet journey={journey}/>}
+  {registration?.quantitative&&<HabitContributionSheet key={state.key+':'+registration.habitId}
+   habit={{...registration,quantitative:registration.quantitative}} journey={journey} writable={state.writable} error={state.error}
+   close={()=>{journey.clearError();nav.closeQuantity();}}/>}
+ </DialogFocusScope>;
 }

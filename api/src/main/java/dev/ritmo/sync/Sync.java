@@ -5,8 +5,11 @@ import dev.ritmo.identity.Identity;
 import dev.ritmo.habits.Habits;
 import dev.ritmo.tasks.Tasks;
 import dev.ritmo.gamification.Gamification;
+import dev.ritmo.gamification.StreakProtections;
+import dev.ritmo.gamification.Rewards;
 import java.time.Instant;
 import java.time.Clock;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.HashSet;
@@ -26,8 +29,10 @@ import tools.jackson.databind.node.ObjectNode;
 public class Sync {
     private final Sql db; private final TenantTransactions transactions; private final TransactionTemplate nested;
     private final Clock clock; private final Cursors cursors; private final Identity identity; private final Habits habits; private final Tasks tasks; private final Gamification xp;
-    public Sync(@Qualifier("domainSql") Sql db,TenantTransactions transactions,PlatformTransactionManager manager,Identity identity,Habits habits,Tasks tasks,Gamification xp,Cursors cursors,Clock clock) {
+    private final StreakProtections protections; private final Rewards rewards;
+    public Sync(@Qualifier("domainSql") Sql db,TenantTransactions transactions,PlatformTransactionManager manager,Identity identity,Habits habits,Tasks tasks,Gamification xp,StreakProtections protections,Rewards rewards,Cursors cursors,Clock clock) {
         this.clock=clock;this.cursors=cursors;this.db=db;this.transactions=transactions;this.identity=identity;this.habits=habits;this.tasks=tasks;this.xp=xp;
+        this.protections=protections;this.rewards=rewards;
         nested=new TransactionTemplate(manager);nested.setPropagationBehavior(TransactionDefinition.PROPAGATION_NESTED);
     }
     private List<Entity> projections(String user) {
@@ -40,7 +45,7 @@ public class Sync {
     private List<Entity> changed(String user,String revision,String type) {
         var all=new ArrayList<Entity>();
         java.util.function.Consumer<List<Entity>> add=entities->entities.stream().filter(e->e.value().path("revision").asString().equals(revision)).forEach(all::add);
-        add.accept(identity.projections(user));add.accept(habits.projections(user));
+        add.accept(identity.projections(user));add.accept(habits.projections(user,revision));
         if(Tasks.handles(type)) all.addAll(tasks.projections(user,revision));
         add.accept(xp.projections(user));
         return all;
@@ -52,7 +57,8 @@ public class Sync {
         db.execute("insert into sync_account_state(user_id,feed_epoch) values(?::uuid,?::uuid) on conflict do nothing",user,Json.id());
         db.one("select to_jsonb(last_revision) from sync_account_state where user_id=?::uuid for update",user);
     }
-    public JsonNode push(String user,String batch,JsonNode body) {
+    public JsonNode push(String user,String batch,JsonNode body) {return push(user,batch,body,false);}
+    public JsonNode push(String user,String batch,JsonNode body,boolean includeRewards) {
         var ids=new HashSet<String>();
         for(var op:body.path("operations")) if(!ids.add(op.path("operationId").asString())) throw new HttpFailure(400,"invalid_request");
         return transactions.run(user,()->{
@@ -84,6 +90,11 @@ public class Sync {
                     deferred.set("missingDependencyIds",unresolved);outcome=deferred;uncertain.add(id);
                 } else {
                     outcome=process(user,operation,cycles);
+                    String type=operation.at("/command/type").asString();
+                    if(includeRewards&&outcome.at("/receipt/acceptedRevision").isString()
+                        &&(type.equals("habit.mark")||type.equals("habit.addContribution")||type.equals("task.complete"))) {
+                        recomputeGamification(user,state(user).path("revision").asLong(),true);
+                    }
                     if(outcome.at("/receipt/error/identityConflict").isObject()) uncertain.add(id);
                 }
                 completed.put(id,outcome);
@@ -138,6 +149,7 @@ public class Sync {
                 String type=operation.at("/command/type").asString();
                 boolean reconciled=false;
                 if(type.equals("profile.setOnboarding")) identity.onboard(user,operation.path("command"),revision);
+                else if(type.equals("profile.patch")) identity.patchPreferences(user,operation.path("command"),revision);
                 // Q194: a series command that met work of another device (position already generated) is reconciled.
                 else if(Tasks.handles(type)) reconciled=tasks.execute(user,operation,revision,identity.projections(user).getFirst().value().path("timeContext"));
                 else habits.execute(user,operation,revision,identity.projections(user).getFirst().value().path("timeContext"));
@@ -193,50 +205,135 @@ public class Sync {
     private JsonNode state(String user) {
         return db.one("select jsonb_build_object('revision',last_revision::text,'epoch',feed_epoch,'floor',feed_compacted_through::text) from sync_account_state where user_id=?::uuid",user);
     }
-    private String pullCursor(String user,String epoch,long after,long high) {
-        return cursors.seal(Json.object().put("kind","pull").put("user",user).put("epoch",epoch)
-            .put("after",Long.toString(after)).put("high",Long.toString(high)).put("issued",clock.instant().toString()));
+    private String recomputeGamification(String user,long high,boolean includeRewards) {
+        var time=clock.instant();
+        var today=LogicalDay.of(time,identity.projections(user).getFirst().value().path("timeContext"));
+        var activity=new HashMap<LocalDate,Set<String>>();
+        var habitRegistrations=new HashMap<LocalDate,Integer>();
+        var due=habits.dueSchedule(user);
+        for(var day:habits.streakDays(user)) {
+            var series=activity.computeIfAbsent(day.day(),key->new HashSet<>());
+            if(day.completed()&&due.test(day.habitId(),day.day())) series.add(day.habitId());
+            series.add("global");
+            if(includeRewards) habitRegistrations.merge(day.day(),1,Integer::sum);
+        }
+        for(var day:tasks.streakDays(user)) activity.computeIfAbsent(day,key->new HashSet<>()).add("global");
+        var updates=protections.plan(user,today,activity,due);
+        for(int offset=0;offset<updates.size();offset+=32) {
+            high=Math.addExact(high,1);
+            String revision=Long.toString(high);
+            var entities=new ArrayList<Entity>();
+            for(var update:updates.subList(offset,Math.min(offset+32,updates.size()))) entities.add(protections.apply(user,update,revision,time));
+            publishServerChange(user,revision,time,entities);
+        }
+        if(includeRewards) {
+            var awards=rewards.plan(user,today,habits.habitStarts(user),activity,habitRegistrations,
+                tasks.principalCompletionDays(user),protections.activeDays(user),due);
+            for(int offset=0;offset<awards.size();offset+=16) {
+                high=Math.addExact(high,1);
+                String revision=Long.toString(high);
+                var entities=new ArrayList<Entity>();
+                for(var award:awards.subList(offset,Math.min(offset+16,awards.size()))) entities.addAll(rewards.apply(user,award,revision,time));
+                publishServerChange(user,revision,time,entities);
+            }
+        }
+        return today.minusDays(1).toString();
+    }
+    private void publishServerChange(String user,String revision,Instant time,List<Entity> entities) {
+        var change=Json.object().put("revision",revision);
+        change.set("operationResults",Json.array());change.set("entities",Json.entities(entities));
+        db.execute("insert into sync_changes(user_id,revision,committed_at,envelope) values(?::uuid,?::bigint,?::timestamptz,?::jsonb)",user,revision,time.toString(),change.toString());
+        db.execute("update sync_account_state set last_revision=?::bigint where user_id=?::uuid",revision,user);
+    }
+    private String pullCursor(String user,String epoch,long after,long high,boolean includeProtections,boolean includeRewards,String through) {
+        var token=Json.object().put("kind","pull").put("user",user).put("epoch",epoch)
+            .put("after",Long.toString(after)).put("high",Long.toString(high)).put("issued",clock.instant().toString());
+        if(includeProtections) token.put("streakProtections",true);
+        if(includeRewards) token.put("achievementRewards",true);
+        if(through!=null) token.put("streakProtectionsThrough",through);
+        return cursors.seal(token);
     }
     public JsonNode pull(String user,String cursor) {return pull(user,cursor,500);}
     public JsonNode pull(String user,String cursor,int limit) {
+        return pull(user,cursor,limit,false);
+    }
+    public JsonNode pull(String user,String cursor,int limit,boolean includeProtections) {
+        return pull(user,cursor,limit,includeProtections,false);
+    }
+    public JsonNode pull(String user,String cursor,int limit,boolean includeProtections,boolean includeRewards) {
         if(cursor==null) throw new HttpFailure(409,"resync_required");
         var token=cursors.open(cursor,user,"pull");
         return transactions.run(user,()->{
             lock(user);var state=state(user);
             if(!state.path("epoch").asString().equals(token.path("epoch").asString())||
-                Instant.parse(token.path("issued").asString()).isBefore(clock.instant().minusSeconds(90L*86400))) throw new HttpFailure(409,"resync_required");
+                Instant.parse(token.path("issued").asString()).isBefore(clock.instant().minusSeconds(90L*86400))||
+                includeProtections&&!token.path("streakProtections").asBoolean()||
+                includeRewards&&!token.path("achievementRewards").asBoolean()) throw new HttpFailure(409,"resync_required");
             long after=Long.parseLong(token.path("after").asString()),high=Long.parseLong(token.path("high").asString());
             if(after<Long.parseLong(state.path("floor").asString())) throw new HttpFailure(409,"resync_required");
-            if(after==high) high=Long.parseLong(state.path("revision").asString());
+            String through=includeProtections?token.path("streakProtectionsThrough").asString(null):null;
+            if(after==high) {
+                if(includeProtections) {
+                    through=recomputeGamification(user,state.path("revision").asLong(),includeRewards);
+                    state=state(user);
+                }
+                high=state.path("revision").asLong();
+            }
             var rows=db.rows("""
-                select c.envelope || jsonb_build_object('operationResults',
+                select c.envelope || jsonb_build_object('operationResults',coalesce(
                 (select jsonb_agg(e.value || jsonb_build_object('operationHash',encode(r.payload_hash,'hex')) order by e.ordinality)
                  from jsonb_array_elements(c.envelope->'operationResults') with ordinality e(value,ordinality)
-                 join sync_operation_receipts r on r.user_id=c.user_id and r.user_id=?::uuid and r.operation_id=(e.value->>'operationId')::uuid))
-                from sync_changes c where c.user_id=?::uuid and c.revision>?::bigint and c.revision<=?::bigint order by c.revision limit ?::int
-                """,user,user,Long.toString(after),Long.toString(high),Integer.toString(limit));
+                 join sync_operation_receipts r on r.user_id=c.user_id and r.user_id=?::uuid and r.operation_id=(e.value->>'operationId')::uuid),'[]'::jsonb))
+                from sync_changes c where c.user_id=?::uuid and c.revision>?::bigint and c.revision<=?::bigint
+                 and (jsonb_array_length(c.envelope->'operationResults')>0
+                   or (?::boolean and c.envelope->'entities'->0->>'kind'='streakProtection')
+                   or (?::boolean and c.envelope->'entities'->0->>'kind' in ('achievement','xpGrant')))
+                 order by c.revision limit ?::int
+                """,user,user,Long.toString(after),Long.toString(high),Boolean.toString(includeProtections),
+                Boolean.toString(includeRewards),Integer.toString(limit));
             if(rows.stream().anyMatch(change->change.path("entities").size()>32)) throw new HttpFailure(409,"resync_required");
-            long next=rows.isEmpty()?after:Long.parseLong(rows.getLast().path("revision").asString());
-            var response=Json.object().put("nextCursor",pullCursor(user,state.path("epoch").asString(),next,high)).put("hasMore",next<high)
+            long next=rows.size()<limit?high:Long.parseLong(rows.getLast().path("revision").asString());
+            var response=Json.object().put("nextCursor",pullCursor(user,state.path("epoch").asString(),next,high,includeProtections,includeRewards,through)).put("hasMore",next<high)
                 .put("highWaterRevision",Long.toString(high)).put("serverTime",clock.instant().toString());
+            if(through!=null) response.put("streakProtectionsThrough",through);
             var changes=Json.array();rows.forEach(changes::add);response.set("changes",changes);return response;
         });
     }
     public JsonNode snapshot(String user) {
+        return snapshot(user,false);
+    }
+    public JsonNode snapshot(String user,boolean includeProtections) {return snapshot(user,includeProtections,false);}
+    public JsonNode snapshot(String user,boolean includeProtections,boolean includeRewards) {
+        return snapshot(user,includeProtections,includeRewards,false);
+    }
+    JsonNode webSnapshot(String user) {return snapshot(user,false,false,true);}
+    private JsonNode snapshot(String user,boolean includeProtections,boolean includeRewards,boolean legacyWeb) {
         return transactions.run(user,()->{
-            lock(user);var state=state(user);String id=Json.id(),expires=clock.instant().plusSeconds(900).toString();
-            var all=projections(user).stream().sorted(java.util.Comparator.comparing(Entity::key)).toList();
+            lock(user);var state=state(user);
+            if(includeProtections) {recomputeGamification(user,state.path("revision").asLong(),includeRewards);state=state(user);}
+            String id=Json.id(),expires=clock.instant().plusSeconds(900).toString();
+            var all=projections(user);
+            if(legacyWeb) all.removeIf(entity->expandedHabitShape(entity.kind(),entity.value()));
+            if(includeProtections) all.addAll(protections.projections(user));
+            if(includeRewards) all.addAll(rewards.projections(user));
+            all.sort(java.util.Comparator.comparing(Entity::key));
             db.execute("insert into sync_snapshots(user_id,id,high_water_revision,feed_epoch,expires_at,entity_count) values(?::uuid,?::uuid,?::bigint,?::uuid,?::timestamptz,?::int)",
                 user,id,state.path("revision").asString(),state.path("epoch").asString(),expires,Integer.toString(all.size()));
             int position=0;
             for(var entity:all) db.execute("insert into sync_snapshot_items(user_id,snapshot_id,position,entity) values(?::uuid,?::uuid,?::int,?::jsonb)",
                 user,id,Integer.toString(position++),Json.entities(List.of(entity)).get(0).toString());
             return Json.object().put("snapshotId",id).put("highWaterRevision",state.path("revision").asString())
-                .put("expiresAt",expires).put("entityCount",all.size()).put("firstPageCursor",pageCursor(user,id,0));
+                .put("expiresAt",expires).put("entityCount",all.size()).put("firstPageCursor",pageCursor(user,id,0,includeProtections,includeRewards));
         });
     }
-    private String pageCursor(String user,String id,int position) {
-        return cursors.seal(Json.object().put("kind","snapshot").put("user",user).put("snapshot",id).put("position",position));
+    static boolean expandedHabitShape(String kind,JsonNode value) {
+        return kind.equals("habitRule")||kind.equals("habitContribution")||
+            kind.equals("habit")&&(value.path("habitType").asString().equals("quantitative")||
+                value.path("scheduleKind").asString().equals("weekdays"));
+    }
+    private String pageCursor(String user,String id,int position,boolean includeProtections,boolean includeRewards) {
+        return cursors.seal(Json.object().put("kind","snapshot").put("user",user).put("snapshot",id).put("position",position)
+            .put("streakProtections",includeProtections).put("achievementRewards",includeRewards));
     }
     private JsonNode snapshotState(String user,String id) {
         var rows=db.rows("select jsonb_build_object('revision',high_water_revision::text,'epoch',feed_epoch,'expired',expires_at<=?::timestamptz,'count',entity_count) from sync_snapshots where user_id=?::uuid and id=?::uuid",clock.instant().toString(),user,id);
@@ -245,8 +342,16 @@ public class Sync {
         return rows.getFirst();
     }
     public JsonNode snapshotPage(String user,String id,String cursor) {
+        return snapshotPage(user,id,cursor,false);
+    }
+    public JsonNode snapshotPage(String user,String id,String cursor,boolean allowProtections) {
+        return snapshotPage(user,id,cursor,allowProtections,false);
+    }
+    public JsonNode snapshotPage(String user,String id,String cursor,boolean allowProtections,boolean allowRewards) {
         var token=cursors.open(cursor,user,"snapshot");
-        if(!token.path("snapshot").asString().equals(id)) throw new HttpFailure(404,"resource_inaccessible");
+        boolean includeProtections=token.path("streakProtections").asBoolean();
+        boolean includeRewards=token.path("achievementRewards").asBoolean();
+        if(!token.path("snapshot").asString().equals(id)||includeProtections&&!allowProtections||includeRewards&&!allowRewards) throw new HttpFailure(404,"resource_inaccessible");
         return transactions.run(user,()->{
             lock(user);var state=snapshotState(user,id);int position=token.path("position").asInt();
             var rows=db.rows("select entity from sync_snapshot_items where user_id=?::uuid and snapshot_id=?::uuid and position>=?::int order by position limit 500",user,id,Integer.toString(position));
@@ -255,8 +360,8 @@ public class Sync {
             var entities=Json.array();rows.forEach(entities::add);response.set("entities",entities);
             if(complete) {
                 response.putNull("nextPageCursor");
-                long high=Long.parseLong(state.path("revision").asString());response.put("pullCursor",pullCursor(user,state.path("epoch").asString(),high,high));
-            } else {response.put("nextPageCursor",pageCursor(user,id,position+rows.size()));response.putNull("pullCursor");}
+                long high=Long.parseLong(state.path("revision").asString());response.put("pullCursor",pullCursor(user,state.path("epoch").asString(),high,high,includeProtections,includeRewards,null));
+            } else {response.put("nextPageCursor",pageCursor(user,id,position+rows.size(),includeProtections,includeRewards));response.putNull("pullCursor");}
             return response;
         });
     }

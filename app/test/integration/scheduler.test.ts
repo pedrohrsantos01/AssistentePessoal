@@ -41,7 +41,7 @@ test('automatic reconnection converges after a lost HTTP acknowledgement and flu
     assert.equal(f.session.account().view(day).pendingCount,0);
     const transport=new HttpSync(origin,account,()=>f.session.accessToken(),()=>id(800));
     await synchronize(other,transport);
-    assert.equal(other.view(day).totalXp,10);assert.equal(other.view(day).habits[0]?.done,true);
+    assert.equal(other.view(day).totalXp,40);assert.equal(other.view(day).habits[0]?.done,true);
     scheduler.update({active:true,online:false});await f.session.logout();
     assert.equal(f.session.networkState().revocations,true);
     scheduler.update({active:true,online:true});await until(()=>!f.session.networkState().revocations);
@@ -69,9 +69,9 @@ test('vault unavailability keeps offline work local until public recovery conver
     await synchronize(other,transport);assert.equal(other.view(day).habits.length,0);assert.equal(other.view(day).totalXp,0);
     f.vault.get=get;await f.session.retryVault();
     await until(()=>scheduler.status().sync.phase==='idle'&&store.operations().length===0);
-    await synchronize(other,transport);assert.equal(other.view(day).habits[0]?.done,true);assert.equal(other.view(day).totalXp,10);
+    await synchronize(other,transport);assert.equal(other.view(day).habits[0]?.done,true);assert.equal(other.view(day).totalXp,40);
     scheduler.dispose();await f.restart();assert.deepEqual(f.session.vaultRecovery(),{unavailable:false,cleanupPending:false});
-    await f.session.synchronize(origin);await synchronize(other,transport);assert.equal(other.view(day).totalXp,10);
+    await f.session.synchronize(origin);await synchronize(other,transport);assert.equal(other.view(day).totalXp,40);
   } finally {scheduler.dispose();other.close();f.close();}
 });
 
@@ -97,9 +97,9 @@ test('public SQLite opening recovery preserves intentions and converges once thr
     // The scheduler may already be sending; operation identity and sequence still match the preserved intent.
     assert.equal(owner.session.account().operations()[0]?.operationId,pending.operationId);
     await until(()=>scheduler.status().sync.phase==='idle'&&owner.session.account().operations().length===0);
-    await synchronize(other,transport);assert.equal(other.view(day).totalXp,10);assert.equal(other.view(day).habits[0]?.done,true);
+    await synchronize(other,transport);assert.equal(other.view(day).totalXp,40);assert.equal(other.view(day).habits[0]?.done,true);
     scheduler.dispose();owner.close();owner=await openLocalSession(f.storage,f.vault,f.identity,f.nextId);
-    await owner.session.synchronize(origin);await synchronize(other,transport);assert.equal(other.view(day).totalXp,10);
+    await owner.session.synchronize(origin);await synchronize(other,transport);assert.equal(other.view(day).totalXp,40);
     assert.equal(owner.session.account().view(day).pendingCount,0);
   } finally {scheduler.dispose();owner.close();other.close();f.close();}
 });

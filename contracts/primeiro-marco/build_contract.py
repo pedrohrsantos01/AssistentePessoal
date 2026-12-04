@@ -25,11 +25,31 @@ S['Secret'] = {**text(4096, 32), "writeOnly": True, "description": "Credential, 
 S['TimeContext'] = obj({'timezone': text(100), 'dayStartHour': integer(0,23)})
 S['Email'] = {**text(254,3), 'format':'email', 'description':'ASCII email, normalized per README; no Gmail-specific aliases.'}
 S['Password'] = {**text(128,8), 'writeOnly':True, 'description':'Count Unicode code points. Never trim or normalize.'}
-S['MetadataPatch'] = {**obj({'title':text(), 'iconKey':nullable(text(64)), 'colorToken':nullable(text(64)), 'sortOrder':integer(0,1000000)}, ('title','iconKey','colorToken','sortOrder')), 'minProperties':1}
+S['ReminderTimesInput'] = {"type":"array", "items":{"type":"string"}, "description":"Up to three HH:MM entries. The server returns a validation_failed receipt when it rejects their count or format."}
+S['ReminderTimes'] = arr(ref('LocalTime'),3)
+S['MetadataPatch'] = {**obj({'title':text(), 'iconKey':nullable(text(64)), 'colorToken':nullable(text(64)), 'sortOrder':integer(0,1000000), 'reminderTimes':ref('ReminderTimesInput')}, ('title','iconKey','colorToken','sortOrder','reminderTimes')), 'minProperties':1}
 S['OnboardingCommand'] = obj({'type':{'const':'profile.setOnboarding'}, 'timeContext':ref('TimeContext'), 'completed':{'type':'boolean'}, 'analyticsConsent':{'type':'boolean'}})
-S['CreateHabitCommand'] = obj({'type':{'const':'habit.create'},'habitId':ref('Id'),'title':text(),'habitType':{'const':'binary'},'scheduleKind':{'const':'daily'},'startDayKey':ref('Day'),'timeContext':ref('TimeContext'),'iconKey':nullable(text(64)),'colorToken':nullable(text(64)),'sortOrder':integer(0,1000000)})
+S['PatchProfileCommand'] = obj({'type':{'const':'profile.patch'},'patch':{**obj({'streaksEnabled':{'type':'boolean'},'streakReminderTime':nullable(ref('LocalTime'))},('streaksEnabled','streakReminderTime')),'minProperties':1}})
+S['HabitAmount'] = {'type':'string','pattern':r'^(0\.(?!000)[0-9]{3}|[1-9][0-9]{0,8}\.[0-9]{3})$',
+    'description':'Positive numeric(12,3), encoded as a fixed-point decimal string.'}
+DAILY_HABIT = {'scheduleKind':{'const':'daily'}}
+S['HabitWeekdays'] = {**arr(integer(1,7),7,unique=True),'minItems':1}
+FIXED_WEEKDAYS = {'scheduleKind':{'const':'weekdays'},'weekdays':ref('HabitWeekdays')}
+S['HabitSchedule'] = {'oneOf':[obj(DAILY_HABIT),obj(FIXED_WEEKDAYS)]}
+CREATE_HABIT = {'type':{'const':'habit.create'},'habitId':ref('Id'),'title':text(),'scheduleKind':{'const':'daily'},'startDayKey':ref('Day'),'timeContext':ref('TimeContext'),'iconKey':nullable(text(64)),'colorToken':nullable(text(64)),'sortOrder':integer(0,1000000),'reminderTimes':ref('ReminderTimesInput')}
+S['CreateHabitCommand'] = {'oneOf':[
+    obj({**CREATE_HABIT,'habitType':{'const':'binary'}},('reminderTimes',)),
+    obj({**CREATE_HABIT,**FIXED_WEEKDAYS,'habitType':{'const':'binary'}},('reminderTimes',)),
+    obj({**CREATE_HABIT,'habitType':{'const':'quantitative'},'unit':text(20),'targetAmount':ref('HabitAmount')},('reminderTimes',))]}
+CONTRIBUTION_CONTEXT = {'habitId':ref('Id'),'contributionId':ref('Id'),'dayKey':ref('Day'),'timeContext':ref('TimeContext')}
+S['AddHabitContributionCommand'] = obj({'type':{'const':'habit.addContribution'},**CONTRIBUTION_CONTEXT,'amount':ref('HabitAmount')})
+S['RevertHabitContributionCommand'] = obj({'type':{'const':'habit.revertContribution'},**CONTRIBUTION_CONTEXT})
 S['PatchHabitCommand'] = obj({'type':{'const':'habit.patchMetadata'},'habitId':ref('Id'),'patch':ref('MetadataPatch')})
-S['MarkCommand'] = obj({'type':{'const':'habit.mark'},'habitId':ref('Id'),'dayKey':ref('Day'),'timeContext':ref('TimeContext'),'observedUndoIds':arr(ref('Id'),4096,unique=True)})
+PROPOSE_HABIT_RULE = {'type':{'const':'habit.proposeRule'},'habitId':ref('Id')}
+S['ProposeHabitRuleCommand'] = {'oneOf':[
+    obj({**PROPOSE_HABIT_RULE,'targetAmount':ref('HabitAmount')}),
+    obj({**PROPOSE_HABIT_RULE,'schedule':ref('HabitSchedule')})]}
+S['MarkCommand'] = obj({'type':{'const':'habit.mark'},'habitId':ref('Id'),'dayKey':ref('Day'),'timeContext':ref('TimeContext'),'observedUndoIds':arr(ref('Id'),4096,unique=True),'source':enum('manual','notification')}, ('source',))
 S['UnmarkCommand'] = obj({'type':{'const':'habit.unmark'},'habitId':ref('Id'),'dayKey':ref('Day'),'timeContext':ref('TimeContext')})
 S['DeleteHabitCommand'] = obj({'type':{'const':'habit.delete'},'habitId':ref('Id')})
 # Slice 6 tasks foundation (spec/06 §8, REQ-TAR-008b): additive commands; series commands arrive with issue 07.
@@ -70,17 +90,35 @@ S['SplitSeriesCommand'] = obj({'type':{'const':'series.split'},'taskId':ref('Id'
 S['EndSeriesCommand'] = obj({'type':{'const':'series.end'},'seriesId':ref('Id')})
 TASK_COMMANDS = ('CreateTaskCommand','PatchTaskCommand','CompleteTaskCommand','UncompleteTaskCommand','DeleteTaskCommand','CreateTagCommand','PatchTagCommand','DeleteTagCommand',
     'SkipOccurrenceCommand','SplitSeriesCommand','EndSeriesCommand')
-S['Command'] = {'oneOf':[ref(x) for x in ('OnboardingCommand','CreateHabitCommand','PatchHabitCommand','MarkCommand','UnmarkCommand','DeleteHabitCommand')+TASK_COMMANDS]}
+S['Command'] = {'oneOf':[ref(x) for x in ('OnboardingCommand','PatchProfileCommand','CreateHabitCommand','PatchHabitCommand','MarkCommand','UnmarkCommand','DeleteHabitCommand','AddHabitContributionCommand','RevertHabitContributionCommand','ProposeHabitRuleCommand')+TASK_COMMANDS]}
 S['Operation'] = obj({'operationId':ref('Id'),'deviceId':ref('Id'),'clientSequence':integer(1,9007199254740991),'occurredAt':ref('Instant'),'dependsOn':arr(ref('Id'),4096,unique=True),'supersedesOperationId':nullable(ref('Id')),'command':ref('Command')},('supersedesOperationId',))
-S['AccountProfile'] = obj({'accountId':ref('Id'),'displayName':text(80),'timeContext':ref('TimeContext'),'plan':{'const':'free'},'onboardedAt':nullable(ref('Instant')),'analyticsConsentAt':nullable(ref('Instant')),'revision':ref('Revision')})
-S['Habit'] = obj({'habitId':ref('Id'),'title':text(),'habitType':{'const':'binary'},'scheduleKind':{'const':'daily'},'startDayKey':ref('Day'),'creationTimeContext':ref('TimeContext'),'iconKey':nullable(text(64)),'colorToken':nullable(text(64)),'sortOrder':integer(0,1000000),'createdAt':ref('Instant'),'updatedAt':ref('Instant'),'deletedAt':nullable(ref('Instant')),'revision':ref('Revision')})
+S['AccountProfile'] = obj({'accountId':ref('Id'),'displayName':text(80),'timeContext':ref('TimeContext'),'plan':{'const':'free'},'onboardedAt':nullable(ref('Instant')),'analyticsConsentAt':nullable(ref('Instant')),'revision':ref('Revision'),'streaksEnabled':{'type':'boolean'},'streakReminderTime':nullable(ref('LocalTime'))},('streaksEnabled','streakReminderTime'))
+HABIT_FIELDS = {'habitId':ref('Id'),'title':text(),'scheduleKind':{'const':'daily'},'startDayKey':ref('Day'),'creationTimeContext':ref('TimeContext'),'iconKey':nullable(text(64)),'colorToken':nullable(text(64)),'sortOrder':integer(0,1000000),'createdAt':ref('Instant'),'updatedAt':ref('Instant'),'deletedAt':nullable(ref('Instant')),'revision':ref('Revision'),'reminderTimes':ref('ReminderTimes')}
+S['Habit'] = {'oneOf':[
+    obj({**HABIT_FIELDS,'habitType':{'const':'binary'},'scheduleKind':enum('daily','weekdays')},('reminderTimes',)),
+    obj({**HABIT_FIELDS,'habitType':{'const':'quantitative'},'unit':text(20)},('reminderTimes',))]}
 S['HabitDay'] = obj({'habitDayId':ref('Id'),'habitId':ref('Id'),'dayKey':ref('Day'),'done':{'type':'boolean'},'knownUndoIds':arr(ref('Id'),4096,unique=True),'revision':ref('Revision')})
+HABIT_RULE = {'habitRuleId':ref('Id'),'habitId':ref('Id'),'effectiveDayKey':ref('Day'),'proposedAt':ref('Instant'),
+    'acceptedAt':ref('Instant'),'revision':ref('Revision')}
+S['HabitRule'] = {'oneOf':[
+    obj({**HABIT_RULE,**DAILY_HABIT,'targetAmount':nullable(ref('HabitAmount'))}),
+    obj({**HABIT_RULE,**FIXED_WEEKDAYS,'targetAmount':{'type':'null'}})]}
+S['HabitContribution'] = obj({'contributionId':ref('Id'),'habitId':ref('Id'),'dayKey':ref('Day'),'amount':ref('HabitAmount'),
+    'occurredAt':ref('Instant'),'revertedAt':nullable(ref('Instant')),'revision':ref('Revision')})
 # sourceType/sourceId are additive: optional on habit grants/decisions (habitDayId keeps the M1 identity), required on task ones.
+def reward_grant(origin, source, amounts):
+    return obj({'grantId':ref('Id'),'sourceType':{'const':origin},'sourceId':source,
+        'amount':{'type':'integer','enum':amounts},'dayKey':ref('Day'),'module':{'const':'achievements'},
+        'budgetCost':{'const':0},'active':{'const':True},'revision':ref('Revision')})
+# Milestone source is a derived name-based UUID, independent of the UUIDv7 of its grant.
+MILESTONE_SOURCE = {'type':'string','pattern':r'^[0-9a-f]{8}-[0-9a-f]{4}-3[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'}
+S['RewardXpGrant'] = {'oneOf':[reward_grant('achievement',ref('Id'),[30,50,100,200,300,500]),
+    reward_grant('streak_milestone',MILESTONE_SOURCE,[50,200,500,2000])]}
 S['XpGrant'] = {'oneOf':[
     obj({'grantId':ref('Id'),'sourceType':{'const':'habit_log'},'sourceId':ref('Id'),'habitDayId':ref('Id'),'amount':{'type':'integer','const':10},'dayKey':ref('Day'),'module':{'const':'habits'},'budgetCost':{'type':'integer','const':10},'active':{'type':'boolean'},'revision':ref('Revision')},('sourceType','sourceId')),
     obj({'grantId':ref('Id'),'sourceType':{'const':'task_completion'},'sourceId':ref('Id'),'amount':{'type':'integer','enum':[5,8,12]},'dayKey':ref('Day'),'module':{'const':'tasks'},'budgetCost':{'type':'integer','enum':[5,8,10,12,16,24]},'active':{'type':'boolean'},
         # Issue 11 / Q196: anchor of the 24 h window (completedAt of the granting completion), so the app reverts like the server.
-        'anchorAt':ref('Instant'),'revision':ref('Revision')},('anchorAt',))]}
+        'anchorAt':ref('Instant'),'revision':ref('Revision')},('anchorAt',)),ref('RewardXpGrant')]}
 S['XpDecision'] = {'oneOf':[
     obj({'sourceType':{'const':'habit_log'},'sourceId':ref('Id'),'habitDayId':ref('Id'),'outcome':{'const':'granted'},'grantId':ref('Id'),'revision':ref('Revision')},('sourceType','sourceId')),
     obj({'sourceType':{'const':'habit_log'},'sourceId':ref('Id'),'habitDayId':ref('Id'),'outcome':{'const':'limit_reached'},'grantId':{'type':'null'},'revision':ref('Revision')},('sourceType','sourceId')),
@@ -90,9 +128,9 @@ S['XpTransition'] = obj({'operationId':ref('Id'),'grantId':ref('Id'),'kind':enum
 S['XpBudget'] = obj({'dayKey':ref('Day'),'module':enum('habits','tasks'),'consumed':integer(),'dueHabitCount':integer(),'limit':integer(150),'revision':ref('Revision')})
 S['Task'] = {**obj({'taskId':ref('Id'),'title':ref('TaskTitle'),'notes':ref('TaskNotes'),'status':enum('todo','doing','done','canceled','skipped'),'priority':ref('Priority'),
     'dueDate':nullable(ref('Day')),'dueAt':nullable(ref('Instant')),'parentId':nullable(ref('Id')),'seriesId':nullable(ref('Id')),'seriesPosition':nullable(integer(1)),
-    'generatedUntouched':{'type':'boolean'},'reminderEnabled':{'type':'boolean'},'tagIds':ref('TagIds'),'completedAt':nullable(ref('Instant')),'sortOrder':integer(0,1000000),
+    'generatedUntouched':{'type':'boolean'},'reminderEnabled':{'type':'boolean'},'tagIds':ref('TagIds'),'completedAt':nullable(ref('Instant')),'completionDayKey':nullable(ref('Day')),'sortOrder':integer(0,1000000),
     'withdrawnAt':nullable(ref('Instant')),'createdAt':ref('Instant'),'updatedAt':ref('Instant'),'deletedAt':nullable(ref('Instant')),'revision':ref('Revision')},
-    ('withdrawnAt',)),**ONE_DEADLINE}
+    ('withdrawnAt','completionDayKey',)),**ONE_DEADLINE}
 S['TaskSeries'] = obj({'seriesId':ref('Id'),'rrule':ref('RRule'),'anchorDate':ref('Day'),'untilDate':nullable(ref('Day')),'count':nullable(integer(1)),
     'endedAt':nullable(ref('Instant')),
     # Issue 11 / Q243: why the series stopped (split = "esta e as próximas", ended = series.end); null while active or before V9.
@@ -105,7 +143,15 @@ S['Tag'] = obj({'tagId':ref('Id'),'name':ref('TagName'),'colorToken':nullable(te
 S['Tombstone'] = obj({'entityKind':enum('habit','task','tag'),'entityId':ref('Id'),'deletedAt':ref('Instant'),'revision':ref('Revision'),
     'seriesId':ref('Id'),'seriesPosition':integer(1)},('seriesId','seriesPosition'))
 S['Tombstone']['dependentRequired']={'seriesId':['seriesPosition'],'seriesPosition':['seriesId']}
-KINDS = {'profile':'AccountProfile','habit':'Habit','habitDay':'HabitDay','xpGrant':'XpGrant','xpDecision':'XpDecision','xpTransition':'XpTransition','xpBudget':'XpBudget','task':'Task','taskSeries':'TaskSeries','tag':'Tag','tombstone':'Tombstone'}
+S['StreakProtection'] = obj({'protectionId':ref('Id'),'dayKey':ref('Day'),'releasedAt':nullable(ref('Instant')),'revision':ref('Revision')})
+S['StreakProtectionEntity'] = obj({'kind':{'const':'streakProtection'},'value':ref('StreakProtection')})
+S['Achievement'] = obj({'achievementId':ref('Id'),'code':text(80),'dayKey':ref('Day'),'unlockedAt':ref('Instant'),'revision':ref('Revision')})
+S['RewardEntity'] = {'oneOf':[obj({'kind':{'const':'achievement'},'value':ref('Achievement')}),
+    obj({'kind':{'const':'xpGrant'},'value':ref('RewardXpGrant')})]}
+KINDS = {'achievement':'Achievement','profile':'AccountProfile','habit':'Habit','habitDay':'HabitDay',
+    'habitRule':'HabitRule','habitContribution':'HabitContribution','xpGrant':'XpGrant','xpDecision':'XpDecision',
+    'xpTransition':'XpTransition','xpBudget':'XpBudget','task':'Task','taskSeries':'TaskSeries','tag':'Tag',
+    'tombstone':'Tombstone','streakProtection':'StreakProtection'}
 S['Entity'] = {'oneOf':[obj({'kind':{'const':kind},'value':ref(schema)}) for kind,schema in KINDS.items()]}
 S['FieldError'] = obj({'path':text(200),'code':enum('required','invalid','too_long','out_of_range','not_unique')})
 BUSINESS = ('validation_failed','title_unavailable','resource_inaccessible','day_invalid','id_content_conflict','dependency_rejected','dependency_cycle','context_limit_reached','successor_in_use')
@@ -119,8 +165,12 @@ S['RejectedResult'] = obj({'receipt':ref('RejectedReceipt'),'replayed':{'type':'
 S['DeferredResult'] = obj({'operationId':ref('Id'),'status':{'const':'deferred'},'missingDependencyIds':arr(ref('Id'),4096,1,True)})
 S['PushRequest'] = obj({'operations':arr(ref('Operation'),50,1)})
 S['PushResponse'] = obj({'results':arr({'oneOf':[ref('AcceptedResult'),ref('RejectedResult'),ref('DeferredResult')]},50,1),'serverTime':ref('Instant')})
-S['ChangeEnvelope'] = obj({'revision':ref('Revision'),'operationResults':arr(ref('Receipt'),50,1),'entities':arr(ref('Entity'),32)})
-S['PullResponse'] = obj({'changes':arr(ref('ChangeEnvelope'),500),'nextCursor':ref('Opaque'),'hasMore':{'type':'boolean'},'highWaterRevision':ref('Revision'),'serverTime':ref('Instant')})
+S['ChangeEnvelope'] = {'oneOf':[
+    obj({'revision':ref('Revision'),'operationResults':arr(ref('Receipt'),50,1),'entities':arr(ref('Entity'),32)}),
+    obj({'revision':ref('Revision'),'operationResults':arr(ref('Receipt'),0),'entities':arr(ref('StreakProtectionEntity'),32,1)}),
+    obj({'revision':ref('Revision'),'operationResults':arr(ref('Receipt'),0),'entities':arr(ref('RewardEntity'),32,1)}),
+]}
+S['PullResponse'] = obj({'changes':arr(ref('ChangeEnvelope'),500),'nextCursor':ref('Opaque'),'hasMore':{'type':'boolean'},'highWaterRevision':ref('Revision'),'serverTime':ref('Instant'),'streakProtectionsThrough':ref('Day')},('streakProtectionsThrough',))
 S['SnapshotManifest'] = obj({'snapshotId':ref('Id'),'highWaterRevision':ref('Revision'),'expiresAt':ref('Instant'),'entityCount':integer(),'firstPageCursor':ref('Opaque')})
 S['SnapshotPage'] = obj({'snapshotId':ref('Id'),'highWaterRevision':ref('Revision'),'entities':arr(ref('Entity'),500),'nextPageCursor':nullable(ref('Opaque')),'complete':{'type':'boolean'},'pullCursor':nullable(ref('Opaque'))})
 S['ReceiptsRequest'] = obj({'snapshotId':ref('Id'),'operationIds':arr(ref('Id'),50,1,True)})
@@ -159,6 +209,10 @@ add('/sync/pull','get','pull',None,'PullResponse',errors=(409,),parameters=(para
 add('/sync/snapshots','post','createSnapshot','EmptyRequest','SnapshotManifest','201')
 add('/sync/snapshots/{snapshotId}','get','snapshotPage',None,'SnapshotPage',errors=(404,410),parameters=(param('snapshotId','path',ref('Id')),param('cursor','query',ref('Opaque'))))
 add('/sync/receipts','post','receipts','ReceiptsRequest','ReceiptsResponse',errors=(404,410))
+for path,method in [('/sync/pull','get'),('/sync/snapshots','post'),('/sync/snapshots/{snapshotId}','get')]:
+    paths[path][method]['parameters'].append(param('X-Ritmo-Streak-Protections','header',{'type':'string','const':'1'},False))
+for path,method in (('/sync/push','post'),('/sync/pull','get'),('/sync/snapshots','post'),('/sync/snapshots/{snapshotId}','get')):
+    paths[path][method]['parameters'].append(param('X-Ritmo-Achievement-Rewards','header',{'type':'string','const':'1'},False))
 for pathitem in paths.values():
     for op in pathitem.values():
         op['parameters'].append(param('X-Ritmo-Protocol','header',{'type':'string','const':'m1.1'}))
@@ -190,12 +244,25 @@ example('reset-confirm','ResetConfirmRequest',{'resetToken':'fixture_reset_token
 example('session','SessionResponse',SESSION)
 example('refreshed-session','RefreshResponse',{k:v for k,v in SESSION.items() if k != 'revokeToken'})
 example('push','PushRequest',{'operations':[OP]})
+example('patch-streak-preference','Operation',{**OP,'command':{'type':'profile.patch','patch':{'streaksEnabled':False}}})
+example('reject-non-boolean-streak-preference','Operation',{**OP,'command':{'type':'profile.patch','patch':{'streaksEnabled':0}}},False)
+example('profile-streaks-disabled','AccountProfile',{**PROFILE,'streaksEnabled':False})
+for value in ('23:00',None):
+    example(f'patch-streak-reminder-{value}','Operation',{**OP,'command':{'type':'profile.patch','patch':{'streakReminderTime':value}}})
+example('reject-streak-reminder-incorrect-time','Operation',{**OP,'command':{'type':'profile.patch','patch':{'streakReminderTime':'24:00'}}},False)
+example('reject-empty-profile-patch','Operation',{**OP,'command':{'type':'profile.patch','patch':{}}},False)
+example('mark-by-notification','Operation',{**OP,'command':{**OP['command'],'source':'notification'}})
+example('reject-mark-source-outside-notification-slice','Operation',{**OP,'command':{**OP['command'],'source':'assistant_voice'}},False)
 example('ack','PushResponse',{'results':[{'receipt':RECEIPT,'replayed':False,'projections':ENTITIES}],'serverTime':TIME})
 example('retry','PushResponse',{'results':[{'receipt':RECEIPT,'replayed':True,'projections':ENTITIES}],'serverTime':TIME})
 for code in ('title_unavailable','dependency_rejected','id_content_conflict','successor_in_use'):
     example(code,'PushResponse',{'results':[{'receipt':{'operationId':ID(10),'status':'rejected','error':{'code':code,'fields':[],'dependencyIds':[ID(9)] if code=='dependency_rejected' else []}},'replayed':False}],'serverTime':TIME})
 example('deferred','PushResponse',{'results':[{'operationId':ID(10),'status':'deferred','missingDependencyIds':[ID(9)]}],'serverTime':TIME})
 example('pull','PullResponse',{'changes':[{'revision':'3','operationResults':[RECEIPT],'entities':ENTITIES}],'nextCursor':'fixture_cursor_after_3','hasMore':False,'highWaterRevision':'3','serverTime':TIME})
+example('pull-server-protection','PullResponse',{'changes':[{'revision':'3','operationResults':[],'entities':[{'kind':'streakProtection',
+    'value':{'protectionId':ID(60),'dayKey':'2026-09-24','releasedAt':None,'revision':'3'}}]}],
+    'nextCursor':'fixture_cursor_after_3','hasMore':False,'highWaterRevision':'3','serverTime':TIME,'streakProtectionsThrough':'2026-09-24'})
+example('reject-client-entities-without-receipt','ChangeEnvelope',{'revision':'3','operationResults':[],'entities':ENTITIES},False)
 example('snapshot-request','EmptyRequest',{})
 example('snapshot-manifest','SnapshotManifest',{'snapshotId':ID(20),'highWaterRevision':'3','expiresAt':'2026-09-25T13:15:00Z','entityCount':7,'firstPageCursor':'fixture_snapshot_page_0'})
 example('snapshot-page','SnapshotPage',{'snapshotId':ID(20),'highWaterRevision':'3','entities':[{'kind':'profile','value':PROFILE},{'kind':'habit','value':HABIT}]+ENTITIES,'nextPageCursor':None,'complete':True,'pullCursor':'fixture_cursor_after_3'})
@@ -205,6 +272,11 @@ for code in HTTP_CODES:
     example(code,'ApiError',{'error':{'code':code,'requestId':ID(30),'fields':[],'retryAfterSeconds':2 if code in ('rate_limited','temporarily_unavailable') else None}})
 for name,command in [('delete',{'type':'habit.delete','habitId':ID(3)}),('create',{'type':'habit.create','habitId':ID(3),'title':'Caminhar','habitType':'binary','scheduleKind':'daily','startDayKey':'2026-09-25','timeContext':TC,'iconKey':None,'colorToken':None,'sortOrder':0}),('patch',{'type':'habit.patchMetadata','habitId':ID(3),'patch':{'title':'Caminhada'}}),('unmark',{'type':'habit.unmark','habitId':ID(3),'dayKey':'2026-09-25','timeContext':TC}),('onboarding',{'type':'profile.setOnboarding','timeContext':TC,'completed':True,'analyticsConsent':False})]:
     op=copy.deepcopy(OP); op['command']=command; example(name,'Operation',op)
+    if name=='create': example('create-with-reminders','Operation',{**op,'command':{**command,'reminderTimes':['07:30','21:00']}})
+example('clear-reminders','MetadataPatch',{'reminderTimes':[]})
+example('habit-with-reminders','Habit',{**HABIT,'reminderTimes':['07:30','21:00']})
+example('reject-invalid-reminder-projection','Habit',{**HABIT,'reminderTimes':['24:00']},False)
+example('reject-too-many-reminders-in-projection','Habit',{**HABIT,'reminderTimes':['00:00','07:30','16:15','23:59']},False)
 bad=copy.deepcopy(OP); bad['userId']=ID(99); example('reject-client-owner','Operation',bad,False)
 bad=copy.deepcopy(OP); bad['command']['totalXp']=100; example('reject-client-xp','Operation',bad,False)
 bad=copy.deepcopy(OP); bad['command']['dayKey']='2026-02-30'; example('reject-invalid-date','Operation',bad,False)
@@ -281,6 +353,8 @@ example('pull-task-series','PullResponse',{'changes':[{'revision':'5','operation
     'entities':[{'kind':'taskSeries','value':SERIES},{'kind':'task','value':{**TASK,'seriesId':ID(43),'seriesPosition':2,'generatedUntouched':True,'revision':'5'}}]}],
     'nextCursor':'fixture_cursor_after_5','hasMore':False,'highWaterRevision':'5','serverTime':TIME})
 example('task-entity','Task',TASK)
+example('completed-task-logical-day','Task',{**TASK,'status':'done','completedAt':TIME,'completionDayKey':'2026-09-25'})
+example('reject-task-completion-day-as-instant','Task',{**TASK,'status':'done','completedAt':TIME,'completionDayKey':TIME},False)
 # Issue 08 / Q195: the undo of a completion withdraws the untouched successor (no tombstone); redo restores it.
 example('pull-task-withdrawn','PullResponse',{'changes':[{'revision':'6','operationResults':[{**RECEIPT,'acceptedRevision':'6'}],
     'entities':[{'kind':'task','value':{**TASK,'seriesId':ID(43),'seriesPosition':2,'generatedUntouched':True,'withdrawnAt':TIME,'revision':'6'}}]}],
@@ -295,7 +369,36 @@ example('reject-budget-achievements','XpBudget',{'dayKey':'2026-09-25','module':
 example('reject-tombstone-series','Tombstone',{'entityKind':'taskSeries','entityId':ID(45),'deletedAt':TIME,'revision':'5'},False)
 example('tombstone-series-occurrence','Tombstone',{'entityKind':'task','entityId':ID(45),'deletedAt':TIME,'revision':'5','seriesId':ID(43),'seriesPosition':2})
 example('reject-tombstone-series-without-position','Tombstone',{'entityKind':'task','entityId':ID(45),'deletedAt':TIME,'revision':'5','seriesId':ID(43)},False)
-example('reject-unsupported-habit','CreateHabitCommand',{'type':'habit.create','habitId':ID(3),'title':'Beber','habitType':'quantitative','scheduleKind':'daily','startDayKey':'2026-09-25','timeContext':TC,'iconKey':None,'colorToken':None,'sortOrder':0},False)
+QUANTITATIVE_HABIT = {'type':'habit.create','habitId':ID(3),'title':'Beber','habitType':'quantitative',
+    'scheduleKind':'daily','startDayKey':'2026-09-25','timeContext':TC,'iconKey':None,'colorToken':None,'sortOrder':0}
+example('reject-quantitative-habit-without-target-and-unit','CreateHabitCommand',QUANTITATIVE_HABIT,False)
+example('create-quantitative-habit','Command',{**QUANTITATIVE_HABIT,'targetAmount':'2.000','unit':'L'})
+WEEKDAY_HABIT = {**QUANTITATIVE_HABIT,'title':'Caminhar','habitType':'binary','scheduleKind':'weekdays','weekdays':[1,3,5]}
+example('create-fixed-weekday-habit','Command',WEEKDAY_HABIT)
+example('reject-empty-fixed-weekdays','Command',{**WEEKDAY_HABIT,'weekdays':[]},False)
+example('reject-repeated-fixed-weekdays','Command',{**WEEKDAY_HABIT,'weekdays':[1,1]},False)
+example('reject-out-of-range-fixed-weekdays','Command',{**WEEKDAY_HABIT,'weekdays':[0,8]},False)
+example('propose-habit-schedule','Command',{'type':'habit.proposeRule','habitId':ID(3),'schedule':{'scheduleKind':'weekdays','weekdays':[2,4]}})
+example('fixed-weekday-rule','HabitRule',{'habitId':ID(3),'habitRuleId':ID(24),'scheduleKind':'weekdays','weekdays':[1,3,5],
+    'targetAmount':None,'effectiveDayKey':'2026-09-25','proposedAt':TIME,'acceptedAt':TIME,'revision':'5'})
+ADD_CONTRIBUTION = {'type':'habit.addContribution','habitId':ID(3),'contributionId':ID(23),'dayKey':'2026-09-25','timeContext':TC}
+example('add-quantitative-contribution','Command',{**ADD_CONTRIBUTION,'amount':'0.500'})
+example('reject-zero-contribution','Command',{**ADD_CONTRIBUTION,'amount':'0.000'},False)
+example('reject-contribution-with-extra-precision','Command',{**ADD_CONTRIBUTION,'amount':'0.1234'},False)
+example('revert-quantitative-contribution','Command',{**ADD_CONTRIBUTION,'type':'habit.revertContribution'})
+PROPOSE_TARGET = {'type':'habit.proposeRule','habitId':ID(3),'targetAmount':'2.000'}
+example('propose-quantitative-target','Command',PROPOSE_TARGET)
+example('reject-client-chosen-target-date','Command',{**PROPOSE_TARGET,'effectiveDayKey':'2026-09-25'},False)
+REWARD_GRANT={'grantId':ID(61),'sourceType':'achievement','sourceId':ID(62),'amount':30,'dayKey':'2026-09-25',
+    'module':'achievements','budgetCost':0,'active':True,'revision':'7'}
+example('server-achievement-and-award','PullResponse',{'changes':[{'revision':'7','operationResults':[],'entities':[
+    {'kind':'achievement','value':{'achievementId':ID(62),'code':'perfect_day','dayKey':'2026-09-25','unlockedAt':TIME,'revision':'7'}},
+    {'kind':'xpGrant','value':REWARD_GRANT}]}],'nextCursor':'fixture_cursor_after_7','hasMore':False,'highWaterRevision':'7','serverTime':TIME})
+example('reject-budgeted-reward','XpGrant',{**REWARD_GRANT,'budgetCost':30},False)
+example('reject-reversed-reward','XpGrant',{**REWARD_GRANT,'active':False},False)
+MILESTONE_GRANT={**REWARD_GRANT,'sourceType':'streak_milestone','sourceId':'a9a281df-ec79-332d-99bb-98b8b9f4da91','amount':50}
+example('milestone-grant','XpGrant',MILESTONE_GRANT)
+example('reject-milestone-with-unknown-prize','XpGrant',{**MILESTONE_GRANT,'amount':30},False)
 # Legacy examples deliberately omit the optional proof; current API fixtures include it.
 PROOF='672c1f30d1f6b4e70bd791cfb00e90a2a75aa80205fcaaf895794e376db15629'
 example('receipt-with-proof','Receipt',{**RECEIPT,'operationHash':PROOF})

@@ -119,7 +119,7 @@ public class Identity {
             'timeContext',jsonb_build_object('timezone',timezone,'dayStartHour',day_start_hour),
             'plan',plan,'onboardedAt',case when onboarded_at is null then null else to_char(onboarded_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') end,
             'analyticsConsentAt',case when analytics_consent_at is null then null else to_char(analytics_consent_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') end,
-            'revision',revision::text) from users where id=?::uuid and deleted_at is null
+            'revision',revision::text,'streaksEnabled',streaks_enabled,'streakReminderTime',left(streak_reminder_time::text,5)) from users where id=?::uuid and deleted_at is null
             """,user);
     }
     public void lockAccount(String user) {
@@ -129,6 +129,15 @@ public class Identity {
         java.time.ZoneId.of(command.at("/timeContext/timezone").asString());
         domain.execute("update users set timezone=?,day_start_hour=?::int,onboarded_at=case when ?::boolean then coalesce(onboarded_at,now()) else onboarded_at end,analytics_consent_at=case when ?::boolean then coalesce(analytics_consent_at,now()) else null end,updated_at=now(),revision=?::bigint where id=?::uuid and deleted_at is null",
             command.at("/timeContext/timezone").asString(),command.at("/timeContext/dayStartHour").asString(),command.path("completed").asString(),command.path("analyticsConsent").asString(),revision,user);
+    }
+    public void patchPreferences(String user,JsonNode command,String revision) {
+        var patch=command.path("patch");
+        domain.execute("""
+            update users set streaks_enabled=coalesce(?::boolean,streaks_enabled),
+            streak_reminder_time=case when ?::boolean then ?::time else streak_reminder_time end,
+            updated_at=now(),revision=?::bigint where id=?::uuid and deleted_at is null
+            """,patch.path("streaksEnabled").asString(null),Boolean.toString(patch.has("streakReminderTime")),
+            patch.path("streakReminderTime").asString(null),revision,user);
     }
     public List<Entity> projections(String user) { return List.of(new Entity("profile",profile(domain,user))); }
 }

@@ -19,7 +19,7 @@ Todo o comportamento de "o que deve estar agendado" (REQ-HAB-008/008a, REQ-TAR-0
 
 ## Aceite (TDD: testes antes do código)
 
-- Tabela de casos: 0/1/40/41/64/65+ candidatos; empréstimo hábitos→tarefas e tarefas→hábitos; nunca > 64.
+- Tabela de casos: 0/1/40/41/64/65+ candidatos, até 40 hábitos e até 24 tarefas mais a sobra de hábitos, com teto global de 64 (Q276).
 - Hoje e amanhã antes dos demais dias; entre hábitos do mesmo dia, horário e depois `sort_order` (Q249); tarefas por proximidade, empate por prioridade (REQ-TAR-010).
 - Agrupamento (Q251): excedente de hábitos num dia gera uma agrupada no horário do primeiro excedente; tarefas excedentes não geram agrupada.
 - Cumprido no dia lógico não agenda; virada com `day_start_hour = 4` (lembrete 02:00 pertence ao dia lógico anterior).
@@ -44,3 +44,26 @@ cd app && pnpm typecheck && pnpm lint && pnpm test
 Pode correr em paralelo à 01 (só arquivos novos). Hábitos ampliados estenderá a entrada com agendas e tipos novos.
 
 21/11/2026: lacunas resolvidas por Pedro (rodada 16 de `lacunas.md`, G166–G180 = Q246–Q260). Marcadores `[Lx]` substituídos pelas decisões. Passa a `ready-for-agent`.
+
+## Resultado
+
+Concluída: sim. Entrega de 22/11/2026 em `e3312fe` (planejador e reconciliação), `5488b07` (Q275, horizonte e agrupamento) e `c12836b` (Q276, teto fixo de 40 para hábitos). Em 25/11 a branch `feat/fatia-08-notificacoes` recebeu a preparação da spike. Os 37 testes do planejador e da reconciliação passaram na branch integrada.
+
+Interface pública (`app/src/core/notifications/`):
+
+- `planNotifications(input: PlanInput): DesiredNotification[]`, `NOTIFICATION_BUDGET = {total: 64, habits: 40, tasks: 24}` e `HABIT_HORIZON_DAYS = 7` (`plan.ts`).
+- `diff(desired, scheduled, accountId: string | null): {cancel: string[]; schedule: DesiredNotification[]}` (`reconcile.ts`).
+- Tipos em `types.ts`: `PlanInput` (`profile`, `now`, `habits`, `tasks`, `completions`, `activeStreakHabitIds?`), `PlanHabit` (com `reminderTimes`, que a issue 05 traz ao contrato), `PlanTask` (aceita `ProjectedTask`, subtarefas incluídas para Q258), `DesiredNotification` (união `habit`/`habitGroup`/`task`: `key`, `at` ISO UTC, `channel`, dados do conteúdo, `quickAction`), `ScheduledNotification` (`notificationId`, `accountId`, item agendado).
+
+Comportamento:
+
+- Chaves: `habit:<id>:<dayKey>:<HH:MM>`, `habit-group:<dayKey>` e `task:<id>:<instante ISO>`. Conteúdo é dado (nome, prazo, `count` da agrupada), sem texto de UI; o adapter das issues 04/05 monta os textos de `pt-BR.ts` (Q252). Nenhum arquivo de código existente foi alterado.
+- Reuso: `zonedInstant`/`civilPlus` (`features/tasks/domain/deadline.ts`) e `getDayKey` (`features/gamification/domain/day-key.ts`); salto de DST avança (Q270), hora repetida usa a primeira ocorrência.
+- Horizonte (Q275): hábitos só nos 7 dias lógicos de hoje + 6 (fuso e `day_start_hour` do perfil). Tarefas sem horizonte.
+- Orçamento (Q110 restringida por Q276): vagas de hábito = 40 fixas, contando agrupadas, mesmo sem tarefas; vagas de tarefa = 24 + sobra de hábito (40 − hábitos usados, contando agrupadas). Total nunca passa de 64.
+- Agrupamento (Q251/Q275): se o horizonte tem mais lembretes que vagas, os dias são preenchidos em ordem; cada dia posterior com lembretes reserva uma vaga; o dia que não cabe fica com `disponível − 1` individuais e uma agrupada no instante do primeiro excedente (menor instante entre os excedentes), sem ação rápida. Tarefas excedentes são só cortadas.
+- `diff`: compara item completo (não só a chave), cancela duplicatas, entradas de outra conta e tudo com `accountId = null`; agrupada com `count` alterado é substituída.
+
+Q276 (22/11/2026) fechou a leitura do teto: hábitos nunca passam de 40, mesmo sem tarefas.
+
+Testes: `app/test/notifications-plan.test.ts` (29) e `app/test/notifications-reconcile.test.ts` (8).

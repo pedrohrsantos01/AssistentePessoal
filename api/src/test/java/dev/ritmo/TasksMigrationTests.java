@@ -49,9 +49,13 @@ class TasksMigrationTests {
             try(var connection=DriverManager.getConnection(db.getJdbcUrl(),db.getUsername(),db.getPassword());var statement=connection.createStatement()) {
                 statement.execute("CREATE ROLE ritmo_domain LOGIN PASSWORD 'test-domain'; CREATE ROLE ritmo_identity LOGIN PASSWORD 'test-identity';");
             }
-            String habit=Json.id(),markId=Json.id(),markBody,token;
-            try(var api=start(db,Map.of("spring.flyway.target","6"))) {
-                token=post(api,"auth/register",null,"{\"email\":\"v7"+Json.id()+"@example.test\",\"password\":\"fixture-password\",\"displayName\":\"Pessoa\",\"deviceId\":\"01996300-0000-7000-8000-000000000002\"}").path("accessToken").asString();
+            String habit=Json.id(),markId=Json.id(),markBody,token,user;
+            try(var api=start(db,Map.of("spring.flyway.target","6"));
+                var fixture=DriverManager.getConnection(db.getJdbcUrl(),db.getUsername(),db.getPassword())) {
+                PredecessorHabitShape.allowCurrentProducer(fixture);
+                PredecessorProfileShape.install(db);
+                var session=post(api,"auth/register",null,"{\"email\":\"v7"+Json.id()+"@example.test\",\"password\":\"fixture-password\",\"displayName\":\"Pessoa\",\"deviceId\":\"01996300-0000-7000-8000-000000000002\"}");
+                token=session.path("accessToken").asString();user=session.path("accountId").asString();
                 post(api,"sync/push",token,"""
                     {"operations":[{"operationId":"%s","deviceId":"01996300-0000-7000-8000-000000000002","clientSequence":1,"occurredAt":"2026-09-25T13:00:00Z","dependsOn":[],
                     "command":{"type":"habit.create","habitId":"%s","title":"Caminhar","habitType":"binary","scheduleKind":"daily","startDayKey":"2026-09-25",
@@ -63,7 +67,9 @@ class TasksMigrationTests {
                     """.formatted(markId,habit);
                 post(api,"sync/push",token,markBody);
             }
+            PredecessorProfileShape.remove(db);
             try(var connection=DriverManager.getConnection(db.getJdbcUrl(),db.getUsername(),db.getPassword());var statement=connection.createStatement()) {
+                PredecessorHabitShape.restore(connection,user);
                 try(var rows=statement.executeQuery("select max(version) from flyway_schema_history where success")) {rows.next();assertThat(rows.getString(1)).isEqualTo("6");}
                 // Receipts written by the M1 server stored the budget key without the module.
                 statement.execute("""
@@ -85,10 +91,55 @@ class TasksMigrationTests {
                 assertThat(snapshot.path("entityCount").asInt()).isEqualTo(7);
             }
             try(var connection=DriverManager.getConnection(db.getJdbcUrl(),db.getUsername(),db.getPassword());var statement=connection.createStatement()) {
-                try(var rows=statement.executeQuery("select string_agg(version,',' order by installed_rank) from flyway_schema_history where success and installed_rank>(select installed_rank from flyway_schema_history where version='6')")) {rows.next();assertThat(rows.getString(1)).isEqualTo("7,7.1,8,9");}
+                try(var rows=statement.executeQuery("select string_agg(version,',' order by installed_rank) from flyway_schema_history where success and installed_rank>(select installed_rank from flyway_schema_history where version='6')")) {rows.next();assertThat(rows.getString(1)).isEqualTo("7,7.1,8,9,10,11,12,13,14,15,16,17,18");}
                 try(var rows=statement.executeQuery("select count(*) from sync_operation_receipts where affected_keys @> '[\"xpBudget:2026-09-25:habits\"]'")) {rows.next();assertThat(rows.getInt(1)).isEqualTo(1);}
                 try(var rows=statement.executeQuery("select count(*) from xp_events where active")) {rows.next();assertThat(rows.getInt(1)).isEqualTo(1);}
                 try(var rows=statement.executeQuery("select relforcerowsecurity from pg_class where relname='sync_operation_receipts'")) {rows.next();assertThat(rows.getBoolean(1)).isTrue();}
+            }
+            try(var connection=DriverManager.getConnection(db.getJdbcUrl(),db.getUsername(),db.getPassword());
+                var query=connection.prepareStatement("""
+                    select h.reminder_times::text,f.source from habits h
+                    join habit_day_states d on d.user_id=h.user_id and d.habit_id=h.id
+                    join habit_binary_facts f on f.user_id=d.user_id and f.habit_day_id=d.id
+                    where h.user_id=?::uuid and h.id=?::uuid and f.operation_id=?::uuid
+                    """)) {
+                query.setString(1,user);query.setString(2,habit);query.setString(3,markId);
+                try(var rows=query.executeQuery()) {
+                    assertThat(rows.next()).isTrue();
+                    assertThat(rows.getString(1)).isEqualTo("{}");
+                    assertThat(rows.getString(2)).isEqualTo("manual");
+                }
+            }
+        }
+    }
+
+    @Test void streakMigrationKeepsOnlyTheDayProvenByTheOriginalGrantRevision() throws Exception {
+        try(var db=new PostgreSQLContainer("postgres@sha256:5a5a84b19854a9ffaa54082c166ff4ec27473a361e496e5ea167f298f2da9722")) {
+            db.start();
+            try(var connection=DriverManager.getConnection(db.getJdbcUrl(),db.getUsername(),db.getPassword());var statement=connection.createStatement()) {
+                statement.execute("create role ritmo_domain; create role ritmo_identity;");
+                var config=org.flywaydb.core.Flyway.configure().dataSource(db.getJdbcUrl(),db.getUsername(),db.getPassword());
+                config.target("9").load().migrate();
+                String user=Json.id(),proven=Json.id(),later=Json.id(),unknown=Json.id(),grant=Json.id(),otherGrant=Json.id();
+                statement.execute("""
+                    insert into users(id,email,email_key,password_hash,display_name,timezone,created_at,updated_at)
+                    values('%1$s','fixture@example.test','fixture@example.test','synthetic','Pessoa','UTC',now(),now());
+                    insert into tasks(user_id,id,title,status,completed_at,created_at,updated_at,revision) values
+                    ('%1$s','%2$s','Proven','done','2026-11-16T01:00Z',now(),now(),2),
+                    ('%1$s','%3$s','Later','done','2026-11-16T01:00Z',now(),now(),4),
+                    ('%1$s','%4$s','Unknown','done','2026-11-16T01:00Z',now(),now(),6);
+                    insert into xp_events(user_id,id,source_type,source_id,amount,day_key,module,budget_cost,active,revision,anchor_at) values
+                    ('%1$s','%5$s','task_completion','%2$s',5,'2026-11-15','tasks',5,true,2,'2026-11-16T01:00Z'),
+                    ('%1$s','%6$s','task_completion','%3$s',5,'2026-11-15','tasks',5,true,4,'2026-11-16T01:00Z');
+                    insert into xp_transitions(user_id,operation_id,xp_event_id,kind,accepted_at,revision) values
+                    ('%1$s','%5$s','%5$s','grant',now(),2),('%1$s','%6$s','%6$s','grant',now(),3);
+                    """.formatted(user,proven,later,unknown,grant,otherGrant));
+                config.target("12").load().migrate();
+                try(var rows=statement.executeQuery("select completion_day_key from tasks where user_id='"+user+"' order by revision")) {
+                    assertThat(rows.next()).isTrue();assertThat(rows.getString(1)).isEqualTo("2026-11-15");
+                    assertThat(rows.next()).isTrue();assertThat(rows.getString(1)).isNull();
+                    assertThat(rows.next()).isTrue();assertThat(rows.getString(1)).isNull();
+                }
             }
         }
     }

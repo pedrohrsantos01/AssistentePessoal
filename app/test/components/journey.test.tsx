@@ -56,6 +56,189 @@ test('the native components go through onboarding, skip, create and mark/undo us
   expect(screen.getByText(pt.totalXp(10))).toBeOnTheScreen();expect(screen.getByText(pt.tabSymbols.briefing)).toBeOnTheScreen();expect(pt.tabSymbols.briefing).toContain('\uFE0E');const creations=f.session.account().operations().filter(op=>op.command.type==='habit.create');expect(creations).toHaveLength(1);expect(creations[0]?.command).toMatchObject({iconKey:'reading',colorToken:'blue'});
  } finally {f.close();}
 });
+test('Briefing updates levels from real local XP and shows one dismissible celebration at a time',async()=>{
+ jest.setSystemTime(new Date('2026-10-09T13:00:00Z'));
+ const f=fixture({now:Date.now,schedule:(delay,run)=>{const timer=setTimeout(run,delay);return ()=>clearTimeout(timer);}});
+ try {
+  await f.session.login('a@example.test','password');
+  f.journey.confirmTime({timezone:'UTC',dayStartHour:4});
+  f.journey.create('Meditar','meditation','accent',true);
+  f.journey.create('Ler','reading','blue',false);
+  const uuid=(n:number)=>`01996300-0000-7000-8000-${String(n).padStart(12,'0')}`;
+  const synchronizeXp=(start:number,count:number,revision:string)=>f.session.account().applyPull({
+   changes:[{revision,operationResults:[],entities:Array.from({length:count},(_,i)=>{
+    const n=start+i,habitDayId=uuid(3000+n),dayKey=`2026-09-${String(1+Math.floor(n/10)).padStart(2,'0')}`;
+    return {kind:'xpGrant',value:{grantId:uuid(5000+n),habitDayId,amount:10,dayKey,module:'habits',budgetCost:10,active:true,revision}};
+   })}],nextCursor:`cursor-${revision}`,hasMore:false,highWaterRevision:revision,serverTime:new Date().toISOString(),
+  });
+  await mount(f);
+  const progress=()=>screen.getByRole('progressbar',{name:/Progresso para o nível/});
+  expect(progress()).toHaveAccessibilityValue({min:0,max:280,now:0});
+  await act(()=>synchronizeXp(0,27,'1'));
+  expect(progress()).toHaveAccessibilityValue({min:0,max:280,now:270});
+  await fireEvent.press(screen.getByRole('checkbox',{name:pt.habitLabel('Meditar',false)}));
+  expect(screen.getByText('Nível 2')).toBeOnTheScreen();
+  expect(screen.getByText(pt.totalXp(280))).toBeOnTheScreen();
+  expect(progress()).toHaveAccessibilityValue({min:0,max:240,now:0});
+  const first=()=>screen.getByRole('button',{name:/Você chegou ao nível 2/});
+  expect(first()).toBeOnTheScreen();
+
+  await act(()=>synchronizeXp(27,23,'2'));
+  await fireEvent.press(screen.getByRole('checkbox',{name:pt.habitLabel('Ler',false)}));
+  expect(first()).toBeOnTheScreen();
+  expect(screen.queryByRole('button',{name:/Você chegou ao nível 3/})).toBeNull();
+  await fireEvent.press(first());
+  expect(screen.getByRole('button',{name:/Você chegou ao nível 3/})).toBeOnTheScreen();
+  await act(()=>jest.advanceTimersByTime(1500));
+  expect(screen.queryByRole('button',{name:/Você chegou ao nível/})).toBeNull();
+
+  await act(()=>synchronizeXp(50,28,'3'));
+  expect(screen.getByText('Nível 4')).toBeOnTheScreen();
+  expect(screen.queryByRole('button',{name:/Você chegou ao nível/})).toBeNull();
+ } finally {f.close();}
+});
+test('Briefing keeps yesterday’s streak open, counts a task and hides streaks through the offline preference',async()=>{
+ jest.setSystemTime(new Date('2026-10-09T03:59:59Z'));
+ const f=fixture({now:Date.now,schedule:(delay,run)=>{const timer=setTimeout(run,delay);return ()=>clearTimeout(timer);}});
+ try {
+  await f.session.login('a@example.test','password');
+  f.journey.confirmTime({timezone:'UTC',dayStartHour:4});
+  f.journey.create('Caminhar','walking','accent',true);
+  await mount(f);
+  await fireEvent.press(screen.getByRole('checkbox',{name:pt.habitLabel('Caminhar',false)}));
+  expect(screen.getByText(pt.globalStreak(1))).toBeOnTheScreen();
+  expect(screen.getByText(pt.habitStreak(1))).toBeOnTheScreen();
+  await act(()=>jest.advanceTimersByTime(1000));
+  expect(screen.getByRole('checkbox',{name:pt.habitLabel('Caminhar',false)})).toBeOnTheScreen();
+  expect(screen.getByText(pt.globalStreak(1))).toBeOnTheScreen();
+  await act(()=>{
+   f.journey.createTask('Pagar conta');
+   const task=f.journey.state().local!.taskDetails.tasks.find(item=>item.title==='Pagar conta')!;
+   f.journey.completeTask(task.taskId,false);
+  });
+  expect(screen.getByText(pt.globalStreak(2))).toBeOnTheScreen();
+  expect(screen.getByText(pt.habitStreak(1))).toBeOnTheScreen();
+  await fireEvent.press(screen.getByRole('tab',{name:pt.settings}));
+  await fireEvent.press(screen.getByRole('switch',{name:pt.streaksSetting,checked:true}));
+  expect(screen.getByRole('switch',{name:pt.streaksSetting,checked:false})).toBeOnTheScreen();
+  expect(f.session.account().operations().at(-1)?.command).toEqual({type:'profile.patch',patch:{streaksEnabled:false}});
+  await fireEvent.press(screen.getByRole('tab',{name:pt.briefing}));
+  expect(screen.queryByText(pt.globalStreak(2))).toBeNull();
+  expect(screen.queryByText(pt.habitStreak(1))).toBeNull();
+  expect(screen.getByText(pt.totalXp(15))).toBeOnTheScreen();
+  await fireEvent.press(screen.getByRole('tab',{name:pt.settings}));
+  await fireEvent.press(screen.getByRole('switch',{name:pt.streaksSetting,checked:false}));
+  await fireEvent.press(screen.getByRole('tab',{name:pt.briefing}));
+  expect(screen.getByText(pt.globalStreak(2))).toBeOnTheScreen();
+ } finally {f.close();}
+});
+
+test('the return card appears at the logical boundary and reacts to confirmed activity while offline work stays local',async()=>{
+ jest.setSystemTime(new Date('2026-10-09T03:59:59Z'));
+ const f=fixture({now:Date.now,schedule:(delay,run)=>{const timer=setTimeout(run,delay);return ()=>clearTimeout(timer);}});
+ const id=(tail:number)=>'01996300-0000-7000-8000-'+String(tail).padStart(12,'0'),start='2026-10-01';
+ const oldTime='2026-10-01T13:00:00.000Z',timeContext={timezone:'UTC',dayStartHour:4};
+ try {
+  await f.session.login('a@example.test','password');
+  const account=f.session.account();
+  account.applyPull({changes:[{revision:'1',operationResults:[],entities:[
+   {kind:'profile',value:{...account.profile(),onboardedAt:oldTime,revision:'1',streaksEnabled:false}},
+   {kind:'habit',value:{habitId:id(521),title:'Caminhar',habitType:'binary',scheduleKind:'daily',startDayKey:start,
+    creationTimeContext:timeContext,iconKey:null,colorToken:null,sortOrder:0,createdAt:oldTime,updatedAt:oldTime,deletedAt:null,revision:'1'}},
+   {kind:'habitDay',value:{habitDayId:id(522),habitId:id(521),dayKey:start,done:true,knownUndoIds:[],revision:'1'}},
+   {kind:'xpGrant',value:{grantId:id(523),habitDayId:id(522),amount:10,dayKey:start,module:'habits',budgetCost:10,active:true,revision:'1'}},
+  ]}],nextCursor:'initial-return',hasMore:false,highWaterRevision:'1',serverTime:oldTime});
+  await mount(f);
+  expect(screen.queryByRole('header',{name:pt.welcomeBackTitle})).toBeNull();
+  await act(()=>jest.advanceTimersByTime(1000));
+  expect(screen.getByRole('header',{name:pt.welcomeBackTitle})).toBeOnTheScreen();
+  expect(screen.getByText(pt.totalXp(10))).toBeOnTheScreen();
+  await fireEvent.press(screen.getByRole('checkbox',{name:pt.habitLabel('Caminhar',false)}));
+  expect(screen.getByRole('header',{name:pt.welcomeBackTitle})).toBeOnTheScreen();
+
+  const currentTime=new Date().toISOString();
+  await act(()=>account.applyPull({changes:[{revision:'2',operationResults:[],entities:[{kind:'task',value:{
+   taskId:id(524),title:'Tarefa concluída em outro aparelho',notes:'',status:'done',priority:'none',dueDate:null,dueAt:null,
+   parentId:null,seriesId:null,seriesPosition:null,generatedUntouched:false,reminderEnabled:false,tagIds:[],completedAt:currentTime,
+   completionDayKey:'2026-10-09',sortOrder:0,createdAt:currentTime,updatedAt:currentTime,deletedAt:null,revision:'2',
+  }}]}],nextCursor:'return-after-sync',hasMore:false,highWaterRevision:'2',serverTime:currentTime}));
+  expect(screen.queryByRole('header',{name:pt.welcomeBackTitle})).toBeNull();
+  expect(screen.getByRole('checkbox',{name:pt.habitLabel('Caminhar',true)})).toBeOnTheScreen();
+ } finally {f.close();}
+});
+
+test('the protection notice follows the authoritative pull and a protected day preserves the count without raising XP',async()=>{
+ const f=fixture();
+ const id=(tail:number)=>'01996300-0000-7000-8000-'+String(tail).padStart(12,'0');
+ const serverTime='2026-10-09T13:00:00.000Z',day='2026-10-08';
+ try {
+  await f.session.login('a@example.test','password');
+  const account=f.session.account();
+  account.applyPull({changes:[{revision:'1',operationResults:[],entities:[
+   {kind:'profile',value:{...account.profile(),timeContext:{timezone:'UTC',dayStartHour:4},onboardedAt:serverTime,revision:'1'}},
+   {kind:'habit',value:{habitId:id(300),title:'Caminhar',habitType:'binary',scheduleKind:'daily',startDayKey:'2026-10-07',
+    creationTimeContext:{timezone:'UTC',dayStartHour:4},iconKey:null,colorToken:null,sortOrder:0,createdAt:serverTime,updatedAt:serverTime,deletedAt:null,revision:'1'}},
+   {kind:'habitDay',value:{habitDayId:id(301),habitId:id(300),dayKey:'2026-10-07',done:true,knownUndoIds:[],revision:'1'}},
+  ]}],nextCursor:'initial',hasMore:false,highWaterRevision:'1',serverTime});
+  await mount(f);
+  expect(screen.getByText(pt.streakProtectionPending('08/10'))).toBeOnTheScreen();
+  expect(screen.getByText(pt.globalStreak(1))).toBeOnTheScreen();
+  expect(screen.getByText(pt.totalXp(10))).toBeOnTheScreen();
+
+  await act(()=>account.applyPull({changes:[],nextCursor:'classified',hasMore:false,highWaterRevision:'1',serverTime,streakProtectionsThrough:day}));
+  expect(screen.queryByText(pt.streakProtectionPending('08/10'))).toBeNull();
+  expect(screen.getByText(pt.globalStreak(0))).toBeOnTheScreen();
+
+  await act(()=>account.applyPull({changes:[{revision:'2',operationResults:[],entities:[
+   {kind:'streakProtection',value:{protectionId:id(302),dayKey:day,releasedAt:null,revision:'2'}},
+  ]}],nextCursor:'confirmed',hasMore:false,highWaterRevision:'2',serverTime,streakProtectionsThrough:day}));
+  expect(screen.getByText(pt.streakProtectionUsed('08/10'))).toBeOnTheScreen();
+  expect(screen.getByText(pt.globalStreak(1))).toBeOnTheScreen();
+  expect(screen.getByText(pt.totalXp(10))).toBeOnTheScreen();
+  await fireEvent.press(screen.getByRole('tab',{name:pt.settings}));
+  expect(screen.getByText(pt.streakProtectionsRemaining(1))).toBeOnTheScreen();
+  await fireEvent.press(screen.getByRole('switch',{name:pt.streaksSetting,checked:true}));
+  expect(screen.queryByText(pt.streakProtectionsRemaining(1))).toBeNull();
+  await fireEvent.press(screen.getByRole('tab',{name:pt.briefing}));
+  expect(screen.queryByText(pt.streakProtectionUsed('08/10'))).toBeNull();
+ } finally {f.close();}
+});
+
+test('an offline achievement stays pending without XP, then confirmation preserves it without a second celebration',async()=>{
+ const f=fixture();
+ const id=(tail:number)=>'01996300-0000-7000-8000-'+String(tail).padStart(12,'0');
+ const serverTime='2026-10-09T13:00:00.000Z';
+ try {
+  await f.session.login('a@example.test','password');
+  f.journey.confirmTime({timezone:'UTC',dayStartHour:4});f.journey.create('Caminhar','walking','accent',true);
+  const account=f.session.account();
+  await mount(f);
+  await fireEvent.press(screen.getByRole('checkbox',{name:pt.habitLabel('Caminhar',false)}));
+  const earned=()=>screen.queryByRole('button',{name:/Conquista desbloqueada · Dia perfeito/});
+  expect(earned()).toBeOnTheScreen();
+  await fireEvent.press(earned()!);
+  await fireEvent.press(screen.getByRole('tab',{name:pt.settings}));
+  await fireEvent.press(screen.getByRole('button',{name:pt.achievements}));
+  expect(screen.getByText(pt.achievementPending)).toBeOnTheScreen();
+  expect(f.journey.state().local?.totalXp).toBe(10);
+
+  await fireEvent.press(screen.getByRole('tab',{name:pt.briefing}));
+  await fireEvent.press(screen.getByRole('checkbox',{checked:true}));
+  expect(f.journey.state().local?.totalXp).toBe(0);
+  await act(()=>account.applyPull({changes:[{revision:'1',operationResults:[],entities:[
+   {kind:'achievement',value:{achievementId:id(451),code:'perfect_day',dayKey:'2026-10-09',unlockedAt:serverTime,revision:'1'}},
+   {kind:'xpGrant',value:{grantId:id(452),sourceType:'achievement',sourceId:id(451),amount:30,
+    dayKey:'2026-10-09',module:'achievements',budgetCost:0,active:true,revision:'1'}},
+  ]}],nextCursor:'confirmed-award',hasMore:false,highWaterRevision:'1',serverTime}));
+  expect(screen.getByText(pt.totalXp(30))).toBeOnTheScreen();
+  expect(earned()).toBeNull();
+  await fireEvent.press(screen.getByRole('tab',{name:pt.settings}));
+  await fireEvent.press(screen.getByRole('button',{name:pt.achievements}));
+  expect(screen.getByText(pt.rewardXp(30))).toBeOnTheScreen();
+  expect(screen.queryByText(pt.achievementPending)).toBeNull();
+ } finally {f.close();}
+});
+
 test('a durable write failure keeps the form and step and never renders a successful habit',async()=>{
  const f=fixture();let fault:SQLite.Database|undefined;try {
   await f.session.login('a@example.test','password');f.journey.confirmTime({timezone:'UTC',dayStartHour:4});await mount(f);

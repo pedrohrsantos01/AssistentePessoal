@@ -66,10 +66,19 @@ class TasksRuntimeTests {
     static class TestTime {@Bean @Primary java.time.Clock taskClock() {return CLOCK;}}
     @BeforeEach void resetTime() {CLOCK.now=T0;}
     @LocalServerPort int port;
+    @org.springframework.beans.factory.annotation.Autowired dev.ritmo.shared.Contract contract;
 
     private HttpResponse<String> send(String method,String path,String token,String key,String body) throws Exception {
+        return send(method,path,token,key,body,false);
+    }
+    private HttpResponse<String> send(String method,String path,String token,String key,String body,boolean protections) throws Exception {
+        return send(method,path,token,key,body,protections,false);
+    }
+    private HttpResponse<String> send(String method,String path,String token,String key,String body,boolean protections,boolean rewards) throws Exception {
         var request=HttpRequest.newBuilder(URI.create("http://127.0.0.1:"+port+"/api/v1/"+path))
             .header("Content-Type","application/json").header("X-Ritmo-Protocol","m1.1").header("X-App-Version","0.1.0");
+        if(protections) request.header("X-Ritmo-Streak-Protections","1");
+        if(rewards) request.header("X-Ritmo-Achievement-Rewards","1");
         if(key!=null) request.header("Idempotency-Key",key);
         if(token!=null) request.header("Authorization","Bearer "+token);
         request.method(method,body==null?HttpRequest.BodyPublishers.noBody():HttpRequest.BodyPublishers.ofString(body));
@@ -125,6 +134,7 @@ class TasksRuntimeTests {
 
         var done=push(client,client.op(Json.id(),T0.minusSeconds(60),complete(task,T0.minusSeconds(60),"2026-11-16")));
         assertThat(kind(done,"task").getFirst().path("status").asString()).isEqualTo("done");
+        assertThat(kind(done,"task").getFirst().path("completionDayKey").asString()).isEqualTo("2026-11-16");
         var grant=kind(done,"xpGrant").getFirst();
         assertThat(grant.path("sourceType").asString()).isEqualTo("task_completion");
         assertThat(grant.path("sourceId").asString()).isEqualTo(task);
@@ -140,6 +150,7 @@ class TasksRuntimeTests {
         var undone=push(client,client.op(Json.id(),T0,uncomplete(task)));
         assertThat(kind(undone,"task").getFirst().path("status").asString()).isEqualTo("todo");
         assertThat(kind(undone,"task").getFirst().path("completedAt").isNull()).isTrue();
+        assertThat(kind(undone,"task").getFirst().path("completionDayKey").isNull()).isTrue();
         assertThat(kind(undone,"xpGrant").getFirst().path("active").asBoolean()).isFalse();
         CLOCK.now=T0.plusSeconds(120);
         var redone=push(client,client.op(Json.id(),T0.plusSeconds(60),complete(task,T0.plusSeconds(60),"2026-11-16")));
@@ -162,7 +173,8 @@ class TasksRuntimeTests {
         assertThat(kind(late,"xpGrant")).isEmpty();
         assertThat(count("select count(*) from xp_events where user_id='"+client.user()+"' and active")).isEqualTo(1);
         // Preserved XP is definitive: completing and reopening again within 24 h of the new completion keeps it.
-        push(client,client.op(Json.id(),CLOCK.now,complete(task,CLOCK.now,"2026-11-17")));
+        var nextDay=push(client,client.op(Json.id(),CLOCK.now,complete(task,CLOCK.now,"2026-11-17")));
+        assertThat(kind(nextDay,"task").getFirst().path("completionDayKey").asString()).isEqualTo("2026-11-17");
         push(client,client.op(Json.id(),CLOCK.now,uncomplete(task)));
         assertThat(count("select count(*) from xp_events where user_id='"+client.user()+"' and active")).isEqualTo(1);
         assertThat(count("select count(*) from xp_events where user_id='"+client.user()+"'")).isEqualTo(1);
@@ -213,6 +225,7 @@ class TasksRuntimeTests {
         var limit=push(client,client.op(Json.id(),T0,complete(denied,T0,"2026-11-16")));
         assertThat(status(limit)).isEqualTo("accepted");
         assertThat(kind(limit,"task").getFirst().path("status").asString()).isEqualTo("done");
+        assertThat(kind(limit,"task").getFirst().path("completionDayKey").asString()).isEqualTo("2026-11-16");
         assertThat(kind(limit,"xpDecision").getFirst().path("outcome").asString()).isEqualTo("limit_reached");
         assertThat(kind(limit,"xpGrant")).isEmpty();
         assertThat(count("select consumed from xp_daily_budgets where user_id='"+client.user()+"' and module='tasks'")).isEqualTo(149);
@@ -222,6 +235,211 @@ class TasksRuntimeTests {
         assertThat(count("select count(*) from xp_events where user_id='"+client.user()+"'")).isEqualTo(7);
         // Habits keep their own cap (REQ-GAM-002a): the task budget never touches the habits row.
         assertThat(count("select count(*) from xp_daily_budgets where user_id='"+client.user()+"' and module='habits'")).isZero();
+    }
+
+    @Test void streakPreferenceConvergesThroughSyncAndNeverCrossesAccounts() throws Exception {
+        var a=account("streak-a");var b=account("streak-b");
+        String cursorA=firstPullCursor(a),cursorB=firstPullCursor(b);
+        String disable="{\"type\":\"profile.patch\",\"patch\":{\"streaksEnabled\":false}}";
+        String enable="{\"type\":\"profile.patch\",\"patch\":{\"streaksEnabled\":true}}";
+        var updated=push(a,a.op(Json.id(),T0,disable));
+        assertThat(kind(updated,"profile").getFirst().path("streaksEnabled").asBoolean()).isFalse();
+        var otherDevice=device(a);
+        var pulled=call("GET","sync/pull?cursor="+cursorA,otherDevice.token(),null,null,200);
+        assertThat(pulled.at("/changes/0/entities/0/value/streaksEnabled").asBoolean(true)).isFalse();
+        assertThat(call("GET","sync/pull?cursor="+cursorB,b.token(),null,null,200).path("changes")).isEmpty();
+        try(var connection=DriverManager.getConnection(POSTGRES.getJdbcUrl(),"ritmo_domain","test-domain");var statement=connection.createStatement()) {
+            connection.setAutoCommit(false);
+            statement.execute("set local app.user_id='"+b.user()+"'");
+            try(var rows=statement.executeQuery("select streaks_enabled from users where id='"+a.user()+"'")) {assertThat(rows.next()).isFalse();}
+            try(var rows=statement.executeQuery("select streaks_enabled from users where id='"+b.user()+"'")) {assertThat(rows.next()).isTrue();assertThat(rows.getBoolean(1)).isTrue();}
+        }
+        assertThat(kind(push(otherDevice,otherDevice.op(Json.id(),T0,enable)),"profile").getFirst().path("streaksEnabled").asBoolean()).isTrue();
+    }
+
+    @Test void streakReminderTimeSyncsPerFieldAndIsolatedAcrossAccounts() throws Exception {
+        var a=account("reminder-time");var peer=device(a);var b=account("reminder-time-other");
+        assertThat(protectionSnapshot(a).path("entities").get(0).at("/value/streakReminderTime").isNull()).isTrue();
+        var timePatch=push(a,a.op(Json.id(),T0,
+            """
+            {"type":"profile.patch","patch":{"streakReminderTime":"23:00"}}
+            """));
+        assertThat(kind(timePatch,"profile").getFirst().path("streakReminderTime").asString()).isEqualTo("23:00");
+        var toggle=push(peer,peer.op(Json.id(),T0,
+            """
+            {"type":"profile.patch","patch":{"streaksEnabled":false}}
+            """));
+        assertThat(kind(toggle,"profile").getFirst().path("streakReminderTime").asString()).isEqualTo("23:00");
+        assertThat(protectionSnapshot(b).path("entities").get(0).at("/value/streakReminderTime").isNull()).isTrue();
+        var clear=push(peer,peer.op(Json.id(),T0,
+            """
+            {"type":"profile.patch","patch":{"streakReminderTime":null}}
+            """));
+        assertThat(kind(clear,"profile").getFirst().path("streakReminderTime").isNull()).isTrue();
+        assertThat(kind(clear,"profile").getFirst().path("streaksEnabled").asBoolean()).isFalse();
+        var invalid=Json.object();
+        invalid.set("operations",Json.array().add(Json.read(a.op(Json.id(),T0,
+            """
+            {"type":"profile.patch","patch":{"streakReminderTime":"24:00"}}
+            """))));
+        call("POST","sync/push",a.token(),Json.id(),invalid.toString(),400);
+        try(var connection=DriverManager.getConnection(POSTGRES.getJdbcUrl(),"ritmo_domain","test-domain");var statement=connection.createStatement()) {
+            connection.setAutoCommit(false);statement.execute("set local app.user_id='"+b.user()+"'");
+            try(var rows=statement.executeQuery("select streak_reminder_time from users where id='"+a.user()+"'")) {assertThat(rows.next()).isFalse();}
+        }
+    }
+
+    private String firstPullCursor(Client client) throws Exception {
+        var manifest=call("POST","sync/snapshots",client.token(),null,"{}",201);
+        var page=call("GET","sync/snapshots/"+manifest.path("snapshotId").asString()+"?cursor="+manifest.path("firstPageCursor").asString(),client.token(),null,null,200);
+        return page.path("pullCursor").asString();
+    }
+
+    private JsonNode protectionCall(Client client,String method,String path,String body,int status) throws Exception {
+        var response=send(method,path,client.token(),null,body,true);
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(status);
+        return Json.read(response.body());
+    }
+
+    private JsonNode protectionSnapshot(Client client) throws Exception {
+        var manifest=protectionCall(client,"POST","sync/snapshots","{}",201);
+        return protectionCall(client,"GET","sync/snapshots/"+manifest.path("snapshotId").asString()+"?cursor="+manifest.path("firstPageCursor").asString(),null,200);
+    }
+
+    private static List<JsonNode> protectionChanges(JsonNode pull) {
+        var result=new ArrayList<JsonNode>();
+        for(var change:pull.path("changes")) for(var entity:change.path("entities")) if(entity.path("kind").asString().equals("streakProtection")) {
+            assertThat(change.path("operationResults")).isEmpty();
+            result.add(entity.path("value"));
+        }
+        return result;
+    }
+
+    private String habitCommand(String type,String habit,String day,String title) {
+        if(type.equals("habit.mark")) return """
+            {"type":"habit.mark","habitId":"%s","dayKey":"%s","timeContext":%s,"observedUndoIds":[]}
+            """.formatted(habit,day,CONTEXT);
+        return """
+            {"type":"habit.create","habitId":"%s","title":"%s","habitType":"binary","scheduleKind":"daily",
+            "startDayKey":"%s","timeContext":%s,"iconKey":null,"colorToken":null,"sortOrder":0}
+            """.formatted(habit,title,day,CONTEXT);
+    }
+
+    @Test void protectionsSynchronizeOnceAndOnlyACompleteCorrectionReleasesTheSharedDay() throws Exception {
+        var a=account("protection-a");var nextDevice=device(a);var b=account("protection-b");
+        String h1=Json.id(),h2=Json.id(),day="2026-11-16";
+        for(var habit:List.of(h1,h2)) {
+            assertThat(status(push(a,a.op(Json.id(),T0,habitCommand("habit.create",habit,day,habit))))).isEqualTo("accepted");
+            assertThat(status(push(a,a.op(Json.id(),T0,habitCommand("habit.mark",habit,day,""))))).isEqualTo("accepted");
+        }
+        String legacy=firstPullCursor(a),first=protectionSnapshot(a).path("pullCursor").asString();
+        String second=protectionSnapshot(nextDevice).path("pullCursor").asString();
+        protectionCall(a,"GET","sync/pull?cursor="+legacy,null,409);
+        CLOCK.now=T0.plusSeconds(4*86400L);
+
+        var initial=protectionCall(a,"GET","sync/pull?cursor="+first,null,200);
+        contract.validate("PullResponse",initial);
+        var protectedDays=protectionChanges(initial);
+        assertThat(initial.path("streakProtectionsThrough").asString()).isEqualTo("2026-11-19");
+        assertThat(protectedDays).extracting(value->value.path("dayKey").asString()).containsExactly("2026-11-17","2026-11-18");
+        assertThat(protectionChanges(protectionCall(nextDevice,"GET","sync/pull?cursor="+second,null,200))).isEqualTo(protectedDays);
+        assertThat(call("GET","sync/pull?cursor="+legacy,a.token(),null,null,200).path("changes")).isEmpty();
+        assertThat(count("select count(*) from xp_events where user_id='"+a.user()+"'")).isEqualTo(2);
+
+        String firstAbsence="2026-11-17";
+        assertThat(status(push(a,a.op(Json.id(),T0.plusSeconds(86400L),habitCommand("habit.mark",h1,firstAbsence,""))))).isEqualTo("accepted");
+        var partial=protectionCall(a,"GET","sync/pull?cursor="+initial.path("nextCursor").asString(),null,200);
+        assertThat(protectionChanges(partial)).isEmpty();
+        assertThat(status(push(nextDevice,nextDevice.op(Json.id(),T0.plusSeconds(86400L),habitCommand("habit.mark",h2,firstAbsence,""))))).isEqualTo("accepted");
+        var corrected=protectionCall(a,"GET","sync/pull?cursor="+partial.path("nextCursor").asString(),null,200);
+        contract.validate("PullResponse",corrected);
+        var changes=protectionChanges(corrected);
+        assertThat(changes).extracting(value->value.path("dayKey").asString()).containsExactly(firstAbsence,"2026-11-19");
+        assertThat(changes.getFirst().path("protectionId")).isEqualTo(protectedDays.getFirst().path("protectionId"));
+        assertThat(changes.getFirst().path("releasedAt").asString()).endsWith("Z");
+        assertThat(changes.getLast().path("releasedAt").isNull()).isTrue();
+        assertThat(protectionChanges(protectionCall(a,"GET","sync/pull?cursor="+corrected.path("nextCursor").asString(),null,200))).isEmpty();
+        assertThat(count("select count(*) from streak_protections where user_id='"+a.user()+"' and released_at is null")).isEqualTo(2);
+        assertThat(count("select count(*) from xp_events where user_id='"+a.user()+"'")).isEqualTo(4);
+        assertThat(java.util.stream.StreamSupport.stream(protectionSnapshot(b).path("entities").spliterator(),false)
+            .anyMatch(entity->entity.path("kind").asString().equals("streakProtection"))).isFalse();
+        try(var connection=DriverManager.getConnection(POSTGRES.getJdbcUrl(),"ritmo_domain","test-domain");var statement=connection.createStatement()) {
+            connection.setAutoCommit(false);
+            statement.execute("set local app.user_id='"+b.user()+"'");
+            try(var rows=statement.executeQuery("select id from streak_protections where user_id='"+a.user()+"'")) {assertThat(rows.next()).isFalse();}
+        }
+    }
+
+    private JsonNode rewardCall(Client client,String method,String path,String body,int expected) throws Exception {
+        var response=send(method,path,client.token(),method.equals("POST")?Json.id():null,body,true,true);
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(expected);
+        return Json.read(response.body());
+    }
+
+    private JsonNode rewardSnapshot(Client client) throws Exception {
+        var manifest=rewardCall(client,"POST","sync/snapshots","{}",201);
+        var page=rewardCall(client,"GET","sync/snapshots/"+manifest.path("snapshotId").asString()+"?cursor="+
+            manifest.path("firstPageCursor").asString(),null,200);
+        contract.validate("SnapshotPage",page);
+        return page;
+    }
+
+    private static List<JsonNode> rewardEntities(JsonNode entities) {
+        return StreamSupport.stream(entities.spliterator(),false).filter(entity->
+            entity.path("kind").asString().equals("achievement")||entity.at("/value/module").asString().equals("achievements")).toList();
+    }
+
+    @Test void rewardsReplayValidHistoryOnceAndRemainAfterTheSourceIsUndone() throws Exception {
+        var client=account("rewards-a");var device=device(client);var other=account("rewards-b");
+        String habit=Json.id();var start=java.time.LocalDate.parse("2026-11-16");
+        push(client,client.op(Json.id(),T0,habitCommand("habit.create",habit,start.toString(),"Caminhar")));
+        for(int offset:new int[]{0,1,3,4,5,6,7}) {
+            CLOCK.now=T0.plusSeconds(86400L*offset);
+            var mark=push(client,client.op(Json.id(),CLOCK.now,habitCommand("habit.mark",habit,start.plusDays(offset).toString(),"")));
+            assertThat(status(mark)).isEqualTo("accepted");
+        }
+        String lastDay=start.plusDays(7).toString();
+        String undo="""
+            {"type":"habit.unmark","habitId":"%s","dayKey":"%s","timeContext":%s}
+            """.formatted(habit,lastDay,CONTEXT);
+        String firstUndoId=Json.id();
+        push(client,client.op(firstUndoId,CLOCK.now,undo));
+        String oldCursor=firstPullCursor(client);
+        rewardCall(client,"GET","sync/pull?cursor="+oldCursor,null,409);
+
+        var before=rewardSnapshot(client);
+        assertThat(rewardEntities(before.path("entities"))).hasSize(2).anyMatch(e->e.at("/value/code").asString().equals("perfect_day"));
+        assertThat(rewardEntities(rewardSnapshot(other).path("entities"))).isEmpty();
+        String modern=before.path("pullCursor").asString();
+        try(var connection=DriverManager.getConnection(POSTGRES.getJdbcUrl(),"ritmo_domain","test-domain");var statement=connection.createStatement()) {
+            connection.setAutoCommit(false);
+            statement.execute("set local app.user_id='"+other.user()+"'");
+            try(var rows=statement.executeQuery("select id from user_achievements where user_id='"+client.user()+"'")) {assertThat(rows.next()).isFalse();}
+        }
+
+        String mark="""
+            {"type":"habit.mark","habitId":"%s","dayKey":"%s","timeContext":%s,"observedUndoIds":["%s"]}
+            """.formatted(habit,lastDay,CONTEXT,firstUndoId);
+        var body=Json.object();body.set("operations",Json.array().add(Json.read(client.op(Json.id(),CLOCK.now,mark)))
+            .add(Json.read(client.op(Json.id(),CLOCK.now,undo))));
+        var accepted=rewardCall(client,"POST","sync/push",body.toString(),200);
+        assertThat(accepted.at("/results/0/receipt/status").asString()).isEqualTo("accepted");
+        assertThat(accepted.at("/results/1/receipt/status").asString()).isEqualTo("accepted");
+
+        var pull=rewardCall(device,"GET","sync/pull?cursor="+modern,null,200);
+        org.assertj.core.api.Assertions.assertThatCode(()->contract.validate("PullResponse",pull)).as(pull.toString()).doesNotThrowAnyException();
+        var awards=new ArrayList<JsonNode>();
+        for(var change:pull.path("changes")) awards.addAll(rewardEntities(change.path("entities")));
+        assertThat(awards).hasSize(5);
+        assertThat(awards.stream().filter(entity->entity.path("kind").asString().equals("achievement"))
+            .map(entity->entity.at("/value/code").asString())).containsExactlyInAnyOrder("first_week","streak_7");
+        assertThat(awards.stream().filter(entity->entity.path("kind").asString().equals("xpGrant"))
+            .map(entity->entity.at("/value/budgetCost").asInt())).containsOnly(0);
+        assertThat(rewardEntities(rewardSnapshot(client).path("entities"))).hasSize(7);
+        var legacy=call("GET","sync/pull?cursor="+oldCursor,client.token(),null,null,200);
+        for(var change:legacy.path("changes")) assertThat(rewardEntities(change.path("entities"))).isEmpty();
+        var stable=rewardCall(client,"GET","sync/pull?cursor="+pull.path("nextCursor").asString(),null,200);
+        assertThat(stable.path("changes")).isEmpty();
     }
 
     @Test void replaysAndTwoClientsCompletingTheSameTaskGrantOnce() throws Exception {

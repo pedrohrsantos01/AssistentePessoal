@@ -58,14 +58,14 @@ test('a real 429 preserves SQLite intentions and Retry-After across reopen, then
     writeFileSync(ready,'ready');await until(()=>existsSync(release));
     await clock.advance(1);await until(()=>scheduler?.status().sync.phase==='idle');
     assert.equal(f.session.account().view(day).pendingCount,0);
-    assert.equal(f.session.account().view(day).totalXp,10);
+    assert.equal(f.session.account().view(day).totalXp,40);
     phase('converged after real 429');
     const replay=await transport.push(original);
     assert.ok(replay.results.every(result=>'receipt' in result&&result.replayed));
     const other=openTestStore(':memory:',accountId,id(90));
     try {
       await synchronize(other,transport);
-      assert.equal(other.view(day).totalXp,10);assert.equal(other.view(day).habits[0]?.done,true);
+      assert.equal(other.view(day).totalXp,40);assert.equal(other.view(day).habits[0]?.done,true);
     } finally {other.close();}
   } finally {scheduler?.dispose();f.close();}
 });

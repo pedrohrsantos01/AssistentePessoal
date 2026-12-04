@@ -56,6 +56,7 @@ Q121 (15/11/2026): marcos e conquistas pertencem ao módulo próprio `achievemen
 - Mudança de fuso do perfil afeta apenas registros futuros.
 - Prazos e grupos de tarefas seguem o calendário civil, com virada à meia-noite; o XP de uma conclusão segue seu `day_key`. Não usar a data de prazo como dia automático de contabilização (R4-Q18).
 - Cumprimento e ofensiva de hábitos usam a agenda e a meta vigentes no período avaliado, inclusive ao recalcular o histórico. Após aceitação pelo servidor, novas regras começam no próximo dia lógico; mudanças de agenda que entram, saem ou alteram `times_per_week` começam na próxima segunda-feira lógica (REQ-HAB-007a/b, R6-Q25 e Q29). A proposta offline ainda não aceita não muda a avaliação corrente.
+- Folgas da agenda `weekdays` não contam como ausência para a ofensiva ou os marcos do hábito, nem entram como hábitos devidos no dia perfeito ou no teto de XP. Um registro explícito em folga conta como atividade global e para a conquista de registros de hábitos, sem XP de cumprimento diário.
 
 **REQ-GAM-008a — Virada do dia com o app aberto.** Se o app fica aberto atravessando a hora de virada (03:59 → 04:00), o Briefing e os cards precisam se reconstruir sozinhos: hábitos voltam a aparecer como não cumpridos, a ofensiva é reavaliada e o XP marcado às 04:01 conta para o **dia novo**. Implementar por timer agendado para a próxima virada, recriado a cada volta do foreground — nunca por polling de minuto em minuto.
 
@@ -89,6 +90,8 @@ Curva (Q118, 15/11/2026): o nível 1 começa em **0 XP**. Para n ≥ 2, `xpParaN
 
 **REQ-GAM-010 — Ofensiva global.** Sequência de dias lógicos com **pelo menos um** registro explícito (hábito ou tarefa), preservada nas ausências cobertas por REQ-GAM-011. É esta que aparece na home. O avanço automático de um hábito negativo sem recaída não é registro explícito nem incrementa a global (R5-Q21).
 
+O Briefing deriva as contagens dos cumprimentos válidos de hábitos binários diários e das conclusões de tarefas, incluindo conclusões sem XP. A partir do recorte quantitativo diário, um lançamento vigente conta para a ofensiva global. A ofensiva do hábito quantitativo usa o cumprimento da meta. Um dia em andamento mantém a sequência anterior até a próxima virada lógica. A contagem por hábito usa a janela de Q135. O dia da conclusão da tarefa vem do `dayKey` aceito. Para tarefas anteriores ao recorte, Pedro escolheu em 26/11/2026 contar os dias comprovados. A projeção reaproveita o dia do XP apenas quando instante e revisão da conclusão correspondem à concessão original. [Modelo e migration](00-modelo-de-dados.md#131-tarefas).
+
 **REQ-GAM-011 — Proteção de ofensivas (congelamento).** Aceito em R5-Q22: **dois dias lógicos protegidos por conta a cada mês civil**, automaticamente, sem acumular saldo para o mês seguinte. A cota não é por hábito. O mês de referência corresponde à data do dia lógico protegido; sincronizar depois não transfere seu consumo para outro mês.
 
 - Uma unidade cobre conjuntamente as ofensivas avaliadas por dia que precisariam de proteção naquele dia, incluindo a global quando necessário. Três hábitos devidos sem cumprimento no mesmo dia não gastam três unidades
@@ -97,6 +100,8 @@ Curva (Q118, 15/11/2026): o nível 1 começa em **0 XP**. Para n ≥ 2, `xpParaN
 - Consumo é automático, sem interromper o usuário. A UI informa depois, em linguagem neutra, por exemplo "usamos uma proteção ontem"
 - Clientes precisam convergir para os mesmos dias protegidos e o mesmo saldo da conta; contadores locais por hábito não são fonte da verdade
 - Q123 (15/11/2026): as proteções são **calculadas pelo servidor** e gravadas em `streak_protections` (`UNIQUE (user_id, day_key)`), entregues ao app pelo pull `streakProtection`. Offline, o app mostra uma projeção provisória, substituída pelo estado do servidor na sincronização
+
+Em 27/11/2026 Pedro decidiu aplicar a proteção ao histórico disponível. A avaliação usa apenas dias lógicos encerrados, em ordem cronológica, e reserva primeiro as unidades confirmadas que ainda sustentam uma série. A previsão do app acompanha os fatos locais. O pull completo confirma a avaliação até o último dia lógico encerrado no servidor. Os fatos elegíveis incluem hábitos binários (diários ou em dias fixos) e quantitativos diários e conclusões válidas de tarefas, segundo os critérios de cada ofensiva. [Sincronização](06-sincronizacao.md#82-kinds-de-pull).
 
 **REQ-GAM-011a — Proteção após correção retroativa.** Aceito em R6-Q24: quando registros retroativos eliminarem a necessidade de proteção de todas as ofensivas daquele dia, a unidade deixa de consumir a cota do mês original. Corrigir só um dos hábitos não devolve a unidade se outro hábito ou a global ainda depender dela. A unidade pode proteger outra ausência no mesmo mês, mas nunca é transferida para um mês posterior. O recálculo precisa convergir entre aparelhos sem duplicar saldo. Esta devolução não altera a regra de não devolver teto de XP ao desfazer uma ação.
 
@@ -127,12 +132,18 @@ Catálogo estático versionado em `src/features/gamification/achievements.ts`, c
 | Ofensiva global de 30 dias | 30 dias na ofensiva global | 200 |
 | Ofensiva global de 100 dias | 100 dias na ofensiva global | 500 |
 | 100 hábitos registrados | 100 registros de hábito | 100 |
-| 100 tarefas | 100 tarefas concluídas | 100 |
-| 500 tarefas | 500 tarefas concluídas | 300 |
-| Dia perfeito | um dia com todos os hábitos devidos cumpridos | 30 |
+| 100 tarefas | 100 tarefas principais concluídas | 100 |
+| 500 tarefas | 500 tarefas principais concluídas | 300 |
+| Dia perfeito | um dia com pelo menos um hábito devido e todos os hábitos devidos cumpridos | 30 |
 | 30 dias usando o app | 30 dias lógicos com registro explícito | 200 |
 
 A conquista de primeira ação por voz entra na fatia 10 (voz), não no catálogo inicial.
+
+Em 28/11/2026 Pedro confirmou que a conquista de 100 hábitos registrados conta cada hábito quantitativo no máximo uma vez por dia lógico, desde que exista pelo menos um lançamento válido. A meta pode estar parcial. Desfazer todos os lançamentos retira esse dia da avaliação seguinte, preservando conquistas já confirmadas. Para Dia perfeito e para os marcos do próprio hábito, quantitativos exigem a meta atingida.
+
+Pedro confirmou em 27/11/2026 que a avaliação retroativa usa os registros que ainda são válidos e que subtarefas ficam fora dos totais de 100 e 500 tarefas. Uma tarefa principal ainda concluída, com dia lógico desconhecido, entra nos totais de conclusão. Dias distintos e ofensivas exigem datas comprovadas. O dia perfeito considera os hábitos devidos na data avaliada dentro do histórico disponível. Marcos de hábitos binários diários usam também o histórico de ofensivas já encerradas, com o dia do cumprimento que cruzou o marco. Marcos semanais serão avaliados quando os hábitos `times_per_week` tiverem registros sincronizáveis.
+
+Em Ajustes, a seção Gamificação mostra o estado pendente ou o XP confirmado de cada conquista alcançada. No app, a previsão é registrada junto à intenção local, sem acrescentar XP. Uma confirmação para a mesma conquista atualiza o estado sem reproduzir o banner.
 
 ## 6. Guardrails de bem-estar — obrigatórios
 
@@ -142,7 +153,11 @@ Gamificação de comportamento pessoal tem risco real de dano. Estas regras são
 
 **REQ-GAM-018 — Proibida notificação de aversão à perda agressiva.** No máximo **uma** lembrança por dia sobre ofensiva em risco, enviada no horário definido pelo usuário, nunca à noite por padrão, e desligável em um toque. Q125 (15/11/2026): o horário fica em `users.streak_reminder_time`, sincronizado e editável em Ajustes; o padrão é nulo, que significa lembrete **desligado**.
 
+Pedro confirmou em 27/11/2026 que o lembrete acompanha a ofensiva global ativa quando o dia lógico ainda não tem registro explícito e nenhuma proteção pode ser usada. O planejador usa uma vaga livre do teto compartilhado de 64. A decisão usa a projeção local de atividade e proteção. Ao reconciliar, o aparelho agenda somente o risco que pode avaliar no dia lógico corrente e cancela o aviso quando recebe um registro ou quando a pessoa desliga a preferência. A mesma instalação programa no máximo um disparo que chega ao horário por dia lógico.
+
 **REQ-GAM-019 — Sem punição por ausência.** Voltar depois de 30 dias sumido não gera tela de vergonha, não mostra contagem de dias perdidos, não zera XP. A tela de retorno é acolhedora e mostra o que ainda está lá. Q126 (15/11/2026): ao voltar após **≥ 7 dias lógicos sem registro explícito na conta** (critério derivado dos dados sincronizados, sem campo novo; Q180, 15/11/2026), o Briefing mostra o card "Bom te ver de volta" (spec/08), sem contagem de dias perdidos; não há tela separada.
+
+O card usa o histórico confirmado e a mesma evidência de dia explícito da ofensiva global. Cumprimentos ainda na fila permanecem na projeção otimista de hábitos e tarefas. O card é reavaliado na virada lógica e quando a base recebe confirmações.
 
 **REQ-GAM-020 — Limite de hábitos de contagem corporal.** Quando módulos de Fase 2/3 chegarem (treino, alimentação), XP **não** pode ser vinculado a peso, déficit calórico ou restrição. Registrar pode dar XP; atingir número de peso ou caloria, não. Regra permanente.
 

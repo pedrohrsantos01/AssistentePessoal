@@ -48,7 +48,7 @@ test('M1-12: a missing Chatham boundary is the first valid instant in SQLite and
   f.a.enqueue({type:'habit.mark',habitId:f.habitId,dayKey:'2026-09-27',timeContext,observedUndoIds:[]},id(),at);
   await synchronize(f.a,f.apiA);await synchronize(f.b,f.apiB);
   assert.deepEqual(f.b.view('2026-09-27'),{habits:[{habitId:f.habitId,title:'Meditar',done:true}],
-    totalXp:10,pendingCount:0,rejectedCount:0});
+    totalXp:40,pendingCount:0,rejectedCount:0});
 });
 
 
@@ -94,18 +94,18 @@ test('M1-12: two weeks offline and a timezone change preserve old and new action
   f.reopen();assert.deepEqual(f.a.operations(),pending);
   await synchronize(f.a,f.apiA);await synchronize(f.b,f.apiB);
   for(const day of ['2026-10-19','2026-10-20']) {
-    const expected={habits:[{habitId:f.habitId,title:'Meditar',done:true}],totalXp:20,pendingCount:0,rejectedCount:0};
+    const expected={habits:[{habitId:f.habitId,title:'Meditar',done:true}],totalXp:50,pendingCount:0,rejectedCount:0};
     assert.deepEqual(f.a.view(day),expected);assert.deepEqual(f.b.view(day),expected);
   }
   const canonical=await f.canonical();
-  assert.deepEqual(canonical.flatMap(entity=>entity.kind==='xpGrant'?[{day:entity.value.dayKey,amount:entity.value.amount,active:entity.value.active}]:[])
+  assert.deepEqual(canonical.flatMap(entity=>entity.kind==='xpGrant'&&entity.value.module==='habits'?[{day:entity.value.dayKey,amount:entity.value.amount,active:entity.value.active}]:[])
     .sort((a,b)=>a.day.localeCompare(b.day)),[{day:'2026-10-19',amount:10,active:true},{day:'2026-10-20',amount:10,active:true}]);
   assert.deepEqual(canonical.flatMap(entity=>entity.kind==='xpBudget'?[{day:entity.value.dayKey,consumed:entity.value.consumed}]:[])
     .sort((a,b)=>a.day.localeCompare(b.day)),[{day:'2026-10-19',consumed:10},{day:'2026-10-20',consumed:10}]);
   assert.deepEqual(canonical.flatMap(entity=>entity.kind==='profile'?[entity.value.timeContext]:[]),[nextContext]);
   const replay=await f.apiA.push([oldMark,newMark]);
   for(const result of replay.results) {assert.ok('receipt' in result);assert.equal(result.replayed,true);assert.equal(result.receipt.status,'accepted');}
-  f.a.applyAck(replay.results);assert.equal(f.a.view('2026-10-19').totalXp,20);
+  f.a.applyAck(replay.results);assert.equal(f.a.view('2026-10-19').totalXp,50);
 });
 
 
@@ -116,10 +116,10 @@ for(const example of logicalDays) test('M1-12: client and API agree on '+example
   assert.equal(f.a.view(example.expected).habits[0]?.done,false);
   f.a.enqueue({type:'habit.mark',habitId:f.habitId,dayKey:example.expected,timeContext,observedUndoIds:[]},id(),example.at);
   await synchronize(f.a,f.apiA);await synchronize(f.b,f.apiB);
-  assert.deepEqual(f.b.view(example.expected),{habits:[{habitId:f.habitId,title:'Meditar',done:true}],totalXp:10,pendingCount:0,rejectedCount:0});
+  assert.deepEqual(f.b.view(example.expected),{habits:[{habitId:f.habitId,title:'Meditar',done:true}],totalXp:40,pendingCount:0,rejectedCount:0});
   assert.equal(f.a.view(example.expected).rejectedCount,0);
   const entities=await f.canonical();
-  assert.deepEqual(entities.flatMap(entity=>entity.kind==='xpGrant'?[{day:entity.value.dayKey,amount:entity.value.amount}]:[]),[{day:example.expected,amount:10}]);
+  assert.deepEqual(entities.flatMap(entity=>entity.kind==='xpGrant'&&entity.value.module==='habits'?[{day:entity.value.dayKey,amount:entity.value.amount}]:[]),[{day:example.expected,amount:10}]);
   assert.deepEqual(entities.flatMap(entity=>entity.kind==='xpBudget'?[{day:entity.value.dayKey,consumed:entity.value.consumed}]:[]),[{day:example.expected,consumed:10}]);
 });
 
@@ -135,7 +135,7 @@ test('M1-12: an offline start-hour change preserves both captured days across re
   const original=f.a.operations();f.reopen();assert.deepEqual(f.a.operations(),original);
   await synchronize(f.a,f.apiA);await synchronize(f.b,f.apiB);
   for(const day of ['2026-10-19','2026-10-20']) {
-    assert.equal(f.b.view(day).habits[0]?.done,true);assert.equal(f.b.view(day).totalXp,20);
+    assert.equal(f.b.view(day).habits[0]?.done,true);assert.equal(f.b.view(day).totalXp,50);
   }
   assert.equal(f.a.view('2026-10-20').rejectedCount,0);
   assert.deepEqual((await f.canonical()).flatMap(entity=>entity.kind==='profile'?[entity.value.timeContext]:[]),[nextContext]);
@@ -169,7 +169,7 @@ test('M1-12: a seven-day retroactive record sent two weeks later consumes the de
   f.reopen();assert.deepEqual(f.a.operations(),[original]);
   await synchronize(f.a,f.apiA);await synchronize(f.b,f.apiB);
   assert.equal(f.a.view('2026-10-13').rejectedCount,0);assert.equal(f.b.view('2026-10-13').habits[0]?.done,true);
-  assert.equal(f.b.view('2026-10-13').totalXp,10);
+  assert.equal(f.b.view('2026-10-13').totalXp,40);
   assert.deepEqual((await f.canonical()).flatMap(entity=>entity.kind==='xpBudget'?[{day:entity.value.dayKey,consumed:entity.value.consumed}]:[]),[{day:'2026-10-13',consumed:10}]);
 });
 

@@ -1,0 +1,89 @@
+type StreakWindow = {firstDay?:string;days?:number;protection?:ReadonlySet<string>;isDue?:(day:string)=>boolean};
+const MONTHLY_PROTECTIONS=2;
+const GLOBAL='global';
+const EMPTY:ReadonlySet<string>=new Set();
+
+export function shiftDayKey(day:string,offset:number) {
+  const date=new Date(day+'T00:00:00Z');
+  date.setUTCDate(date.getUTCDate()+offset);
+  return date.toISOString().slice(0,10);
+}
+
+/** Replay closed days. Retain a confirmed reservation while at least one series still needs it. */
+export function planStreakProtections(today:string,activity:ReadonlyMap<string,ReadonlySet<string>>,confirmed:ReadonlySet<string>,sealedThrough?:string,
+ isDue:(series:string,day:string)=>boolean=()=>true) {
+  const protectedDays=new Set(confirmed);
+  const dates=[...new Set([...activity.keys(),...confirmed])].filter(day=>day<today).sort();
+  const used=new Map<string,number>();
+  const adjust=(day:string,delta:number)=>{const month=day.slice(0,7);used.set(month,(used.get(month)??0)+delta);};
+  protectedDays.forEach(day=>adjust(day,1));
+  let released:boolean;
+  do {
+    const active=new Set<string>();
+    released=false;
+    const step=(day:string)=>{
+      const done=activity.get(day)??EMPTY;
+      const missing=[...active].filter(series=>isDue(series,day)&&!done.has(series));
+      const needed=missing.length>0;
+      if(!sealedThrough||day>sealedThrough) {
+        const reserved=protectedDays.has(day);
+        if(reserved&&!needed) {protectedDays.delete(day);adjust(day,-1);released=true;}
+        if(!reserved&&needed&&(used.get(day.slice(0,7))??0)<MONTHLY_PROTECTIONS) {protectedDays.add(day);adjust(day,1);}
+      }
+      if(!protectedDays.has(day)) for(const series of missing) active.delete(series);
+      for(const series of done) active.add(series);
+    };
+    let next=dates[0];
+    // Empty periods with no live series cannot use protection. Jump to the next fact or reservation.
+    for(const target of [...dates,today]) {
+      for(;next!==undefined&&next<target&&active.size;next=shiftDayKey(next,1)) step(next);
+      if(target<today) {step(target);next=shiftDayKey(target,1);}
+    }
+    // A released reservation can free room for an earlier gap in the same month.
+  } while(released);
+  return protectedDays;
+}
+
+/** `today` is still open. Its absence breaks the sequence only after the next logical rollover. */
+export function currentStreak(today:string,registered:ReadonlySet<string>,window:StreakWindow={}) {
+  const cursor=new Date(today+'T00:00:00Z');
+  let streak=0;
+  for(let offset=0;offset<(window.days??Infinity);offset++) {
+    const day=cursor.toISOString().slice(0,10);
+    if(window.firstDay!==undefined&&day<window.firstDay) break;
+    if(window.isDue?.(day)!==false) {
+      if(registered.has(day)) streak++;
+      else if(offset>0&&!window.protection?.has(day)) break;
+    }
+    cursor.setUTCDate(cursor.getUTCDate()-1);
+  }
+  return streak;
+}
+
+export function projectStreaks(today:string,habits:readonly {habitId:string;startDayKey:string;days:ReadonlySet<string>;registeredDays?:ReadonlySet<string>;isDue?:(day:string)=>boolean}[],taskDays:Iterable<string>,
+  confirmed:ReadonlySet<string>,sealedThrough?:string) {
+  const activity=new Map<string,Set<string>>();
+  const record=(day:string,series:string)=>{
+    const existing=activity.get(day);
+    if(existing) {existing.add(series);existing.add(GLOBAL);}
+    else activity.set(day,new Set([series,GLOBAL]));
+  };
+  for(const day of taskDays) record(day,GLOBAL);
+  for(const habit of habits) {
+    for(const day of habit.days) record(day,habit.habitId);
+    for(const day of habit.registeredDays??[]) record(day,GLOBAL);
+  }
+  const schedules=new Map(habits.flatMap(habit=>habit.isDue?[[habit.habitId,habit.isDue] as const]:[]));
+  const protection=planStreakProtections(today,activity,confirmed,sealedThrough,(series,day)=>schedules.get(series)?.(day)??true);
+  const habitsById=new Map<string,number>();
+  for(const habit of habits) {
+    habitsById.set(habit.habitId,currentStreak(today,habit.days,{
+      firstDay:habit.startDayKey,days:400,protection,...(habit.isDue?{isDue:habit.isDue}:{}),
+    }));
+  }
+  const month=today.slice(0,7),yesterday=shiftDayKey(today,-1);
+  const used=[...protection].filter(day=>day.startsWith(month));
+  const recent=[...used,yesterday].filter(day=>day<today&&protection.has(day)).sort().at(-1)??null;
+  return {global:currentStreak(today,new Set(activity.keys()),{protection}),habits:habitsById,protectedDays:protection,registeredToday:activity.has(today),
+    monthlyRemaining:MONTHLY_PROTECTIONS-used.length,recent:recent===null?null:{day:recent,provisional:!confirmed.has(recent)}};
+}

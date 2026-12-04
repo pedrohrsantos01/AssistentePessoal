@@ -3,6 +3,7 @@ import {LocalRecoveryRequired,type DatabaseRecovery} from '../db/local-migration
 import {openLocalDatabase,type LocalStorage} from '../db/local-opening.ts';
 import {InstallationStore} from './installation-store.ts';
 import {Session,type IdentitySource} from './session.ts';
+import {CLIENT,type ClientVersion} from '../sync/client-version.ts';
 import type {SecureVault} from './types.ts';
 
 export async function openLocalAccount(storage:LocalStorage,account:string,device:string,guard:(write?:boolean)=>void=()=>{}) {
@@ -10,17 +11,19 @@ export async function openLocalAccount(storage:LocalStorage,account:string,devic
   return (await openLocalDatabase(storage,'account','account-'+account+'.db',
     (db,close)=>new AccountStore(db,account,device,close,guard))).value;
 }
-export async function openLocalSession(storage:LocalStorage,vault:SecureVault,identity:IdentitySource,nextId:()=>string) {
-  const owner=new SessionOpening(storage,vault,identity,nextId);await owner.retryDatabase();return owner;
+export async function openLocalSession(storage:LocalStorage,vault:SecureVault,identity:IdentitySource,nextId:()=>string,client:ClientVersion=CLIENT) {
+  const owner=new SessionOpening(storage,vault,identity,nextId,client);await owner.retryDatabase();return owner;
 }
 export class SessionOpening {
   private current:Session|null=null;
+  private control:InstallationStore|null=null;
   private shutdown:(()=>void)|null=null;
   private failure:LocalRecoveryRequired|null=null;
   private closed=false;
   private attempt:Promise<void>|null=null;
-  constructor(private storage:LocalStorage,private vault:SecureVault,private identity:IdentitySource,private nextId:()=>string) {}
+  constructor(private storage:LocalStorage,private vault:SecureVault,private identity:IdentitySource,private nextId:()=>string,private client:ClientVersion=CLIENT) {}
   get session():Session {if(!this.current) throw new Error('installation_locked');return this.current;}
+  get notificationPreferences() {if(!this.control) throw new Error('installation_locked');return this.control.notificationPreferences;}
   recovery():DatabaseRecovery|null {return this.failure?.diagnostic('installation')??this.current?.databaseRecovery()??null;}
   async retryDatabase():Promise<void> {
     if(this.closed) throw new Error('session_locked');
@@ -37,10 +40,10 @@ export class SessionOpening {
       });
       if(this.closed) throw new Error('session_locked');
       const control=acquired.value;
-      session=new Session(control,this.vault,this.identity,(account,guard)=>openLocalAccount(this.storage,account,control.state().device_id,guard),this.nextId);
+      session=new Session(control,this.vault,this.identity,(account,guard)=>openLocalAccount(this.storage,account,control.state().device_id,guard),this.nextId,this.client);
       await session.restore();
       if(this.closed) throw new Error('session_locked');
-      this.current=session;this.shutdown=acquired.close;this.failure=null;
+      this.current=session;this.control=control;this.shutdown=acquired.close;this.failure=null;
     } catch(error) {
       session?.close();
       try {acquired?.close();} catch(cleanup) {if(error instanceof LocalRecoveryRequired) error.cleanupCause=cleanup;}
@@ -49,5 +52,5 @@ export class SessionOpening {
       this.failure=error;
     }
   }
-  close() {if(this.closed) return;this.closed=true;this.current?.close();this.current=null;this.shutdown?.();this.shutdown=null;}
+  close() {if(this.closed) return;this.closed=true;this.current?.close();this.current=null;this.control=null;this.shutdown?.();this.shutdown=null;}
 }

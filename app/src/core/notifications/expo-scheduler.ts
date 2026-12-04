@@ -1,0 +1,100 @@
+import * as Notifications from 'expo-notifications';
+import {Linking,Platform} from 'react-native';
+import {draftOf} from '../../features/tasks/domain/deadline.ts';
+import {pt} from '../../i18n/pt-BR.ts';
+import {NotificationRuntime,type NotificationDevice,type NotificationPreferences} from './runtime.ts';
+import type {DesiredNotification} from './types.ts';
+
+const MARKER='ritmo-reminder-v1';
+type NativeRequest=Notifications.NotificationRequest;
+type DeviceEntry=Awaited<ReturnType<NotificationDevice['pending']>>[number];
+
+function asEntry(request:NativeRequest):DeviceEntry|null {
+  const data=request.content.data;
+  if(data?.source!==MARKER) return null;
+  const accountId=typeof data.accountId==='string'?data.accountId:null;
+  const entry={notificationId:request.identifier,accountId};
+  if(data.kind==='task'&&typeof data.taskId==='string') return {...entry,subject:{kind:'task',taskId:data.taskId}};
+  if(data.kind==='streak'&&typeof data.dayKey==='string') return {...entry,subject:{kind:'streak',dayKey:data.dayKey}};
+  if(data.kind==='habit'&&typeof data.habitId==='string'&&typeof data.dayKey==='string') {
+    return {...entry,subject:{kind:'habit',habitId:data.habitId,dayKey:data.dayKey,...(data.quantitative===true?{quantitative:true as const}:{})}};
+  }
+  return data.kind==='habitGroup'?entry:{...entry,accountId:null};
+}
+
+function permissionOf(value:Notifications.NotificationPermissionsStatus) {
+  const {canAskAgain,status}=value;
+  return {status,canAskAgain};
+}
+
+function contentFor(accountId:string,item:DesiredNotification,timezone:string):Notifications.NotificationContentInput {
+  const data={source:MARKER,accountId,kind:item.kind};
+  if(item.kind==='streak') return {title:pt.streakNotificationTitle,body:pt.streakNotificationBody,data:{...data,dayKey:item.dayKey}};
+  if(item.kind==='habitGroup') return {title:pt.notificationHabitGroupTitle(item.count),data};
+  if(item.kind==='habit') return {title:item.title,body:item.quantitative?pt.quantitativeReminderBody:pt.notificationHabitBody,
+    data:{...data,habitId:item.habitId,dayKey:item.dayKey,...(item.quantitative?{quantitative:true}:{})}};
+  const deadline=draftOf(item,timezone);
+  return {title:item.title,body:pt.notificationTaskBody([deadline.date,deadline.time].filter(Boolean).join(' ')),
+    data:{...data,taskId:item.taskId}};
+}
+
+function androidNotifications():NotificationDevice {
+  const supported=Platform.OS==='android';
+  let activeAccount:string|null=null;
+  let channels:Promise<void>|null=null;
+  const ensureChannels=()=>channels??=Promise.all([
+    Notifications.setNotificationChannelAsync('habits',{name:pt.notificationHabitsChannel,
+      importance:Notifications.AndroidImportance.DEFAULT,lockscreenVisibility:Notifications.AndroidNotificationVisibility.PUBLIC}),
+    Notifications.setNotificationChannelAsync('tasks',{name:pt.notificationTasksChannel,
+      importance:Notifications.AndroidImportance.DEFAULT,lockscreenVisibility:Notifications.AndroidNotificationVisibility.PUBLIC}),
+    Notifications.setNotificationChannelAsync('gamification',{name:pt.gamification,
+      importance:Notifications.AndroidImportance.DEFAULT,lockscreenVisibility:Notifications.AndroidNotificationVisibility.PRIVATE}),
+  ]).then(()=>undefined).catch(error=>{channels=null;throw error;});
+  const entries=(requests:NativeRequest[])=>requests.map(asEntry).filter(entry=>entry!==null);
+
+  return {
+    supported,
+    setActiveAccount(accountId){activeAccount=accountId;},
+    async permission(){return permissionOf(await Notifications.getPermissionsAsync());},
+    async requestPermission(){await ensureChannels();return permissionOf(await Notifications.requestPermissionsAsync());},
+    openSettings:()=>Linking.openSettings(),
+    async pending(){return entries(await Notifications.getAllScheduledNotificationsAsync());},
+    async presented(){return entries((await Notifications.getPresentedNotificationsAsync()).map(notification=>notification.request));},
+    async schedule(accountId,item,timezone) {
+      await ensureChannels();
+      return Notifications.scheduleNotificationAsync({content:contentFor(accountId,item,timezone),trigger:{
+        type:Notifications.SchedulableTriggerInputTypes.DATE,date:new Date(item.at),channelId:item.channel,
+      }});
+    },
+    cancel:Notifications.cancelScheduledNotificationAsync,
+    dismiss:Notifications.dismissNotificationAsync,
+    clearScheduled:Notifications.cancelAllScheduledNotificationsAsync,
+    clearPresented:Notifications.dismissAllNotificationsAsync,
+    subscribeTap(listener) {
+      if(!supported) return ()=>{};
+      Notifications.setNotificationHandler({handleNotification:async notification=>{
+        const show=activeAccount!==null&&asEntry(notification.request)?.accountId===activeAccount;
+        return {shouldShowBanner:show,shouldShowList:show,shouldPlaySound:show,shouldSetBadge:false};
+      }});
+      let lastId:string|null=null;
+      const open=(response:Notifications.NotificationResponse|null)=>{
+        if(response?.actionIdentifier!==Notifications.DEFAULT_ACTION_IDENTIFIER) return;
+        const entry=asEntry(response.notification.request);
+        if(!entry?.accountId||entry.notificationId===lastId) return;
+        lastId=entry.notificationId;
+        Notifications.clearLastNotificationResponse();
+        if(entry.subject?.kind==='task') listener({kind:'task',accountId:entry.accountId,taskId:entry.subject.taskId});
+        else if(entry.subject?.kind==='habit'&&entry.subject.quantitative)
+          listener({kind:'habit.quantity',accountId:entry.accountId,habitId:entry.subject.habitId});
+        else listener({kind:'briefing',accountId:entry.accountId});
+      };
+      const subscription=Notifications.addNotificationResponseReceivedListener(open);
+      open(Notifications.getLastNotificationResponse());
+      return ()=>{subscription.remove();Notifications.setNotificationHandler(null);};
+    },
+  };
+}
+
+export function createExpoNotificationRuntime(preferences:()=>NotificationPreferences) {
+  return new NotificationRuntime(androidNotifications(),preferences);
+}

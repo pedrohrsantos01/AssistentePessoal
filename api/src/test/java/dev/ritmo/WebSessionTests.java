@@ -289,13 +289,65 @@ class WebSessionTests {
         var page=ok(call(a.path("sync/snapshots/"+manifest.path("snapshotId").asString()),Json.object().put("pageCursor",manifest.path("firstPageCursor").asString()),a.cookies(),headers),200);
         sessions.validateWeb("SnapshotPage",page);
         var operation=createOperation(a.install());headers.put("Idempotency-Key",Json.id());
-        ok(call(a.path("sync/push"),Json.object().set("operations",Json.array().add(operation)),a.cookies(),headers),200);
+        var batch=Json.object().set("operations",Json.array().add(operation));
+        var pushed=ok(call(a.path("sync/push"),batch,a.cookies(),headers),200);
+        sessions.validateWeb("PushResponse",pushed);
         var pulled=ok(call(a.path("sync/pull"),Json.object().put("cursor",page.path("pullCursor").asString()).put("limit",1),a.cookies(),headers),200);
         sessions.validateWeb("PullResponse",pulled);assertThat(pulled.path("changes").size()).isOne();
         var receipt=ok(call(a.path("sync/receipts"),Json.object().put("snapshotId",manifest.path("snapshotId").asString()).set("operationIds",Json.array().add(operation.path("operationId").asString())),a.cookies(),headers),200);
         sessions.validateWeb("ReceiptsResponse",receipt);assertThat(receipt.at("/results/0/status").asString()).isEqualTo("notProcessedAtH");
         var bHeaders=new HashMap<>(owner(b));bHeaders.put("X-Ritmo-Expected-Account",b.account());
         error(call(b.path("sync/snapshots/"+manifest.path("snapshotId").asString()),Json.object().put("pageCursor",manifest.path("firstPageCursor").asString()),b.cookies(),bHeaders),404,"resource_inaccessible");
+
+        var reminder=Json.object().put("type","habit.patchMetadata").put("habitId",operation.at("/command/habitId").asString());
+        reminder.set("patch",Json.object().set("reminderTimes",Json.array().add("07:30")));
+        var nativeOperation=((ObjectNode)createOperation(a.install())).put("clientSequence",2).set("command",reminder);
+        var nativeBatch=Json.object().set("operations",Json.array().add(nativeOperation));
+        var nativeResult=sessions.authorized(a.credential(),user->sync.push(user,Json.id(),nativeBatch));
+        assertThat(nativeResult.at("/results/0/projections/0/value/reminderTimes/0").asString()).isEqualTo("07:30");
+
+        var reminderChange=ok(call(a.path("sync/pull"),Json.object().put("cursor",pulled.path("nextCursor").asString()).put("limit",1),a.cookies(),headers),200);
+        sessions.validateWeb("PullResponse",reminderChange);
+        assertThat(reminderChange.at("/changes/0/entities/0/value/habitId")).isEqualTo(reminder.path("habitId"));
+        var replayed=ok(call(a.path("sync/push"),batch,a.cookies(),headers),200);
+        sessions.validateWeb("PushResponse",replayed);
+        assertThat(replayed.at("/results/0/replayed").asBoolean()).isTrue();
+
+        var updated=ok(call(a.path("sync/snapshots"),Json.object(),a.cookies(),headers),201);
+        var updatedPage=ok(call(a.path("sync/snapshots/"+updated.path("snapshotId").asString()),Json.object().put("pageCursor",updated.path("firstPageCursor").asString()),a.cookies(),headers),200);
+        sessions.validateWeb("SnapshotPage",updatedPage);
+        assertThat(updatedPage.path("entities")).anyMatch(entity->entity.at("/value/habitId").equals(reminder.path("habitId")));
+
+        var quantitative=((ObjectNode)createOperation(a.install())).put("clientSequence",3);
+        var habitCommand=(ObjectNode)quantitative.path("command");
+        habitCommand.put("title","Beber água").put("habitType","quantitative").put("targetAmount","1.000").put("unit","L");
+        var quantitativeBatch=Json.object().set("operations",Json.array().add(quantitative));
+        headers.put("Idempotency-Key",Json.id());
+        error(call(a.path("sync/push"),quantitativeBatch,a.cookies(),headers),400,"invalid_request");
+        assertThat(sync.push(a.account(),Json.id(),quantitativeBatch).at("/results/0/receipt/status").asString()).isEqualTo("accepted");
+        var contribution=Json.object().put("type","habit.addContribution").put("amount","1.000").put("contributionId",Json.id())
+            .put("habitId",habitCommand.path("habitId").asString()).put("dayKey",habitCommand.path("startDayKey").asString())
+            .set("timeContext",habitCommand.path("timeContext"));
+        var recorded=((ObjectNode)createOperation(a.install())).put("clientSequence",4).set("command",contribution);
+        assertThat(sync.push(a.account(),Json.id(),Json.object().set("operations",Json.array().add(recorded)))
+            .at("/results/0/receipt/status").asString()).isEqualTo("accepted");
+        var weekdays=((ObjectNode)createOperation(a.install())).put("clientSequence",5);
+        var weekdaysCommand=(ObjectNode)weekdays.path("command");
+        weekdaysCommand.put("title","Alongar").put("scheduleKind","weekdays").set("weekdays",Json.array().add(1).add(3).add(5));
+        var weekdaysBatch=Json.object().set("operations",Json.array().add(weekdays));
+        headers.put("Idempotency-Key",Json.id());
+        error(call(a.path("sync/push"),weekdaysBatch,a.cookies(),headers),400,"invalid_request");
+        var weekdaysReceipt=sync.push(a.account(),Json.id(),weekdaysBatch).at("/results/0/receipt");
+        assertThat(weekdaysReceipt.path("status").asString()).as("native receipt %s",weekdaysReceipt).isEqualTo("accepted");
+
+        var legacyPull=ok(call(a.path("sync/pull"),Json.object().put("cursor",updatedPage.path("pullCursor").asString()).put("limit",3),a.cookies(),headers),200);
+        sessions.validateWeb("PullResponse",legacyPull);
+        assertThat(legacyPull.path("changes").size()).isEqualTo(3);
+        var legacyManifest=ok(call(a.path("sync/snapshots"),Json.object(),a.cookies(),headers),201);
+        var legacyPage=ok(call(a.path("sync/snapshots/"+legacyManifest.path("snapshotId").asString()),
+            Json.object().put("pageCursor",legacyManifest.path("firstPageCursor").asString()),a.cookies(),headers),200);
+        sessions.validateWeb("SnapshotPage",legacyPage);
+        assertThat(legacyPage.path("entities").size()).isEqualTo(legacyManifest.path("entityCount").asInt());
     }
     String resetToken(Context c) {
         byte[] secret=new byte[32];new java.security.SecureRandom().nextBytes(secret);String token=Base64.getUrlEncoder().withoutPadding().encodeToString(secret);

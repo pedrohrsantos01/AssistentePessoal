@@ -166,7 +166,15 @@ Origem: Q107, Q108, Q123, Q124, Q129, Q143, Q146, Q155 e Q160 (G27, G28, G43, G4
 | `assistantAction.report` | Desfecho da ação gravada pelo servidor no `/interpret` (confirmada, rejeitada, executada, desfeita). Desfazer é o comando de domínio inverso, enfileirado à parte (Q155) |
 | `profile.patch` (ampliado) | Preferências LWW por campo: `streaksEnabled`, `streakReminderTime` (Q125), `briefingLayout` (lista inteira, Q146), `briefingTime` (Q148) |
 
+No recorte de lembrete de ofensiva, `profile.patch` aceita `streakReminderTime` no formato `HH:MM` ou `null` para desligar. O pull e o snapshot nativos trazem o mesmo campo no perfil. Payloads nativos anteriores podem omiti-lo e o cliente interpreta ausência como desligado. O adaptador da PWA conserva a projeção anterior. A publicação do contrato nativo segue Q262.
+
 Os nomes `habit.proposeRule`, `habit.addContribution`/`habit.revertContribution`, o comando de registro negativo e `profile.patch` são designações deste spec; o contrato executável da fatia fixa o nome final sem mudar a semântica.
+
+No recorte quantitativo diário, `habit.create` com `habitType=quantitative` exige `unit` e `targetAmount`. `habit.addContribution` envia `habitId`, `contributionId` gerado no cliente, `dayKey`, `timeContext` e `amount`. `habit.revertContribution` recebe a mesma identidade e contexto do dia, sem valor. `targetAmount` e `amount` trafegam como texto decimal positivo com ponto e três casas, preservando a precisão de `numeric(12,3)`. As projeções `habitRule` e `habitContribution` trazem a vigência da regra e a reversão do lançamento, respectivamente. O estado `habitDay` mantém a identidade do cumprimento usada pelo XP. A PWA preserva o formato do M1 e a publicação do contrato nativo segue Q262.
+
+O comando nativo `habit.proposeRule` aceita `habitId` e `targetAmount` no recorte da meta quantitativa diária. O servidor devolve a versão aceita no kind `habitRule` com a data efetiva. O reenvio usa a identidade dessa versão. As contribuições seguem independentes da proposta. A publicação exige um cliente que desempate versões da mesma data pela revisão e segue Q262.
+
+Para hábitos binários no Android, `habit.create` aceita `scheduleKind: weekdays` com a lista de dias ISO únicos em `weekdays`. `habit.proposeRule` passa a aceitar `schedule` (diária ou dias fixos) como alternativa a `targetAmount`. A regra binária canônica retorna `targetAmount: null` e inclui `weekdays` quando aplicável. A agenda efetiva é a do dia de destino. O adaptador PWA de contrato legado continua aceitando criações binárias diárias e omite o kind `habitRule` e os hábitos criados com `scheduleKind: weekdays`.
 
 ### 8.2 Kinds de pull
 
@@ -185,6 +193,12 @@ Os nomes `habit.proposeRule`, `habit.addContribution`/`habit.revertContribution`
 | `calendarAccount` | Estado da conexão Google sem segredos: `id`, `provider`, `status`, e-mail exibido e `scopes` (Q181 (15/11/2026)) |
 
 `profile` passa a carregar os campos de preferência de spec/00 §13.6. `sync_deleted_ids` passa a aceitar `entity_kind` `task` e `tag`, além de `habit` (Q107); a ampliação do `CHECK` da V1 exige migration nova.
+
+O recorte de ofensivas sincroniza `profile.patch` com `patch.streaksEnabled` e entrega `streaksEnabled` no perfil nativo. A ausência no perfil legado equivale a `true`. O tipo `task` ganha `completionDayKey` opcional e anulável. O valor representa o `dayKey` aceito da conclusão atual, com recuperação do histórico comprovado conforme spec/00 §13.1. O adaptador HTTP PWA mantém o formato anterior do perfil e da tarefa. A implantação do contrato nativo segue Q262.
+
+O cliente capaz solicita proteções com `X-Ritmo-Streak-Protections: 1` nos endpoints nativos de pull e snapshot. Upgrade de cursor legado requer nova cópia consistente. O início de um pull novo ou a criação do snapshot atualiza as proteções sob a trava normal da conta. O kind `streakProtection` traz `protectionId`, `dayKey`, `releasedAt` anulável e `revision`. Um envelope exclusivo do servidor contém até 32 proteções e `operationResults` vazio. O pull completo confirma `streakProtectionsThrough`. Snapshots incluem as reservas ativas. Clientes sem a capacidade conservam o contrato anterior e seu cursor avança também sobre revisões exclusivas de proteções.
+
+O cliente capaz solicita `X-Ritmo-Achievement-Rewards: 1` no push nativo e nos endpoints de pull e snapshot. O servidor reavalia em novos ciclos de pull, no snapshot e após aceitar cumprimentos ou conclusões via push capaz. Conquistas e suas concessões compõem um envelope exclusivo do servidor com até 32 entidades, sem recibo artificial. O kind `achievement` carrega `achievementId`, `code`, `unlockedAt`, `dayKey` e `revision`. O `xpGrant` usa origens `achievement` ou `streak_milestone`, módulo `achievements` e custo zero. As respostas do push preservam a confirmação da intenção enviada. Snapshots incluem os prêmios e clientes sem a capacidade avançam sobre essas revisões sem recebê-las. O upgrade do cursor requer uma nova cópia consistente.
 
 **Nunca entram no pull, no feed ou em snapshot:** `assistant_actions` e `ai_usage_quota` (Q155, Q156); `ai_provider_credentials`, inclusive a chave BYOK, que só volta como últimos 4 dígitos por endpoint próprio (Q160); `calendar_accounts` com refresh token, `sync_token` e hash do canal (Q142, Q143); dessa tabela só a projeção sem segredos do kind `calendarAccount` entra no pull (Q181). Chave BYOK e tokens OAuth também nunca trafegam em envelopes de push: usam endpoints online próprios.
 

@@ -1,0 +1,45 @@
+package dev.ritmo;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.sql.Connection;
+import java.sql.SQLException;
+
+/** Keeps old-schema upgrade fixtures writable by the current test API during setup. */
+final class PredecessorHabitShape {
+    private PredecessorHabitShape() {}
+
+    static void allowCurrentProducer(Connection owner) throws SQLException,IOException {
+        try(var statement=owner.createStatement();
+            var quantities=PredecessorHabitShape.class.getResourceAsStream("/db/migration/V16__daily_quantitative_habits.sql");
+            var weekdays=PredecessorHabitShape.class.getResourceAsStream("/db/migration/V18__fixed_habit_weekdays.sql")) {
+            statement.execute("alter table habits add column reminder_times text[] not null default '{}'");
+            statement.execute("alter table habit_binary_facts add column source text not null default 'manual'");
+            if(quantities==null) throw new IOException("Missing V16 migration fixture");
+            statement.execute(new String(quantities.readAllBytes(),StandardCharsets.UTF_8));
+            if(weekdays==null) throw new IOException("Missing V18 migration fixture");
+            statement.execute(new String(weekdays.readAllBytes(),StandardCharsets.UTF_8));
+        }
+    }
+
+    static void restore(Connection owner,String user) throws SQLException {
+        // Restore the predecessor's wire and physical shapes before running any upgrade.
+        try(var update=owner.prepareStatement("""
+            update sync_changes set envelope=jsonb_set(envelope,'{entities}',(
+                select jsonb_agg(case when e.value->>'kind'='habit' then e.value #- '{value,reminderTimes}' else e.value end order by e.ordinality)
+                from jsonb_array_elements(envelope->'entities') with ordinality e(value,ordinality)
+            )) where user_id=?::uuid
+            """)) {
+            update.setString(1,user);update.executeUpdate();
+        }
+        try(var statement=owner.createStatement()) {
+            statement.execute("drop table habit_contributions,habit_rules");
+            statement.execute("""
+                alter table habits drop column reminder_times,drop column unit,drop constraint habits_type_check,
+                 add constraint habits_type_check check(type='binary'),
+                 drop constraint habits_schedule_kind_check,add constraint habits_schedule_kind_check check(schedule_kind='daily')
+                """);
+            statement.execute("alter table habit_binary_facts drop column source");
+        }
+    }
+}

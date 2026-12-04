@@ -122,9 +122,10 @@ public class Tasks {
             ||LocalDate.parse(day).isAfter(LogicalDay.of(acceptedAt,profileTimeContext).plusDays(1))) throw new BusinessFailure("day_invalid");
         // A second completion of a done task (another device) keeps the first completed_at: one completion, one decision.
         db.execute("""
-            update tasks set completed_at=case when status='done' then completed_at else ?::timestamptz end,status='done',generated_untouched=false,
+            update tasks set completed_at=case when status='done' then completed_at else ?::timestamptz end,
+            completion_day_key=case when status='done' then completion_day_key else ?::date end,status='done',generated_untouched=false,
             updated_at=?::timestamptz,revision=?::bigint where user_id=?::uuid and id=?::uuid
-            """,completed.toString(),now,revision,user,task);
+            """,completed.toString(),day,now,revision,user,task);
         parentTouched(user,task,now,revision);
         events.publishEvent(new TaskCompletionChanged(user,task,priority(current),current.path("subtask").asBoolean(),
             Instant.parse(current.path("createdAt").asString()),completed,day,true,completed,revision,operation.path("operationId").asString(),now));
@@ -230,6 +231,7 @@ public class Tasks {
         if(done) releaseSuccessor(user,current,now,revision);
         db.execute("""
             update tasks set status=case when status='done' then 'todo' else status end,completed_at=case when status='done' then null else completed_at end,
+            completion_day_key=null,
             generated_untouched=case when status='done' then false else generated_untouched end,updated_at=?::timestamptz,revision=?::bigint where user_id=?::uuid and id=?::uuid
             """,now,revision,user,task);
         if(!done) return;
@@ -310,7 +312,7 @@ public class Tasks {
         if(patch.has("tagIds")) tags(user,task,patch.path("tagIds"));
         if(patch.has("status")) {
             db.execute("""
-                update tasks set status=?,completed_at=case when ?='done' then null else completed_at end where user_id=?::uuid and id=?::uuid
+                update tasks set status=?,completed_at=case when ?='done' then null else completed_at end,completion_day_key=null where user_id=?::uuid and id=?::uuid
                 """,status.wire(),previous.wire(),user,task);
             // Canceling or reopening a done task never grants and reverts within 24 h (Q95).
             reopened(user,task,current,operation,revision,now,reversal);
@@ -383,6 +385,20 @@ public class Tasks {
     }
     private static String nullable(JsonNode node,String field) {return node.path(field).isNull()||node.path(field).isMissingNode()?null:node.path(field).asString();}
 
+    public List<LocalDate> streakDays(String user) {
+        return db.rows("""
+            select distinct to_jsonb(completion_day_key) from tasks where user_id=?::uuid and status='done'
+             and deleted_at is null and withdrawn_at is null and completion_day_key is not null
+            """,user).stream().map(value->LocalDate.parse(value.asString())).toList();
+    }
+
+    public List<LocalDate> principalCompletionDays(String user) {
+        return db.rows("""
+            select jsonb_build_object('day',completion_day_key) from tasks where user_id=?::uuid and status='done'
+             and parent_id is null and deleted_at is null and withdrawn_at is null
+            """,user).stream().map(row->row.path("day").isNull()?null:LocalDate.parse(row.path("day").asString())).toList();
+    }
+
     /** Every task projection of the account. */
     public List<Entity> projections(String user) {return projections(user,null);}
     /**
@@ -398,7 +414,8 @@ public class Tasks {
             'dueDate',t.due_date,'dueAt',to_char(t.due_at at time zone 'UTC',%1$s),'parentId',t.parent_id,'seriesId',t.series_id,
             'seriesPosition',t.series_position,'generatedUntouched',t.generated_untouched,'reminderEnabled',t.reminder_enabled,
             'tagIds',coalesce((select jsonb_agg(g.tag_id order by g.tag_id) from task_tags g where g.user_id=t.user_id and g.task_id=t.id),'[]'::jsonb),
-            'completedAt',to_char(t.completed_at at time zone 'UTC',%1$s),'withdrawnAt',to_char(t.withdrawn_at at time zone 'UTC',%1$s),'sortOrder',t.sort_order,
+            'completedAt',to_char(t.completed_at at time zone 'UTC',%1$s),'completionDayKey',t.completion_day_key,
+            'withdrawnAt',to_char(t.withdrawn_at at time zone 'UTC',%1$s),'sortOrder',t.sort_order,
             'createdAt',to_char(t.created_at at time zone 'UTC',%1$s),'updatedAt',to_char(t.updated_at at time zone 'UTC',%1$s),
             'deletedAt',null,'revision',t.revision::text)
             from tasks t where t.user_id=?::uuid and t.deleted_at is null%2$s

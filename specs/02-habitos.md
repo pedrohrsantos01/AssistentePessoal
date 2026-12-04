@@ -88,6 +88,8 @@ Aceito em R3-Q11, [ADR-017](../docs/adr/0017-reconciliacao-de-registros-e-correc
 
 Semântica aprovada em R3-Q12. Representação aprovada em Q127/Q128 (15/11/2026): cada lançamento é uma linha de `habit_contributions` (id gerado no cliente, hábito, `day_key`, `amount`, `reverted_at`); o total do dia é a soma das contribuições vigentes e `done` é derivado da meta do dia. `amount` é `numeric(12,3)`; a unidade é texto livre de até 20 caracteres. O campo `habit_logs.amount` isolado não atende ao contrato.
 
+O recorte quantitativo diário usa a folha do Briefing para adicionar valores e desfazer um lançamento de hoje. A linha do hábito mostra o total do dia e sua meta. Um lançamento válido já é atividade explícita para a ofensiva global, mesmo com meta parcial. O cumprimento e a ofensiva do próprio hábito exigem atingir a meta daquele dia. [Recorte de entrega](../.scratch/habitos-ampliados/issues/01-habitos-quantitativos-diarios.md).
+
 ### REQ-HAB-006 — Registro retroativo
 Como usuário, quero marcar que cumpri um hábito ontem, porque esqueci de registrar.
 
@@ -97,6 +99,7 @@ Como usuário, quero marcar que cumpri um hábito ontem, porque esqueci de regis
 - Essa janela limita criar um novo retroativo; um registro feito legitimamente offline não expira por ficar mais de sete dias aguardando envio (REQ-SYN-018)
 - Registro retroativo **recalcula a ofensiva** e pode restaurá-la
 - Registro retroativo dá XP normal, mas conta no teto diário do `day_key` **de destino**, não do dia atual (impede farming de XP marcando 7 dias de uma vez)
+- Em hábito binário com agenda `weekdays`, um registro retroativo em folga é aceito como atividade explícita para a ofensiva global. O registro não gera XP de cumprimento diário e não incrementa a ofensiva do hábito. A elegibilidade é avaliada pela regra vigente na data registrada.
 - Não é possível registrar no futuro
 
 ### REQ-HAB-007 — Editar e arquivar hábito
@@ -131,6 +134,8 @@ Q29 confirmou a exceção semanal: mudanças envolvendo `times_per_week` aguarda
 
 Q129 (15/11/2026): regras de agenda e meta ficam em `habit_rules`, versionada (agenda, meta, `proposed_at`, `accepted_at`, `effective_day_key`). O `effective_day_key` é calculado pelo servidor na aceitação e é **imutável** depois disso; mudanças posteriores no início do dia ou no fuso (Q137) não o recalculam. Existe no máximo **uma proposta pendente por hábito**. A corrida entre editar tipo/unidade sem histórico e um primeiro registro em outro aparelho segue Q130 (REQ-HAB-007). Não converter unidades nem reescrever o histórico silenciosamente.
 
+Na edição da meta quantitativa diária, Gestão mostra a meta que vale hoje e a proposta aguardando confirmação ou a data de vigência já aceita. A proposta ainda não despachada pode ser substituída. Após o primeiro despacho, a edição aguarda o desfecho da intenção preservada, enquanto lançamentos continuam disponíveis. Se várias propostas vigerem a partir da mesma data, aplica-se a versão com a última revisão aceita (R4-Q15). [Recorte de entrega](../.scratch/habitos-ampliados/issues/02-edicao-de-meta-diaria.md).
+
 ### REQ-HAB-008 — Lembretes locais
 **Critérios de aceite**
 - Cada horário em `reminder_times` agenda uma notificação local nos dias devidos. Q112 (15/11/2026): até 3 horários por hábito, vazio por padrão, sincronizado por LWW
@@ -145,11 +150,11 @@ Q129 (15/11/2026): regras de agenda e meta ficam em `habit_rules`, versionada (a
 - Permissão negada: o app continua funcionando e mostra aviso não-bloqueante uma única vez. Q115 (15/11/2026): "uma vez" é **por instalação** (estado local, não sincronizado); além do aviso, Ajustes mantém um item permanente sobre a permissão. A permissão é pedida ao configurar o primeiro lembrete, não na abertura do app. Q255 (21/11/2026): o aviso aparece inline no formulário logo após a negação, com "Abrir ajustes"; o app não volta a pedir sozinho, só pelo item de Ajustes
 - Q116 (15/11/2026): o silêncio noturno (REQ-GAM-021) vale só para lembretes de gamificação; lembretes de hábito saem no horário configurado pelo usuário
 - **Orçamento de notificações (REQ-HAB-008a).** O iOS permite apenas **64 notificações locais pendentes por app**, somando hábitos e tarefas. Com 10 hábitos e 2 lembretes cada, 7 dias já seriam 140. Q110 (15/11/2026): o teto global de 64 é mantido também no Android (fase atual só Android, Q80). Política obrigatória:
-  1. Orçamento global de 64, repartido: **40 para hábitos, 24 para tarefas**, com empréstimo da sobra de uma cota para a outra (Q110)
+  1. Orçamento global de 64, repartido em **até 40 para hábitos e 24 mais a sobra de hábitos para tarefas** (Q110, revisada por Q276)
   2. Agendar por proximidade: todos os lembretes de **hoje e amanhã** primeiro, depois os demais dias até esgotar o orçamento
   3. Dentro do mesmo dia, hábito com ofensiva ativa tem prioridade sobre hábito sem. Q249 (21/11/2026): até a fatia de gamificação, o desempate dentro do dia é por horário e `sort_order`; a ofensiva entra depois como entrada opcional do planejador. Entre tarefas, a prioridade é por proximidade do prazo, com desempate pela prioridade da tarefa (REQ-TAR-010)
   4. Reagendar a cada abertura do app e a cada volta do background
-  5. Se o orçamento estourar mesmo assim, **agrupar**: uma notificação "3 hábitos pendentes hoje" em vez de três. Q111 (15/11/2026): a agrupada **não** tem ação rápida; o toque abre o Briefing. Q251 (21/11/2026): os lembretes de hábito excedentes de cada dia viram **uma** agrupada por dia, no horário do primeiro excedente; tarefas nunca são agrupadas
+  5. Se o orçamento estourar mesmo assim, **agrupar**: uma notificação "3 hábitos pendentes hoje" em vez de três. Q111 (15/11/2026): a agrupada **não** tem ação rápida; o toque abre o Briefing. Q251 (21/11/2026): os lembretes de hábito excedentes de cada dia viram **uma** agrupada por dia, no horário do primeiro excedente; tarefas nunca são agrupadas. Q275 (22/11/2026): lembretes de hábito são planejados só para os próximos **7 dias lógicos** (hoje + 6, no fuso e início de dia do perfil), constante única. Se os lembretes desse horizonte passam das vagas de hábito (40, Q276), cada dia com excesso ganha uma agrupada no horário do primeiro excedente desse dia, com a vaga reservada antes dos individuais; vagas de hábito não usadas no horizonte vão para tarefas pelo empréstimo. Tarefas seguem sem horizonte e nunca agrupadas; o total nunca passa de 64. Q276 (22/11/2026) restringe Q110 só no sentido tarefa→hábito: teto fixo de **40 para hábitos** (individuais + agrupadas), mesmo sem tarefas; hábitos não tomam emprestadas vagas de tarefas. Tarefas continuam usando as vagas de hábito não usadas (24 + sobra de hábito); total ≤ 64
 - **[SPIKE OBRIGATÓRIA — REQ-HAB-008b]** A ação rápida "marcar como feito sem abrir o app" depende de executar código em background ao responder uma notificação, o que é limitado no Expo gerenciado. Q109 (15/11/2026, PRD Q6 redefinida para Android): validar no **aparelho Android físico, em build release**, antes de prometer isso na UI. Se não funcionar de forma confiável, o comportamento passa a ser: a ação **abre o app** e aplica o registro na abertura, sem perguntar nada. Quando o iOS voltar ao escopo, a spike é refeita com a rota nativa dele. Q246 (21/11/2026): "confiável" = 40/40 ações registradas sem duplicata em 4 cenários × 10 (segundo plano, removido dos recentes, após reinício, Doze/economia de bateria); qualquer falha leva ao fallback. "Forçar parada" fica fora do protocolo. Q247 (21/11/2026): o atraso do alarme inexato é medido (mediana e p95), sem gate
 
 ### REQ-HAB-009 — Histórico e estatísticas

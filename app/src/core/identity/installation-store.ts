@@ -1,9 +1,12 @@
 import {sql} from 'drizzle-orm';
 import type {LocalDatabase} from '../db/account-store.ts';
+import {SqliteNotificationPreferences} from '../notifications/storage.ts';
 type State={device_id:string;selected_account_id:string|null;session_generation:number;session_state:'active'|'logging_out'|'locked';credentials_key:string|null;revoke_key:string|null};
 type Key={key:string;purpose:'credentials'|'revocation';account_id:string;session_id:string};
 export class InstallationStore {
+  readonly notificationPreferences:SqliteNotificationPreferences;
   constructor(private db:LocalDatabase,deviceId:string) {
+    this.notificationPreferences=new SqliteNotificationPreferences(db);
     db.run(sql`insert into installation_control(singleton,device_id) values(1,${deviceId}) on conflict do nothing`);
   }
   state():State {const state=this.db.get<State>(sql`select * from installation_control where singleton=1`);if(!state) throw new Error('installation_missing');return state;}

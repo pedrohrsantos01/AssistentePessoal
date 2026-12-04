@@ -2,6 +2,7 @@ package dev.ritmo.gamification;
 import dev.ritmo.shared.*;
 import dev.ritmo.habits.HabitChanged;
 import dev.ritmo.habits.HabitDeleted;
+import dev.ritmo.habits.HabitScheduleChanged;
 import dev.ritmo.habits.Habits;
 import dev.ritmo.tasks.TaskCompletionChanged;
 import dev.ritmo.tasks.domain.TaskXp;
@@ -67,7 +68,16 @@ public class Gamification {
                     user,event.operationId(),grant.asString(),event.acceptedAt(),revision);
             }
         }
-        var budgets=db.rows("select to_jsonb(day_key) from xp_daily_budgets where user_id=?::uuid and module='habits' and day_key>=?::date",user,event.startDayKey());
+        refreshBudgetCounts(user,event.startDayKey(),revision);
+    }
+
+    @EventListener public void onHabitScheduleChanged(HabitScheduleChanged event) {
+        if(!TransactionSynchronizationManager.isActualTransactionActive()) throw new IllegalStateException("xp_requires_domain_transaction");
+        refreshBudgetCounts(event.userId(),event.effectiveDayKey(),event.revision());
+    }
+
+    private void refreshBudgetCounts(String user,String firstDay,String revision) {
+        var budgets=db.rows("select to_jsonb(day_key) from xp_daily_budgets where user_id=?::uuid and module='habits' and day_key>=?::date",user,firstDay);
         for(var day:budgets) db.execute("update xp_daily_budgets set due_habit_count=?::int,revision=?::bigint where user_id=?::uuid and module='habits' and day_key=?::date",
             Integer.toString(habits.dueCount(user,day.asString())),revision,user,day.asString());
     }
@@ -144,7 +154,7 @@ public class Gamification {
             'budgetCost',budget_cost,'active',active,'revision',revision::text)
             || case when source_type='habit_log' then jsonb_build_object('habitDayId',source_id)
             else jsonb_build_object('anchorAt',to_char((to_jsonb(x)->>'anchor_at')::timestamptz at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')) end
-            from xp_events x where user_id=?::uuid
+            from xp_events x where user_id=?::uuid and module in ('habits','tasks')
             """,user).forEach(v->result.add(new Entity("xpGrant",v)));
         db.rows("""
             select jsonb_build_object('sourceType',source_type,'sourceId',source_id,'outcome',outcome,'grantId',xp_event_id,'revision',revision::text)

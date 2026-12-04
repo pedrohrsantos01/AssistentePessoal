@@ -1,3 +1,4 @@
+import {getDayKey} from '../../src/features/gamification/domain/day-key.ts';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
@@ -15,18 +16,19 @@ async function until(condition:()=>boolean) {
 }
 
 test('restored PostgreSQL preserves tombstones and original XP while reopened SQLite sends offline intentions',async()=>{
-  const f=fixture(),email=randomUUID()+'@example.test',at=new Date().toISOString(),day=at.slice(0,10);
-  const timeContext={timezone:'UTC',dayStartHour:0};
+  const f=fixture(),email=randomUUID()+'@example.test',at=new Date().toISOString();
   let identity=new HttpIdentity(origin);
-  const create=(habitId:string,title:string)=>({type:'habit.create' as const,habitId,title,habitType:'binary' as const,scheduleKind:'daily' as const,
-    startDayKey:day,timeContext,iconKey:null,colorToken:null,sortOrder:0});
-  const mark=(habitId:string)=>({type:'habit.mark' as const,habitId,dayKey:day,timeContext,observedUndoIds:[]});
   try {
     await identity.register(email,'fixture-password','Restored account',id(2));
     const stranger=await identity.register(randomUUID()+'@example.test','fixture-password','Other account',id(90));
     f.identity.login=(email,password,device)=>identity.login(email,password,device);
     f.identity.refresh=token=>identity.refresh(token);f.identity.revoke=token=>identity.revoke(token);
     await f.session.login(email,'fixture-password');const accountId=f.session.account().accountId;
+    const {timeContext}=f.session.account().profile();
+    const day=getDayKey(new Date(at),timeContext.timezone,timeContext.dayStartHour);
+    const create=(habitId:string,title:string)=>({type:'habit.create' as const,habitId,title,habitType:'binary' as const,scheduleKind:'daily' as const,
+      startDayKey:day,timeContext,iconKey:null,colorToken:null,sortOrder:0});
+    const mark=(habitId:string)=>({type:'habit.mark' as const,habitId,dayKey:day,timeContext,observedUndoIds:[]});
     f.session.account().enqueue(create(id(3),'Preserved habit'),id(10),at);
     f.session.account().enqueue(mark(id(3)),id(11),at);
     f.session.account().enqueue(create(id(4),'Deleted habit'),id(12),at);
@@ -35,7 +37,7 @@ test('restored PostgreSQL preserves tombstones and original XP while reopened SQ
     await f.session.synchronize(origin);
     f.session.account().enqueue({type:'habit.delete',habitId:id(4)},id(14),at);
     await f.session.synchronize(origin);
-    assert.equal(f.session.account().view(day).totalXp,10);
+    assert.equal(f.session.account().view(day).totalXp,40);
     f.session.account().enqueue(create(id(5),'Offline after backup'),id(15),at);
     f.session.account().enqueue(mark(id(5)),id(16),at);
     const pending=f.session.account().operations();
@@ -46,7 +48,7 @@ test('restored PostgreSQL preserves tombstones and original XP while reopened SQ
     assert.deepEqual(f.session.account().operations(),pending);
     await f.session.synchronize(restored);
     assert.equal(f.session.account().view(day).pendingCount,0);
-    assert.equal(f.session.account().view(day).totalXp,20);
+    assert.equal(f.session.account().view(day).totalXp,50);
     assert.equal(f.session.account().view(day).habits.length,2);
     let batchSequence=800;
     const transport=new HttpSync(restored,accountId,()=>f.session.accessToken(),()=>id(++batchSequence));
@@ -59,12 +61,12 @@ test('restored PostgreSQL preserves tombstones and original XP while reopened SQ
     const foreign=openTestStore(':memory:',stranger.accountId,id(90));
     try {
       await synchronize(other,transport);
-      assert.equal(other.view(day).totalXp,20);assert.equal(other.view(day).habits.length,2);
+      assert.equal(other.view(day).totalXp,50);assert.equal(other.view(day).habits.length,2);
       assert.equal(other.view(day).habits.some(habit=>habit.habitId===id(4)),false);
       const foreignApi=new HttpSync(restored,stranger.accountId,()=>stranger.accessToken,()=>id(900));
       await synchronize(foreign,foreignApi);
       assert.equal(foreign.view(day).habits.length,0);assert.equal(foreign.view(day).totalXp,0);
     } finally {other.close();foreign.close();}
-    await f.restart();assert.equal(f.session.account().view(day).totalXp,20);assert.equal(f.session.account().view(day).pendingCount,0);
+    await f.restart();assert.equal(f.session.account().view(day).totalXp,50);assert.equal(f.session.account().view(day).pendingCount,0);
   } finally {f.close();}
 });

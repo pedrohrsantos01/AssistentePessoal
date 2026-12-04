@@ -1,13 +1,40 @@
-import {type ReactNode} from 'react';
+import type {Dispatch,ReactNode,SetStateAction} from 'react';
 import {FlatList,useWindowDimensions,View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {pt} from '../../i18n/pt-BR.ts';
 import {useTheme} from '../../theme/theme.tsx';
-import {Banner,Button,Card,Sheet,Touch,Type} from '../../ui/primitives.tsx';
+import {Banner,Button,Card,Input,Sheet,Touch,Type} from '../../ui/primitives.tsx';
 import type {Journey,JourneyState} from '../journey/journey.ts';
 import {itemStatus} from '../journey/sync-state.tsx';
 import {habitGlyph} from './catalog.ts';
+import {habitScheduleLabel,habitScheduleNotices} from './schedule-controls.tsx';
+import {habitTargetNotices} from './quantity-controls.tsx';
 type ManagedHabit=NonNullable<JourneyState['local']>['managementHabits'][number];
+
+export type HabitReminderRow={id:number;time:string};
+export function HabitReminderFields({rows,writable,invalid,update}:{rows:HabitReminderRow[];writable:boolean;invalid:boolean;
+ update:Dispatch<SetStateAction<HabitReminderRow[]>>}) {
+ const t=useTheme(),{fontScale}=useWindowDimensions(),reflow=fontScale>t.metrics.reflowScale;
+ return <View style={{gap:t.space.small}}>
+  <Type size="label" semibold header>{pt.habitReminders}</Type>
+  <Type size="status" tone="secondary">{pt.habitRemindersHelp}</Type>
+  {rows.map((row,index)=>{
+   const remove=<Button compact secondary label={pt.removeHabitReminderLabel(index)} displayLabel={pt.removeHabitReminder}
+    disabled={!writable} onPress={()=>update(current=>current.filter(item=>item.id!==row.id))}/>;
+   return <View key={row.id} style={{gap:t.space.compact}}>
+    <Input label={pt.habitReminderLabel(index)} placeholder={pt.timePlaceholder} value={row.time}
+     editable={writable} keyboardType="numbers-and-punctuation" maxLength={5}
+     onChangeText={time=>update(current=>current.map(item=>item.id===row.id?{...item,time}:item))}
+     accessory={reflow?undefined:remove}/>
+    {reflow&&remove}
+   </View>;
+  })}
+  {invalid&&<Banner message={pt.invalidReminderTimes} error/>}
+  <Button compact secondary label={pt.addHabitReminder} disabled={!writable||rows.length>=3}
+   onPress={()=>update(current=>current.length>=3?current:[...current,{id:(current.at(-1)?.id??-1)+1,time:''}])}/>
+ </View>;
+}
+
 export function DeleteConfirmation({journey,state,habit,close,deleted}:{journey:Journey;state:JourneyState;habit:{habitId:string;title:string};close:()=>void;deleted:()=>void}) {
  const available=state.local?.managementHabits.some(item=>item.habitId===habit.habitId)??false;
  const cancel=()=>{journey.clearError();close();};
@@ -19,9 +46,11 @@ export function DeleteConfirmation({journey,state,habit,close,deleted}:{journey:
 export function HabitManagement({journey,state,footer,notice,create,edit}:{journey:Journey;state:JourneyState;footer:ReactNode;notice?:ReactNode;create:()=>void;edit:(id:string)=>void}) {
  const t=useTheme(),habits=state.local!.managementHabits,{fontScale}=useWindowDimensions(),reflow=fontScale>t.metrics.reflowScale;
  const render=({item:habit,index}:{item:ManagedHabit;index:number})=>{
-  const status=itemStatus(state,habit.habitId);
-  return <View style={{minHeight:t.metrics.managementRow,flexDirection:reflow?'column':'row',alignItems:reflow?'stretch':'center',gap:t.space.medium,borderTopWidth:index?t.metrics.border:t.space.none,borderTopColor:t.border.decorative}}><Touch accessibilityRole="button" accessibilityLabel={pt.editLabel(habit.title)} accessibilityHint={pt.position(index,habits.length)} onPress={()=>edit(habit.habitId)} dimWhenDisabled={false} disabled={!state.writable} accessibilityState={{disabled:!state.writable}} style={{flex:reflow?undefined:1,minHeight:t.metrics.managementRow,flexDirection:'row',alignItems:'center',gap:t.space.medium,paddingVertical:t.space.small,paddingHorizontal:t.space.micro}}>
-    <View accessible={false} style={{width:t.space.small,height:t.space.small,borderRadius:t.metrics.pillRadius,backgroundColor:t.habitColor(habit.colorToken)}}/><Type size="control">{habitGlyph(habit.iconKey)}</Type><View style={{flex:1,gap:t.space.tiny}}><Type style={{lineHeight:t.typeSize.body*t.line.row}}>{habit.title}</Type><Type size="status" tone="secondary">{pt.managementHabitCaption}</Type>{status!==pt.operationStates.acknowledged&&<Type size="caption" mono tone="secondary">{status}</Type>}</View><Type tone="secondary" style={{opacity:state.writable?1:t.metrics.disabledOpacity}}>{pt.symbols.chevron}</Type>
+  const status=itemStatus(state,habit.habitId),notices=[...habitTargetNotices(habit),...habitScheduleNotices(habit)];
+  return <View style={{minHeight:t.metrics.managementRow,flexDirection:reflow?'column':'row',alignItems:reflow?'stretch':'center',gap:t.space.medium,borderTopWidth:index?t.metrics.border:t.space.none,borderTopColor:t.border.decorative}}><Touch accessibilityRole="button" accessibilityLabel={pt.editLabel(habit.title)} accessibilityHint={[pt.position(index,habits.length),...notices].join(' ')} onPress={()=>edit(habit.habitId)} dimWhenDisabled={false} disabled={!state.writable} accessibilityState={{disabled:!state.writable}} style={{flex:reflow?undefined:1,minHeight:t.metrics.managementRow,flexDirection:'row',alignItems:'center',gap:t.space.medium,paddingVertical:t.space.small,paddingHorizontal:t.space.micro}}>
+    <View accessible={false} style={{width:t.space.small,height:t.space.small,borderRadius:t.metrics.pillRadius,backgroundColor:t.habitColor(habit.colorToken)}}/><Type size="control">{habitGlyph(habit.iconKey)}</Type><View style={{flex:1,gap:t.space.tiny}}><Type style={{lineHeight:t.typeSize.body*t.line.row}}>{habit.title}</Type><Type size="status" tone="secondary">{habit.quantitative?pt.quantitativeManagementCaption:habit.schedule?.scheduleKind==='weekdays'?habitScheduleLabel(habit.schedule):pt.managementHabitCaption}</Type>
+    {notices.map(message=><Type key={message} size="status" tone="secondary">{message}</Type>)}
+    {!habit.targetProposal&&!habit.scheduleProposal&&status!==pt.operationStates.acknowledged&&<Type size="caption" mono tone="secondary">{status}</Type>}</View><Type tone="secondary" style={{opacity:state.writable?1:t.metrics.disabledOpacity}}>{pt.symbols.chevron}</Type>
    </Touch><View style={{flexDirection:'row',alignItems:'center',gap:t.space.compact,alignSelf:reflow?'flex-end':undefined,paddingBottom:reflow?t.space.compact:t.space.none}}>
     <Button compact secondary displayLabel={pt.up} label={pt.moveLabel(habit.title,-1)} disabled={!state.writable||index===0} onPress={()=>journey.move(habit.habitId,-1)} style={{width:t.metrics.touch,paddingHorizontal:t.space.none,borderWidth:t.metrics.border}}/>
     <Button compact secondary displayLabel={pt.down} label={pt.moveLabel(habit.title,1)} disabled={!state.writable||index===habits.length-1} onPress={()=>journey.move(habit.habitId,1)} style={{width:t.metrics.touch,paddingHorizontal:t.space.none,borderWidth:t.metrics.border}}/>
