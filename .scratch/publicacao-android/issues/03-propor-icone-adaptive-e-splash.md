@@ -1,6 +1,6 @@
 # 03 — Propor ícone, adaptive icon e splash
 
-Status: ready-for-agent
+Status: ready-for-human
 Blocked by: none
 
 Origem: Q91; tokens de [spec/11](../../../specs/11-design-system.md) e `docs/design/tokens-prototipo-app.json`.
@@ -26,6 +26,13 @@ Origem: Q91; tokens de [spec/11](../../../specs/11-design-system.md) e `docs/des
 
 ## Resultado
 
-Concluída: não
+Concluída: proposta entregue, aguardando aprovação de Pedro (16/11/2026, commit a8e6212)
+
+- `app/assets/brand/proposta/prancha-aprovacao.svg`: duas variações (A Pulso, B Colchetes) com launcher em círculo/squircle sobre papel de parede claro/escuro, monocromático em tema claro/escuro, ícone 1024², Play 512², splash claro/escuro e guia da zona segura de 66 dp.
+- Por variação: `*-icon-1024.svg`, `*-adaptive-foreground.svg`, `*-adaptive-background.svg`, `*-monochrome.svg`, `*-splash-claro.svg`, `*-splash-escuro.svg`. Gerador: `app/assets/brand/gerar-proposta.py`.
+- Só cores dos tokens Holograma; contraste destaque/base 14,8:1 (escuro) e 4,7:1 (claro), acima de 3:1. Símbolo geométrico, sem fonte embutida.
+- Nada ligado ao `app.config.ts`.
+
+Pendente: aprovação escrita de Pedro em Comments. Depois: rasterizar os PNG (prancha em `docs/design/evidencias/<data>/icone-proposta.png`, não gerada agora por falta de rasterizador local e com gradle/docker suspensos), ligar `icon`/`adaptiveIcon`/splash só no produto e tirar screenshot no emulador.
 
 ## Comments

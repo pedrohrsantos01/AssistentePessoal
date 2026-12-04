@@ -1,0 +1,36 @@
+{
+  "cli": {
+    "version": ">= 16.0.0",
+    "appVersionSource": "remote"
+  },
+  "build": {
+    "production": {
+      "android": {
+        "buildType": "app-bundle"
+      },
+      "autoIncrement": true,
+      "env": {
+        "EXPO_PUBLIC_RITMO_API_ORIGIN": "https://ritmo.phsdev.com",
+        "EXPO_PUBLIC_RITMO_TEST_ENVIRONMENT": "1"
+      }
+    },
+    "preview": {
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "RITMO_APP_VARIANT": "preview",
+        "EXPO_PUBLIC_RITMO_API_ORIGIN": "https://ritmo.phsdev.com",
+        "EXPO_PUBLIC_RITMO_TEST_ENVIRONMENT": "1"
+      }
+    }
+  },
+  "submit": {
+    "production": {
+      "android": {
+        "track": "internal"
+      }
+    }
+  }
+}

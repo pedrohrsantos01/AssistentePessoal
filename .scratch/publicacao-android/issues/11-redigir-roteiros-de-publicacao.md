@@ -1,6 +1,6 @@
 # 11 — Redigir roteiros de publicação para Pedro
 
-Status: ready-for-agent
+Status: ready-for-human
 Blocked by: none (o roteiro de Coolify referencia 09 e pode ser revisado quando 09 fechar)
 
 Origem: CLAUDE.md §Infra; Q82, Q88, Q89, Q174.
@@ -29,7 +29,9 @@ Roteiros passo a passo em `docs/ops/publicacao-android/`, cada um com pré-requi
 
 ## Resultado
 
-Concluída: não
+Concluída: sim, para revisão de Pedro (16/11/2026, commit 37bd9ae)
+
+`docs/ops/publicacao-android/`: `README.md` (índice e ordem), `eas.md`, `play-console.md`, `cloudflare.md`, `coolify.md`, `assetlinks.md`, `privacidade-e-github.md`; Resend por referência a `api/ops/domain-and-email-setup.md` e aceite-m1/02. Cada roteiro: pré-requisitos, quem executa, issue que desbloqueia, valores públicos a devolver e como desfazer. Sem segredo, IP ou identificador privado. O roteiro de Coolify referencia `api/ops/ambiente-teste-interno.md` da issue 09 (outra frente); revisar quando ela fechar.
 
 ## Comments
 

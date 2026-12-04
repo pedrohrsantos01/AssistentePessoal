@@ -35,7 +35,13 @@ node site/scripts/verify-assetlinks.mjs site/.well-known/assetlinks.json   # dev
 
 ## Resultado
 
-Concluída: não
+Concluída: parcial (16/11/2026, commit 6ef922b)
+
+- `site/Dockerfile` (mesmo Nginx 1.30.6-alpine por digest da prova de hosting, `USER 101`, porta 8080, entrypoint direto), `site/deploy/nginx.conf` e `site/deploy/security-headers.conf`: rotas, tipos e cache da issue; `/password-reset` estática sem JS (`no-store`); `/api`, `/api/*` e demais rotas 404 `no-store`; POST 405; nosniff, Referrer-Policy, X-Frame-Options e CSP sem script. `.dockerignore` restringe o contexto.
+- `site/.well-known/assetlinks.json` com marcador; `site/scripts/verify-assetlinks.mjs` recusa o marcador e aceita SHA sintético (3 testes em `verify-assetlinks.test.mjs`, verdes).
+- `site/scripts/verify-site.sh`: prova finita com container `--read-only --tmpfs /tmp --cap-drop ALL`, checagens por rota e remoção garantida. Nenhuma referência a `web/dist`.
+
+Pendente: executar `bash site/scripts/verify-site.sh`. Não rodado: o coordenador limitou a sessão aos checks do app por carga da máquina.
 
 ## Comments
 

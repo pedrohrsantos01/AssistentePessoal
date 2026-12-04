@@ -19,7 +19,7 @@ Identificar o IP exato do proxy na mesma rede da API, usando os metadados Docker
 
 Definir `RITMO_TRUSTED_PROXY_PEERS` somente com esses literais e manter `SERVER_FORWARD_HEADERS_STRATEGY=none`. Remover parâmetros server.tomcat.remoteip.remote-ip-header/protocol-header: eles também instalam encaminhamento genérico e são recusados pelo pacote, mesmo com estratégia none. Não usar toda a faixa RFC1918/Docker nem usar o endereço público resolvido para o domínio como peer do proxy. Se a borda for recriada com outro IP, atualizar a configuração da API e repetir a prova antes de retirar quarentena. IPs reutilizáveis numa rede compartilhada não estabelecem identidade criptográfica: o isolamento e o controle administrativo dessa rede são parte da garantia.
 
-CDN/Cloudflare proxy habilitado, load balancer ou outro salto mudam o peer e a cadeia. O pacote inicial recusa cadeias XFF; não adicionar esses saltos sem um novo contrato de sanitização e provas.
+Cloudflare com proxy habilitado segue o contrato Q210 de [proxy-tls.md](proxy-tls.md#cloudflare-na-frente-do-traefik-q174-q186-q210--15112026): definir também `RITMO_CLOUDFLARE_RANGES` a partir da lista versionada e manter o Traefik sem `trustedIPs`. Load balancer ou outro salto mudam o peer e a cadeia. O pacote recusa cadeias XFF; não adicionar esses saltos sem um novo contrato de sanitização e provas.
 
 ## Aceite antes de liberar
 

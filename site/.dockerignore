@@ -1,0 +1,9 @@
+*
+!deploy/nginx.conf
+!deploy/security-headers.conf
+!privacidade/index.html
+!termos/index.html
+!excluir-conta/index.html
+!password-reset/index.html
+!.well-known/assetlinks.json
+!assets/**

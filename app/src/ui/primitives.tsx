@@ -6,6 +6,7 @@ import {useTheme} from '../theme/theme.tsx';
 import {typeSize} from '../theme/tokens.ts';
 import {pt} from '../i18n/pt-BR.ts';
 import {DialogOwner,DialogViewport,useDialogControl,useDialogWindow} from './dialog-focus.tsx';
+import {TestEnvironmentBanner} from './TestEnvironmentBanner.tsx';
 import scanline from '../../assets/scanline.png';
 import backIcon from '../../assets/icons/back.png';
 export function Type({children,size='body',tone='primary',mono=false,bold=false,semibold=false,medium=false,header=false,style,accessibilityLabel,focusRef}:{children:ReactNode;size?:keyof typeof typeSize;tone?:'primary'|'secondary'|'accent'|'error'|'warning';mono?:boolean;bold?:boolean;semibold?:boolean;medium?:boolean;header?:boolean;style?:TextStyle;accessibilityLabel?:string;focusRef?:Ref<Text>}) {
@@ -74,6 +75,7 @@ function KeyboardViewport({children,style,insideSafeArea=true}:{children:ReactNo
 }
 export function Page({children,briefing=false,footer,variant='form',back,hidden=false}:{children:ReactNode;briefing?:boolean;footer?:ReactNode;variant?:'form'|'welcome'|'onboarding'|'habit';back?:(()=>void)|undefined;hidden?:boolean}) {
  const t=useTheme();return <SafeAreaView accessibilityElementsHidden={hidden} importantForAccessibility={hidden?'no-hide-descendants':'auto'} style={{flex:1,backgroundColor:t.bg.base}}>
+  <TestEnvironmentBanner/>
   <KeyboardViewport>
    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{flexGrow:1,paddingTop:back?t.space.none:briefing?t.space.controlGap:variant==='welcome'?t.space.hero:variant==='onboarding'?t.space.buttonInset:t.space.large}}>{back&&<Back onPress={back}/>}<View style={{flexGrow:1,width:t.metrics.full,maxWidth:t.metrics.contentMaxWidth,alignSelf:'center',paddingHorizontal:briefing?t.space.briefing:variant==='habit'?t.space.buttonInset:t.space.form,paddingBottom:briefing?t.space.form:variant==='welcome'?t.metrics.touch:t.space.hero,gap:briefing||variant==='welcome'?t.space.medium:variant==='onboarding'||variant==='habit'?t.space.briefing:t.space.large}}>{children}</View></ScrollView>
    {footer}

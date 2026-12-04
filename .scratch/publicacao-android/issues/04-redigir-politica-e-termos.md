@@ -1,6 +1,6 @@
 # 04 — Redigir política de privacidade e termos do M1
 
-Status: ready-for-agent
+Status: ready-for-human
 Blocked by: none (redação); publicação depende da caixa `privacidade@phsdev.com` (issue 20)
 
 Origem: Q92, Q93, Q175; [spec/07 §5](../../../specs/07-nao-funcionais-e-lgpd.md).
@@ -29,7 +29,15 @@ Origem: Q92, Q93, Q175; [spec/07 §5](../../../specs/07-nao-funcionais-e-lgpd.md
 
 ## Resultado
 
-Concluída: não
+Concluída: rascunho entregue, aguardando aprovação de Pedro (16/11/2026, commit d614d7c)
+
+- `site/privacidade/index.html`, `site/termos/index.html`, `site/excluir-conta/index.html`: só o M1 publicado; fornecedores com país (Hostinger em Campinas/BR, conferido por leitura da API Hostinger; Cloudflare, Resend e Google nos EUA/rede global), transferência internacional, ambiente de teste Q175, backups de 7 dias (Q221), exclusão por e-mail (Q220), 18+, contato `privacidade@phsdev.com` (Q219).
+- Rastreio de cada afirmação: `docs/ops/publicacao-android/rastreio-politica.md`.
+- App: o sheet de privacidade tem novo texto e botões que abrem `/privacidade` e `/termos` via `expo-web-browser` 57.0.3 (Q218), só com origem HTTPS exata; falha ao abrir mostra aviso. Testes: `test/legal-pages.test.ts` e `test/components/legal-links.test.tsx`. Checks do app verdes.
+
+16/11/2026: marcadores de preenchimento substituídos conforme a rodada 15 de `lacunas.md` (Q226–Q229): controlador Pedro Henrique Rodrigues dos Santos, pessoa física, contato `privacidade@phsdev.com` (Q226); exclusão atendida em até 15 dias (Q227); foro no domicílio do usuário (Q228); bases legais consentimento, execução de contrato (art. 7º, V) para conta/sync e legítimo interesse (art. 7º, IX) para Sentry, citado só como futuro porque não está ativo no M1 (Q229, Q93). spec/07 §5 e o rastreio atualizados.
+
+Ainda para Pedro: aprovar o texto final em `## Comments`; confirmar ou retirar o legítimo interesse para limitação de tentativas/segurança (no rascunho, não citado em Q229); forma de citar o Android vitals. Publicação também depende da caixa da issue 20.
 
 ## Comments
 

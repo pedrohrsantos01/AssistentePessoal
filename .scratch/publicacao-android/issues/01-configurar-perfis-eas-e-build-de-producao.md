@@ -37,7 +37,16 @@ pnpm typecheck && pnpm lint && pnpm test
 
 ## Resultado
 
-Concluída: não
+Concluída: parcial (16/11/2026, commit 5c2c1ad)
+
+- `app/eas.json`: `appVersionSource: remote`; `production` AAB com `autoIncrement`, origem `https://ritmo.phsdev.com` e flag do banner; `preview` APK `distribution: internal`, `RITMO_APP_VARIANT=preview` → `dev.ritmo.preview` (Q216); `submit.production.android.track: internal` sem caminho de credencial.
+- `app/app.config.ts` exporta `resolveAppConfig`: produto e preview exigem origem `https:` exata (sem caminho, barra final, query ou credenciais) e lançam `product_api_origin_required|invalid`; `blockedPermissions` (`SYSTEM_ALERT_WINDOW`, `READ/WRITE_EXTERNAL_STORAGE`) só em produto/preview; harnesses inalterados. `version` 0.2.0 em `app.json`/`package.json`; read-only mantém 0.1.0/0.1.1.
+- `projectId`: lido de `RITMO_EAS_PROJECT_ID` (não `EXPO_PUBLIC_`, para não entrar no bundle) → `extra.eas.projectId`; sem valor até a issue 12.
+- `expo config --type introspect` (produto): `dev.ritmo.app` 0.2.0; as três permissões com `tools:node="remove"`; sem `networkSecurityConfig` nem `usesCleartextTraffic`. Preview: `dev.ritmo.preview`, sem `autoVerify`. Journey mantém `@xml/ritmo_harness_network_security`. Origem `http:` falha o config.
+- `test/app-config.test.ts`: 16 testes (produto, 7 origens inválidas, preview, projectId, journey/http/technical, read-only, eas.json).
+- Checks do app em 16/11: typecheck e lint verdes; 232 testes de domínio (231 ok, 1 skip preexistente) e 60 de componentes verdes.
+
+Pendente: `gradlew :app:bundleRelease` + `bundletool dump manifest` e a jornada Android visível. O build local passou do prebuild mas estourou 50 min na configuração com a máquina em load 80–130; o coordenador suspendeu gradle. Repetir com a máquina livre.
 
 ## Comments
 

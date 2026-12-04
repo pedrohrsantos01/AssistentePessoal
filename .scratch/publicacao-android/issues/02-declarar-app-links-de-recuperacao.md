@@ -32,7 +32,13 @@ Verificação no aparelho (`adb shell pm get-app-links dev.ritmo.app`) depende d
 
 ## Resultado
 
-Concluída: não
+Concluída: parcial (16/11/2026, commit 5c2c1ad, junto com a issue 01)
+
+- Só o produto declara um intent filter `VIEW` + `BROWSABLE`/`DEFAULT`, `autoVerify=true`, `https`, host derivado de `EXPO_PUBLIC_RITMO_API_ORIGIN`, `path=/password-reset` exato. Preview e harnesses não declaram.
+- Introspect confirma exatamente um filtro `https` com `android:autoVerify="true"` para `ritmo.phsdev.com` + `/password-reset`, além do filtro `ritmo://` preexistente.
+- Teste de config falha se o host divergir da origem ou se houver `pathPrefix`/`pathPattern`. Parser `reset-link.ts` e testes existentes intocados e verdes.
+
+Pendente: manifesto do AAB (mesmo bloqueio de gradle da issue 01) e `pm get-app-links` no aparelho (issues 15–17, 19).
 
 ## Comments
 

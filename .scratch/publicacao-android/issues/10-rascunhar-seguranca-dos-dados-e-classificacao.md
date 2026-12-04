@@ -1,6 +1,6 @@
 # 10 — Rascunhar Segurança dos dados e classificação de conteúdo
 
-Status: ready-for-agent
+Status: ready-for-human
 Blocked by: none
 
 Origem: Q93, Q173.
@@ -24,7 +24,9 @@ Origem: Q93, Q173.
 
 ## Resultado
 
-Concluída: não
+Concluída: rascunho entregue, aguardando revisão de Pedro (16/11/2026, commit 7dd6ac7)
+
+`docs/ops/publicacao-android/play-formularios.md`: Segurança dos dados (e-mail, nome, conteúdo do usuário, identificador técnico de sessão; IP efêmero; crashes do Android vitals), criptografia em trânsito, URL de exclusão, IARC, público 18+, anúncios, acesso ao app com conta sintética só no cofre. Itens não verificáveis marcados "a confirmar no Console". Coerente com a política (04) e o manifesto (01).
 
 ## Comments
 
