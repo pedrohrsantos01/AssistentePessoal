@@ -1296,6 +1296,18 @@ class RuntimeTests {
         runTimedAndroidJourney("test/integration/android-habit-intervals.test.ts",1230);
     }
 
+    @Test
+    @org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable(named="RITMO_ANDROID_JOURNEY_SERIAL",matches="emulator-[0-9]+")
+    void androidProductWeekdayHabitsJourneyWorksOfflineAndConverges() throws Exception {
+        runTimedAndroidJourney("test/integration/android-habit-weekdays.test.ts",1230);
+    }
+
+    @Test
+    @org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable(named="RITMO_ANDROID_JOURNEY_SERIAL",matches="emulator-[0-9]+")
+    void androidProductWeekdayHabitRemindersRingOnlyOnChosenDays() throws Exception {
+        runTimedAndroidJourney("test/integration/android-habit-weekday-reminders.test.ts",930);
+    }
+
     private void runTimedAndroidJourney(String testFile,long timeoutSeconds) throws Exception {
         // The emulator clock may run ahead of this host (e.g. API in WSL, emulator on Windows): follow the device so its
         // createdAt/completedAt are not "future" here (Q96). One second absorbs drift during the run; never behind.

@@ -51,12 +51,18 @@ async function tap(label:string,scroll=false) {
  adb('shell','input','tap',String(Math.floor((b[0]!+b[2]!)/2)),String(Math.floor((b[1]!+b[3]!)/2)));await pause(250);
 }
 async function fill(label:string,value:string) {
- const current=await find(label,true);await tap(label);
- adb('shell','input','keyevent','KEYCODE_MOVE_END');
- const length=Array.from(current.text??'').length;
- if(length) adb('shell','input','keyevent',...Array.from({length},()=>'KEYCODE_DEL'));
- // Only ASCII without shell metacharacters: `adb shell input text` cannot type accents.
- adb('shell','input','text',value.replace(/ /g,'%s'));
+ for(let attempt=1;;attempt++) {
+  const current=await find(label,true);await tap(label);
+  adb('shell','input','keyevent','KEYCODE_MOVE_END');
+  const length=Array.from(current.text??'').length;
+  if(length) adb('shell','input','keyevent',...Array.from({length},()=>'KEYCODE_DEL'));
+  // Only ASCII without shell metacharacters: `adb shell input text` cannot type accents.
+  adb('shell','input','text',value.replace(/ /g,'%s'));await pause(250);
+  // The emulator may drop a keystroke under load; a masked field can only be checked by length.
+  const typed=await find(label,true),masked=typed.password==='true';
+  const ok=masked?Array.from(typed.text??'').length===Array.from(value).length:typed.text===value;
+  if(ok||attempt>=3) {assert.ok(ok,'native_text_not_typed_'+label);break;}
+ }
  // BACK only dismisses a visible keyboard; without one it would leave the current screen.
  if(/mInputShown=true/.test(adb('shell','dumpsys','input_method'))) adb('shell','input','keyevent','KEYCODE_BACK');
  await pause(250);
