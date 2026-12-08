@@ -12,13 +12,16 @@ final class PredecessorHabitShape {
     static void allowCurrentProducer(Connection owner) throws SQLException,IOException {
         try(var statement=owner.createStatement();
             var quantities=PredecessorHabitShape.class.getResourceAsStream("/db/migration/V16__daily_quantitative_habits.sql");
-            var weekdays=PredecessorHabitShape.class.getResourceAsStream("/db/migration/V18__fixed_habit_weekdays.sql")) {
+            var weekdays=PredecessorHabitShape.class.getResourceAsStream("/db/migration/V18__fixed_habit_weekdays.sql");
+            var intervals=PredecessorHabitShape.class.getResourceAsStream("/db/migration/V19__interval_habit_rules.sql")) {
             statement.execute("alter table habits add column reminder_times text[] not null default '{}'");
             statement.execute("alter table habit_binary_facts add column source text not null default 'manual'");
             if(quantities==null) throw new IOException("Missing V16 migration fixture");
             statement.execute(new String(quantities.readAllBytes(),StandardCharsets.UTF_8));
             if(weekdays==null) throw new IOException("Missing V18 migration fixture");
             statement.execute(new String(weekdays.readAllBytes(),StandardCharsets.UTF_8));
+            if(intervals==null) throw new IOException("Missing V19 migration fixture");
+            statement.execute(new String(intervals.readAllBytes(),StandardCharsets.UTF_8));
         }
     }
 

@@ -340,14 +340,24 @@ class WebSessionTests {
         var weekdaysReceipt=sync.push(a.account(),Json.id(),weekdaysBatch).at("/results/0/receipt");
         assertThat(weekdaysReceipt.path("status").asString()).as("native receipt %s",weekdaysReceipt).isEqualTo("accepted");
 
-        var legacyPull=ok(call(a.path("sync/pull"),Json.object().put("cursor",updatedPage.path("pullCursor").asString()).put("limit",3),a.cookies(),headers),200);
+        var intervals=((ObjectNode)createOperation(a.install())).put("clientSequence",6);
+        var intervalCommand=(ObjectNode)intervals.path("command");
+        intervalCommand.put("title","Nadar").put("scheduleKind","interval").put("intervalDays",3);
+        var intervalBatch=Json.object().set("operations",Json.array().add(intervals));
+        headers.put("Idempotency-Key",Json.id());
+        error(call(a.path("sync/push"),intervalBatch,a.cookies(),headers),400,"invalid_request");
+        assertThat(sync.push(a.account(),Json.id(),intervalBatch).at("/results/0/receipt/status").asString()).isEqualTo("accepted");
+
+        var legacyPull=ok(call(a.path("sync/pull"),Json.object().put("cursor",updatedPage.path("pullCursor").asString()).put("limit",4),a.cookies(),headers),200);
         sessions.validateWeb("PullResponse",legacyPull);
-        assertThat(legacyPull.path("changes").size()).isEqualTo(3);
+        assertThat(legacyPull.path("changes").size()).isEqualTo(4);
+        assertThat(legacyPull.path("changes").toString()).doesNotContain("intervalDays","Nadar");
         var legacyManifest=ok(call(a.path("sync/snapshots"),Json.object(),a.cookies(),headers),201);
         var legacyPage=ok(call(a.path("sync/snapshots/"+legacyManifest.path("snapshotId").asString()),
             Json.object().put("pageCursor",legacyManifest.path("firstPageCursor").asString()),a.cookies(),headers),200);
         sessions.validateWeb("SnapshotPage",legacyPage);
         assertThat(legacyPage.path("entities").size()).isEqualTo(legacyManifest.path("entityCount").asInt());
+        assertThat(legacyPage.path("entities").toString()).doesNotContain("intervalDays","Nadar");
     }
     String resetToken(Context c) {
         byte[] secret=new byte[32];new java.security.SecureRandom().nextBytes(secret);String token=Base64.getUrlEncoder().withoutPadding().encodeToString(secret);

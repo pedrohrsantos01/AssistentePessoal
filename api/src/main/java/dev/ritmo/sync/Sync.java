@@ -329,7 +329,7 @@ public class Sync {
     static boolean expandedHabitShape(String kind,JsonNode value) {
         return kind.equals("habitRule")||kind.equals("habitContribution")||
             kind.equals("habit")&&(value.path("habitType").asString().equals("quantitative")||
-                value.path("scheduleKind").asString().equals("weekdays"));
+                !value.path("scheduleKind").asString().equals("daily"));
     }
     private String pageCursor(String user,String id,int position,boolean includeProtections,boolean includeRewards) {
         return cursors.seal(Json.object().put("kind","snapshot").put("user",user).put("snapshot",id).put("position",position)

@@ -127,3 +127,7 @@ Extensão aditiva m1.1: `operationHash` opcional em schemas, sempre emitido pela
 ## Unicidade local de títulos — 09/10/2026
 
 O app valida títulos com NFKC + full casefold + redução de espaços Unicode, usando os fixtures compartilhados. [Fonte Unicode 17](unicode/CaseFolding-17.0.0.txt), [gerador determinístico](../../scripts/generate-habit-casefold.py) e [licença](../../app/assets/licenses/unicode-3.0.txt) versionados, em consonância com o ICU 78.1 da API. O título de exibição conserva NFC. [Verificação](../../docs/analises/2026-10-09-interface-gestao-de-habitos.md); não houve alteração do normalization_version ou schema.
+
+## Hábitos binários por intervalo — Q277/Q278
+
+No contrato nativo, `habit.create` aceita `scheduleKind: "interval"` com `intervalDays` inteiro de 2 a 365. `habit.proposeRule` recebe esses campos dentro de `schedule`. A projeção `habit` inclui o tipo da agenda. Cada `habitRule` de intervalo traz `intervalDays` e `effectiveDayKey`, que ancora a contagem de dias lógicos. O contrato legado da PWA preserva apenas os hábitos binários criados com agenda diária e segue as regras de projeção de [spec/06](../../specs/06-sincronizacao.md#8-contrato-aditivo-da-fase-1--15112026).

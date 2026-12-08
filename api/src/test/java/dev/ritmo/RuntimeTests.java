@@ -217,6 +217,23 @@ class RuntimeTests {
         System.out.println(output);
     }
 
+    @Test void mobileIntervalHabitsConvergeThroughTheRealHttpApi() throws Exception {
+        // REQ-HAB-002/007a: interval rules, rest-day activity and the original XP grant survive restart and two-device sync.
+        RESET_CLOCK.now=java.time.Instant.parse("2026-11-30T12:00:00Z");
+        var log=java.nio.file.Path.of("build/habit-intervals-integration.log");
+        var builder=new ProcessBuilder("node","--import","tsx","--test","test/integration/habit-intervals.test.ts")
+            .directory(java.nio.file.Path.of("../app").toFile()).redirectErrorStream(true).redirectOutput(log.toFile());
+        builder.environment().put("RITMO_TEST_API","http://127.0.0.1:"+port);
+        var process=builder.start();
+        boolean ended=process.waitFor(120,java.util.concurrent.TimeUnit.SECONDS);
+        if(!ended) process.destroyForcibly();
+        String output=java.nio.file.Files.readString(log);
+        if(output.length()>12000) output=output.substring(output.length()-12000);
+        assertThat(ended).as(output).isTrue();
+        assertThat(process.exitValue()).as(output).isZero();
+        System.out.println(output);
+    }
+
     @Test void mobileRepositoriesSynchronizeThroughTheRealHttpApi() throws Exception {
         var log=java.nio.file.Path.of("build/mobile-integration.log");
         var builder=new ProcessBuilder("node","--import","tsx","--test","test/integration/sync.test.ts")
@@ -460,6 +477,48 @@ class RuntimeTests {
         assertThat(projection(accepted,"xpGrant").path("grantId")).isEqualTo(projection(ahead,"xpGrant").path("grantId"));
         assertThat(projection(accepted,"habitDay").path("done").asBoolean()).isTrue();
         String outsider=account("weekdays-outsider").path("accessToken").asString();
+        assertThat(sendHabitAt(outsider,1,"2026-11-29T11:00:00Z",rule).at("/results/0/receipt/error/code").asString())
+            .isEqualTo("resource_inaccessible");
+    }
+    @Test void intervalHabitsCountFromTheRuleAnchorAndTreatRestDaysAsActivityWithoutXp() throws Exception {
+        RESET_CLOCK.now=java.time.Instant.parse("2026-11-29T12:00:00Z");
+        String token=account("interval-habit").path("accessToken").asString(),habit=dev.ritmo.shared.Json.id();
+        int sequence=1;
+        for(int invalid:new int[]{1,366}) {
+            var bad=(tools.jackson.databind.node.ObjectNode)createCommand(dev.ritmo.shared.Json.id());
+            bad.put("startDayKey","2026-11-27").put("scheduleKind","interval").put("intervalDays",invalid);
+            assertThat(post("sync/push",token,batch(operation(dev.ritmo.shared.Json.id(),sequence++,bad)),400).at("/error/code").asString())
+                .isEqualTo("invalid_request");
+        }
+        var create=(tools.jackson.databind.node.ObjectNode)createCommand(habit);
+        create.put("startDayKey","2026-11-27").put("scheduleKind","interval").put("intervalDays",3);
+        var created=sendHabitAt(token,sequence++,"2026-11-27T13:00:00Z",create);
+        assertThat(projection(created,"habitRule").path("scheduleKind").asString()).isEqualTo("interval");
+        assertThat(projection(created,"habitRule").path("intervalDays").asInt()).isEqualTo(3);
+        assertThat(projection(created,"habitRule").path("effectiveDayKey").asString()).isEqualTo("2026-11-27");
+        var anchor=sendHabitMark(token,sequence++,habit,"2026-11-27","2026-11-29T13:00:00Z");
+        assertThat(projection(anchor,"xpGrant").path("amount").asInt()).isEqualTo(10);
+        var rest=sendHabitMark(token,sequence++,habit,"2026-11-28","2026-11-29T13:00:00Z");
+        assertThat(projection(rest,"habitDay").path("done").asBoolean()).isTrue();
+        assertThat(projection(rest,"xpGrant").isMissingNode()).isTrue();
+        var due=sendHabitMark(token,sequence++,habit,"2026-11-30","2026-11-30T11:00:00Z");
+        assertThat(projection(due,"xpGrant").path("active").asBoolean()).isTrue();
+
+        var interval=dev.ritmo.shared.Json.object().put("scheduleKind","interval").put("intervalDays",4);
+        var rule=dev.ritmo.shared.Json.object().put("type","habit.proposeRule").put("habitId",habit).set("schedule",interval);
+        var accepted=sendHabitAt(token,sequence++,"2026-11-29T11:00:00Z",rule);
+        assertThat(projection(accepted,"habitRule").path("effectiveDayKey").asString()).isEqualTo("2026-11-30");
+        assertThat(projection(accepted,"habitRule").path("intervalDays").asInt()).isEqualTo(4);
+        assertThat(projection(accepted,"xpGrant").isMissingNode()).as("the new anchor keeps its own first day due").isTrue();
+        var outOfRange=dev.ritmo.shared.Json.object().put("type","habit.proposeRule").put("habitId",habit)
+            .set("schedule",dev.ritmo.shared.Json.object().put("scheduleKind","interval").put("intervalDays",400));
+        assertThat(post("sync/push",token,batch(operation(dev.ritmo.shared.Json.id(),sequence++,outOfRange)),400).at("/error/code").asString())
+            .isEqualTo("invalid_request");
+        RESET_CLOCK.now=java.time.Instant.parse("2026-12-01T15:00:00Z");
+        var afterAnchor=sendHabitMark(token,sequence++,habit,"2026-12-01","2026-12-01T14:00:00Z");
+        assertThat(projection(afterAnchor,"habitDay").path("done").asBoolean()).isTrue();
+        assertThat(projection(afterAnchor,"xpGrant").isMissingNode()).isTrue();
+        String outsider=account("interval-outsider").path("accessToken").asString();
         assertThat(sendHabitAt(outsider,1,"2026-11-29T11:00:00Z",rule).at("/results/0/receipt/error/code").asString())
             .isEqualTo("resource_inaccessible");
     }
@@ -1231,6 +1290,12 @@ class RuntimeTests {
         runTimedAndroidJourney("test/integration/android-notifications.test.ts",1230);
     }
 
+    @Test
+    @org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable(named="RITMO_ANDROID_JOURNEY_SERIAL",matches="emulator-[0-9]+")
+    void androidProductIntervalHabitsJourneyWorksOfflineAndConverges() throws Exception {
+        runTimedAndroidJourney("test/integration/android-habit-intervals.test.ts",1230);
+    }
+
     private void runTimedAndroidJourney(String testFile,long timeoutSeconds) throws Exception {
         // The emulator clock may run ahead of this host (e.g. API in WSL, emulator on Windows): follow the device so its
         // createdAt/completedAt are not "future" here (Q96). One second absorbs drift during the run; never behind.
@@ -1252,7 +1317,8 @@ class RuntimeTests {
     static long emulatorClockAheadMillis() throws Exception {
         String adb=System.getenv().getOrDefault("RITMO_ADB","adb");
         long before=System.currentTimeMillis();
-        var date=new ProcessBuilder(adb,"-s",System.getenv("RITMO_ANDROID_JOURNEY_SERIAL"),"shell","date","+%s%3N").redirectErrorStream(true).start();
+        // Only stdout: the WSL interop relay may print diagnostics to stderr when adb.exe runs from Linux.
+        var date=new ProcessBuilder(adb,"-s",System.getenv("RITMO_ANDROID_JOURNEY_SERIAL"),"shell","date","+%s%3N").redirectError(ProcessBuilder.Redirect.DISCARD).start();
         String device=new String(date.getInputStream().readAllBytes(),java.nio.charset.StandardCharsets.US_ASCII).trim();
         assertThat(date.waitFor(30,java.util.concurrent.TimeUnit.SECONDS)).isTrue();
         return Long.parseLong(device)-(before+System.currentTimeMillis())/2;

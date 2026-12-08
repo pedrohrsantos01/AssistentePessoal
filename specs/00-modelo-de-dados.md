@@ -65,7 +65,7 @@ Toda tabela de domínio tem:
 | `schedule_kind` | text | `daily` \| `weekdays` \| `times_per_week` \| `interval`. Agenda e meta vigentes são versionadas em `habit_rules` (Q129, §13.2); estas colunas descrevem o conteúdo de uma versão |
 | `weekdays` | int[] | `[1..7]`, ISO (1=segunda). Só para `weekdays` |
 | `times_per_week` | int null | só para `times_per_week` |
-| `interval_days` | int null | só para `interval` (ex.: a cada 3 dias) |
+| `interval_days` | int null | só para `interval`, de 2 a 365 dias (Q277) |
 | `reminder_times` | text[] | `["07:30","21:00"]`, hora local; opcional, até 3, vazio por padrão, LWW; não dispara se cumprido no dia lógico (Q112, 15/11/2026) |
 | `archived_at` | timestamptz null | hábito arquivado, some do Briefing mas mantém histórico; reativar inicia nova série preservando o recorde; título único só entre ativos (Q134, 15/11/2026) |
 | `sort_order` | int | |
@@ -506,6 +506,8 @@ A V16 aplica o recorte quantitativo diário. Acrescenta `habits.unit`, permite o
 A V17 preserva versões aceitas de metas com o mesmo `effective_day_key`, identificadas também pela revisão. A seleção usa a maior data efetiva menor ou igual ao dia de destino e, no empate, a maior revisão. A edição calcula a próxima virada lógica na data da aceitação e, se o hábito ainda não começou, a vigência mínima é `start_day_key`. A migration SQLite 0007 guarda `sync_mutations.rule_dispatched` ao iniciar o primeiro despacho de uma proposta, para conservar suas identidades mesmo se a contagem de tentativas voltar a zero.
 
 A V18 permite a agenda `weekdays` para hábitos binários. `habit_rules.weekdays` guarda de um a sete dias ISO (segunda = 1, domingo = 7) e o contrato exige valores distintos. A regra binária usa `target_amount = null`. Uma agenda binária inicial diária pode ser implícita e `habit_rules` é a fonte das versões vigentes. A mudança de frequência preserva a identidade dos registros e as versões anteriores. Um registro em folga continua sendo um fato binário de atividade, sem concessão de XP diário.
+
+A V19 permite a agenda `interval` para hábitos binários (Q277/Q278). `habit_rules.interval_days` aceita um inteiro entre 2 e 365 quando `schedule_kind = 'interval'`, com `weekdays` e `target_amount` nulos; nas demais agendas é nulo. A regra é ancorada em `effective_day_key` (Q131): um dia é devido quando a distância em dias civis até a vigência é múltipla de N. O registro retroativo em folga conserva a identidade binária do dia de destino e conta para a ofensiva global sem concessão de XP de cumprimento.
 
 Hábito negativo (Q133): o registro do dia tem estado `resisted` (10 XP) ou `relapse`, exclusivos; vale a última ação aceita. Ausência de registro não é nenhum dos dois. Recaída zera a ofensiva sem reverter XP. A identidade lógica continua `(user_id,habit_id,day_key)` de §12.1; a migration do incremento estende a representação de §12.2 sem criar outra identidade de cumprimento.
 

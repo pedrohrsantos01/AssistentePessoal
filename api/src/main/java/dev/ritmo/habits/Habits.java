@@ -5,6 +5,7 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.text.Normalizer;
 import java.time.*;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -45,11 +46,16 @@ public class Habits {
         return starts;
     }
 
-    private record Schedule(LocalDate effective,Set<Integer> weekdays) {}
+    private record Schedule(LocalDate effective,Set<Integer> weekdays,int intervalDays) {
+        boolean isDue(LocalDate day) {
+            if(intervalDays>0) return ChronoUnit.DAYS.between(effective,day)%intervalDays==0;
+            return weekdays.isEmpty()||weekdays.contains(day.getDayOfWeek().getValue());
+        }
+    }
     public BiPredicate<String,LocalDate> dueSchedule(String user) {
         var byHabit=new HashMap<String,List<Schedule>>();
         for(var rule:db.rows("""
-            select jsonb_build_object('habitId',r.habit_id,'effective',r.effective_day_key,'weekdays',r.weekdays)
+            select jsonb_build_object('habitId',r.habit_id,'effective',r.effective_day_key,'weekdays',r.weekdays,'intervalDays',r.interval_days)
             from habit_rules r join habits h on h.user_id=r.user_id and h.id=r.habit_id
             where r.user_id=?::uuid and h.deleted_at is null and r.target_amount is null
             order by r.effective_day_key desc,r.revision desc
@@ -57,10 +63,10 @@ public class Habits {
             var weekdays=new HashSet<Integer>();
             rule.path("weekdays").forEach(day->weekdays.add(day.asInt()));
             byHabit.computeIfAbsent(rule.path("habitId").asString(),id->new ArrayList<>())
-                .add(new Schedule(LocalDate.parse(rule.path("effective").asString()),weekdays));
+                .add(new Schedule(LocalDate.parse(rule.path("effective").asString()),weekdays,rule.path("intervalDays").asInt()));
         }
         return (habit,day)->byHabit.getOrDefault(habit,List.of()).stream().filter(rule->!rule.effective().isAfter(day)).findFirst()
-            .map(rule->rule.weekdays().isEmpty()||rule.weekdays().contains(day.getDayOfWeek().getValue())).orElse(true);
+            .map(rule->rule.isDue(day)).orElse(true);
     }
 
     public void execute(String user,JsonNode operation,String revision,JsonNode profileTimeContext) {
@@ -93,7 +99,7 @@ public class Habits {
                 values(?::uuid,?::uuid,?,?,?,?,?,?::date,?::jsonb,?,?,?::int,?::timestamptz,?::timestamptz,?::bigint,array(select jsonb_array_elements_text(?::jsonb)))
                 """,user,habit,title,key(title),habitType,unit,scheduleKind,day,command.path("timeContext").toString(),nullable(command,"iconKey"),nullable(command,"colorToken"),
                 command.path("sortOrder").asString(),now,now,revision,reminderTimes(command));
-            if(habitType.equals("quantitative")||scheduleKind.equals("weekdays"))
+            if(habitType.equals("quantitative")||!scheduleKind.equals("daily"))
                 quantities.insertRule(user,habit,day,command.path("targetAmount").asString(null),command,occurred,now,revision);
             return;
         }
@@ -187,12 +193,7 @@ public class Habits {
             """,user,source).asBoolean();
     }
     public int dueCount(String user,String day) {
-        return db.one("""
-            select to_jsonb(count(*)) from habits h where h.user_id=?::uuid and h.deleted_at is null and h.start_day_key<=?::date
-            and coalesce((select r.weekdays is null or extract(isodow from ?::date)::int=any(r.weekdays)
-              from habit_rules r where r.user_id=h.user_id and r.habit_id=h.id and r.effective_day_key<=?::date
-              order by r.effective_day_key desc,r.revision desc limit 1),true)
-            """,user,day,day,day).asInt();
+        return quantities.dueCount(user,day);
     }
     public static LocalDate logicalDay(Instant instant,JsonNode context) {return LogicalDay.of(instant,context);}
     public static String key(String title) {

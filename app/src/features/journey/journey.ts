@@ -293,7 +293,7 @@ export class Journey {
   title=title.normalize('NFC').trim();
   if(!title||Array.from(title).length>120||Array.from(title).some(character=>/^[\uD800-\uDFFF]$/.test(character))) {this.error=pt.invalidHabit;this.refresh();return false;}
   if(reminderTimes&&!validReminderTimes(reminderTimes)) {this.error=pt.invalidReminderTimes;this.refresh();return false;}
-  if(!validHabitSchedule(schedule)) {this.error=pt.invalidHabitSchedule;this.refresh();return false;}
+  if(!validHabitSchedule(schedule)) {this.error=pt.invalidHabitSchedule(schedule.scheduleKind);this.refresh();return false;}
   const targetAmount=quantity?parseHabitAmount(quantity.targetAmount):null,unit=quantity?.unit.normalize('NFC').trim()??'';
   if(quantity&&!targetAmount) {this.error=pt.invalidHabitAmount;this.refresh();return false;}
   if(quantity&&(!unit||Array.from(unit).length>20||Array.from(unit).some(character=>/^[\uD800-\uDFFF]$/.test(character)))) {
@@ -353,7 +353,7 @@ export class Journey {
   if(!title||Array.from(title).length>120||Array.from(title).some(character=>/^[\uD800-\uDFFF]$/.test(character))) {this.error=pt.invalidHabit;this.refresh();return false;}
   if(draft.reminderTimes&&!validReminderTimes(draft.reminderTimes)) {this.error=pt.invalidReminderTimes;this.refresh();return false;}
   const targetAmount=proposedTarget===undefined?undefined:parseHabitAmount(proposedTarget);
-  if(proposedSchedule&&!validHabitSchedule(proposedSchedule)) {this.error=pt.invalidHabitSchedule;this.refresh();return false;}
+  if(proposedSchedule&&!validHabitSchedule(proposedSchedule)) {this.error=pt.invalidHabitSchedule(proposedSchedule.scheduleKind);this.refresh();return false;}
   if(targetAmount===null) {this.error=pt.invalidHabitAmount;this.refresh();return false;}
   const saved=this.local(store=>{
    const habits=store.presentation(this.snapshot.day!).managementHabits;
@@ -688,8 +688,9 @@ export class Journey {
    if(!targetAmount) {this.error=pt.invalidHabitAmount;this.refresh();return false;}
    command={...command,targetAmount};
   }
-  if((command.type==='habit.proposeRule'&&command.schedule&&!validHabitSchedule(command.schedule))||
-   (command.type==='habit.create'&&!validHabitSchedule(command))) {this.error=pt.invalidHabitSchedule;this.refresh();return false;}
+  const invalidSchedule=command.type==='habit.proposeRule'?command.schedule&&!validHabitSchedule(command.schedule)?command.schedule:undefined:
+   command.type==='habit.create'&&!validHabitSchedule(command)?command:undefined;
+  if(invalidSchedule) {this.error=pt.invalidHabitSchedule(invalidSchedule.scheduleKind);this.refresh();return false;}
   if('title' in command) {
    const title=command.title.normalize('NFC').trim();
    if(!title||Array.from(title).length>120||Array.from(title).some(c=>/^[\uD800-\uDFFF]$/.test(c))) {this.error=pt.invalidHabit;this.refresh();return false;}

@@ -23,8 +23,7 @@ class WebSyncController {
             var command=operation.path("command");
             String type=command.path("type").asString();
             if(type.equals("habit.addContribution")||type.equals("habit.revertContribution")||type.equals("habit.proposeRule")||
-                type.equals("habit.create")&&(command.path("habitType").asString().equals("quantitative")||
-                    command.path("scheduleKind").asString().equals("weekdays")))
+                type.equals("habit.create")&&Sync.expandedHabitShape("habit",command))
                 throw new HttpFailure(400,"invalid_request");
         }
         var response=sessions.authorized(credential(contextId,request),user->sync.push(user,batch,body));

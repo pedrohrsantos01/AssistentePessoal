@@ -8,8 +8,8 @@ import {Back,Banner,Button,Card,Input,Page,Sheet,Touch,Type} from '../../ui/prim
 import type {Journey,JourneyState} from './journey.ts';
 import {useNavigation} from './navigation.ts';
 import {getDayKey} from '../gamification/domain/day-key.ts';
-import {HabitScheduleFields} from '../habits/schedule-controls.tsx';
-import {DAILY_HABIT,validHabitSchedule} from '../habits/domain/schedule.ts';
+import {HabitScheduleFields,habitScheduleDraft,parseHabitSchedule,type ScheduleDraft} from '../habits/schedule-controls.tsx';
+import {DAILY_HABIT} from '../habits/domain/schedule.ts';
 import {parseHabitAmount} from '../habits/domain/quantitative.ts';
 export function operationLabel(operation:Operation,state:JourneyState) {
  const c=operation.command,title=c.type==='habit.create'||c.type==='task.create'?c.title:'taskId' in c?[...state.local?.tasks.groups.flatMap(g=>g.tasks)??[],...state.local?.tasks.done??[]].find(task=>task.taskId===c.taskId)?.title:c.type==='habit.patchMetadata'&&c.patch.title!==undefined?c.patch.title:'habitId' in c?state.local?.managementHabits.find(h=>h.habitId===c.habitId)?.title:undefined;
@@ -45,7 +45,7 @@ export function InitialCopy({journey,state}:{journey:Journey;state:JourneyState}
 function RecoverySheet({journey,state,item,close}:{journey:Journey;state:JourneyState;item:RecoveryItem;close:()=>void}) {
  const t=useTheme(),original=item.operation.command;
  const originalSchedule=original.type==='habit.proposeRule'?original.schedule:undefined;
- const [schedule,setSchedule]=useState(originalSchedule??DAILY_HABIT);
+ const [schedule,setSchedule]=useState<ScheduleDraft>(()=>habitScheduleDraft(originalSchedule??DAILY_HABIT));
  const originalTarget=original.type==='habit.proposeRule'?original.targetAmount:undefined;
  const [targetAmount,setTargetAmount]=useState(originalTarget===undefined?'':pt.habitAmount(originalTarget));
  const [title,setTitle]=useState(original.type==='habit.create'?original.title:original.type==='habit.patchMetadata'?original.patch.title??'':''),[day,setDay]=useState('dayKey' in original?original.dayKey:original.type==='habit.create'?original.startDayKey:''),[zone,setZone]=useState('timeContext' in original?original.timeContext.timezone:''),[hour,setHour]=useState('timeContext' in original?String(original.timeContext.dayStartHour):''),[order,setOrder]=useState(original.type==='habit.create'?String(original.sortOrder):original.type==='habit.patchMetadata'&&original.patch.sortOrder!==undefined?String(original.patch.sortOrder):'');
@@ -65,8 +65,9 @@ function RecoverySheet({journey,state,item,close}:{journey:Journey;state:Journey
   if(order&&(!/^-?\d+$/.test(order)||!Number.isSafeInteger(Number(order)))) {setInvalid(true);return;}
   if(command.type==='habit.create') command={...command,title,startDayKey:day,sortOrder:Number(order)};
   if(command.type==='habit.proposeRule'&&command.schedule) {
-   if(!validHabitSchedule(schedule)) {setInvalid(true);return;}
-   command={...command,schedule};
+   const parsed=parseHabitSchedule(schedule);
+   if(!parsed) {setInvalid(true);return;}
+   command={...command,schedule:parsed};
   }
   if(command.type==='habit.proposeRule'&&command.targetAmount!==undefined) {
    const amount=parseHabitAmount(targetAmount);
