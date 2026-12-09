@@ -1,10 +1,12 @@
 # Publicação Android — teste interno da Play Store
 
-Status: planejamento (15/11/2026). Nenhum código, conta ou infraestrutura alterados por este documento.
+Status: preparação local integrada. Primeiro build e verificação externa pendentes.
 
 ## 1. Objetivo
 
-Publicar o M1 atual (`dev.ritmo.app`, versão 0.2.0) na faixa de **teste interno** da Play Store assim que a API estiver em produção em `https://ritmo.phsdev.com`, com conta sintética e sob a exceção temporária de Q175. Cada fatia seguinte da Fase 1 gera um build novo pela mesma trilha.
+Publicar o primeiro AAB de `dev.ritmo.app` (versão 0.2.0) a partir da `main` integrada na faixa de **teste interno** da Play Store, assim que a API estiver disponível em `https://ritmo.phsdev.com`. Usar conta sintética sob a exceção temporária de Q175. Cada fatia seguinte da Fase 1 gera um build novo pela mesma trilha.
+
+Q283 (06/12/2026): a referência atual da `main` inclui Tarefas, notificações locais, gamificação e Hábitos ampliados já integrados. Registrar o commit efetivo do primeiro AAB e conferir que as páginas legais e os formulários descrevem os dados, permissões e serviços desse build.
 
 Fora do objetivo: Sentry/PostHog (Q93, fatia 10.9), PWA (pausada, Q80), iOS/TestFlight (Q80), dados reais (gate ADR-019, Q83), faixas fechada/aberta/produção da Play.
 
@@ -33,7 +35,7 @@ Contexto vigente: domínio `phsdev.com` em zona Cloudflare ([análise 05/11](../
 
 Responsabilidade (CLAUDE.md §Infra, 24/10/2026): **Pedro executa** toda configuração externa (EAS, Play Console, Coolify, DNS/Cloudflare, Resend, R2, segredos). O agente prepara código, configuração, documentos e roteiros, e faz verificações externas somente em leitura.
 
-## 3. Estado atual (fatos)
+## 3. Estado antes da preparação da publicação (15/11/2026)
 
 - Sem `eas.json`; build local `gradlew assembleRelease` x86_64 assinado com debug keystore (`scripts/verify-android-journey.ps1`).
 - `app/app.json` base: `version 0.1.0`, nome/pacote do harness; `app.config.ts` resolve `dev.ritmo.app` quando nenhuma flag de harness está ativa.
@@ -54,13 +56,13 @@ Responsabilidade (CLAUDE.md §Infra, 24/10/2026): **Pedro executa** toda configu
 | 01 | `eas.json` (`preview` APK, `production` AAB, `appVersionSource: remote`, `autoIncrement`), perfil de produção no `app.config.ts`: `dev.ritmo.app`, `version 0.2.0`, `EXPO_PUBLIC_RITMO_API_ORIGIN=https://ritmo.phsdev.com` validada, `blockedPermissions` (`SYSTEM_ALERT_WINDOW`, storage), sem `networkSecurityConfig`/cleartext | `app/eas.json`, `app/app.config.ts`, `app/app.json`, `app/package.json`, teste de config |
 | 02 | Intent filter `https://ritmo.phsdev.com/password-reset` com `autoVerify` só no produto | `app/app.config.ts` (ou plugin), teste de config |
 | 03 | Proposta de ícone, adaptive icon e splash a partir dos tokens spec/11, para aprovação | `app/assets/brand/*`, `app/app.config.ts`, prancha de aprovação |
-| 04 | Texto de política de privacidade e termos para o M1 publicado | `site/privacidade/index.html`, `site/termos/index.html`, i18n do app |
+| 04 | Política de privacidade, termos e exclusão de conta alinhados ao primeiro AAB da `main` (Q283) | `site/privacidade/index.html`, `site/termos/index.html`, `site/excluir-conta/index.html`, i18n do app |
 | 05 | Site estático Nginx: `/privacidade`, `/termos`, `/.well-known/assetlinks.json` (modelo), Dockerfile e prova local | `site/`, `site/deploy/nginx.conf`, `site/Dockerfile`, script de verificação |
 | 06 | API: `CF-Connecting-IP` só de faixas `RITMO_CLOUDFLARE_RANGES`, teste de spoofing, spec/07 §4.1 atualizado | `api/.../shared/ClientOrigins.java`, `application.properties`, `.env.example`, testes, `api/ops/proxy-tls.md` |
 | 07 | Check semanal das faixas contra `cloudflare.com/ips` com alerta | `.github/workflows/cloudflare-ranges.yml`, lista versionada (Q212 (15/11/2026)) |
 | 08 | Banner "ambiente de teste" dirigido por flag | `app/src/...`, `pt-BR.ts`, teste de componente |
 | 09 | Roteiro do ambiente de teste interno (exceção Q175, quarentena, backup lógico diário R2, remoção da exceção) | `api/ops/ambiente-teste-interno.md`, `api/deploy/.env.teste-interno.example` |
-| 10 | Rascunho de Segurança dos dados e classificação de conteúdo | `docs/ops/publicacao-android/play-formularios.md` |
+| 10 | Rascunho de Segurança dos dados e classificação de conteúdo alinhado ao primeiro AAB da `main` (Q283) | `docs/ops/publicacao-android/play-formularios.md` |
 | 11 | Roteiros para Pedro: EAS, Play Console, Cloudflare, Coolify, assetlinks | `docs/ops/publicacao-android/*.md` |
 | 16 | Preencher `assetlinks.json` com o SHA-256 informado por Pedro | `site/.well-known/assetlinks.json` |
 | 18 | Verificação externa somente leitura (HTTPS, páginas, assetlinks, API, spoofing) | relatório em `docs/analises/` |
@@ -89,7 +91,7 @@ Pedro, após 11:                12 (após 01)   13   14
 Agente:                             │     16 ◄─┘ (SHA-256)
 Pedro:                              │          15 ◄── 05, 06, 09, 14
 Agente (leitura):                   │          18 ◄── 15, 16, aceite-m1/02
-Pedro:                              17 ◄── 01, 02, 03 aprov., 08, 12, 13, 15, 16
+Pedro:                              17 ◄── 01, 02, 03 aprov., 04, 08, 10, 12, 13, 15, 16
 Pedro:                              19 ◄── 17, 18, 10
 ```
 
@@ -106,7 +108,7 @@ Bloqueios de verificação do agente por passos de Pedro:
 
 ## 6. Critérios de aceite da trilha
 
-- AAB `dev.ritmo.app` 0.2.0 na faixa de teste interno, instalado por Pedro a partir da Play.
+- AAB `dev.ritmo.app` 0.2.0 gerado da `main` integrada, com commit registrado e instalado por Pedro pela faixa de teste interno. As declarações de privacidade e da Play correspondem às capacidades do artefato.
 - Manifesto de produção sem `SYSTEM_ALERT_WINDOW`, `READ_EXTERNAL_STORAGE`, `WRITE_EXTERNAL_STORAGE`, `networkSecurityConfig` e cleartext; HTTP bloqueado.
 - `https://ritmo.phsdev.com/privacidade`, `/termos` e `/.well-known/assetlinks.json` servidos com 200, conteúdo aprovado e tipo correto; App Links verificados (`pm get-app-links` = `verified`).
 - API atrás da Cloudflare usa `CF-Connecting-IP` só de borda Cloudflare; forjado de fora não altera a quota.

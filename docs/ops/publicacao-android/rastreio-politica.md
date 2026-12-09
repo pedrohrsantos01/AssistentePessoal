@@ -1,6 +1,6 @@
 # Rastreio da política, termos e exclusão de conta (issue 04)
 
-Status: **proposta para aprovação de Pedro**; lacunas Q226–Q229 aplicadas em 16/11/2026. Cada afirmação das páginas legais aponta para o comportamento existente em 16/11/2026. Páginas: [privacidade](../../../site/privacidade/index.html), [termos](../../../site/termos/index.html), [excluir conta](../../../site/excluir-conta/index.html), [password-reset](../../../site/password-reset/index.html).
+Status: **proposta para aprovação de Pedro**. Revisão de 06/12/2026 para o primeiro AAB da `main` integrada (Q283). Páginas: [privacidade](../../../site/privacidade/index.html), [termos](../../../site/termos/index.html), [excluir conta](../../../site/excluir-conta/index.html), [password-reset](../../../site/password-reset/index.html).
 
 ## Afirmações e fontes
 
@@ -12,10 +12,13 @@ Status: **proposta para aprovação de Pedro**; lacunas Q226–Q229 aplicadas em
 | Bases legais: consentimento (art. 7º, I); execução de contrato para conta/sync (art. 7º, V); legítimo interesse (art. 7º, IX) para relatórios de erro (Sentry, ainda inativo) | Q229 (16/11/2026); spec/07 §5 e REQ-NFR-003 (Q166) |
 | Coleta e-mail, nome de exibição, fuso, início do dia | `users` em `api/src/main/resources/db/migration/V1__m1_foundation.sql` |
 | Senha guardada só como hash Argon2 | `Identity.java` (`Argon2PasswordEncoder`); `users.password_hash` |
-| Hábitos, marcações e XP | tabelas `habits`, `habit_binary_facts`, `habit_day_states`, `xp_*` (V1) |
+| Hábitos, metas, marcações e quantidades | `habits`, `habit_binary_facts`, `habit_day_states`, `habit_rules`, `habit_contributions` (V1 e V16–V18) |
+| Tarefas, subtarefas, etiquetas, notas, prazos e recorrências | `tasks`, `tags`, `task_tags`, `task_series` (V7–V9) |
+| XP, ofensivas, níveis e conquistas | `xp_*`, `streak_protections`, `user_achievements` (V1, V12–V14) e projeção de níveis em `app/src/features/gamification/domain/level.ts` |
+| Preferências sincronizadas de lembretes e entrega local pelo Android | `tasks.reminder_enabled`, `habits.reminder_times`, `users.streak_reminder_time` (V7, V10 e V15), `app/src/core/notifications/` e Q252 para conteúdo visível na tela bloqueada |
 | Identificadores de sessão e aparelho | `identity_sessions.device_id`, `identity_refresh_tokens` (V1) |
 | IP só em memória para limitar tentativas, não gravado | `api/.../shared/RateLimits.java` (mapa em memória); nenhuma coluna de IP nas migrations V1–V6 |
-| Sem localização, contatos, fotos, áudio, saúde, finanças | manifesto do produto (issue 01: só `INTERNET` e `VIBRATE`); spec/07 §5 |
+| Sem coleta de localização, contatos, fotos, áudio ou dados de módulos de saúde e finanças | escopo publicado (Q283), `app/app.config.ts` e inspeção do manifesto final na issue 17 |
 | Sem IA, anúncios, analytics ou relatórios de erro próprios | `app/package.json` sem Sentry/PostHog/IA (Q93) |
 | Banco local no aparelho; credenciais no armazenamento seguro | `expo-sqlite` e `expo-secure-store` (`app/app.json`) |
 | HTTPS obrigatório, sem conexão sem criptografia | `productOrigin` em `app/app.config.ts`; sem `networkSecurityConfig` no produto |
@@ -37,7 +40,7 @@ Rodada 15 de `lacunas.md` (G146–G149 = Q226–Q229), respondida por Pedro em 1
 1. **Controlador** (Q226): Pedro Henrique Rodrigues dos Santos, pessoa física; contato `privacidade@phsdev.com`. Preenchido em privacidade, termos e excluir conta.
 2. **Prazo de exclusão** (Q227): até 15 dias, em `/excluir-conta` e na seção "Como excluir a conta" da política.
 3. **Foro** (Q228): domicílio do usuário, nos termos §8.
-4. **Bases legais** (Q229): consentimento, execução de contrato (art. 7º, V) para conta/sync e legítimo interesse (art. 7º, IX) para Sentry. Como o Sentry não está ativo no M1 (Q93), a política só anuncia que relatórios de erro futuros usarão essa base. O texto mantém também o legítimo interesse para limitação de tentativas e segurança da conta, proposto no rascunho e não citado em Q229: Pedro confirma ou retira ao aprovar o texto.
+4. **Bases legais** (Q229 e Q239): consentimento, execução de contrato (art. 7º, V) para conta/sync e legítimo interesse (art. 7º, IX) para limitação de tentativas e segurança da conta. A política anuncia a base de relatórios de erro futuros. Sentry entra na fatia de acabamento (Q93).
 5. **Android vitals**: a política diz que o Google coleta pelo sistema e o Ritmo só consulta; continua para Pedro confirmar na aprovação final (issue 04).
 
 ## Fora do texto, de propósito

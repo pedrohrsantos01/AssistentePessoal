@@ -1,8 +1,8 @@
 # Play Console — Segurança dos dados, classificação e conteúdo do app (rascunho)
 
-Status: **rascunho para revisão de Pedro** (issue 10). Pedro preenche no Play Console (issue 19); o agente não acessa o Console. Data: 16/11/2026. Origem: Q93, Q173, Q220.
+Status: **rascunho para revisão de Pedro** (issue 10). Pedro preenche no Play Console (issue 19). Revisão em 06/12/2026. Origem: Q93, Q173, Q220, Q283.
 
-Escopo: `dev.ritmo.app` 0.2.0 na faixa de teste interno, com conta sintética e a exceção Q175. Cada resposta aponta para a fonte no repositório. "A confirmar no Console" marca perguntas cuja redação ou opções o agente não consegue verificar.
+Escopo: primeiro AAB de `dev.ritmo.app` 0.2.0 da `main` integrada na faixa de teste interno, com conta sintética e a exceção Q175. Usar a [orientação de Segurança dos dados da Play](https://support.google.com/googleplay/android-developer/answer/10787469) ao conferir a classificação no Console e repetir a conferência se o conteúdo do commit do AAB mudar.
 
 ## 1. Segurança dos dados (Data safety)
 
@@ -10,7 +10,7 @@ Escopo: `dev.ritmo.app` 0.2.0 na faixa de teste interno, com conta sintética e 
 
 | Pergunta | Resposta proposta | Fonte |
 |---|---|---|
-| O app coleta ou compartilha algum dos tipos de dados exigidos? | Sim | `api/src/main/resources/db/migration/V1__m1_foundation.sql` (`users`, `habits`, XP) |
+| O app coleta ou compartilha algum dos tipos de dados exigidos? | Sim | Migrations V1, V7, V10 e V12–V18 de `api/src/main/resources/db/migration/` |
 | Todos os dados coletados são criptografados em trânsito? | Sim | Produto exige origem `https:` (`app/app.config.ts`, `productOrigin`); sem `networkSecurityConfig`/cleartext no produto (introspect da issue 01) |
 | Os usuários podem pedir a exclusão dos dados? | Sim — URL `https://ritmo.phsdev.com/excluir-conta` (pedido por e-mail, atendido manualmente, Q220) | `site/excluir-conta/index.html` |
 | Compartilha dados com terceiros? | Não. Fornecedores que tratam dados em nome do Ritmo (Hostinger, Cloudflare, Resend) são prestadores de serviço, que a Play não conta como compartilhamento — a confirmar no Console | `site/privacidade/index.html` §Com quem compartilhamos |
@@ -21,7 +21,8 @@ Escopo: `dev.ritmo.app` 0.2.0 na faixa de teste interno, com conta sintética e 
 |---|---|---|---|---|---|---|
 | Informações pessoais | Endereço de e-mail | Sim | Não | Obrigatório | Gerenciamento da conta; Funcionalidade do app (recuperação de senha) | `users.email`; `PasswordRecovery.java` |
 | Informações pessoais | Nome | Sim (nome de exibição) | Não | Obrigatório | Funcionalidade do app | `users.display_name` |
-| Atividade no app | Outro conteúdo gerado pelo usuário (hábitos, marcações, XP) | Sim | Não | Obrigatório para usar o app | Funcionalidade do app | `habits`, `habit_binary_facts`, `xp_events` |
+| Atividade no app | Outro conteúdo gerado pelo usuário (hábitos, metas, quantidades, tarefas, subtarefas, etiquetas, notas, prazos e recorrências) | Sim | Não | Opcional, informado ao usar os recursos | Funcionalidade do app | `habits`, `habit_rules`, `habit_contributions`, `tasks`, `task_series`, `tags` |
+| Atividade no app | Interações e progresso (marcações, conclusões e preferências de lembretes usadas para a funcionalidade do app) | Sim | Não | A confirmar no Console | Funcionalidade do app | `habit_binary_facts`, `habit_day_states`, `tasks`, `xp_events`, `user_achievements`, `streak_protections`, `reminder_times`, `streak_reminder_time` |
 | Informações do app e desempenho | Registros de falhas | Não declarado pelo Ritmo: o Android vitals é coletado pelo Google no nível do sistema, não por SDK do app (Q93). A confirmar no Console se a Play exige declarar | `app/package.json` (sem Sentry/PostHog) |
 | Identificadores do dispositivo ou outros | ID do dispositivo | Identificador técnico gerado pelo app (`device_id` da sessão), não ID de publicidade/hardware. Proposta: declarar como "Identificadores do dispositivo ou outros", finalidade Gerenciamento da conta/segurança — a confirmar no Console | `identity_sessions.device_id` |
 
@@ -60,7 +61,7 @@ Resultado esperado: classificação livre/mínima em todos os sistemas. A confir
 | App de notícias | Não | — |
 | Apps de saúde / governo / financeiro | Não | — |
 | Rastreamento de contatos/COVID | Não | — |
-| Permissões sensíveis | Nenhuma: produto bloqueia `SYSTEM_ALERT_WINDOW` e armazenamento (Q173); restam `INTERNET` e `VIBRATE` | introspect da issue 01 |
+| Permissões sensíveis | O produto bloqueia `SYSTEM_ALERT_WINDOW`, armazenamento e alarmes exatos. Para os lembretes locais, conferir `POST_NOTIFICATIONS` e as demais permissões no manifesto do AAB final | `app/app.config.ts`, Q114 e Q173. Inspeção final na issue 17 |
 | Exclusão de conta (URL obrigatória) | `https://ritmo.phsdev.com/excluir-conta` | Q220 |
 
 ## 4. Coerência
