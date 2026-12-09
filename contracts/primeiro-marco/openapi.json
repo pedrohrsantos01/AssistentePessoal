@@ -1551,6 +1551,11 @@
         "minimum": 2,
         "maximum": 365
       },
+      "HabitTimesPerWeek": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 6
+      },
       "HabitSchedule": {
         "oneOf": [
           {
@@ -1594,6 +1599,22 @@
             "required": [
               "scheduleKind",
               "intervalDays"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "scheduleKind": {
+                "const": "times_per_week"
+              },
+              "timesPerWeek": {
+                "$ref": "#/components/schemas/HabitTimesPerWeek"
+              }
+            },
+            "required": [
+              "scheduleKind",
+              "timesPerWeek"
             ],
             "additionalProperties": false
           }
@@ -1824,6 +1845,83 @@
               "colorToken",
               "sortOrder",
               "intervalDays",
+              "habitType"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "habit.create"
+              },
+              "habitId": {
+                "$ref": "#/components/schemas/Id"
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              },
+              "scheduleKind": {
+                "const": "times_per_week"
+              },
+              "startDayKey": {
+                "$ref": "#/components/schemas/Day"
+              },
+              "timeContext": {
+                "$ref": "#/components/schemas/TimeContext"
+              },
+              "iconKey": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "colorToken": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "sortOrder": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1000000
+              },
+              "reminderTimes": {
+                "$ref": "#/components/schemas/ReminderTimesInput"
+              },
+              "timesPerWeek": {
+                "$ref": "#/components/schemas/HabitTimesPerWeek"
+              },
+              "habitType": {
+                "const": "binary"
+              }
+            },
+            "required": [
+              "type",
+              "habitId",
+              "title",
+              "scheduleKind",
+              "startDayKey",
+              "timeContext",
+              "iconKey",
+              "colorToken",
+              "sortOrder",
+              "timesPerWeek",
               "habitType"
             ],
             "additionalProperties": false
@@ -2867,7 +2965,8 @@
                 "enum": [
                   "daily",
                   "weekdays",
-                  "interval"
+                  "interval",
+                  "times_per_week"
                 ]
               },
               "startDayKey": {
@@ -3219,6 +3318,50 @@
               "revision",
               "scheduleKind",
               "intervalDays",
+              "targetAmount"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "habitRuleId": {
+                "$ref": "#/components/schemas/Id"
+              },
+              "habitId": {
+                "$ref": "#/components/schemas/Id"
+              },
+              "effectiveDayKey": {
+                "$ref": "#/components/schemas/Day"
+              },
+              "proposedAt": {
+                "$ref": "#/components/schemas/Instant"
+              },
+              "acceptedAt": {
+                "$ref": "#/components/schemas/Instant"
+              },
+              "revision": {
+                "$ref": "#/components/schemas/Revision"
+              },
+              "scheduleKind": {
+                "const": "times_per_week"
+              },
+              "timesPerWeek": {
+                "$ref": "#/components/schemas/HabitTimesPerWeek"
+              },
+              "targetAmount": {
+                "type": "null"
+              }
+            },
+            "required": [
+              "habitRuleId",
+              "habitId",
+              "effectiveDayKey",
+              "proposedAt",
+              "acceptedAt",
+              "revision",
+              "scheduleKind",
+              "timesPerWeek",
               "targetAmount"
             ],
             "additionalProperties": false

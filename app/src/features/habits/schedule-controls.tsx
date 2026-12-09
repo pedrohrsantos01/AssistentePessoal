@@ -7,13 +7,20 @@ import {Input,Touch,Type} from '../../ui/primitives.tsx';
 import {validHabitSchedule} from './domain/schedule.ts';
 
 const weekdayKeys=['MO','TU','WE','TH','FR','SA','SU'] as const;
-export type ScheduleDraft=Exclude<HabitSchedule,{scheduleKind:'interval'}>|{scheduleKind:'interval';intervalDays:string};
+const weeklyChoices=[1,2,3,4,5,6] as const;
+export type ScheduleDraft=Exclude<HabitSchedule,{scheduleKind:'interval'|'times_per_week'}>|{scheduleKind:'interval';intervalDays:string}
+ |{scheduleKind:'times_per_week';timesPerWeek:number|null};
 
 export function habitScheduleDraft(schedule:HabitSchedule):ScheduleDraft {
  return schedule.scheduleKind==='interval'?{scheduleKind:'interval',intervalDays:String(schedule.intervalDays)}:schedule;
 }
 
 export function parseHabitSchedule(draft:ScheduleDraft):HabitSchedule|null {
+ if(draft.scheduleKind==='times_per_week') {
+  if(draft.timesPerWeek===null) return null;
+  const schedule:HabitSchedule={scheduleKind:'times_per_week',timesPerWeek:draft.timesPerWeek};
+  return validHabitSchedule(schedule)?schedule:null;
+ }
  if(draft.scheduleKind!=='interval') return validHabitSchedule(draft)?draft:null;
  const days=draft.intervalDays.trim();
  if(!/^\d+$/.test(days)) return null;
@@ -26,6 +33,7 @@ export function habitScheduleLabel(schedule:HabitSchedule) {
   case 'daily':return pt.habitScheduleDaily;
   case 'weekdays':return weekdayKeys.filter((_,index)=>schedule.weekdays.includes(index+1)).map(key=>pt.weekdayShort[key]).join(' · ');
   case 'interval':return pt.habitIntervalCadence(schedule.intervalDays);
+  case 'times_per_week':return pt.habitWeeklyCadence(schedule.timesPerWeek);
  }
 }
 
@@ -37,9 +45,10 @@ export function habitScheduleNotices(habit:DecoratedHabit) {
  ];
 }
 
-export function HabitScheduleFields({schedule,writable,onChange,editing=false}:{schedule:ScheduleDraft;writable:boolean;
- onChange:(schedule:ScheduleDraft)=>void;editing?:boolean}) {
+export function HabitScheduleFields({schedule,writable,onChange,editing=false,current}:{schedule:ScheduleDraft;writable:boolean;
+ onChange:(schedule:ScheduleDraft)=>void;editing?:boolean;current?:HabitSchedule|undefined}) {
  const t=useTheme(),daily=schedule.scheduleKind==='daily',fixed=schedule.scheduleKind==='weekdays',interval=schedule.scheduleKind==='interval';
+ const weekly=schedule.scheduleKind==='times_per_week',weeklyChange=weekly||current?.scheduleKind==='times_per_week';
  const choice=(selected:boolean)=>({
   minHeight:t.metrics.touch,minWidth:t.metrics.touch,paddingHorizontal:t.space.medium,paddingVertical:t.space.small,
   borderRadius:t.metrics.pillRadius,borderWidth:t.metrics.controlBorder,borderColor:selected?t.accent.text:t.border.interactive,
@@ -56,6 +65,9 @@ export function HabitScheduleFields({schedule,writable,onChange,editing=false}:{
    <Touch accessibilityRole="radio" accessibilityLabel={pt.habitScheduleInterval} accessibilityState={{checked:interval,disabled:!writable}}
     disabled={!writable} onPress={()=>{if(!interval) onChange({scheduleKind:'interval',intervalDays:''});}}
     style={choice(interval)}><Type size="label">{pt.habitScheduleInterval}</Type></Touch>
+   <Touch accessibilityRole="radio" accessibilityLabel={pt.habitScheduleWeekly} accessibilityState={{checked:weekly,disabled:!writable}}
+    disabled={!writable} onPress={()=>{if(!weekly) onChange({scheduleKind:'times_per_week',timesPerWeek:null});}}
+    style={choice(weekly)}><Type size="label">{pt.habitScheduleWeekly}</Type></Touch>
   </View>
   {fixed&&<View style={{gap:t.space.small}}>
    <Type size="status" tone="secondary">{pt.recurrenceDays}</Type>
@@ -69,9 +81,20 @@ export function HabitScheduleFields({schedule,writable,onChange,editing=false}:{
     })}
    </View>
   </View>}
+  {weekly&&<View style={{gap:t.space.small}}>
+   <Type size="status" tone="secondary">{pt.habitTimesPerWeek}</Type>
+   <View style={{flexDirection:'row',flexWrap:'wrap',gap:t.space.small}}>
+    {weeklyChoices.map(times=>{
+     const selected=schedule.timesPerWeek===times;
+     return <Touch key={times} accessibilityRole="radio" accessibilityLabel={pt.habitWeeklyCadence(times)}
+      accessibilityState={{checked:selected,disabled:!writable}} disabled={!writable} style={choice(selected)}
+      onPress={()=>onChange({scheduleKind:'times_per_week',timesPerWeek:times})}><Type size="label">{pt.habitWeeklyChoice(times)}</Type></Touch>;
+    })}
+   </View>
+  </View>}
   {interval&&<Input label={pt.habitIntervalDays} value={schedule.intervalDays} onChangeText={intervalDays=>onChange({scheduleKind:'interval',intervalDays})}
    editable={writable} keyboardType="number-pad"/>}
   {!parseHabitSchedule(schedule)?<Type size="status" tone="secondary">{pt.invalidHabitSchedule(schedule.scheduleKind)}</Type>:
-   editing&&writable&&<Type size="status" tone="secondary">{pt.habitScheduleHelp}</Type>}
+   editing&&writable&&<Type size="status" tone="secondary">{weeklyChange?pt.habitScheduleWeeklyHelp:pt.habitScheduleHelp}</Type>}
  </View>;
 }

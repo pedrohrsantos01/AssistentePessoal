@@ -24,13 +24,13 @@ final class Quantities {
     void insertRule(String user,String habit,String day,String amount,JsonNode schedule,String occurred,String now,String revision) {
         String kind=schedule.path("scheduleKind").asString("daily");
         db.execute("""
-            insert into habit_rules(user_id,id,habit_id,schedule_kind,weekdays,interval_days,effective_day_key,target_amount,proposed_at,accepted_at,revision)
+            insert into habit_rules(user_id,id,habit_id,schedule_kind,weekdays,interval_days,times_per_week,effective_day_key,target_amount,proposed_at,accepted_at,revision)
             values(?::uuid,?::uuid,?::uuid,?,
              case when ?::jsonb is null then null else array(select value::int from jsonb_array_elements_text(?::jsonb)) end,
-             ?::int,?::date,?::numeric,?::timestamptz,?::timestamptz,?::bigint)
+             ?::int,?::int,?::date,?::numeric,?::timestamptz,?::timestamptz,?::bigint)
             """,user,Json.id(),habit,kind,schedule.has("weekdays")?schedule.path("weekdays").toString():null,
             schedule.has("weekdays")?schedule.path("weekdays").toString():null,
-            schedule.path("intervalDays").asString(null),day,amount,occurred,now,revision);
+            schedule.path("intervalDays").asString(null),schedule.path("timesPerWeek").asString(null),day,amount,occurred,now,revision);
     }
 
     boolean isDue(String user,String habit,String day) {
@@ -38,6 +38,31 @@ final class Quantities {
             select to_jsonb(%s) from habits h cross join (values (?::date)) destination(day_key)
             where h.user_id=?::uuid and h.id=?::uuid
             """.formatted(DUE_AT),day,user,habit).asBoolean();
+    }
+
+    /** N of the {@code times_per_week} rule in force on the day, or 0 under any other rule. */
+    int weeklyQuota(String user,String habit,String day) {
+        return db.one("""
+            select to_jsonb(coalesce((select case when r.schedule_kind='times_per_week' then r.times_per_week else 0 end
+            from habit_rules r where r.user_id=?::uuid and r.habit_id=?::uuid and r.effective_day_key<=?::date
+            order by r.effective_day_key desc,r.revision desc limit 1),0))
+            """,user,habit,day).asInt();
+    }
+
+    /** Other recorded days of the habit in the logical week (Monday to Sunday) that contains the day. */
+    java.util.List<String> weekSources(String user,String habit,String day,String except) {
+        return db.rows("""
+            select to_jsonb(id) from habit_day_states where user_id=?::uuid and habit_id=?::uuid and id<>?::uuid
+            and day_key between date_trunc('week',?::date)::date and date_trunc('week',?::date)::date+6
+            """,user,habit,except,day,day).stream().map(v->v.asString()).toList();
+    }
+
+    /** The latest accepted rule, which a new proposal replaces or follows. */
+    boolean weeklyRuleInvolved(String user,String habit) {
+        return db.one("""
+            select to_jsonb(coalesce((select schedule_kind='times_per_week' from habit_rules where user_id=?::uuid and habit_id=?::uuid
+            order by effective_day_key desc,revision desc limit 1),false))
+            """,user,habit).asBoolean();
     }
 
     int dueCount(String user,String day) {
@@ -101,6 +126,7 @@ final class Quantities {
             'acceptedAt',to_char(r.accepted_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'))
             || case when r.weekdays is null then '{}'::jsonb else jsonb_build_object('weekdays',r.weekdays) end
             || case when r.interval_days is null then '{}'::jsonb else jsonb_build_object('intervalDays',r.interval_days) end
+            || case when r.times_per_week is null then '{}'::jsonb else jsonb_build_object('timesPerWeek',r.times_per_week) end
             from habit_rules r join habits h on h.user_id=r.user_id and h.id=r.habit_id
             where r.user_id=?::uuid and h.deleted_at is null and (?::bigint is null or r.revision=?::bigint)
             """,user,revision,revision).forEach(value->into.add(new Entity("habitRule",value)));

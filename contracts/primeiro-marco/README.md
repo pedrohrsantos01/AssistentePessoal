@@ -131,3 +131,7 @@ O app valida títulos com NFKC + full casefold + redução de espaços Unicode, 
 ## Hábitos binários por intervalo — Q277/Q278
 
 No contrato nativo, `habit.create` aceita `scheduleKind: "interval"` com `intervalDays` inteiro de 2 a 365. `habit.proposeRule` recebe esses campos dentro de `schedule`. A projeção `habit` inclui o tipo da agenda. Cada `habitRule` de intervalo traz `intervalDays` e `effectiveDayKey`, que ancora a contagem de dias lógicos. O contrato legado da PWA preserva apenas os hábitos binários criados com agenda diária e segue as regras de projeção de [spec/06](../../specs/06-sincronizacao.md#8-contrato-aditivo-da-fase-1--15112026).
+
+## Hábitos binários com frequência semanal — Q279–Q289
+
+No contrato nativo, `habit.create` aceita `scheduleKind: "times_per_week"` com `timesPerWeek` inteiro de 1 a 6 (Q286). `habit.proposeRule` recebe os mesmos campos dentro de `schedule`. Cada `habitRule` semanal traz `timesPerWeek` e `effectiveDayKey`. Uma mudança que entra, sai ou altera a frequência semanal vigora na segunda-feira lógica seguinte ao aceite (Q29). Quando a cota da semana já tem todas as vagas ocupadas, o cumprimento extra recebe `xpDecision` com `outcome: "limit_reached"` e sem concessão, o mesmo formato do teto diário. O contrato legado da PWA não recebe hábitos semanais.

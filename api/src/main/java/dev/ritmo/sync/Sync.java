@@ -211,9 +211,12 @@ public class Sync {
         var activity=new HashMap<LocalDate,Set<String>>();
         var habitRegistrations=new HashMap<LocalDate,Integer>();
         var due=habits.dueSchedule(user);
+        var quota=habits.weeklyQuota(user);
+        var weeklyDays=new HashMap<String,List<LocalDate>>();
         for(var day:habits.streakDays(user)) {
             var series=activity.computeIfAbsent(day.day(),key->new HashSet<>());
             if(day.completed()&&due.test(day.habitId(),day.day())) series.add(day.habitId());
+            if(day.completed()&&quota.applyAsInt(day.habitId(),day.day())>0) weeklyDays.computeIfAbsent(day.habitId(),key->new ArrayList<>()).add(day.day());
             series.add("global");
             if(includeRewards) habitRegistrations.merge(day.day(),1,Integer::sum);
         }
@@ -228,7 +231,7 @@ public class Sync {
         }
         if(includeRewards) {
             var awards=rewards.plan(user,today,habits.habitStarts(user),activity,habitRegistrations,
-                tasks.principalCompletionDays(user),protections.activeDays(user),due);
+                tasks.principalCompletionDays(user),protections.activeDays(user),due,weeklyDays,quota);
             for(int offset=0;offset<awards.size();offset+=16) {
                 high=Math.addExact(high,1);
                 String revision=Long.toString(high);

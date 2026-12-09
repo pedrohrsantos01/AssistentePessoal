@@ -228,6 +228,53 @@ test('a recurrence with an inferred deadline keeps its saved editor for permissi
  } finally {f.close();native.runtime.close();}
 });
 
+test('a met weekly quota collapses the Briefing row with its progress and keeps it tappable',async()=>{
+ const f=fixture();
+ try {
+  await f.session.login('a@example.test','password');f.journey.skip();
+  await mount(f);
+  await fireEvent.press(screen.getByRole('button',{name:pt.firstHabitCreate}));
+  await fireEvent.changeText(screen.getByLabelText(pt.habitName),'Nadar');
+  await fireEvent.press(screen.getByRole('radio',{name:pt.habitScheduleWeekly}));
+  await fireEvent.press(screen.getByRole('radio',{name:pt.habitWeeklyCadence(1)}));
+  await fireEvent.press(screen.getByRole('button',{name:pt.createHabit}));
+  expect(screen.getByText(pt.habitWeekProgress(0,1))).toBeOnTheScreen();
+  await fireEvent.press(screen.getByRole('checkbox',{name:pt.habitLabel('Nadar',false)}));
+  expect(screen.getByText(pt.habitWeekDone(1,1))).toBeOnTheScreen();
+  expect(screen.getByText(pt.ratio(1,1))).toBeOnTheScreen();
+  await fireEvent.press(screen.getByRole('checkbox',{name:pt.habitLabel('Nadar',true)}));
+  expect(screen.getByText(pt.habitWeekProgress(0,1))).toBeOnTheScreen();
+ } finally {f.close();}
+});
+
+test('a weekly habit needs a quota from 1 to 6 and announces that a weekly change waits for Monday',async()=>{
+ const f=fixture();
+ try {
+  await f.session.login('a@example.test','password');f.journey.skip();
+  await mount(f);
+  await fireEvent.press(screen.getByRole('button',{name:pt.firstHabitCreate}));
+  await fireEvent.changeText(screen.getByLabelText(pt.habitName),'Nadar');
+  await fireEvent.press(screen.getByRole('radio',{name:pt.habitScheduleWeekly}));
+  expect(screen.getByText(pt.invalidHabitSchedule('times_per_week'))).toBeOnTheScreen();
+  expect(screen.getByRole('button',{name:pt.createHabit})).toBeDisabled();
+  expect(screen.queryByRole('radio',{name:pt.habitWeeklyCadence(7)})).toBeNull();
+  await fireEvent.press(screen.getByRole('radio',{name:pt.habitWeeklyCadence(3),checked:false}));
+  expect(screen.getByRole('radio',{name:pt.habitWeeklyCadence(3),checked:true})).toBeOnTheScreen();
+  await fireEvent.press(screen.getByRole('button',{name:pt.createHabit}));
+  const store=f.session.account();
+  expect(store.operations().at(-1)?.command).toMatchObject({type:'habit.create',scheduleKind:'times_per_week',timesPerWeek:3});
+  await fireEvent.press(screen.getByRole('tab',{name:pt.habits}));
+  expect(screen.getByText(pt.habitWeeklyCadence(3))).toBeOnTheScreen();
+  await fireEvent.press(screen.getByRole('button',{name:pt.editLabel('Nadar')}));
+  expect(screen.getByText(pt.habitScheduleCurrent(pt.habitWeeklyCadence(3)))).toBeOnTheScreen();
+  expect(screen.getByText(pt.habitScheduleWeeklyHelp)).toBeOnTheScreen();
+  await fireEvent.press(screen.getByRole('radio',{name:pt.habitWeeklyCadence(2),checked:false}));
+  await fireEvent.press(screen.getByRole('button',{name:pt.saveHabit}));
+  expect(screen.getByText(pt.habitSchedulePending(pt.habitWeeklyCadence(2),true))).toBeOnTheScreen();
+  expect(store.operations().at(-1)?.command).toMatchObject({type:'habit.proposeRule',schedule:{scheduleKind:'times_per_week',timesPerWeek:2}});
+ } finally {f.close();}
+});
+
 test('an interval habit accepts only 2 to 365 days and proposes a new interval on edit',async()=>{
  const f=fixture();
  try {

@@ -1,6 +1,8 @@
 package dev.ritmo.gamification;
 
+import java.time.DayOfWeek;
 import java.time.LocalDate;
+import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -9,10 +11,13 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.BiPredicate;
 import java.util.function.Predicate;
+import java.util.function.ToIntBiFunction;
 
 final class RewardPolicy {
     private static final int[] MILESTONES={7,30,100,365};
     private static final int[] PRIZES={50,200,500,2000};
+    private static final int[] WEEKLY_MILESTONES={4,13,52};
+    private static final int[] WEEKLY_PRIZES={50,200,500};
 
     record Award(String code,String habitId,Integer amount,LocalDate day) {}
 
@@ -26,6 +31,16 @@ final class RewardPolicy {
     static List<Award> evaluate(LocalDate today,Map<String,LocalDate> habitStarts,
         Map<LocalDate,Set<String>> activity,Map<LocalDate,Integer> habitRegistrations,List<LocalDate> tasks,
         Set<LocalDate> protections,BiPredicate<String,LocalDate> isDue) {
+        return evaluate(today,habitStarts,activity,habitRegistrations,tasks,protections,isDue,Map.of(),(id,day)->0);
+    }
+
+    /**
+     * {@code weeklyDays} holds, per habit, the fulfilled days under a {@code times_per_week} rule; {@code quota} gives N
+     * on a day. Weekly milestones count consecutive weeks that reach N, from the first complete week (Q120/Q279/Q288).
+     */
+    static List<Award> evaluate(LocalDate today,Map<String,LocalDate> habitStarts,
+        Map<LocalDate,Set<String>> activity,Map<LocalDate,Integer> habitRegistrations,List<LocalDate> tasks,
+        Set<LocalDate> protections,BiPredicate<String,LocalDate> isDue,Map<String,List<LocalDate>> weeklyDays,ToIntBiFunction<String,LocalDate> quota) {
         var result=new ArrayList<Award>();
         var habitDays=new HashMap<String,List<LocalDate>>();
         var explicit=new ArrayList<LocalDate>();
@@ -61,6 +76,15 @@ final class RewardPolicy {
                 if(crossings.containsKey(length)) result.add(new Award("days_"+length,id,PRIZES[index],crossings.get(length)));
             }
         });
+        weeklyDays.forEach((id,days)->{
+            var start=habitStarts.get(id);
+            if(start==null) return;
+            var crossings=weeklyCrossings(today,start,days,day->quota.applyAsInt(id,day));
+            for(int index=0;index<WEEKLY_MILESTONES.length;index++) {
+                int length=WEEKLY_MILESTONES[index];
+                if(crossings.containsKey(length)) result.add(new Award("weeks_"+length,id,WEEKLY_PRIZES[index],crossings.get(length)));
+            }
+        });
         var dated=tasks.stream().filter(day->day!=null&&!day.isAfter(today)).sorted().toList();
         long total=dated.size()+tasks.stream().filter(day->day==null).count();
         for(int length:new int[]{100,500}) {
@@ -71,6 +95,22 @@ final class RewardPolicy {
 
     private static void threshold(List<Award> result,String code,List<LocalDate> days,int length) {
         if(days.size()>=length) result.add(new Award(code,null,null,days.get(length-1)));
+    }
+
+    /** A week counts when N is reached; the open week only adds, and a closed week below N or outside the rule breaks. */
+    static Map<Integer,LocalDate> weeklyCrossings(LocalDate today,LocalDate start,List<LocalDate> days,java.util.function.ToIntFunction<LocalDate> quota) {
+        var crossings=new HashMap<Integer,LocalDate>();
+        var done=new TreeSet<>(days);
+        var current=today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+        int length=0;
+        for(var monday=start.with(TemporalAdjusters.nextOrSame(DayOfWeek.MONDAY));!monday.isAfter(current);monday=monday.plusWeeks(1)) {
+            int needed=quota.applyAsInt(monday);
+            var sunday=monday.plusDays(6);
+            var week=new ArrayList<>(done.subSet(monday,true,sunday.isAfter(today)?today:sunday,true));
+            if(needed>0&&week.size()>=needed) crossings.putIfAbsent(++length,week.get(needed-1));
+            else if(needed==0||monday.plusDays(6).isBefore(today)) length=0;
+        }
+        return crossings;
     }
 
     private static Map<Integer,LocalDate> crossings(List<LocalDate> days,Set<LocalDate> protections,Predicate<LocalDate> isDue) {

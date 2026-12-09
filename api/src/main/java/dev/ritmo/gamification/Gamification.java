@@ -26,8 +26,14 @@ public class Gamification {
         int cost=0;String grant=null,transition=null;
         if(decisions.isEmpty()) {
             int consumed=db.rows("select to_jsonb(consumed) from xp_daily_budgets where user_id=?::uuid and day_key=?::date and module='habits'",user,event.dayKey()).stream().mapToInt(v->v.asInt()).findFirst().orElse(0);
+            // Q280/Q284: a weekly quota holds N slots in acceptance order; a granted slot stays reserved after an undo.
+            var week=Json.array();event.weekSources().forEach(week::add);
+            boolean slot=event.weeklyQuota()==0||event.weekSources().isEmpty()||db.one("""
+                select to_jsonb(count(*)) from xp_award_decisions where user_id=?::uuid and source_type='habit_log' and outcome='granted'
+                and source_id::text in (select jsonb_array_elements_text(?::jsonb))
+                """,user,week.toString()).asInt()<event.weeklyQuota();
             // Q31: award the nominal ten only when the whole prize fits.
-            boolean awarded=consumed+10<=Math.max(150,15*event.dueHabits());
+            boolean awarded=slot&&consumed+10<=Math.max(150,15*event.dueHabits());
             if(awarded) {
                 grant=Json.id();cost=10;transition="grant";
                 db.execute("""

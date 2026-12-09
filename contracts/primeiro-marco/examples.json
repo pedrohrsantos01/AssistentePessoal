@@ -4581,6 +4581,361 @@
     }
   },
   {
+    "name": "create-weekly-habit-minimum",
+    "schema": "Command",
+    "valid": true,
+    "value": {
+      "type": "habit.create",
+      "habitId": "01996300-0000-7000-8000-000000000003",
+      "title": "Nadar",
+      "habitType": "binary",
+      "scheduleKind": "times_per_week",
+      "startDayKey": "2026-09-25",
+      "timeContext": {
+        "timezone": "America/Sao_Paulo",
+        "dayStartHour": 4
+      },
+      "iconKey": null,
+      "colorToken": null,
+      "sortOrder": 0,
+      "timesPerWeek": 1
+    }
+  },
+  {
+    "name": "propose-weekly-habit-maximum",
+    "schema": "Command",
+    "valid": true,
+    "value": {
+      "type": "habit.proposeRule",
+      "habitId": "01996300-0000-7000-8000-000000000003",
+      "schedule": {
+        "scheduleKind": "times_per_week",
+        "timesPerWeek": 6
+      }
+    }
+  },
+  {
+    "name": "reject-weekly-habit-without-quota",
+    "schema": "Command",
+    "valid": false,
+    "value": {
+      "type": "habit.create",
+      "habitId": "01996300-0000-7000-8000-000000000003",
+      "title": "Nadar",
+      "habitType": "binary",
+      "scheduleKind": "times_per_week",
+      "startDayKey": "2026-09-25",
+      "timeContext": {
+        "timezone": "America/Sao_Paulo",
+        "dayStartHour": 4
+      },
+      "iconKey": null,
+      "colorToken": null,
+      "sortOrder": 0
+    }
+  },
+  {
+    "name": "reject-weekly-habit-zero",
+    "schema": "Command",
+    "valid": false,
+    "value": {
+      "type": "habit.create",
+      "habitId": "01996300-0000-7000-8000-000000000003",
+      "title": "Nadar",
+      "habitType": "binary",
+      "scheduleKind": "times_per_week",
+      "startDayKey": "2026-09-25",
+      "timeContext": {
+        "timezone": "America/Sao_Paulo",
+        "dayStartHour": 4
+      },
+      "iconKey": null,
+      "colorToken": null,
+      "sortOrder": 0,
+      "timesPerWeek": 0
+    }
+  },
+  {
+    "name": "reject-weekly-habit-seven",
+    "schema": "Command",
+    "valid": false,
+    "value": {
+      "type": "habit.create",
+      "habitId": "01996300-0000-7000-8000-000000000003",
+      "title": "Nadar",
+      "habitType": "binary",
+      "scheduleKind": "times_per_week",
+      "startDayKey": "2026-09-25",
+      "timeContext": {
+        "timezone": "America/Sao_Paulo",
+        "dayStartHour": 4
+      },
+      "iconKey": null,
+      "colorToken": null,
+      "sortOrder": 0,
+      "timesPerWeek": 7
+    }
+  },
+  {
+    "name": "reject-weekly-habit-fractional",
+    "schema": "Command",
+    "valid": false,
+    "value": {
+      "type": "habit.create",
+      "habitId": "01996300-0000-7000-8000-000000000003",
+      "title": "Nadar",
+      "habitType": "binary",
+      "scheduleKind": "times_per_week",
+      "startDayKey": "2026-09-25",
+      "timeContext": {
+        "timezone": "America/Sao_Paulo",
+        "dayStartHour": 4
+      },
+      "iconKey": null,
+      "colorToken": null,
+      "sortOrder": 0,
+      "timesPerWeek": 2.5
+    }
+  },
+  {
+    "name": "reject-weekly-habit-with-interval",
+    "schema": "Command",
+    "valid": false,
+    "value": {
+      "type": "habit.create",
+      "habitId": "01996300-0000-7000-8000-000000000003",
+      "title": "Nadar",
+      "habitType": "binary",
+      "scheduleKind": "times_per_week",
+      "startDayKey": "2026-09-25",
+      "timeContext": {
+        "timezone": "America/Sao_Paulo",
+        "dayStartHour": 4
+      },
+      "iconKey": null,
+      "colorToken": null,
+      "sortOrder": 0,
+      "timesPerWeek": 3,
+      "intervalDays": 3
+    }
+  },
+  {
+    "name": "reject-quantitative-weekly-habit",
+    "schema": "Command",
+    "valid": false,
+    "value": {
+      "type": "habit.create",
+      "habitId": "01996300-0000-7000-8000-000000000003",
+      "title": "Nadar",
+      "habitType": "quantitative",
+      "scheduleKind": "times_per_week",
+      "startDayKey": "2026-09-25",
+      "timeContext": {
+        "timezone": "America/Sao_Paulo",
+        "dayStartHour": 4
+      },
+      "iconKey": null,
+      "colorToken": null,
+      "sortOrder": 0,
+      "timesPerWeek": 3,
+      "unit": "L",
+      "targetAmount": "2.000"
+    }
+  },
+  {
+    "name": "reject-weekly-proposal-string-quota",
+    "schema": "Command",
+    "valid": false,
+    "value": {
+      "type": "habit.proposeRule",
+      "habitId": "01996300-0000-7000-8000-000000000003",
+      "schedule": {
+        "scheduleKind": "times_per_week",
+        "timesPerWeek": "3"
+      }
+    }
+  },
+  {
+    "name": "reject-weekly-rule-with-target",
+    "schema": "HabitRule",
+    "valid": false,
+    "value": {
+      "habitId": "01996300-0000-7000-8000-000000000003",
+      "habitRuleId": "01996300-0000-7000-8000-000000000024",
+      "scheduleKind": "times_per_week",
+      "timesPerWeek": 3,
+      "targetAmount": "2.000",
+      "effectiveDayKey": "2026-09-28",
+      "proposedAt": "2026-09-25T13:00:00Z",
+      "acceptedAt": "2026-09-25T13:00:00Z",
+      "revision": "5"
+    }
+  },
+  {
+    "name": "push-weekly-habit",
+    "schema": "PushResponse",
+    "valid": true,
+    "value": {
+      "results": [
+        {
+          "receipt": {
+            "operationId": "01996300-0000-7000-8000-000000000010",
+            "status": "accepted",
+            "acceptedRevision": "5"
+          },
+          "replayed": false,
+          "projections": [
+            {
+              "kind": "habit",
+              "value": {
+                "habitId": "01996300-0000-7000-8000-000000000003",
+                "title": "Caminhar",
+                "habitType": "binary",
+                "scheduleKind": "times_per_week",
+                "startDayKey": "2026-09-25",
+                "creationTimeContext": {
+                  "timezone": "America/Sao_Paulo",
+                  "dayStartHour": 4
+                },
+                "iconKey": null,
+                "colorToken": null,
+                "sortOrder": 0,
+                "createdAt": "2026-09-25T13:00:00Z",
+                "updatedAt": "2026-09-25T13:00:00Z",
+                "deletedAt": null,
+                "revision": "5"
+              }
+            },
+            {
+              "kind": "habitRule",
+              "value": {
+                "habitId": "01996300-0000-7000-8000-000000000003",
+                "habitRuleId": "01996300-0000-7000-8000-000000000024",
+                "scheduleKind": "times_per_week",
+                "timesPerWeek": 3,
+                "targetAmount": null,
+                "effectiveDayKey": "2026-09-28",
+                "proposedAt": "2026-09-25T13:00:00Z",
+                "acceptedAt": "2026-09-25T13:00:00Z",
+                "revision": "5"
+              }
+            }
+          ]
+        }
+      ],
+      "serverTime": "2026-09-25T13:00:00Z"
+    }
+  },
+  {
+    "name": "pull-weekly-habit",
+    "schema": "PullResponse",
+    "valid": true,
+    "value": {
+      "changes": [
+        {
+          "revision": "5",
+          "operationResults": [
+            {
+              "operationId": "01996300-0000-7000-8000-000000000010",
+              "status": "accepted",
+              "acceptedRevision": "5"
+            }
+          ],
+          "entities": [
+            {
+              "kind": "habit",
+              "value": {
+                "habitId": "01996300-0000-7000-8000-000000000003",
+                "title": "Caminhar",
+                "habitType": "binary",
+                "scheduleKind": "times_per_week",
+                "startDayKey": "2026-09-25",
+                "creationTimeContext": {
+                  "timezone": "America/Sao_Paulo",
+                  "dayStartHour": 4
+                },
+                "iconKey": null,
+                "colorToken": null,
+                "sortOrder": 0,
+                "createdAt": "2026-09-25T13:00:00Z",
+                "updatedAt": "2026-09-25T13:00:00Z",
+                "deletedAt": null,
+                "revision": "5"
+              }
+            },
+            {
+              "kind": "habitRule",
+              "value": {
+                "habitId": "01996300-0000-7000-8000-000000000003",
+                "habitRuleId": "01996300-0000-7000-8000-000000000024",
+                "scheduleKind": "times_per_week",
+                "timesPerWeek": 3,
+                "targetAmount": null,
+                "effectiveDayKey": "2026-09-28",
+                "proposedAt": "2026-09-25T13:00:00Z",
+                "acceptedAt": "2026-09-25T13:00:00Z",
+                "revision": "5"
+              }
+            }
+          ]
+        }
+      ],
+      "nextCursor": "fixture_cursor_after_5",
+      "hasMore": false,
+      "highWaterRevision": "5",
+      "serverTime": "2026-09-25T13:00:00Z"
+    }
+  },
+  {
+    "name": "snapshot-weekly-habit",
+    "schema": "SnapshotPage",
+    "valid": true,
+    "value": {
+      "snapshotId": "01996300-0000-7000-8000-000000000020",
+      "highWaterRevision": "5",
+      "entities": [
+        {
+          "kind": "habit",
+          "value": {
+            "habitId": "01996300-0000-7000-8000-000000000003",
+            "title": "Caminhar",
+            "habitType": "binary",
+            "scheduleKind": "times_per_week",
+            "startDayKey": "2026-09-25",
+            "creationTimeContext": {
+              "timezone": "America/Sao_Paulo",
+              "dayStartHour": 4
+            },
+            "iconKey": null,
+            "colorToken": null,
+            "sortOrder": 0,
+            "createdAt": "2026-09-25T13:00:00Z",
+            "updatedAt": "2026-09-25T13:00:00Z",
+            "deletedAt": null,
+            "revision": "5"
+          }
+        },
+        {
+          "kind": "habitRule",
+          "value": {
+            "habitId": "01996300-0000-7000-8000-000000000003",
+            "habitRuleId": "01996300-0000-7000-8000-000000000024",
+            "scheduleKind": "times_per_week",
+            "timesPerWeek": 3,
+            "targetAmount": null,
+            "effectiveDayKey": "2026-09-28",
+            "proposedAt": "2026-09-25T13:00:00Z",
+            "acceptedAt": "2026-09-25T13:00:00Z",
+            "revision": "5"
+          }
+        }
+      ],
+      "nextPageCursor": null,
+      "complete": true,
+      "pullCursor": "fixture_cursor_after_5"
+    }
+  },
+  {
     "name": "add-quantitative-contribution",
     "schema": "Command",
     "valid": true,

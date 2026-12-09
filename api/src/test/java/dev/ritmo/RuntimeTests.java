@@ -234,6 +234,23 @@ class RuntimeTests {
         System.out.println(output);
     }
 
+    @Test void mobileWeeklyHabitsConvergeThroughTheRealHttpApi() throws Exception {
+        // REQ-HAB-002 / Q279–Q285: weekly slots in acceptance order across two devices, reserved slots and offline restart.
+        RESET_CLOCK.now=java.time.Instant.parse("2026-12-10T13:00:00Z");
+        var log=java.nio.file.Path.of("build/habit-weekly-integration.log");
+        var builder=new ProcessBuilder("node","--import","tsx","--test","test/integration/habit-weekly.test.ts")
+            .directory(java.nio.file.Path.of("../app").toFile()).redirectErrorStream(true).redirectOutput(log.toFile());
+        builder.environment().put("RITMO_TEST_API","http://127.0.0.1:"+port);
+        var process=builder.start();
+        boolean ended=process.waitFor(120,java.util.concurrent.TimeUnit.SECONDS);
+        if(!ended) process.destroyForcibly();
+        String output=java.nio.file.Files.readString(log);
+        if(output.length()>12000) output=output.substring(output.length()-12000);
+        assertThat(ended).as(output).isTrue();
+        assertThat(process.exitValue()).as(output).isZero();
+        System.out.println(output);
+    }
+
     @Test void mobileRepositoriesSynchronizeThroughTheRealHttpApi() throws Exception {
         var log=java.nio.file.Path.of("build/mobile-integration.log");
         var builder=new ProcessBuilder("node","--import","tsx","--test","test/integration/sync.test.ts")
@@ -520,6 +537,63 @@ class RuntimeTests {
         assertThat(projection(afterAnchor,"xpGrant").isMissingNode()).isTrue();
         String outsider=account("interval-outsider").path("accessToken").asString();
         assertThat(sendHabitAt(outsider,1,"2026-11-29T11:00:00Z",rule).at("/results/0/receipt/error/code").asString())
+            .isEqualTo("resource_inaccessible");
+    }
+    @Test void weeklyQuotaGrantsTheFirstSlotsInAcceptanceOrderAndReservesAnUndoneSlot() throws Exception {
+        // 2026-12-07 is a Monday; Sao Paulo logical days. The quota of two is reached on Wednesday.
+        RESET_CLOCK.now=java.time.Instant.parse("2026-12-10T15:00:00Z");
+        String token=account("weekly-habit").path("accessToken").asString(),habit=dev.ritmo.shared.Json.id();
+        int sequence=1;
+        for(int invalid:new int[]{0,7}) {
+            var bad=(tools.jackson.databind.node.ObjectNode)createCommand(dev.ritmo.shared.Json.id());
+            bad.put("startDayKey","2026-12-07").put("scheduleKind","times_per_week").put("timesPerWeek",invalid);
+            assertThat(post("sync/push",token,batch(operation(dev.ritmo.shared.Json.id(),sequence++,bad)),400).at("/error/code").asString())
+                .isEqualTo("invalid_request");
+        }
+        var create=(tools.jackson.databind.node.ObjectNode)createCommand(habit);
+        create.put("startDayKey","2026-12-07").put("scheduleKind","times_per_week").put("timesPerWeek",2);
+        var created=sendHabitAt(token,sequence++,"2026-12-07T13:00:00Z",create);
+        assertThat(projection(created,"habitRule").path("timesPerWeek").asInt()).isEqualTo(2);
+        assertThat(projection(created,"habitRule").path("effectiveDayKey").asString()).isEqualTo("2026-12-07");
+        var tuesday=sendHabitMark(token,sequence++,habit,"2026-12-08","2026-12-10T14:00:00Z");
+        var grant=projection(tuesday,"xpGrant");
+        assertThat(grant.path("amount").asInt()).isEqualTo(10);
+        assertThat(projection(sendHabitMark(token,sequence++,habit,"2026-12-09","2026-12-10T14:00:00Z"),"xpGrant").path("active").asBoolean()).isTrue();
+        // Extras after the quota are accepted, recorded as activity and never earn XP.
+        var extra=sendHabitMark(token,sequence++,habit,"2026-12-10","2026-12-10T14:01:00Z");
+        assertThat(projection(extra,"habitDay").path("done").asBoolean()).isTrue();
+        assertThat(projection(extra,"xpGrant").isMissingNode()).isTrue();
+        assertThat(projection(extra,"xpDecision").path("outcome").asString()).isEqualTo("limit_reached");
+
+        // Q284: undoing a granted day reverses only its grant and keeps its slot.
+        String undo=dev.ritmo.shared.Json.id();
+        var unmark=dev.ritmo.shared.Json.object().put("type","habit.unmark").put("habitId",habit).put("dayKey","2026-12-08")
+            .set("timeContext",dev.ritmo.shared.Json.read("{\"timezone\":\"America/Sao_Paulo\",\"dayStartHour\":4}"));
+        var undone=post("sync/push",token,batch(((tools.jackson.databind.node.ObjectNode)operation(undo,sequence++,unmark)).put("occurredAt","2026-12-10T14:02:00Z")),200);
+        assertThat(projection(undone,"xpGrant").path("active").asBoolean()).isFalse();
+        // Q280: a retroactive day accepted later does not take the reserved slot.
+        var retro=sendHabitMark(token,sequence++,habit,"2026-12-07","2026-12-10T14:03:00Z");
+        assertThat(projection(retro,"xpGrant").isMissingNode()).isTrue();
+        assertThat(projection(retro,"xpDecision").path("outcome").asString()).isEqualTo("limit_reached");
+        var redo=(tools.jackson.databind.node.ObjectNode)dev.ritmo.shared.Json.object().put("type","habit.mark").put("habitId",habit).put("dayKey","2026-12-08")
+            .set("timeContext",dev.ritmo.shared.Json.read("{\"timezone\":\"America/Sao_Paulo\",\"dayStartHour\":4}"));
+        redo.set("observedUndoIds",dev.ritmo.shared.Json.array().add(undo));
+        var restored=sendHabitAt(token,sequence++,"2026-12-10T14:04:00Z",redo);
+        assertThat(projection(restored,"xpGrant").path("grantId")).isEqualTo(grant.path("grantId"));
+        assertThat(projection(restored,"xpGrant").path("active").asBoolean()).isTrue();
+
+        // Q29: changing the weekly quota, or leaving it, takes effect on the next logical Monday after acceptance.
+        var three=dev.ritmo.shared.Json.object().put("type","habit.proposeRule").put("habitId",habit)
+            .set("schedule",dev.ritmo.shared.Json.object().put("scheduleKind","times_per_week").put("timesPerWeek",3));
+        var accepted=sendHabitAt(token,sequence++,"2026-12-10T14:05:00Z",three);
+        assertThat(projection(accepted,"habitRule").path("effectiveDayKey").asString()).isEqualTo("2026-12-14");
+        assertThat(projection(accepted,"habitRule").path("timesPerWeek").asInt()).isEqualTo(3);
+        var daily=dev.ritmo.shared.Json.object().put("type","habit.proposeRule").put("habitId",habit)
+            .set("schedule",dev.ritmo.shared.Json.object().put("scheduleKind","daily"));
+        assertThat(projection(sendHabitAt(token,sequence++,"2026-12-10T14:06:00Z",daily),"habitRule").path("effectiveDayKey").asString())
+            .isEqualTo("2026-12-14");
+        String outsider=account("weekly-outsider").path("accessToken").asString();
+        assertThat(sendHabitAt(outsider,1,"2026-12-10T14:00:00Z",three).at("/results/0/receipt/error/code").asString())
             .isEqualTo("resource_inaccessible");
     }
     private tools.jackson.databind.JsonNode sendHabitMark(String token,int sequence,String habit,String day,String at) throws Exception {
@@ -1306,6 +1380,12 @@ class RuntimeTests {
     @org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable(named="RITMO_ANDROID_JOURNEY_SERIAL",matches="emulator-[0-9]+")
     void androidProductWeekdayHabitRemindersRingOnlyOnChosenDays() throws Exception {
         runTimedAndroidJourney("test/integration/android-habit-weekday-reminders.test.ts",930);
+    }
+
+    @Test
+    @org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable(named="RITMO_ANDROID_JOURNEY_SERIAL",matches="emulator-[0-9]+")
+    void androidProductWeeklyHabitsJourneyWorksOfflineAndConverges() throws Exception {
+        runTimedAndroidJourney("test/integration/android-habit-weekly.test.ts",1230);
     }
 
     private void runTimedAndroidJourney(String testFile,long timeoutSeconds) throws Exception {

@@ -1,6 +1,6 @@
 import type { Entity, Operation } from '../../../core/sync/protocol.ts';
 import {projectQuantities} from './quantitative.ts';
-import {collectBinarySchedules,dueOnHabitDay} from './schedule.ts';
+import {collectBinarySchedules,dueInDailySeries,dueOnHabitDay,weekStart,weeklyQuotaOn} from './schedule.ts';
 
 function habitState(base: Entity[], pending: Operation[]) {
   const deleted=new Set(base.flatMap(e=>e.kind==='tombstone'?[e.value.entityId]:e.kind==='habit'&&e.value.deletedAt?[e.value.habitId]:[]));
@@ -58,7 +58,8 @@ export function project(base: Entity[], pending: Operation[], day: string, inclu
 export function projectHabitState(base: Entity[], pending: Operation[], day: string, includeNotStarted=false) {
   const {deleted,habits,deletedDays,days,done,quantities,schedules}=habitState(base,pending);
   let totalXp=0;
-  const activeHabitXp=new Map<string,number>(),denied=new Set<string>(),recorded=new Map<string,Set<string>>();
+  const activeHabitXp=new Map<string,number>(),denied=new Set<string>(),granted=new Set<string>(),recorded=new Map<string,Set<string>>();
+  const xpByDay=new Map<string,number>(),addXp=(dayKey:string,amount:number)=>{if(amount) xpByDay.set(dayKey,(xpByDay.get(dayKey)??0)+amount);};
   for(const entity of base) {
     if(entity.kind==='xpGrant'&&entity.value.active) {
       const grant=entity.value;
@@ -66,11 +67,29 @@ export function projectHabitState(base: Entity[], pending: Operation[], day: str
         if(deletedDays.has(grant.habitDayId)) continue;
         activeHabitXp.set(grant.habitDayId,grant.amount);
       }
-      totalXp+=grant.amount;
+      totalXp+=grant.amount;addXp(grant.dayKey,grant.amount);
     }
     if(entity.kind==='xpDecision'&&entity.value.habitDayId&&entity.value.outcome==='limit_reached') denied.add(entity.value.habitDayId);
+    if(entity.kind==='xpDecision'&&entity.value.habitDayId&&entity.value.outcome==='granted') granted.add(entity.value.habitDayId);
   }
-  const registered=new Map<string,Set<string>>();
+  // Q280/Q284: a weekly quota holds N slots. A granted slot stays reserved after an undo; offline, the remaining slots
+  // follow the local order of the first marks until the server decides by acceptance order.
+  const markOrder=new Map<string,number>();
+  pending.forEach(({command},index)=>{if(command.type==='habit.mark'&&!markOrder.has(command.habitId+':'+command.dayKey)) markOrder.set(command.habitId+':'+command.dayKey,index);});
+  const slotted=new Set<string>(),weeks=new Map<string,{quota:number;reserved:number;candidates:string[]}>();
+  for(const [key,state] of days) {
+    const quota=weeklyQuotaOn(schedules.get(state.habitId),state.dayKey);
+    if(!quota) continue;
+    const week=state.habitId+':'+weekStart(state.dayKey),entry=weeks.get(week)??{quota,reserved:0,candidates:[]};
+    if(granted.has(state.habitDayId)) entry.reserved++;
+    else if(done.get(key)&&!denied.has(state.habitDayId)) entry.candidates.push(key);
+    weeks.set(week,entry);
+  }
+  for(const {quota,reserved,candidates} of weeks.values()) {
+    const order=(key:string)=>markOrder.get(key)??-1;
+    candidates.sort((a,b)=>order(a)-order(b)||a.localeCompare(b)).slice(0,Math.max(0,quota-reserved)).forEach(key=>slotted.add(key));
+  }
+  const registered=new Map<string,Set<string>>(),weekly=new Map<string,Set<string>>();
   const record=(into:Map<string,Set<string>>,habitId:string,dayKey:string)=>{
     const dates=into.get(habitId)??new Set<string>();
     dates.add(dayKey);
@@ -78,10 +97,13 @@ export function projectHabitState(base: Entity[], pending: Operation[], day: str
   };
   for(const [key,state] of days) {
     const fulfilled=done.get(key),versions=schedules.get(state.habitId),due=dueOnHabitDay(versions,state.dayKey);
-    totalXp+=(fulfilled&&due&&!denied.has(state.habitDayId)?10:0)-(activeHabitXp.get(state.habitDayId)??0);
+    const slot=!weeklyQuotaOn(versions,state.dayKey)||granted.has(state.habitDayId)||slotted.has(key);
+    const delta=(fulfilled&&due&&slot&&!denied.has(state.habitDayId)?10:0)-(activeHabitXp.get(state.habitDayId)??0);
+    totalXp+=delta;addXp(state.dayKey,delta);
     const habit=habits.get(state.habitId);
     if(fulfilled&&habit&&state.dayKey>=habit.startDayKey) {
-      if(due) record(recorded,state.habitId,state.dayKey);
+      if(dueInDailySeries(versions,state.dayKey)) record(recorded,state.habitId,state.dayKey);
+      if(weeklyQuotaOn(versions,state.dayKey)) record(weekly,state.habitId,state.dayKey);
       if(versions) record(registered,state.habitId,state.dayKey);
     }
   }
@@ -93,12 +115,20 @@ export function projectHabitState(base: Entity[], pending: Operation[], day: str
   }
   const view={habits:active.filter(h=>includeNotStarted||h.startDayKey<=day&&dueOnHabitDay(schedules.get(h.habitId),day))
     .sort((a,b)=>a.sortOrder-b.sortOrder||a.habitId.localeCompare(b.habitId))
-    .map(h=>({habitId:h.habitId,title:h.title,done:done.get(h.habitId+':'+day)??false,
-      ...(h.habitType==='quantitative'?{quantitative:quantities.summary(h.habitId,day<h.startDayKey?h.startDayKey:day,h.unit)}:{})})),totalXp};
-  return {view,schedules,history:active.map(({habitId,startDayKey,habitType})=>{
+    .map(h=>{
+      const quota=weeklyQuotaOn(schedules.get(h.habitId),day),monday=weekStart(day);
+      const weekDone=quota?[...weekly.get(h.habitId)??[]].filter(dayKey=>dayKey>=monday&&dayKey<=day).length:0;
+      return {habitId:h.habitId,title:h.title,done:done.get(h.habitId+':'+day)??false,
+        ...(h.habitType==='quantitative'?{quantitative:quantities.summary(h.habitId,day<h.startDayKey?h.startDayKey:day,h.unit)}:{}),
+        // earnsXp: today's fulfilment holds a slot of the week, already granted or assigned offline.
+        ...(quota?{weekly:{done:weekDone,quota,earnsXp:granted.has(days.get(h.habitId+':'+day)?.habitDayId??'')||slotted.has(h.habitId+':'+day)}}:{})};
+    }),totalXp};
+  return {view,schedules,xpByDay,history:active.map(({habitId,startDayKey,habitType})=>{
     const versions=schedules.get(habitId);
     return {habitId,startDayKey,days:recorded.get(habitId)??new Set<string>(),
       ...(habitType==='quantitative'||versions?{registeredDays:registered.get(habitId)??new Set<string>()}:{}),
-      ...(versions?{isDue:(dayKey:string)=>dueOnHabitDay(versions,dayKey)}:{})};
+      ...(versions?{isDue:(dayKey:string)=>dueInDailySeries(versions,dayKey)}:{}),
+      ...(versions?.some(rule=>rule.schedule.scheduleKind==='times_per_week')?{weekly:{days:weekly.get(habitId)??new Set<string>(),
+        quota:(dayKey:string)=>weeklyQuotaOn(versions,dayKey)}}:{})};
   })};
 }

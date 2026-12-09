@@ -368,3 +368,32 @@ Numeração: G166–G180 = Q246–Q260. Lacunas L1–L14 de `.scratch/fatia-08-n
 - G194 (= Q274, 21/11/2026). Varredura de dependências: aceito como risco residual `decode-uri-component` 0.2.2 (via `expo-router>query-string@7.1.3`; CVE-2026-45822 e CVE-2026-118664, DoS local por URI malformada). A versão corrigida (0.5.1) é só ESM e quebra `queryString.parse` em rotas com query string. Rever quando o Expo atualizar `expo-router`/`query-string`.
 - G195 (= Q275, 22/11/2026). Resolve o BLOQUEIO do agrupamento da issue 03 da fatia 8 com a opção (b), horizonte de 7 dias: lembretes de hábito são planejados só para os próximos 7 dias lógicos (hoje + 6, no fuso e início de dia do perfil), constante única. Se os lembretes de hábito desse horizonte passam de 40, cada dia com excesso ganha uma agrupada no horário do primeiro excedente desse dia (Q251), com a vaga reservada antes dos individuais, dentro das 40. Vagas de hábito não usadas no horizonte podem ir para tarefas, como no empréstimo. Tarefas continuam sem horizonte e nunca agrupadas; o total nunca passa de 64.
 - G196 (= Q276, 22/11/2026). Restringe Q110 só no sentido tarefa→hábito: teto fixo de 40 para hábitos (individuais + agrupadas), mesmo sem tarefas; hábitos não tomam emprestadas vagas de tarefas. Tarefas continuam podendo usar vagas de hábito não usadas (24 + sobra de hábito); o total nunca passa de 64.
+
+## Rodada 17 — Hábitos ampliados e primeiro teste interno, respondida em 06/12/2026
+
+Pedro respondeu “Sim para todas”. As sete perguntas desta rodada correspondem a Q277–Q283.
+
+- G197 (= Q277). Agenda `interval` aceita N inteiro de 2 a 365 dias. O intervalo de um dia é a agenda diária. A âncora continua a data de vigência da regra (Q131).
+- G198 (= Q278). Registro retroativo em folga de `interval` segue a regra aprovada para dias fixos. Conta como atividade explícita para a ofensiva global, sem XP de cumprimento nem avanço da ofensiva do hábito.
+- G199 (= Q279). Na primeira semana parcial de um hábito semanal recém-criado, registro e elegibilidade a XP já funcionam. A avaliação da meta para ofensiva e marcos começa na primeira semana lógica completa.
+- G200 (= Q280). Os primeiros N cumprimentos válidos elegíveis para XP semanal são definidos pela ordem de aceite no servidor. Registro retroativo posterior preserva as concessões já feitas. Q284 complementa a decisão para o caso de desfazer.
+- G201 (= Q281). Bater a meta de um hábito semanal fica fora dos pré-requisitos da conquista Dia perfeito.
+- G202 (= Q282). Dia perfeito exige `resisted` explícito para um hábito negativo devido. A ausência de recaída continua suficiente para o avanço automático da ofensiva do hábito.
+- G203 (= Q283). Preparar o primeiro teste interno da Play a partir da `main` integrada, com textos legais e formulários alinhados às capacidades do build enviado. Mantêm-se o teste interno sintético e seus gates (Q93, Q175, Q220).
+
+Entregas: [hábitos binários por intervalo](../habitos-ampliados/issues/04-habitos-em-intervalos.md), [frequência semanal](../habitos-ampliados/issues/05-habitos-com-frequencia-semanal.md) e [publicação Android](../publicacao-android/spec.md).
+
+### Complemento sobre XP semanal, respondido em 06/12/2026
+
+- G204 (= Q284). Ao desfazer um cumprimento semanal que deu XP, sua vaga fica reservada. Refazer o mesmo cumprimento restaura a concessão original. Outro registro da semana conserva sua própria elegibilidade a XP.
+- G205 (= Q285). Um hábito semanal entra na contagem de hábitos devidos do teto de XP em todos os dias lógicos em que estiver ativo, inclusive depois de cumprir a meta semanal.
+
+## Rodada 18 — frequência semanal, respondida por Pedro em 08/12/2026 (todas = recomendação)
+
+- G206 (= Q286). `times_per_week` aceita N inteiro de **1 a 6** no formulário e na API. Sete vezes por semana fica com a agenda Diária.
+- G207 (= Q287). Lembretes de hábito semanal tocam nos horários configurados em cada dia lógico enquanto a cota da semana não foi cumprida. Cumprida a cota, param até a próxima segunda-feira lógica.
+- G208 (= Q288). A ofensiva semanal soma a semana corrente assim que a cota é atingida. Enquanto a cota não é atingida, a série não quebra até a semana lógica terminar, como acontece com o dia de hoje nos hábitos diários.
+- G209 (= Q289). Com a cota cumprida, o item recolhido do Briefing mostra o progresso da semana (ex.: 3/3) e continua tocável para registrar ou desfazer o dia de hoje. O registro extra é aceito sem XP.
+
+Entrega: [frequência semanal](../habitos-ampliados/issues/05-habitos-com-frequencia-semanal.md).
+

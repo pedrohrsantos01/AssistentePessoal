@@ -60,7 +60,32 @@ export function currentStreak(today:string,registered:ReadonlySet<string>,window
   return streak;
 }
 
-export function projectStreaks(today:string,habits:readonly {habitId:string;startDayKey:string;days:ReadonlySet<string>;registeredDays?:ReadonlySet<string>;isDue?:(day:string)=>boolean}[],taskDays:Iterable<string>,
+type WeeklyHistory={days:ReadonlySet<string>;quota:(day:string)=>number};
+
+/**
+ * Q288: weeks reaching N, counted back from the open week. The open week adds once N is reached and never breaks;
+ * a closed week below N, or a week outside a weekly rule, ends the series. The partial first week is not evaluated (Q279).
+ */
+export function currentWeeklyStreak(today:string,startDayKey:string,weekly:WeeklyHistory) {
+  const firstMonday=mondayOf(shiftDayKey(startDayKey,6));
+  let streak=0;
+  for(let monday=mondayOf(today),open=true;monday>=firstMonday;monday=shiftDayKey(monday,-7),open=false) {
+    const quota=weekly.quota(monday);
+    if(!quota) break;
+    let done=0;
+    for(let day=monday;day<=shiftDayKey(monday,6)&&day<=today;day=shiftDayKey(day,1)) if(weekly.days.has(day)) done++;
+    if(done>=quota) streak++;
+    else if(!open) break;
+  }
+  return streak;
+}
+
+function mondayOf(day:string) {
+  const date=new Date(day+'T00:00:00Z');
+  return shiftDayKey(day,-((date.getUTCDay()+6)%7));
+}
+
+export function projectStreaks(today:string,habits:readonly {habitId:string;startDayKey:string;days:ReadonlySet<string>;registeredDays?:ReadonlySet<string>;isDue?:(day:string)=>boolean;weekly?:WeeklyHistory}[],taskDays:Iterable<string>,
   confirmed:ReadonlySet<string>,sealedThrough?:string) {
   const activity=new Map<string,Set<string>>();
   const record=(day:string,series:string)=>{
@@ -75,8 +100,13 @@ export function projectStreaks(today:string,habits:readonly {habitId:string;star
   }
   const schedules=new Map(habits.flatMap(habit=>habit.isDue?[[habit.habitId,habit.isDue] as const]:[]));
   const protection=planStreakProtections(today,activity,confirmed,sealedThrough,(series,day)=>schedules.get(series)?.(day)??true);
-  const habitsById=new Map<string,number>();
+  const habitsById=new Map<string,number>(),weeklyHabits=new Set<string>();
   for(const habit of habits) {
+    if(habit.weekly&&habit.weekly.quota(today)) {
+      weeklyHabits.add(habit.habitId);
+      habitsById.set(habit.habitId,currentWeeklyStreak(today,habit.startDayKey,habit.weekly));
+      continue;
+    }
     habitsById.set(habit.habitId,currentStreak(today,habit.days,{
       firstDay:habit.startDayKey,days:400,protection,...(habit.isDue?{isDue:habit.isDue}:{}),
     }));
@@ -84,6 +114,6 @@ export function projectStreaks(today:string,habits:readonly {habitId:string;star
   const month=today.slice(0,7),yesterday=shiftDayKey(today,-1);
   const used=[...protection].filter(day=>day.startsWith(month));
   const recent=[...used,yesterday].filter(day=>day<today&&protection.has(day)).sort().at(-1)??null;
-  return {global:currentStreak(today,new Set(activity.keys()),{protection}),habits:habitsById,protectedDays:protection,registeredToday:activity.has(today),
+  return {global:currentStreak(today,new Set(activity.keys()),{protection}),habits:habitsById,weeklyHabits,protectedDays:protection,registeredToday:activity.has(today),
     monthlyRemaining:MONTHLY_PROTECTIONS-used.length,recent:recent===null?null:{day:recent,provisional:!confirmed.has(recent)}};
 }

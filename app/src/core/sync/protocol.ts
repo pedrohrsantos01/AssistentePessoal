@@ -1,6 +1,6 @@
 export type TimeContext = { timezone: string; dayStartHour: number };
 type HabitConfiguration={habitType:'binary'}|{habitType:'quantitative';unit:string};
-export type HabitSchedule={scheduleKind:'daily'}|{scheduleKind:'weekdays';weekdays:number[]}|{scheduleKind:'interval';intervalDays:number};
+export type HabitSchedule={scheduleKind:'daily'}|{scheduleKind:'weekdays';weekdays:number[]}|{scheduleKind:'interval';intervalDays:number}|{scheduleKind:'times_per_week';timesPerWeek:number};
 export type CreateHabit = {
   type: 'habit.create'; habitId: string; title: string;
   startDayKey: string; timeContext: TimeContext; iconKey: string | null; colorToken: string | null; sortOrder: number; reminderTimes?: string[];

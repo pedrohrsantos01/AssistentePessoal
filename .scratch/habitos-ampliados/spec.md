@@ -5,3 +5,7 @@ O primeiro recorte entrega [hábitos quantitativos diários](issues/01-habitos-q
 O segundo recorte entrega a [edição da meta quantitativa diária](issues/02-edicao-de-meta-diaria.md), incluindo a proposta offline e sua vigência após a aceitação do servidor.
 
 O terceiro recorte entrega [hábitos binários em dias fixos](issues/03-habitos-em-dias-fixos.md). A agenda controla o Briefing, os lembretes e a ofensiva do hábito, com edições de vigência confirmada pelo servidor.
+
+O quarto recorte está especificado em [hábitos binários por intervalo](issues/04-habitos-em-intervalos.md). Q277 e Q278 definem o intervalo válido e o tratamento do registro retroativo em folga.
+
+O quinto recorte entrega [hábitos binários com frequência semanal](issues/05-habitos-com-frequencia-semanal.md), com as regras aprovadas de primeira semana, XP e Dia perfeito (Q279–Q281, Q284 e Q285).

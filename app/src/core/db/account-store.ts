@@ -225,10 +225,6 @@ export class AccountStore {
           reminderTimes:patch.reminderTimes??previous?.reminderTimes??[]});
       }
     }
-    const today=base.filter(entity=>!['habitDay','habitContribution','xpGrant','xpDecision'].includes(entity.kind)||
-      (entity.kind==='habitDay'||entity.kind==='habitContribution'||entity.kind==='xpGrant')&&entity.value.dayKey===day||
-      entity.kind==='xpDecision'&&base.some(dayEntity=>dayEntity.kind==='habitDay'&&dayEntity.value.habitDayId===entity.value.habitDayId&&dayEntity.value.dayKey===day));
-    const todayPending=pending.filter(op=>!('dayKey' in op.command)||op.command.dayKey===day);
     const proposals=habits.view.habits.length?this.ruleProposals():undefined;
     const decorate=(rows:ReturnType<typeof project>['habits'])=>rows.map(habit=>{
       const proposal=proposals?.get(habit.habitId);
@@ -255,7 +251,8 @@ export class AccountStore {
       this.db.get<{streak_protections_through:string|null}>(sql`select streak_protections_through from sync_state where account_id=${this.accountId}`)?.streak_protections_through??undefined;
     const confirmedHabitHistory=pendingActivity.some(({command})=>'habitId' in command)?projectHabitState(base,[],day,true).history:habits.history;
     const confirmedTaskDays=pendingActivity.some(({command})=>'taskId' in command)?projectTasks(base,[],zoneOf(base)).recordedDays:tasks.recordedDays;
-    const value={...view,profile,step:this.onboardingStep(),todayXp:project(today,todayPending,day).totalXp+(tasks.xpDeltaByDay.get(day)??0),
+    const value={...view,profile,step:this.onboardingStep(),// The whole week is projected: a weekly quota decides today's slot from the other days (Q280/Q284).
+      todayXp:(habits.xpByDay.get(day)??0)+(tasks.xpDeltaByDay.get(day)??0),
       streaks:projectStreaks(day,habits.history,tasks.recordedDays,protections,confirmedThrough),
       showWelcomeBack:shouldWelcomeBack(day,confirmedHabitHistory,confirmedTaskDays),
       achievements:[...achievements.values()].sort((a,b)=>b.day.localeCompare(a.day)||a.code.localeCompare(b.code)),

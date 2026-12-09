@@ -46,16 +46,29 @@ public class Habits {
         return starts;
     }
 
-    private record Schedule(LocalDate effective,Set<Integer> weekdays,int intervalDays) {
+    private record Schedule(LocalDate effective,Set<Integer> weekdays,int intervalDays,int timesPerWeek) {
+        /** Days of a daily series. A weekly quota has no due day: it is evaluated per week (Q132/Q281/Q288). */
         boolean isDue(LocalDate day) {
+            if(timesPerWeek>0) return false;
             if(intervalDays>0) return ChronoUnit.DAYS.between(effective,day)%intervalDays==0;
             return weekdays.isEmpty()||weekdays.contains(day.getDayOfWeek().getValue());
         }
     }
     public BiPredicate<String,LocalDate> dueSchedule(String user) {
+        var byHabit=schedules(user);
+        return (habit,day)->byHabit.getOrDefault(habit,List.of()).stream().filter(rule->!rule.effective().isAfter(day)).findFirst()
+            .map(rule->rule.isDue(day)).orElse(true);
+    }
+    /** N of the weekly rule in force on the day, or 0 when the day follows a daily series. */
+    public java.util.function.ToIntBiFunction<String,LocalDate> weeklyQuota(String user) {
+        var byHabit=schedules(user);
+        return (habit,day)->byHabit.getOrDefault(habit,List.of()).stream().filter(rule->!rule.effective().isAfter(day)).findFirst()
+            .map(Schedule::timesPerWeek).orElse(0);
+    }
+    private HashMap<String,List<Schedule>> schedules(String user) {
         var byHabit=new HashMap<String,List<Schedule>>();
         for(var rule:db.rows("""
-            select jsonb_build_object('habitId',r.habit_id,'effective',r.effective_day_key,'weekdays',r.weekdays,'intervalDays',r.interval_days)
+            select jsonb_build_object('habitId',r.habit_id,'effective',r.effective_day_key,'weekdays',r.weekdays,'intervalDays',r.interval_days,'timesPerWeek',r.times_per_week)
             from habit_rules r join habits h on h.user_id=r.user_id and h.id=r.habit_id
             where r.user_id=?::uuid and h.deleted_at is null and r.target_amount is null
             order by r.effective_day_key desc,r.revision desc
@@ -63,10 +76,10 @@ public class Habits {
             var weekdays=new HashSet<Integer>();
             rule.path("weekdays").forEach(day->weekdays.add(day.asInt()));
             byHabit.computeIfAbsent(rule.path("habitId").asString(),id->new ArrayList<>())
-                .add(new Schedule(LocalDate.parse(rule.path("effective").asString()),weekdays,rule.path("intervalDays").asInt()));
+                .add(new Schedule(LocalDate.parse(rule.path("effective").asString()),weekdays,rule.path("intervalDays").asInt(),
+                    rule.path("timesPerWeek").asInt()));
         }
-        return (habit,day)->byHabit.getOrDefault(habit,List.of()).stream().filter(rule->!rule.effective().isAfter(day)).findFirst()
-            .map(rule->rule.isDue(day)).orElse(true);
+        return byHabit;
     }
 
     public void execute(String user,JsonNode operation,String revision,JsonNode profileTimeContext) {
@@ -130,7 +143,11 @@ public class Habits {
         if(type.equals("habit.proposeRule")) {
             boolean targetChange=command.has("targetAmount");
             if(targetChange!=existing.path("type").asString().equals("quantitative")) throw new BusinessFailure("resource_inaccessible");
-            LocalDate next=logicalDay(acceptedAt,profileTimeContext).plusDays(1),start=LocalDate.parse(existing.path("start").asString());
+            LocalDate today=logicalDay(acceptedAt,profileTimeContext),start=LocalDate.parse(existing.path("start").asString());
+            // Q29: entering, leaving or changing a weekly quota waits for the next logical Monday after acceptance.
+            boolean weekly=!targetChange&&(command.path("schedule").path("scheduleKind").asString().equals("times_per_week")
+                ||quantities.weeklyRuleInvolved(user,habit));
+            LocalDate next=weekly?today.with(java.time.temporal.TemporalAdjusters.next(DayOfWeek.MONDAY)):today.plusDays(1);
             String effective=(next.isBefore(start)?start:next).toString();
             var recorded=quantities.recordedSince(user,habit,effective);
             var priorDue=new HashMap<String,Boolean>();
@@ -165,7 +182,13 @@ public class Habits {
 
     private void publishDay(String user,String source,String day,boolean done,boolean due,String revision,String op,String now) {
         db.execute("update habit_day_states set done=?::boolean,revision=?::bigint where user_id=?::uuid and id=?::uuid",Boolean.toString(done),revision,user,source);
-        events.publishEvent(new HabitChanged(user,source,day,done&&due,dueCount(user,day),revision,op,now));
+        int quota=quantities.weeklyQuota(user,habitOf(user,source),day);
+        events.publishEvent(new HabitChanged(user,source,day,done&&due,dueCount(user,day),revision,op,now,quota,
+            quota>0?quantities.weekSources(user,habitOf(user,source),day,source):List.of()));
+    }
+
+    private String habitOf(String user,String source) {
+        return db.one("select to_jsonb(habit_id) from habit_day_states where user_id=?::uuid and id=?::uuid",user,source).asString();
     }
 
     private boolean recordBinary(String user,JsonNode command,String source,String op,String occurred,String revision) {
