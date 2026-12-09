@@ -118,6 +118,11 @@ Como usuário, quero marcar que cumpri um hábito ontem, porque esqueci de regis
 - Q130 (15/11/2026): mudança de tipo ou unidade é recusada (REQ-SYN-017) se, no momento da aceitação pelo servidor, já existir registro do hábito — inclusive quando o registro veio de outro aparelho. Ao receber a recusa, o app oferece arquivar o hábito e criar outro
 - Arquivar remove do Briefing, cancela lembretes, preserva histórico e congela a ofensiva
 - Q134 (15/11/2026): arquivar grava `archived_at`. A tela de gestão tem a seção "Arquivados", de onde o hábito pode ser reativado. Reativar inicia uma nova série de ofensiva e preserva o recorde. O título único vale apenas entre hábitos ativos
+- Q298 (09/12/2026): reativar um hábito cujo título está em uso por outro ativo pede um novo título com aviso; só reativa com título livre
+- Q299 (09/12/2026): na seção Arquivados, o hábito abre o histórico só para leitura e oferece Reativar e Excluir
+- Q300 (09/12/2026): arquivar fica na edição, ao lado de Excluir, sem confirmação; a gestão mostra um aviso com Desfazer
+- Q301 (09/12/2026): `habits.series_start_day_key` guarda o dia lógico da reativação aceita; a ofensiva atual conta a partir dele e o recorde anterior fica preservado. Enquanto arquivado, o hábito não tem dia devido; depois da reativação, os dias entre o último cumprimento anterior e o início da nova série também não são devidos, e a série nunca atravessa esse início
+- Q302 (09/12/2026): depois de reativar, a janela de registro retroativo começa em `series_start_day_key`; um registro feito offline antes do arquivamento continua aceito (caso de borda 12)
 - Excluir exige confirmação e informa que o histórico será perdido. Q30 (30/09/2026): reverter as concessões de XP desse hábito, sem devolver orçamento consumido. A exclusão é definitiva para esse ID e vence edições/registros atrasados; outro hábito exige ID novo. Fatos e recibos técnicos são preservados conforme spec/00 §12, sem reabrir histórico do hábito na UI. Confirmação nativa implementada no [recorte 02](../docs/analises/2026-10-09-interface-gestao-de-habitos.md), verificada no Android visível; aceite integral/iPhone seguem pendentes
 
 ### REQ-HAB-007a — Vigência e avaliação histórica

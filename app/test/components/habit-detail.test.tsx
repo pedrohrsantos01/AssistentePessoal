@@ -64,3 +64,48 @@ test('Q293: a quantitative day opens its own quantity sheet and records on that 
   expect(screen.getAllByRole('button',{name:new RegExp(pt.dayStates.partial+'$')})).toHaveLength(1);
  } finally {f.close();}
 });
+
+test('Q300/Q299/Q298: archiving has a local undo, moves the habit to Arquivados and reactivation asks for a free title',async()=>{
+ const at=Date.parse('2026-10-09T13:00:00Z');
+ const f=fixture({now:()=>at,schedule:(delay,run)=>{const timer=setTimeout(run,delay);return ()=>clearTimeout(timer);}});
+ try {
+  await f.session.login('a@example.test','password');f.journey.skip();
+  await mount(f);
+  await fireEvent.press(screen.getByRole('button',{name:pt.firstHabitCreate}));
+  await fireEvent.changeText(screen.getByLabelText(pt.habitName),'Ler');
+  await fireEvent.press(screen.getByRole('button',{name:pt.createHabit}));
+  const store=f.session.account();
+  await fireEvent.press(screen.getByRole('tab',{name:pt.habits}));
+  await fireEvent.press(screen.getByRole('button',{name:pt.editLabel('Ler')}));
+  await fireEvent.press(screen.getByRole('button',{name:pt.archiveHabit}));
+  expect(screen.getByText(pt.habitArchived('Ler'))).toBeOnTheScreen();
+  expect(screen.getByRole('button',{name:pt.archivedHabitLabel('Ler')})).toBeOnTheScreen();
+  expect(screen.queryByRole('button',{name:pt.editLabel('Ler')})).toBeNull();
+  await fireEvent.press(screen.getByRole('button',{name:pt.undoArchiveLabel('Ler')}));
+  expect(screen.getByRole('button',{name:pt.editLabel('Ler')})).toBeOnTheScreen();
+  await act(()=>jest.advanceTimersByTime(6000));
+  expect(store.operations().some(operation=>operation.command.type==='habit.patchMetadata')).toBe(false);
+
+  await fireEvent.press(screen.getByRole('button',{name:pt.editLabel('Ler')}));
+  await fireEvent.press(screen.getByRole('button',{name:pt.archiveHabit}));
+  await act(()=>jest.advanceTimersByTime(5000));
+  expect(store.operations().at(-1)?.command).toMatchObject({type:'habit.patchMetadata',patch:{archivedAt:new Date(at).toISOString()}});
+  await fireEvent.press(screen.getByRole('tab',{name:pt.briefing}));
+  expect(screen.getByText(pt.emptyTitle)).toBeOnTheScreen();
+  await fireEvent.press(screen.getByRole('tab',{name:pt.habits}));
+  // Q134: an archived title is free for a new active habit.
+  await fireEvent.press(screen.getByRole('button',{name:pt.newHabit}));
+  await fireEvent.changeText(screen.getByLabelText(pt.habitName),'Ler');
+  await fireEvent.press(screen.getByRole('button',{name:pt.createHabit}));
+  expect(store.operations().at(-1)?.command).toMatchObject({type:'habit.create',title:'Ler'});
+
+  await fireEvent.press(screen.getByRole('button',{name:pt.archivedHabitLabel('Ler')}));
+  expect(screen.getByText(pt.habitArchivedNotice)).toBeOnTheScreen();
+  expect(screen.queryByText(pt.historyRetroHelp)).toBeNull();
+  await fireEvent.press(screen.getByRole('button',{name:pt.reactivateHabit}));
+  expect(screen.getByText(pt.reactivationTitleTaken)).toBeOnTheScreen();
+  await fireEvent.changeText(screen.getByLabelText(pt.habitName),'Ler livros');
+  await fireEvent.press(screen.getByRole('button',{name:pt.reactivateWithTitle}));
+  expect(store.operations().at(-1)?.command).toMatchObject({type:'habit.patchMetadata',patch:{archivedAt:null,title:'Ler livros'}});
+ } finally {f.close();}
+});

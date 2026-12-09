@@ -139,3 +139,7 @@ No contrato nativo, `habit.create` aceita `scheduleKind: "times_per_week"` com `
 ## Recorde do hábito — Q135/Q295
 
 A entidade `habitStreak` (`habitId`, `longestStreak` de 0 a 100000, `revision`) traz o recorde materializado pelo servidor, na unidade da agenda vigente. Ela segue pelo canal de recompensas (`X-Ritmo-Achievement-Rewards`) no pull, no push e no snapshot. A chave no cache do app é `record:<habitId>`.
+
+## Arquivamento — Q134/Q298/Q301
+
+`habit.patchMetadata` aceita `archivedAt` (instante) para arquivar e `archivedAt: null` para reativar, opcionalmente com `title` no mesmo patch. A projeção `habit` traz `archivedAt` enquanto arquivado e `seriesStartDayKey` depois de uma reativação. Os dois campos são opcionais. A PWA legada não recebe esses hábitos, e a web recusa o patch com `archivedAt`.

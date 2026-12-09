@@ -43,7 +43,7 @@ public class Rewards {
             where not exists(select 1 from user_achievements u where u.user_id=?::uuid and u.code=a.code)
             """,user).forEach(row->catalog.put(row.path("code").asString(),row.path("amount").asInt()));
         var paid=db.rows("select to_jsonb(source_id) from xp_events where user_id=?::uuid and source_type='streak_milestone'",user)
-            .stream().map(row->row.asString()).collect(java.util.stream.Collectors.toSet());
+            .stream().map(row->row.asString()).collect(java.util.stream.Collectors.toCollection(java.util.HashSet::new));
         var additions=new ArrayList<Grant>();
         for(var award:eligible) {
             if(award.habitId()==null) {
@@ -51,7 +51,8 @@ public class Rewards {
                 if(amount!=null) additions.add(new Grant(Json.id(),award.code(),false,amount,award.day()));
             } else {
                 var logicalSource=UUID.nameUUIDFromBytes(("ritmo:milestone:"+award.habitId()+":"+award.code()).getBytes(StandardCharsets.UTF_8)).toString();
-                if(!paid.contains(logicalSource)) additions.add(new Grant(logicalSource,award.code(),true,award.amount(),award.day()));
+                // Paid once per habit in its life (Q119): a later series never pays the same milestone again.
+                if(paid.add(logicalSource)) additions.add(new Grant(logicalSource,award.code(),true,award.amount(),award.day()));
             }
         }
         additions.sort(java.util.Comparator.comparing(Grant::day).thenComparing(Grant::code).thenComparing(Grant::sourceId));

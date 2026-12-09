@@ -5006,6 +5006,115 @@
     }
   },
   {
+    "name": "archive-habit",
+    "schema": "Command",
+    "valid": true,
+    "value": {
+      "type": "habit.patchMetadata",
+      "habitId": "01996300-0000-7000-8000-000000000003",
+      "patch": {
+        "archivedAt": "2026-09-25T13:00:00Z"
+      }
+    }
+  },
+  {
+    "name": "reactivate-habit-with-new-title",
+    "schema": "Command",
+    "valid": true,
+    "value": {
+      "type": "habit.patchMetadata",
+      "habitId": "01996300-0000-7000-8000-000000000003",
+      "patch": {
+        "archivedAt": null,
+        "title": "Caminhar de manhã"
+      }
+    }
+  },
+  {
+    "name": "reject-archive-with-day",
+    "schema": "Command",
+    "valid": false,
+    "value": {
+      "type": "habit.patchMetadata",
+      "habitId": "01996300-0000-7000-8000-000000000003",
+      "patch": {
+        "archivedAt": "2026-09-25"
+      }
+    }
+  },
+  {
+    "name": "archived-habit",
+    "schema": "Habit",
+    "valid": true,
+    "value": {
+      "habitId": "01996300-0000-7000-8000-000000000003",
+      "title": "Caminhar",
+      "habitType": "binary",
+      "scheduleKind": "daily",
+      "startDayKey": "2026-09-25",
+      "creationTimeContext": {
+        "timezone": "America/Sao_Paulo",
+        "dayStartHour": 4
+      },
+      "iconKey": null,
+      "colorToken": null,
+      "sortOrder": 0,
+      "createdAt": "2026-09-25T13:00:00Z",
+      "updatedAt": "2026-09-25T13:00:00Z",
+      "deletedAt": null,
+      "revision": "2",
+      "archivedAt": "2026-09-25T13:00:00Z"
+    }
+  },
+  {
+    "name": "reactivated-habit",
+    "schema": "Habit",
+    "valid": true,
+    "value": {
+      "habitId": "01996300-0000-7000-8000-000000000003",
+      "title": "Caminhar",
+      "habitType": "binary",
+      "scheduleKind": "daily",
+      "startDayKey": "2026-09-25",
+      "creationTimeContext": {
+        "timezone": "America/Sao_Paulo",
+        "dayStartHour": 4
+      },
+      "iconKey": null,
+      "colorToken": null,
+      "sortOrder": 0,
+      "createdAt": "2026-09-25T13:00:00Z",
+      "updatedAt": "2026-09-25T13:00:00Z",
+      "deletedAt": null,
+      "revision": "2",
+      "seriesStartDayKey": "2026-09-28"
+    }
+  },
+  {
+    "name": "reject-archived-habit-null-instant",
+    "schema": "Habit",
+    "valid": false,
+    "value": {
+      "habitId": "01996300-0000-7000-8000-000000000003",
+      "title": "Caminhar",
+      "habitType": "binary",
+      "scheduleKind": "daily",
+      "startDayKey": "2026-09-25",
+      "creationTimeContext": {
+        "timezone": "America/Sao_Paulo",
+        "dayStartHour": 4
+      },
+      "iconKey": null,
+      "colorToken": null,
+      "sortOrder": 0,
+      "createdAt": "2026-09-25T13:00:00Z",
+      "updatedAt": "2026-09-25T13:00:00Z",
+      "deletedAt": null,
+      "revision": "2",
+      "archivedAt": null
+    }
+  },
+  {
     "name": "add-quantitative-contribution",
     "schema": "Command",
     "valid": true,

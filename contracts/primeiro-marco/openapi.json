@@ -1466,6 +1466,16 @@
           },
           "reminderTimes": {
             "$ref": "#/components/schemas/ReminderTimesInput"
+          },
+          "archivedAt": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Instant"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [],
@@ -3026,6 +3036,12 @@
               "reminderTimes": {
                 "$ref": "#/components/schemas/ReminderTimes"
               },
+              "archivedAt": {
+                "$ref": "#/components/schemas/Instant"
+              },
+              "seriesStartDayKey": {
+                "$ref": "#/components/schemas/Day"
+              },
               "habitType": {
                 "const": "binary"
               }
@@ -3117,6 +3133,12 @@
               },
               "reminderTimes": {
                 "$ref": "#/components/schemas/ReminderTimes"
+              },
+              "archivedAt": {
+                "$ref": "#/components/schemas/Instant"
+              },
+              "seriesStartDayKey": {
+                "$ref": "#/components/schemas/Day"
               },
               "habitType": {
                 "const": "quantitative"

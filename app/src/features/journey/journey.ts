@@ -38,6 +38,8 @@ export type JourneyState={gate:'entry'|'database'|'logout'|'initial'|'account';k
   local:ReturnType<AccountStore['presentation']>|null;day:string|null;instant:number;online:boolean;remote:string;writable:boolean;vaultUnavailable:boolean;authenticationRequired:boolean;recovery:DatabaseRecovery|null;operations:ReturnType<AccountStore['operationStates']>;recoveries:RecoveryItem[];sync:SyncState;snapshot:{staged:number}|null;canRetry:boolean;
   /** Q98 / Q238: a task deletion or a "pular esta" inside its 5 s local undo window; nothing is queued yet. */
   taskDeletion?:TaskDeletion|null;celebration?:Celebration|null;
+  /** Q300: a habit archived inside its 5 s local undo window; nothing is queued yet. */
+  habitArchival?:{habitId:string;title:string}|null;
   notificationPermission:NotificationPermission;notificationPrompt:boolean;notificationOfferPending:boolean;notificationDeniedNotice:boolean};
 type Celebration={id:string;message:string;dismissLabel:string;level?:number;milestone?:true};
 export type TaskDeletion={taskId:string;title:string;subtasks:number;kind:'delete'|'skip'};
@@ -69,6 +71,7 @@ export class Journey {
  private notificationKey:string|null|undefined;
  private notificationReconciliation:Promise<void>|undefined;
  private deletion:(TaskDeletion&{hidden:ReadonlySet<string>;at:string;cancel:()=>void;seriesId:string|null})|null=null;
+ private archival:{habitId:string;title:string;at:string;cancel:()=>void}|null=null;
  constructor(private runtime:Runtime,private nextId:()=>string,private clock:SyncClock=systemClock) {
   this.passwordRecovery=new PasswordRecovery(()=>runtime.identity,()=>this.snapshot?.online??false,clock);
   if(!runtime.recovery()||runtime.recovery()?.scope==='account') {
@@ -99,6 +102,10 @@ export class Journey {
     const civil=getDayKey(new Date(state.instant),profile.timeContext.timezone,0);
     state.local=performanceSpan('refresh.presentation',()=>store.presentation(day,civil,this.deletion?.hidden));state.day=day;
     state.taskDeletion=this.deletion?{taskId:this.deletion.taskId,title:this.deletion.title,subtasks:this.deletion.subtasks,kind:this.deletion.kind}:null;
+    const archival=this.archival;
+    if(archival&&state.local) state.local={...state.local,habits:state.local.habits.filter(habit=>habit.habitId!==archival.habitId),
+     managementHabits:state.local.managementHabits.map(habit=>habit.habitId===archival.habitId?{...habit,archived:true}:habit)};
+    state.habitArchival=archival?{habitId:archival.habitId,title:archival.title}:null;
     state.gate=store.initialCopyRequired()?'initial':'account';
     performanceSpan('refresh.status',()=>{state.operations=store.operationStates();state.recoveries=store.recovery();state.snapshot=store.snapshotProgress();state.sync=scheduler.status().sync;});
     state.canRetry=state.online&&!state.busy&&['idle','failed'].includes(state.sync.phase)&&(state.sync.nextAttemptAt===null||state.sync.nextAttemptAt<=state.instant);
@@ -302,7 +309,8 @@ export class Journey {
   }
   const saved=this.local(store=>{
    const context=store.profile().timeContext,day=getDayKey(new Date(this.clock.now()),context.timezone,context.dayStartHour),view=store.presentation(day);
-   if(view.managementHabits.some(habit=>titleKey(habit.title)===titleKey(title))) throw new Error('duplicate_habit');
+   // Q134: titles are unique only among active, non-archived habits.
+   if(view.managementHabits.some(habit=>!habit.archived&&titleKey(habit.title)===titleKey(title))) throw new Error('duplicate_habit');
    const metadata={type:'habit.create' as const,habitId:this.nextId(),title,startDayKey:day,timeContext:context,iconKey,colorToken,sortOrder:view.managementHabits.length,
     ...(!onboarding&&reminderTimes?.length?{reminderTimes:[...reminderTimes]}:{})};
    const command:CreateHabit=!onboarding&&targetAmount
@@ -338,14 +346,56 @@ export class Journey {
   try {return this.runtime.session.account().habitQuantityOn(habitId,dayKey);}
   catch {return null;}
  }
+ /**
+  * Q300: archiving stays only in memory for 5 s, leaving the Briefing and moving to Arquivados; undoing sends nothing and
+  * closing the app inside the window queues nothing. A second archiving first commits the previous one.
+  */
+ archiveHabit(habitId:string) {
+  if(this.archival) this.commitArchival();
+  return this.local(store=>{
+   const habit=store.presentation(this.snapshot.day!).managementHabits.find(item=>item.habitId===habitId);
+   if(!habit||habit.archived) throw new Error('habit_unavailable');
+   const at=new Date(this.clock.now()).toISOString(),cancel=this.clock.schedule(TASK_UNDO_WINDOW_MS,()=>this.commitArchival());
+   this.archival={habitId,title:habit.title,at,cancel};
+   this.refresh();
+  });
+ }
+ undoArchive() {
+  if(!this.archival) return;
+  this.archival.cancel();this.archival=null;this.refresh();
+ }
+ private commitArchival() {
+  const archival=this.archival;
+  if(!archival) return;
+  archival.cancel();this.archival=null;
+  if(!this.local(store=>store.enqueue({type:'habit.patchMetadata',habitId:archival.habitId,patch:{archivedAt:archival.at}},this.nextId(),archival.at))) this.refresh();
+ }
+ /** Q298/Q301: reactivating needs a free title among active habits; a new title travels in the same patch. */
+ reactivateHabit(habitId:string,title?:string) {
+  const wanted=title===undefined?undefined:title.normalize('NFC').trim();
+  if(wanted!==undefined&&(!wanted||Array.from(wanted).length>120)) {this.error=pt.invalidHabit;this.refresh();return false;}
+  return this.local(store=>{
+   const habits=store.presentation(this.snapshot.day!).managementHabits,habit=habits.find(item=>item.habitId===habitId);
+   if(!habit||!habit.archived) throw new Error('habit_unavailable');
+   const final=wanted??habit.title;
+   if(habits.some(item=>item.habitId!==habitId&&!item.archived&&titleKey(item.title)===titleKey(final))) throw new Error('duplicate_habit');
+   store.enqueue({type:'habit.patchMetadata',habitId,patch:{archivedAt:null,...(final!==habit.title?{title:final}:{})}},this.nextId(),new Date(this.clock.now()).toISOString());
+  });
+ }
+ /** Q298: whether the title of an archived habit is taken by an active one, so reactivating must ask for another. */
+ reactivationTitleTaken(habitId:string) {
+  const habits=this.snapshot.local?.managementHabits??[],habit=habits.find(item=>item.habitId===habitId);
+  return Boolean(habit&&habits.some(item=>item.habitId!==habitId&&!item.archived&&titleKey(item.title)===titleKey(habit.title)));
+ }
  /** REQ-HAB-006 / Q136: marks or undoes a binary habit on one of the last 7 logical days, folgas included (Q278). */
  toggleDay(habitId:string,dayKey:string,expectedDone:boolean) {
   return this.local(store=>{
    const context=store.profile().timeContext,today=getDayKey(new Date(this.clock.now()),context.timezone,context.dayStartHour);
    if(dayKey>today||dayKey<shiftDayKey(today,-6)) throw new Error('habit_unavailable');
    const habit=store.presentation(today).managementHabits.find(item=>item.habitId===habitId);
-   const state=store.habitDetail(habitId,today)?.lastDays.find(item=>item.dayKey===dayKey)?.state;
-   if(!habit||habit.quantitative||state===undefined||state==='outside') throw new Error('habit_unavailable');
+   const detail=store.habitDetail(habitId,today),state=detail?.lastDays.find(item=>item.dayKey===dayKey)?.state;
+   // Q299/Q302: no record on an archived habit, nor before the series of a reactivated one.
+   if(!habit||habit.quantitative||!detail||detail.archived||dayKey<detail.retroFrom||state===undefined||state==='outside') throw new Error('habit_unavailable');
    const done=state==='done'||state==='restDone';
    if(done!==expectedDone) return;
    const command=done?{type:'habit.unmark' as const,habitId,dayKey,timeContext:context}:
@@ -367,6 +417,7 @@ export class Journey {
    const today=getDayKey(at,timeContext.timezone,timeContext.dayStartHour),dayKey=day??today;
    // REQ-HAB-006 / Q293: a past day only within the last 7 logical days, never in the future.
    if(dayKey>today||dayKey<shiftDayKey(today,-6)) throw new Error('habit_unavailable');
+   if(day!==undefined) {const detail=store.habitDetail(habitId,today);if(!detail||detail.archived||dayKey<detail.retroFrom) throw new Error('habit_unavailable');}
    const habit=day===undefined?store.view(dayKey).habits.find(item=>item.habitId===habitId)?.quantitative:store.habitQuantityOn(habitId,dayKey);
    if(!habit) throw new Error('habit_unavailable');
    const context={habitId,dayKey,timeContext};
@@ -389,7 +440,7 @@ export class Journey {
    const habits=store.presentation(this.snapshot.day!).managementHabits;
    const habit=habits.find(habit=>habit.habitId===habitId);
    if(!habit||targetAmount!==undefined&&!habit.quantitative||proposedSchedule&&habit.quantitative) throw new Error('habit_unavailable');
-   if(habits.some(habit=>habit.habitId!==habitId&&titleKey(habit.title)===titleKey(title))) throw new Error('duplicate_habit');
+   if(habits.some(habit=>habit.habitId!==habitId&&!habit.archived&&titleKey(habit.title)===titleKey(title))) throw new Error('duplicate_habit');
    const patch:Extract<import('../../core/sync/protocol.ts').Command,{type:'habit.patchMetadata'}>['patch']={};
    if(title!==baseline.title) patch.title=title;
    // Preserve unknown existing keys. Only a newly selected key needs catalogue validation.

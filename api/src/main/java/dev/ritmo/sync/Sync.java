@@ -12,6 +12,7 @@ import java.time.Instant;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.function.BiPredicate;
 import java.util.List;
 import java.util.HashSet;
 import java.util.Map;
@@ -208,15 +209,19 @@ public class Sync {
     }
     private String recomputeGamification(String user,long high,boolean includeRewards) {
         var time=clock.instant();
-        var today=LogicalDay.of(time,identity.projections(user).getFirst().value().path("timeContext"));
+        var context=identity.projections(user).getFirst().value().path("timeContext");
+        var today=LogicalDay.of(time,context);
         var activity=new HashMap<LocalDate,Set<String>>();
         var habitRegistrations=new HashMap<LocalDate,Integer>();
-        var due=habits.dueSchedule(user);
+        var habitDue=habits.dueSchedule(user,context);
+        // Q301: a reactivated habit restarts its series; its days from the restart form a series of their own.
+        var restarts=habits.seriesStarts(user);
+        BiPredicate<String,LocalDate> due=(series,day)->habitDue.test(dev.ritmo.gamification.Series.habitOf(series),day);
         var quota=habits.weeklyQuota(user);
         var weeklyDays=new HashMap<String,List<LocalDate>>();
         for(var day:habits.streakDays(user)) {
             var series=activity.computeIfAbsent(day.day(),key->new HashSet<>());
-            if(day.completed()&&due.test(day.habitId(),day.day())) series.add(day.habitId());
+            if(day.completed()&&due.test(day.habitId(),day.day())) series.add(dev.ritmo.gamification.Series.of(day.habitId(),day.day(),restarts.get(day.habitId())));
             if(day.completed()&&quota.applyAsInt(day.habitId(),day.day())>0) weeklyDays.computeIfAbsent(day.habitId(),key->new ArrayList<>()).add(day.day());
             series.add("global");
             if(includeRewards) habitRegistrations.merge(day.day(),1,Integer::sum);
@@ -339,9 +344,10 @@ public class Sync {
         });
     }
     static boolean expandedHabitShape(String kind,JsonNode value) {
+        // Q134/Q301: archived or reactivated habits carry fields the legacy PWA contract does not know.
         return kind.equals("habitRule")||kind.equals("habitContribution")||
             kind.equals("habit")&&(value.path("habitType").asString().equals("quantitative")||
-                !value.path("scheduleKind").asString().equals("daily"));
+                !value.path("scheduleKind").asString().equals("daily")||value.has("archivedAt")||value.has("seriesStartDayKey"));
     }
     private String pageCursor(String user,String id,int position,boolean includeProtections,boolean includeRewards) {
         return cursors.seal(Json.object().put("kind","snapshot").put("user",user).put("snapshot",id).put("position",position)

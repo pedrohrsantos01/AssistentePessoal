@@ -409,3 +409,14 @@ Entrega: [frequência semanal](../habitos-ampliados/issues/05-habitos-com-freque
 
 Entrega: [detalhe do hábito e heatmap](../habitos-ampliados/issues/06-detalhe-e-heatmap.md).
 
+## Rodada 20 — arquivamento de hábitos, respondida por Pedro em 09/12/2026 (todas = recomendação)
+
+- G217 (= Q297). O sétimo recorte de hábitos ampliados é o arquivamento (REQ-HAB-007/Q134). Hábito negativo e banner de fuso vêm depois.
+- G218 (= Q298). Reativar um hábito cujo título já está em uso por outro hábito ativo pede um novo título com aviso de título em uso. Só reativa com um título livre.
+- G219 (= Q299). Na seção Arquivados, o hábito abre o histórico só para leitura, sem registro retroativo, e oferece Reativar e Excluir. A ofensiva fica congelada.
+- G220 (= Q300). Arquivar fica na tela de edição, ao lado de Excluir, sem confirmação. A gestão mostra um aviso com Desfazer.
+- G221 (= Q301). A coluna `habits.series_start_day_key` guarda o dia lógico da reativação aceita pelo servidor. A ofensiva atual conta a partir dela, e o recorde anterior fica preservado.
+- G222 (= Q302). Depois de reativar, a janela de registro retroativo começa em `series_start_day_key`. Dias do período arquivado ficam só de leitura no histórico.
+
+Entrega: [arquivamento de hábitos](../habitos-ampliados/issues/07-arquivamento.md).
+

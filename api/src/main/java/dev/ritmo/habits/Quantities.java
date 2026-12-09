@@ -68,7 +68,7 @@ final class Quantities {
     int dueCount(String user,String day) {
         return db.one("""
             select to_jsonb(count(*)) from habits h cross join (values (?::date)) destination(day_key)
-            where h.user_id=?::uuid and h.deleted_at is null and h.start_day_key<=destination.day_key
+            where h.user_id=?::uuid and h.deleted_at is null and h.archived_at is null and h.start_day_key<=destination.day_key
             and %s
             """.formatted(DUE_AT),day,user).asInt();
     }

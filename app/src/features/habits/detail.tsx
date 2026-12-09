@@ -2,10 +2,11 @@ import {useState,type ReactNode} from 'react';
 import {ScrollView,View} from 'react-native';
 import {pt} from '../../i18n/pt-BR.ts';
 import {useTheme} from '../../theme/theme.tsx';
-import {Banner,Card,Page,Touch,Type} from '../../ui/primitives.tsx';
+import {Banner,Button,Card,Input,Page,Touch,Type} from '../../ui/primitives.tsx';
 import type {Journey,JourneyState} from '../journey/journey.ts';
 import {habitGlyph} from './catalog.ts';
 import type {HabitDayState} from './domain/history.ts';
+import {DeleteConfirmation} from './management.tsx';
 import {HabitContributionSheet} from './quantity-controls.tsx';
 import {habitScheduleLabel} from './schedule-controls.tsx';
 
@@ -20,6 +21,7 @@ const fulfilled=(state:HabitDayState)=>state==='done'||state==='restDone';
 export function HabitDetail({journey,state,habitId,back,footer}:{journey:Journey;state:JourneyState;habitId:string|null;back:()=>void;footer:ReactNode}) {
  const t=useTheme(),local=state.local!,habit=local.managementHabits.find(item=>item.habitId===habitId);
  const detail=habitId?journey.habitDetail(habitId):null,[sheetDay,setSheetDay]=useState<string|null>(null);
+ const [confirmDelete,setConfirmDelete]=useState(false),[newTitle,setNewTitle]=useState<string|null>(null);
  if(!habit||!detail) return <Page back={back} footer={footer}><Banner message={pt.habitUnavailable} error/></Page>;
  const weekly=local.streaks.weeklyHabits.has(habit.habitId),unit=weekly?'weeks' as const:'days' as const;
  const streak=local.profile.streaksEnabled===false?0:local.streaks.habits.get(habit.habitId)??0;
@@ -36,7 +38,7 @@ export function HabitDetail({journey,state,habitId,back,footer}:{journey:Journey
   <Type size="status" tone="secondary">{label}</Type><Type size="tile" semibold>{value}</Type>
   {caption&&<Type size="caption" mono tone="secondary">{caption}</Type>}
  </View>;
- return <><Page back={back} footer={footer} hidden={Boolean(sheetHabit)}>
+ return <><Page back={back} footer={footer} hidden={Boolean(sheetHabit)||confirmDelete}>
   <View style={{flexDirection:'row',alignItems:'center',gap:t.space.controlGap}}>
    <Type size="tile">{habitGlyph(habit.iconKey)}</Type>
    <View style={{flex:1,gap:t.space.tiny}}>
@@ -45,6 +47,18 @@ export function HabitDetail({journey,state,habitId,back,footer}:{journey:Journey
    </View>
   </View>
   {state.error&&<Banner message={state.error} error/>}
+  {detail.archived&&<Card style={{gap:t.space.small}}>
+   <Type tone="secondary">{pt.habitArchivedNotice}</Type>
+   {newTitle!==null&&<><Banner message={pt.reactivationTitleTaken}/>
+    <Input label={pt.habitName} caption={pt.habitCount(Array.from(newTitle).length)} value={newTitle} onChangeText={setNewTitle} editable={state.writable}/></>}
+   <Button label={newTitle===null?pt.reactivateHabit:pt.reactivateWithTitle} disabled={!state.writable} onPress={()=>{
+    journey.clearError();
+    // Q298: a title in use by an active habit asks for another before reactivating.
+    if(newTitle===null&&journey.reactivationTitleTaken(habit.habitId)) {setNewTitle(habit.title);return;}
+    if(journey.reactivateHabit(habit.habitId,newTitle??undefined)) setNewTitle(null);
+   }}/>
+   <Button label={pt.deleteHabit} secondary disabled={!state.writable} onPress={()=>{journey.clearError();setConfirmDelete(true);}}/>
+  </Card>}
   <Card style={{flexDirection:'row',flexWrap:'wrap',gap:t.space.medium}}>
    {stat(pt.currentStreak,pt.streakCount(streak,unit))}
    {stat(pt.streakRecord,pt.streakCount(record,unit))}
@@ -52,11 +66,12 @@ export function HabitDetail({journey,state,habitId,back,footer}:{journey:Journey
   </Card>
   <Card style={{gap:t.space.small}}>
    <Type size="label" semibold header>{pt.lastSevenDays}</Type>
-   <Type size="status" tone="secondary">{pt.historyRetroHelp}</Type>
+   {!detail.archived&&<Type size="status" tone="secondary">{pt.historyRetroHelp}</Type>}
    <View style={{flexDirection:'row',gap:t.space.tiny}}>
     {detail.lastDays.map(({dayKey,state:dayState})=>{
      const label=pt.historyDayLabel(dayFormat.format(asDate(dayKey)),pt.dayStates[dayState]),done=fulfilled(dayState);
-     const writable=state.writable&&dayState!=='outside';
+     // Q299/Q302: read-only while archived, and only from the series of a reactivated habit.
+     const writable=state.writable&&dayState!=='outside'&&!detail.archived&&dayKey>=detail.retroFrom;
      return <Touch key={dayKey} accessibilityRole={habit.quantitative?'button':'checkbox'} accessibilityLabel={label}
       accessibilityState={{checked:habit.quantitative?undefined:done,disabled:!writable}} disabled={!writable}
       onPress={()=>{journey.clearError();if(habit.quantitative) setSheetDay(dayKey);else journey.toggleDay(habit.habitId,dayKey,done);}}
@@ -81,6 +96,7 @@ export function HabitDetail({journey,state,habitId,back,footer}:{journey:Journey
    </ScrollView>
   </Card>
  </Page>
+ {confirmDelete&&<DeleteConfirmation journey={journey} state={state} habit={habit} close={()=>setConfirmDelete(false)} deleted={()=>{setConfirmDelete(false);back();}}/>}
  {sheetHabit&&sheetDay&&<HabitContributionSheet key={habit.habitId+':'+sheetDay} habit={{...habit,quantitative:sheetHabit}} journey={journey}
   writable={state.writable} error={state.error} day={{dayKey:sheetDay,label:dayFormat.format(asDate(sheetDay))}}
   close={()=>{journey.clearError();setSheetDay(null);}}/>}</>;

@@ -127,6 +127,8 @@ function HabitForm({journey,state,onboarding,initial,onBackTime,draft}:{journey:
    <NotificationDeniedNotice journey={journey} state={state}/></>}
   {onboarding&&<View style={{flex:1}}/>}
   {!available&&<Banner message={pt.habitUnavailable} error/>}{state.error&&<Banner message={state.error} error/>}<Button dialogKey="habit-save" label={baseline?pt.saveHabit:onboarding?pt.firstHabitAction:pt.createHabit} disabled={!writable||!title.trim()||!validGoal} onPress={save}/>
+  {/* Q300: archiving is reversible, so it needs no confirmation; management offers Desfazer. */}
+  {baseline&&<Button label={pt.archiveHabit} secondary disabled={!writable} onPress={()=>{journey.clearError();if(journey.archiveHabit(baseline.habitId)) nav.go('habits');}}/>}
   {baseline&&<Button dialogKey={'delete:'+baseline.habitId} label={pt.deleteHabit} secondary disabled={!writable} onPress={()=>{journey.clearError();setConfirmDelete(true);}}/>}
   {onboarding&&<><Link center label={pt.skip} disabled={!state.writable} onPress={()=>journey.skip()}/><Link center label={pt.back} onPress={()=>{nav.setDraft(title);onBackTime?.({title,iconKey:icon,colorToken:color});}}/><ExitOnboarding/></>}
  </Page>{confirmDelete&&baseline&&<DeleteConfirmation journey={journey} state={state} habit={baseline} close={()=>setConfirmDelete(false)} deleted={()=>{setConfirmDelete(false);nav.go('habits');}}/>}</>;
@@ -177,7 +179,9 @@ function Footer({surface,go}:{surface:Surface;go:(surface:Surface)=>void}) {
 function ProfileRow({label,value,index}:{label:string;value:string;index:number}) {const t=useTheme();return <View style={{minHeight:t.metrics.profileRow,flexDirection:'row',alignItems:'center',flexWrap:'wrap',gap:t.space.medium,paddingVertical:t.space.compact,borderTopWidth:index?t.metrics.border:t.space.none,borderTopColor:t.border.decorative}}><Type size="context" tone="secondary" style={{flexGrow:1,minWidth:t.metrics.profileLabel}}>{label}</Type><Type size="context" style={{flexShrink:1}}>{value}</Type></View>;}
 function Dashboard({state,journey,surface}:{state:JourneyState;journey:Journey;surface:Surface}) {
  const nav=useNavigation(),t=useTheme(),local=state.local!,create=()=>{journey.clearError();nav.create();};
- const provider:BriefingCardProvider={id:'habits.today',module:'habits',priority:()=>100,render:data=>data.state.local!.habits.length?<HabitsCard state={data.state} journey={journey}/>:data.state.local!.managementHabits.length?<NoDue/>:<Empty create={data.create}/>};
+ const provider:BriefingCardProvider={id:'habits.today',module:'habits',priority:()=>100,render:data=>data.state.local!.habits.length?<HabitsCard state={data.state} journey={journey}/>:
+  // Q134: archived habits are not waiting for their start day; with none active the Briefing invites a new one.
+  data.state.local!.managementHabits.some(habit=>!habit.archived)?<NoDue/>:<Empty create={data.create}/>};
  // Q205: the tasks card is always present; it only moves down when nothing is due.
  const tasksProvider:BriefingCardProvider={id:'tasks.today',module:'tasks',priority:data=>tasksCardPriority(data.state.local!.tasks),
   render:data=><TasksCard tasks={data.state.local!.tasks} writable={data.state.writable} status={id=>taskStatus(data.state,id)} create={title=>journey.createTask(title)} toggle={taskToggle(journey,data.state)} open={()=>{journey.clearError();nav.go('tasks');}}/>};

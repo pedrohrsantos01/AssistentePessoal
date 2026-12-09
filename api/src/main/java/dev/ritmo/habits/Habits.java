@@ -59,6 +59,32 @@ public class Habits {
         return (habit,day)->byHabit.getOrDefault(habit,List.of()).stream().filter(rule->!rule.effective().isAfter(day)).findFirst()
             .map(rule->rule.isDue(day)).orElse(true);
     }
+    /**
+     * Q134/Q301: as {@link #dueSchedule(String)}, but an archived habit has no due day from the logical day of its archiving
+     * (its series freezes), and a reactivated one has none between its last fulfilment and the start of its new series.
+     */
+    public BiPredicate<String,LocalDate> dueSchedule(String user,JsonNode profileTimeContext) {
+        var due=dueSchedule(user);
+        var archivedFrom=new HashMap<String,LocalDate>();var pause=new HashMap<String,LocalDate[]>();
+        for(var row:db.rows("""
+            select jsonb_build_object('id',h.id,'archivedAt',to_char(h.archived_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
+            'series',h.series_start_day_key,'last',(select max(d.day_key) from habit_day_states d where d.user_id=h.user_id and d.habit_id=h.id
+              and d.done and d.day_key<h.series_start_day_key))
+            from habits h where h.user_id=?::uuid and h.deleted_at is null and (h.archived_at is not null or h.series_start_day_key is not null)
+            """,user)) {
+            String id=row.path("id").asString();
+            if(!row.path("archivedAt").isNull()) archivedFrom.put(id,logicalDay(Instant.parse(row.path("archivedAt").asString()),profileTimeContext));
+            if(!row.path("series").isNull()) pause.put(id,new LocalDate[]{row.path("last").isNull()?null:LocalDate.parse(row.path("last").asString()),
+                LocalDate.parse(row.path("series").asString())});
+        }
+        return (habit,day)->{
+            var from=archivedFrom.get(habit);
+            if(from!=null&&!day.isBefore(from)) return false;
+            var gap=pause.get(habit);
+            if(gap!=null&&day.isBefore(gap[1])&&(gap[0]==null||day.isAfter(gap[0]))) return false;
+            return due.test(habit,day);
+        };
+    }
     /** N of the weekly rule in force on the day, or 0 when the day follows a daily series. */
     public java.util.function.ToIntBiFunction<String,LocalDate> weeklyQuota(String user) {
         var byHabit=schedules(user);
@@ -137,6 +163,7 @@ public class Habits {
             if(patch.has("reminderTimes")) db.execute("""
                 update habits set reminder_times=array(select jsonb_array_elements_text(?::jsonb)) where user_id=?::uuid and id=?::uuid
                 """,reminderTimes(patch),user,habit);
+            if(patch.has("archivedAt")) archive(user,habit,patch.path("archivedAt"),acceptedAt,profileTimeContext,revision);
             db.execute("update habits set revision=?::bigint,updated_at=?::timestamptz where user_id=?::uuid and id=?::uuid",revision,now,user,habit);
             return;
         }
@@ -187,6 +214,35 @@ public class Habits {
             quota>0?quantities.weekSources(user,habitOf(user,source),day,source):List.of()));
     }
 
+    /**
+     * Q134/Q298/Q301: archiving keeps the client instant; reactivating needs a free title among active habits and starts a
+     * new series on the logical day of acceptance. Either way the due habits of today change for the daily XP cap.
+     */
+    private void archive(String user,String habit,JsonNode archivedAt,Instant acceptedAt,JsonNode profileTimeContext,String revision) {
+        var current=db.one("select jsonb_build_object('archived',archived_at is not null,'title',title) from habits where user_id=?::uuid and id=?::uuid",user,habit);
+        boolean archived=current.path("archived").asBoolean();
+        if(!archivedAt.isNull()) {
+            Instant at=Instant.parse(archivedAt.asString());
+            if(at.isAfter(acceptedAt.plusSeconds(86400))) throw new BusinessFailure("day_invalid");
+            if(archived) return;
+            db.execute("update habits set archived_at=?::timestamptz where user_id=?::uuid and id=?::uuid",at.toString(),user,habit);
+        } else {
+            if(!archived) return;
+            ensureTitle(user,current.path("title").asString(),habit);
+            db.execute("update habits set archived_at=null,series_start_day_key=?::date where user_id=?::uuid and id=?::uuid",
+                logicalDay(acceptedAt,profileTimeContext).toString(),user,habit);
+        }
+        events.publishEvent(new HabitScheduleChanged(user,logicalDay(acceptedAt,profileTimeContext).toString(),revision));
+    }
+
+    /** Q301: the logical day each reactivated habit restarted its series. */
+    public java.util.Map<String,LocalDate> seriesStarts(String user) {
+        var starts=new HashMap<String,LocalDate>();
+        db.rows("select jsonb_build_object('id',id,'day',series_start_day_key) from habits where user_id=?::uuid and deleted_at is null and series_start_day_key is not null",user)
+            .forEach(row->starts.put(row.path("id").asString(),LocalDate.parse(row.path("day").asString())));
+        return starts;
+    }
+
     private String habitOf(String user,String source) {
         return db.one("select to_jsonb(habit_id) from habit_day_states where user_id=?::uuid and id=?::uuid",user,source).asString();
     }
@@ -228,7 +284,7 @@ public class Habits {
         return normalized;
     }
     private void ensureTitle(String user,String title,String except) {
-        if(!db.rows("select to_jsonb(id) from habits where user_id=?::uuid and title_key=? and id<>?::uuid and deleted_at is null",user,key(title),except).isEmpty())
+        if(!db.rows("select to_jsonb(id) from habits where user_id=?::uuid and title_key=? and id<>?::uuid and deleted_at is null and archived_at is null",user,key(title),except).isEmpty())
             throw new BusinessFailure("title_unavailable");
     }
     private static String nullable(JsonNode node,String field) {return node.path(field).isNull()?null:node.path(field).asString();}
@@ -251,6 +307,8 @@ public class Habits {
             'createdAt',to_char(created_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
             'updatedAt',to_char(updated_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),'deletedAt',null,'revision',revision::text)
             || case when type='quantitative' then jsonb_build_object('unit',unit) else '{}'::jsonb end
+            || case when archived_at is null then '{}'::jsonb else jsonb_build_object('archivedAt',to_char(archived_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')) end
+            || case when series_start_day_key is null then '{}'::jsonb else jsonb_build_object('seriesStartDayKey',series_start_day_key) end
             from habits where user_id=?::uuid and deleted_at is null
             """,user).forEach(v->result.add(new Entity("habit",v)));
         db.rows("""

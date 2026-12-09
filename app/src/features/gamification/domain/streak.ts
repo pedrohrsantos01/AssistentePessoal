@@ -85,7 +85,8 @@ function mondayOf(day:string) {
   return shiftDayKey(day,-((date.getUTCDay()+6)%7));
 }
 
-export function projectStreaks(today:string,habits:readonly {habitId:string;startDayKey:string;days:ReadonlySet<string>;registeredDays?:ReadonlySet<string>;isDue?:(day:string)=>boolean;weekly?:WeeklyHistory}[],taskDays:Iterable<string>,
+export function projectStreaks(today:string,habits:readonly {habitId:string;startDayKey:string;days:ReadonlySet<string>;registeredDays?:ReadonlySet<string>;isDue?:(day:string)=>boolean;weekly?:WeeklyHistory;
+  seriesStartDayKey?:string;frozenAt?:string}[],taskDays:Iterable<string>,
   confirmed:ReadonlySet<string>,sealedThrough?:string) {
   const activity=new Map<string,Set<string>>();
   const record=(day:string,series:string)=>{
@@ -102,13 +103,15 @@ export function projectStreaks(today:string,habits:readonly {habitId:string;star
   const protection=planStreakProtections(today,activity,confirmed,sealedThrough,(series,day)=>schedules.get(series)?.(day)??true);
   const habitsById=new Map<string,number>(),weeklyHabits=new Set<string>();
   for(const habit of habits) {
-    if(habit.weekly&&habit.weekly.quota(today)) {
+    // Q134: an archived series is frozen on the day before its archiving; Q301: a reactivation starts a new one.
+    const asOf=habit.frozenAt?shiftDayKey(habit.frozenAt,-1):today,firstDay=habit.seriesStartDayKey??habit.startDayKey;
+    if(habit.weekly&&habit.weekly.quota(asOf)) {
       weeklyHabits.add(habit.habitId);
-      habitsById.set(habit.habitId,currentWeeklyStreak(today,habit.startDayKey,habit.weekly));
+      habitsById.set(habit.habitId,currentWeeklyStreak(asOf,firstDay,habit.weekly));
       continue;
     }
-    habitsById.set(habit.habitId,currentStreak(today,habit.days,{
-      firstDay:habit.startDayKey,days:400,protection,...(habit.isDue?{isDue:habit.isDue}:{}),
+    habitsById.set(habit.habitId,currentStreak(asOf,habit.days,{
+      firstDay,days:400,protection,...(habit.isDue?{isDue:habit.isDue}:{}),
     }));
   }
   const month=today.slice(0,7),yesterday=shiftDayKey(today,-1);

@@ -212,7 +212,8 @@ export class AccountStore {
     const base=this.base(),pending=this.pending(),tasks=projectTasks(base,pending,zoneOf(base));
     const habits=projectHabitState(base,pending,day,true);
     const started=new Set(habits.history.filter(habit=>habit.startDayKey<=day).map(habit=>habit.habitId));
-    const view=this.composeView({...habits.view,habits:habits.view.habits.filter(habit=>started.has(habit.habitId)&&
+    // Q134: an archived habit leaves the Briefing; it stays in management under Arquivados.
+    const view=this.composeView({...habits.view,habits:habits.view.habits.filter(habit=>started.has(habit.habitId)&&!habit.archived&&
       dueOnHabitDay(habits.schedules.get(habit.habitId),day))},pending,tasks.xpDelta);
     // Q98: a deletion inside its 5 s local undo window is hidden from every surface without being queued.
     const visibleTasks=hidden.size?tasks.tasks.filter(task=>!hidden.has(task.taskId)&&!(task.parentId!==null&&hidden.has(task.parentId))):tasks.tasks;
@@ -275,7 +276,10 @@ export class AccountStore {
     const input={today,startDayKey:history.startDayKey,fulfilled:history.fulfilled,registered:history.registeredDays,versions:state.schedules.get(habitId)};
     let record=0;
     for(const entity of base) if(entity.kind==='habitStreak'&&entity.value.habitId===habitId) record=entity.value.longestStreak;
-    return {record,rate:complianceRate(input),cells:heatmapCells(input),months:monthTotals(input),
+    // Q299/Q302: an archived habit is read-only; after a reactivation the retroactive window starts at its new series.
+    const row=state.view.habits.find(habit=>habit.habitId===habitId),archived=row?.archived??false;
+    const retroFrom=row?.seriesStartDayKey&&row.seriesStartDayKey>history.startDayKey?row.seriesStartDayKey:history.startDayKey;
+    return {record,archived,retroFrom,rate:complianceRate(input),cells:heatmapCells(input),months:monthTotals(input),
       lastDays:Array.from({length:7},(_,index)=>{const dayKey=shiftDayKey(today,index-6);return {dayKey,state:habitDayState(input,dayKey)};})};
   }
   /** Q293: the quantity summary of one habit on a past day, without replacing the cached presentation of today. */

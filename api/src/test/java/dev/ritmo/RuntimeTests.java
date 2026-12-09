@@ -618,6 +618,39 @@ class RuntimeTests {
         String outsider=account("records-outsider").path("accessToken").asString();
         assertThat(records(outsider,true)).isEmpty();
     }
+    @Test void archivedHabitsFreeTheirTitleAndAReactivationStartsASeriesThatNeverJoinsTheOldOne() throws Exception {
+        // REQ-HAB-007 / Q134 / Q298 / Q301. Sao Paulo logical days; 2026-12-08 alone separates the two series.
+        RESET_CLOCK.now=java.time.Instant.parse("2026-12-09T15:00:00Z");
+        String token=account("archive").path("accessToken").asString(),habit=dev.ritmo.shared.Json.id(),other=dev.ritmo.shared.Json.id();
+        int sequence=1;
+        var create=(tools.jackson.databind.node.ObjectNode)createCommand(habit);
+        create.put("startDayKey","2026-12-04");
+        sendHabitAt(token,sequence++,"2026-12-04T13:00:00Z",create);
+        for(String day:new String[]{"2026-12-04","2026-12-05","2026-12-06","2026-12-07"}) sendHabitMark(token,sequence++,habit,day,"2026-12-09T14:00:00Z");
+        var archive=dev.ritmo.shared.Json.object().put("type","habit.patchMetadata").put("habitId",habit)
+            .set("patch",dev.ritmo.shared.Json.object().put("archivedAt","2026-12-08T15:00:00Z"));
+        var archived=sendHabitAt(token,sequence++,"2026-12-08T15:00:00Z",archive);
+        assertThat(projection(archived,"habit").path("archivedAt").asString()).isEqualTo("2026-12-08T15:00:00.000Z");
+        // Q134: the title is free among active habits.
+        var again=(tools.jackson.databind.node.ObjectNode)createCommand(other);
+        again.put("startDayKey","2026-12-09");
+        assertThat(sendHabitAt(token,sequence++,"2026-12-09T14:00:00Z",again).at("/results/0/receipt/status").asString()).isEqualTo("accepted");
+        var reactivate=dev.ritmo.shared.Json.object().put("type","habit.patchMetadata").put("habitId",habit)
+            .set("patch",dev.ritmo.shared.Json.object().putNull("archivedAt"));
+        assertThat(sendHabitAt(token,sequence++,"2026-12-09T14:30:00Z",reactivate).at("/results/0/receipt/error/code").asString()).isEqualTo("title_unavailable");
+        var renamed=dev.ritmo.shared.Json.object().put("type","habit.patchMetadata").put("habitId",habit)
+            .set("patch",dev.ritmo.shared.Json.object().putNull("archivedAt").put("title","Caminhar de manhã"));
+        var reactivated=sendHabitAt(token,sequence++,"2026-12-09T14:40:00Z",renamed);
+        assertThat(projection(reactivated,"habit").path("seriesStartDayKey").asString()).isEqualTo("2026-12-09");
+        assertThat(projection(reactivated,"habit").has("archivedAt")).isFalse();
+        sendHabitMark(token,sequence++,habit,"2026-12-09","2026-12-09T14:50:00Z");
+        RESET_CLOCK.now=java.time.Instant.parse("2026-12-10T15:00:00Z");
+        sendHabitMark(token,sequence++,habit,"2026-12-10","2026-12-10T14:00:00Z");
+        // A protection could bridge the single day off, but the new series never joins the old one (Q134/Q301).
+        assertThat(records(token,true).get(habit)).isEqualTo(4);
+        String outsider=account("archive-outsider").path("accessToken").asString();
+        assertThat(sendHabitAt(outsider,1,"2026-12-10T14:00:00Z",archive).at("/results/0/receipt/error/code").asString()).isEqualTo("resource_inaccessible");
+    }
     private java.util.Map<String,Integer> records(String token,boolean rewards) throws Exception {
         var request=HttpRequest.newBuilder(URI.create("http://127.0.0.1:"+port+"/api/v1/sync/snapshots"))
             .header("Content-Type","application/json").header("X-Ritmo-Protocol","m1.1").header("X-App-Version","0.1.0")
@@ -1434,6 +1467,12 @@ class RuntimeTests {
     @org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable(named="RITMO_ANDROID_JOURNEY_SERIAL",matches="emulator-[0-9]+")
     void androidProductHabitHistoryJourneyRecordsRetroactivelyAndConverges() throws Exception {
         runTimedAndroidJourney("test/integration/android-habit-history.test.ts",1230);
+    }
+
+    @Test
+    @org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable(named="RITMO_ANDROID_JOURNEY_SERIAL",matches="emulator-[0-9]+")
+    void androidProductHabitArchiveJourneyReactivatesWithANewSeries() throws Exception {
+        runTimedAndroidJourney("test/integration/android-habit-archive.test.ts",1230);
     }
 
     private void runTimedAndroidJourney(String testFile,long timeoutSeconds) throws Exception {

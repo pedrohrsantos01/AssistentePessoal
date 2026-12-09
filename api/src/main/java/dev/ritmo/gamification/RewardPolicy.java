@@ -50,7 +50,7 @@ final class RewardPolicy {
             explicit.add(day);
             int done=0;
             for(var id:activity.get(day)) {
-                if(!habitStarts.containsKey(id)) continue;
+                if(!habitStarts.containsKey(Series.habitOf(id))) continue;
                 habitDays.computeIfAbsent(id,key->new ArrayList<>()).add(day);
                 done++;
             }
@@ -73,7 +73,7 @@ final class RewardPolicy {
             var crossings=crossings(days,protections,day->isDue.test(id,day));
             for(int index=0;index<MILESTONES.length;index++) {
                 int length=MILESTONES[index];
-                if(crossings.containsKey(length)) result.add(new Award("days_"+length,id,PRIZES[index],crossings.get(length)));
+                if(crossings.containsKey(length)) result.add(new Award("days_"+length,Series.habitOf(id),PRIZES[index],crossings.get(length)));
             }
         });
         weeklyDays.forEach((id,days)->{
@@ -120,9 +120,14 @@ final class RewardPolicy {
 
     /** Longest daily series of a habit up to today, in due days, joined across protected gaps (Q295). */
     static int longestDaily(LocalDate today,String habit,Map<LocalDate,Set<String>> activity,Set<LocalDate> protections,Predicate<LocalDate> isDue) {
-        var days=new TreeSet<LocalDate>();
-        activity.forEach((day,series)->{if(series.contains(habit)&&!day.isAfter(today)) days.add(day);});
-        return crossings(new ArrayList<>(days),protections,isDue).keySet().stream().mapToInt(Integer::intValue).max().orElse(0);
+        // Every series of the habit counts for the record; a reactivation never joins them (Q134/Q301).
+        var bySeries=new HashMap<String,TreeSet<LocalDate>>();
+        activity.forEach((day,series)->{
+            if(day.isAfter(today)) return;
+            for(var id:series) if(Series.habitOf(id).equals(habit)) bySeries.computeIfAbsent(id,key->new TreeSet<>()).add(day);
+        });
+        return bySeries.values().stream().mapToInt(days->crossings(new ArrayList<>(days),protections,isDue).keySet().stream()
+            .mapToInt(Integer::intValue).max().orElse(0)).max().orElse(0);
     }
 
     private static Map<Integer,LocalDate> crossings(List<LocalDate> days,Set<LocalDate> protections,Predicate<LocalDate> isDue) {

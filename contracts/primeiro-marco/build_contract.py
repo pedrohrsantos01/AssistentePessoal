@@ -27,7 +27,8 @@ S['Email'] = {**text(254,3), 'format':'email', 'description':'ASCII email, norma
 S['Password'] = {**text(128,8), 'writeOnly':True, 'description':'Count Unicode code points. Never trim or normalize.'}
 S['ReminderTimesInput'] = {"type":"array", "items":{"type":"string"}, "description":"Up to three HH:MM entries. The server returns a validation_failed receipt when it rejects their count or format."}
 S['ReminderTimes'] = arr(ref('LocalTime'),3)
-S['MetadataPatch'] = {**obj({'title':text(), 'iconKey':nullable(text(64)), 'colorToken':nullable(text(64)), 'sortOrder':integer(0,1000000), 'reminderTimes':ref('ReminderTimesInput')}, ('title','iconKey','colorToken','sortOrder','reminderTimes')), 'minProperties':1}
+# Q134/Q298: archivedAt archives at the client instant; null reactivates, possibly with a new title in the same patch.
+S['MetadataPatch'] = {**obj({'title':text(), 'iconKey':nullable(text(64)), 'colorToken':nullable(text(64)), 'sortOrder':integer(0,1000000), 'reminderTimes':ref('ReminderTimesInput'), 'archivedAt':nullable(ref('Instant'))}, ('title','iconKey','colorToken','sortOrder','reminderTimes','archivedAt')), 'minProperties':1}
 S['OnboardingCommand'] = obj({'type':{'const':'profile.setOnboarding'}, 'timeContext':ref('TimeContext'), 'completed':{'type':'boolean'}, 'analyticsConsent':{'type':'boolean'}})
 S['PatchProfileCommand'] = obj({'type':{'const':'profile.patch'},'patch':{**obj({'streaksEnabled':{'type':'boolean'},'streakReminderTime':nullable(ref('LocalTime'))},('streaksEnabled','streakReminderTime')),'minProperties':1}})
 S['HabitAmount'] = {'type':'string','pattern':r'^(0\.(?!000)[0-9]{3}|[1-9][0-9]{0,8}\.[0-9]{3})$',
@@ -100,9 +101,11 @@ S['Command'] = {'oneOf':[ref(x) for x in ('OnboardingCommand','PatchProfileComma
 S['Operation'] = obj({'operationId':ref('Id'),'deviceId':ref('Id'),'clientSequence':integer(1,9007199254740991),'occurredAt':ref('Instant'),'dependsOn':arr(ref('Id'),4096,unique=True),'supersedesOperationId':nullable(ref('Id')),'command':ref('Command')},('supersedesOperationId',))
 S['AccountProfile'] = obj({'accountId':ref('Id'),'displayName':text(80),'timeContext':ref('TimeContext'),'plan':{'const':'free'},'onboardedAt':nullable(ref('Instant')),'analyticsConsentAt':nullable(ref('Instant')),'revision':ref('Revision'),'streaksEnabled':{'type':'boolean'},'streakReminderTime':nullable(ref('LocalTime'))},('streaksEnabled','streakReminderTime'))
 HABIT_FIELDS = {'habitId':ref('Id'),'title':text(),'scheduleKind':{'const':'daily'},'startDayKey':ref('Day'),'creationTimeContext':ref('TimeContext'),'iconKey':nullable(text(64)),'colorToken':nullable(text(64)),'sortOrder':integer(0,1000000),'createdAt':ref('Instant'),'updatedAt':ref('Instant'),'deletedAt':nullable(ref('Instant')),'revision':ref('Revision'),'reminderTimes':ref('ReminderTimes')}
+# Q134/Q301: present only while archived, and after a reactivation started a new series.
+HABIT_ARCHIVE = {'archivedAt':ref('Instant'),'seriesStartDayKey':ref('Day')}
 S['Habit'] = {'oneOf':[
-    obj({**HABIT_FIELDS,'habitType':{'const':'binary'},'scheduleKind':enum('daily','weekdays','interval','times_per_week')},('reminderTimes',)),
-    obj({**HABIT_FIELDS,'habitType':{'const':'quantitative'},'unit':text(20)},('reminderTimes',))]}
+    obj({**HABIT_FIELDS,**HABIT_ARCHIVE,'habitType':{'const':'binary'},'scheduleKind':enum('daily','weekdays','interval','times_per_week')},('reminderTimes','archivedAt','seriesStartDayKey')),
+    obj({**HABIT_FIELDS,**HABIT_ARCHIVE,'habitType':{'const':'quantitative'},'unit':text(20)},('reminderTimes','archivedAt','seriesStartDayKey'))]}
 S['HabitDay'] = obj({'habitDayId':ref('Id'),'habitId':ref('Id'),'dayKey':ref('Day'),'done':{'type':'boolean'},'knownUndoIds':arr(ref('Id'),4096,unique=True),'revision':ref('Revision')})
 HABIT_RULE = {'habitRuleId':ref('Id'),'habitId':ref('Id'),'effectiveDayKey':ref('Day'),'proposedAt':ref('Instant'),
     'acceptedAt':ref('Instant'),'revision':ref('Revision')}
@@ -446,6 +449,13 @@ example('snapshot-habit-streak-record','SnapshotPage',{'snapshotId':ID(20),'high
     'nextPageCursor':None,'complete':True,'pullCursor':'fixture_cursor_after_7'})
 example('reject-negative-habit-streak','HabitStreak',{**HABIT_STREAK,'longestStreak':-1},False)
 example('reject-habit-streak-with-unit','HabitStreak',{**HABIT_STREAK,'unit':'weeks'},False)
+# Issue 07 / Q134 / Q298 / Q301: archive and reactivation through the metadata patch.
+example('archive-habit','Command',{'type':'habit.patchMetadata','habitId':ID(3),'patch':{'archivedAt':TIME}})
+example('reactivate-habit-with-new-title','Command',{'type':'habit.patchMetadata','habitId':ID(3),'patch':{'archivedAt':None,'title':'Caminhar de manhã'}})
+example('reject-archive-with-day','Command',{'type':'habit.patchMetadata','habitId':ID(3),'patch':{'archivedAt':'2026-09-25'}},False)
+example('archived-habit','Habit',{**HABIT,'archivedAt':TIME})
+example('reactivated-habit','Habit',{**HABIT,'seriesStartDayKey':'2026-09-28'})
+example('reject-archived-habit-null-instant','Habit',{**HABIT,'archivedAt':None},False)
 ADD_CONTRIBUTION = {'type':'habit.addContribution','habitId':ID(3),'contributionId':ID(23),'dayKey':'2026-09-25','timeContext':TC}
 example('add-quantitative-contribution','Command',{**ADD_CONTRIBUTION,'amount':'0.500'})
 example('reject-zero-contribution','Command',{**ADD_CONTRIBUTION,'amount':'0.000'},False)

@@ -11,3 +11,5 @@ O quarto recorte está especificado em [hábitos binários por intervalo](issues
 O quinto recorte entrega [hábitos binários com frequência semanal](issues/05-habitos-com-frequencia-semanal.md), com as regras aprovadas de primeira semana, XP e Dia perfeito (Q279–Q281, Q284 e Q285).
 
 O sexto recorte entrega o [detalhe do hábito com heatmap e registro retroativo](issues/06-detalhe-e-heatmap.md) (Q290–Q295).
+
+O sétimo recorte entrega o [arquivamento de hábitos](issues/07-arquivamento.md) (Q134, Q297–Q302).
