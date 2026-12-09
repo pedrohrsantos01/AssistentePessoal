@@ -213,7 +213,7 @@ public class Sync {
         var today=LogicalDay.of(time,context);
         var activity=new HashMap<LocalDate,Set<String>>();
         var habitRegistrations=new HashMap<LocalDate,Integer>();
-        var habitDue=habits.dueSchedule(user,context);
+        var habitDue=habits.dueInDailySeries(user,context);
         // Q301: a reactivated habit restarts its series; its days from the restart form a series of their own.
         var restarts=habits.seriesStarts(user);
         BiPredicate<String,LocalDate> due=(series,day)->habitDue.test(dev.ritmo.gamification.Series.habitOf(series),day);

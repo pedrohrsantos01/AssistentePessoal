@@ -5,12 +5,9 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.text.Normalizer;
 import java.time.*;
-import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
-import java.util.Set;
 import java.util.function.BiPredicate;
 import org.springframework.stereotype.Service;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -46,26 +43,13 @@ public class Habits {
         return starts;
     }
 
-    private record Schedule(LocalDate effective,Set<Integer> weekdays,int intervalDays,int timesPerWeek) {
-        /** Days of a daily series. A weekly quota has no due day: it is evaluated per week (Q132/Q281/Q288). */
-        boolean isDue(LocalDate day) {
-            if(timesPerWeek>0) return false;
-            if(intervalDays>0) return ChronoUnit.DAYS.between(effective,day)%intervalDays==0;
-            return weekdays.isEmpty()||weekdays.contains(day.getDayOfWeek().getValue());
-        }
-    }
-    public BiPredicate<String,LocalDate> dueSchedule(String user) {
-        var byHabit=schedules(user);
-        return (habit,day)->byHabit.getOrDefault(habit,List.of()).stream().filter(rule->!rule.effective().isAfter(day)).findFirst()
-            .map(rule->rule.isDue(day)).orElse(true);
-    }
     /**
-     * Q134/Q301: as {@link #dueSchedule(String)}, but an archived habit has no due day from the logical day of its archiving
-     * (its series freezes), and a reactivated one has none between its last fulfilment and the start of its new series.
+     * Q134/Q301: the days of each habit's daily series ({@link Schedules#dueInDailySeries}), without the logical days from its
+     * archiving (its series freezes) or, for a reactivated one, those between its last fulfilment and the start of its new series.
      */
-    public BiPredicate<String,LocalDate> dueSchedule(String user,JsonNode profileTimeContext) {
-        var due=dueSchedule(user);var series=inSeries(user,profileTimeContext);
-        return (habit,day)->series.test(habit,day)&&due.test(habit,day);
+    public BiPredicate<String,LocalDate> dueInDailySeries(String user,JsonNode profileTimeContext) {
+        var schedules=Schedules.of(db,user);var series=inSeries(user,profileTimeContext);
+        return (habit,day)->series.test(habit,day)&&schedules.dueInDailySeries(habit,day);
     }
     /** Q134/Q301: false on the days an archiving or the gap before a new series leaves without any due day. */
     private BiPredicate<String,LocalDate> inSeries(String user,JsonNode profileTimeContext) {
@@ -90,25 +74,7 @@ public class Habits {
     }
     /** N of the weekly rule in force on the day, or 0 when the day follows a daily series. */
     public java.util.function.ToIntBiFunction<String,LocalDate> weeklyQuota(String user) {
-        var byHabit=schedules(user);
-        return (habit,day)->byHabit.getOrDefault(habit,List.of()).stream().filter(rule->!rule.effective().isAfter(day)).findFirst()
-            .map(Schedule::timesPerWeek).orElse(0);
-    }
-    private HashMap<String,List<Schedule>> schedules(String user) {
-        var byHabit=new HashMap<String,List<Schedule>>();
-        for(var rule:db.rows("""
-            select jsonb_build_object('habitId',r.habit_id,'effective',r.effective_day_key,'weekdays',r.weekdays,'intervalDays',r.interval_days,'timesPerWeek',r.times_per_week)
-            from habit_rules r join habits h on h.user_id=r.user_id and h.id=r.habit_id
-            where r.user_id=?::uuid and h.deleted_at is null and r.target_amount is null
-            order by r.effective_day_key desc,r.revision desc
-            """,user)) {
-            var weekdays=new HashSet<Integer>();
-            rule.path("weekdays").forEach(day->weekdays.add(day.asInt()));
-            byHabit.computeIfAbsent(rule.path("habitId").asString(),id->new ArrayList<>())
-                .add(new Schedule(LocalDate.parse(rule.path("effective").asString()),weekdays,rule.path("intervalDays").asInt(),
-                    rule.path("timesPerWeek").asInt()));
-        }
-        return byHabit;
+        return Schedules.of(db,user)::weeklyQuota;
     }
 
     public void execute(String user,JsonNode operation,String revision,JsonNode profileTimeContext) {
@@ -179,24 +145,21 @@ public class Habits {
             LocalDate today=logicalDay(acceptedAt,profileTimeContext),start=LocalDate.parse(existing.path("start").asString());
             // Q29: entering, leaving or changing a weekly quota waits for the next logical Monday after acceptance.
             boolean weekly=!targetChange&&(command.path("schedule").path("scheduleKind").asString().equals("times_per_week")
-                ||quantities.weeklyRuleInvolved(user,habit));
+                ||Schedules.of(db,user,habit).weeklyRuleInvolved(habit));
             LocalDate next=weekly?today.with(java.time.temporal.TemporalAdjusters.next(DayOfWeek.MONDAY)):today.plusDays(1);
             String effective=(next.isBefore(start)?start:next).toString();
             var recorded=quantities.recordedSince(user,habit,effective);
-            var priorDue=new HashMap<String,Boolean>();
-            if(!targetChange) for(var saved:recorded) {
-                String day=saved.path("dayKey").asString();
-                priorDue.put(day,quantities.isDue(user,habit,day));
-            }
+            var prior=Schedules.of(db,user,habit);
             quantities.insertRule(user,habit,effective,command.path("targetAmount").asString(null),command.path("schedule"),occurred,now,revision);
+            var current=Schedules.of(db,user,habit);
             String op=operation.path("operationId").asString();
             // Accepted contributions can be one day ahead of the profile's current day.
             for(var saved:recorded) {
                 String day=saved.path("dayKey").asString();
                 boolean previous=saved.path("done").asBoolean();
                 boolean done=targetChange?quantities.fulfilled(user,habit,day):previous;
-                boolean due=targetChange||quantities.isDue(user,habit,day);
-                if(done!=previous||done&&!targetChange&&due!=priorDue.get(day))
+                boolean due=targetChange||current.dueOnHabitDay(habit,LocalDate.parse(day));
+                if(done!=previous||done&&!targetChange&&due!=prior.dueOnHabitDay(habit,LocalDate.parse(day)))
                     publishDay(user,saved.path("id").asString(),day,done,due,revision,op,now);
             }
             if(!targetChange) events.publishEvent(new HabitScheduleChanged(user,effective,revision));
@@ -218,14 +181,15 @@ public class Habits {
         if(found.isEmpty()) db.execute("insert into habit_day_states(user_id,id,habit_id,day_key,done,revision) values(?::uuid,?::uuid,?::uuid,?::date,false,?::bigint)",user,source,habit,day,revision);
         boolean done=contribution?quantities.record(user,habit,day,command,occurred,now,revision):recordBinary(user,command,source,op,occurred,revision);
         // Q301: XP follows the same due days as the streak, without the archived period or the gap before a new series.
-        publishDay(user,source,day,done,quantities.isDue(user,habit,day)&&inSeries(user,profileTimeContext).test(habit,requested),revision,op,now);
+        publishDay(user,source,day,done,Schedules.of(db,user,habit).dueOnHabitDay(habit,requested)&&inSeries(user,profileTimeContext).test(habit,requested),revision,op,now);
     }
 
     private void publishDay(String user,String source,String day,boolean done,boolean due,String revision,String op,String now) {
         db.execute("update habit_day_states set done=?::boolean,revision=?::bigint where user_id=?::uuid and id=?::uuid",Boolean.toString(done),revision,user,source);
-        int quota=quantities.weeklyQuota(user,habitOf(user,source),day);
+        String habit=habitOf(user,source);
+        int quota=Schedules.of(db,user,habit).weeklyQuota(habit,LocalDate.parse(day));
         events.publishEvent(new HabitChanged(user,source,day,done&&due,dueCount(user,day),revision,op,now,quota,
-            quota>0?quantities.weekSources(user,habitOf(user,source),day,source):List.of()));
+            quota>0?quantities.weekSources(user,habit,day,source):List.of()));
     }
 
     /**
@@ -285,8 +249,12 @@ public class Habits {
             and c.mark_operation_id=m.operation_id and c.undo_operation_id=u.operation_id))))
             """,user,source).asBoolean();
     }
+    /** Active habits started by the day and due on it under their rule in force, for the daily XP cap. */
     public int dueCount(String user,String day) {
-        return quantities.dueCount(user,day);
+        var schedules=Schedules.of(db,user);LocalDate date=LocalDate.parse(day);
+        return (int)db.rows("""
+            select to_jsonb(id) from habits where user_id=?::uuid and deleted_at is null and archived_at is null and start_day_key<=?::date
+            """,user,day).stream().filter(id->schedules.dueOnHabitDay(id.asString(),date)).count();
     }
     public static LocalDate logicalDay(Instant instant,JsonNode context) {return LogicalDay.of(instant,context);}
     public static String key(String title) {
