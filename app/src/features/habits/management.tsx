@@ -44,7 +44,7 @@ export function DeleteConfirmation({journey,state,habit,close,deleted}:{journey:
   <Button label={pt.deleteHabit} disabled={!state.writable||!available} onPress={()=>{if(journey.delete(habit.habitId)) deleted();}}/><Button label={pt.cancel} secondary onPress={cancel}/>
  </Sheet>;
 }
-export function HabitManagement({journey,state,footer,notice,create,edit}:{journey:Journey;state:JourneyState;footer:ReactNode;notice?:ReactNode;create:()=>void;edit:(id:string)=>void}) {
+export function HabitManagement({journey,state,footer,notice,create,edit,detail}:{journey:Journey;state:JourneyState;footer:ReactNode;notice?:ReactNode;create:()=>void;edit:(id:string)=>void;detail:(id:string)=>void}) {
  const t=useTheme(),habits=state.local!.managementHabits,{fontScale}=useWindowDimensions(),reflow=fontScale>t.metrics.reflowScale;
  const render=({item:habit,index}:{item:ManagedHabit;index:number})=>{
   const status=itemStatus(state,habit.habitId),notices=[...habitTargetNotices(habit),...habitScheduleNotices(habit)];
@@ -55,6 +55,8 @@ export function HabitManagement({journey,state,footer,notice,create,edit}:{journ
    </Touch><View style={{flexDirection:'row',alignItems:'center',gap:t.space.compact,alignSelf:reflow?'flex-end':undefined,paddingBottom:reflow?t.space.compact:t.space.none}}>
     <Button compact secondary displayLabel={pt.up} label={pt.moveLabel(habit.title,-1)} disabled={!state.writable||index===0} onPress={()=>journey.move(habit.habitId,-1)} style={{width:t.metrics.touch,paddingHorizontal:t.space.none,borderWidth:t.metrics.border}}/>
     <Button compact secondary displayLabel={pt.down} label={pt.moveLabel(habit.title,1)} disabled={!state.writable||index===habits.length-1} onPress={()=>journey.move(habit.habitId,1)} style={{width:t.metrics.touch,paddingHorizontal:t.space.none,borderWidth:t.metrics.border}}/>
+    {/* Q296: the history opens from its own button, readable even while writing is unavailable. */}
+    <Button compact secondary displayLabel={pt.historyShort} label={pt.historyLabel(habit.title)} onPress={()=>detail(habit.habitId)} style={{width:t.metrics.touch,paddingHorizontal:t.space.none,borderWidth:t.metrics.border}}/>
    </View></View>;
  };
  return <SafeAreaView style={{flex:1,backgroundColor:t.bg.base}}><TestEnvironmentBanner/><View style={{flex:1,width:t.metrics.full,maxWidth:t.metrics.contentMaxWidth,alignSelf:'center',paddingHorizontal:t.space.briefing,paddingTop:t.space.controlGap,paddingBottom:t.space.form,gap:t.space.inputInset}}>{notice}<View style={{flexDirection:'row',alignItems:'center',gap:t.space.controlGap,paddingTop:t.space.micro,paddingHorizontal:t.space.tiny}}><Type size="title" semibold header style={{flex:1}}>{pt.habits}</Type><Button compact textSize="label" label={pt.newHabit} displayLabel={pt.newShort} disabled={!state.writable} onPress={create} style={{paddingHorizontal:t.space.inputInset}}/></View>

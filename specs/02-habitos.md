@@ -106,6 +106,7 @@ Como usuário, quero marcar que cumpri um hábito ontem, porque esqueci de regis
 - Registro retroativo **recalcula a ofensiva** e pode restaurá-la
 - Registro retroativo dá XP normal, mas conta no teto diário do `day_key` **de destino**, não do dia atual (impede farming de XP marcando 7 dias de uma vez)
 - Em hábito binário com agenda `weekdays` ou `interval` (Q278, 06/12/2026), um registro retroativo em folga é aceito como atividade explícita para a ofensiva global. O registro não gera XP de cumprimento diário e não incrementa a ofensiva do hábito. A elegibilidade é avaliada pela regra vigente na data registrada.
+- Q293 (09/12/2026): em hábito quantitativo, tocar um dos últimos 7 dias no heatmap abre a folha de quantidade daquele dia, com a meta vigente nele, para somar ou reverter lançamentos
 - Não é possível registrar no futuro
 
 ### REQ-HAB-007 — Editar e arquivar hábito
@@ -172,6 +173,11 @@ Q135 (15/11/2026): vive na **tela de detalhe** do hábito, aberta pela gestão.
 - Taxa de cumprimento sobre **dias devidos**, nunca sobre dias corridos
 - Ofensiva atual e recorde
 - Q135: o recorde vem materializado do servidor (`habit_streaks.longest_streak`) via pull; a ofensiva atual é calculada localmente numa janela de 400 dias
+- Q291 (09/12/2026): em `times_per_week`, a taxa é o percentual das semanas lógicas completas avaliadas que atingiram a cota, sem a semana parcial inicial (Q279)
+- Q292 (09/12/2026): a taxa usa a janela dos 12 meses do heatmap, a partir do início do hábito; o dia ou a semana em aberto entra só se já foi cumprido
+- Q294 (09/12/2026): o heatmap é uma grade compacta de 12 meses, só de leitura e com descrição acessível por mês; acima dela, uma faixa com os últimos 7 dias em células de 44 pt recebe o toque do registro retroativo
+- Q295 (09/12/2026): `longest_streak` é único por hábito e usa a unidade da agenda vigente, em dias ou, para `times_per_week`, em semanas
+- Q296 (09/12/2026): a gestão abre o detalhe por um botão próprio de 44 pt ("Histórico de X"); tocar a linha continua abrindo a edição
 
 ### REQ-HAB-010 — Hábito quantitativo com meta superada
 Registrar 3L numa meta de 2L conta como `done`, nunca como 150% de XP.

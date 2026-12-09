@@ -9,3 +9,5 @@ O terceiro recorte entrega [hábitos binários em dias fixos](issues/03-habitos-
 O quarto recorte está especificado em [hábitos binários por intervalo](issues/04-habitos-em-intervalos.md). Q277 e Q278 definem o intervalo válido e o tratamento do registro retroativo em folga.
 
 O quinto recorte entrega [hábitos binários com frequência semanal](issues/05-habitos-com-frequencia-semanal.md), com as regras aprovadas de primeira semana, XP e Dia perfeito (Q279–Q281, Q284 e Q285).
+
+O sexto recorte entrega o [detalhe do hábito com heatmap e registro retroativo](issues/06-detalhe-e-heatmap.md) (Q290–Q295).

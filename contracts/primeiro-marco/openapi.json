@@ -4308,6 +4308,28 @@
         ],
         "additionalProperties": false
       },
+      "HabitStreak": {
+        "type": "object",
+        "properties": {
+          "habitId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "longestStreak": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100000
+          },
+          "revision": {
+            "$ref": "#/components/schemas/Revision"
+          }
+        },
+        "required": [
+          "habitId",
+          "longestStreak",
+          "revision"
+        ],
+        "additionalProperties": false
+      },
       "RewardEntity": {
         "oneOf": [
           {
@@ -4334,6 +4356,22 @@
               },
               "value": {
                 "$ref": "#/components/schemas/RewardXpGrant"
+              }
+            },
+            "required": [
+              "kind",
+              "value"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "habitStreak"
+              },
+              "value": {
+                "$ref": "#/components/schemas/HabitStreak"
               }
             },
             "required": [
@@ -4578,6 +4616,22 @@
               },
               "value": {
                 "$ref": "#/components/schemas/StreakProtection"
+              }
+            },
+            "required": [
+              "kind",
+              "value"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "habitStreak"
+              },
+              "value": {
+                "$ref": "#/components/schemas/HabitStreak"
               }
             },
             "required": [

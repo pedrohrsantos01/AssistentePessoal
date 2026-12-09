@@ -22,6 +22,7 @@ import {DeleteConfirmation,HabitManagement,HabitReminderFields,type HabitReminde
 import {HabitContributionSheet,HabitTypeFields,QuantitativeHabitRow,habitTargetNotices} from '../habits/quantity-controls.tsx';
 import type {HabitSchedule} from '../../core/sync/protocol.ts';
 import {DAILY_HABIT,sameHabitSchedule} from '../habits/domain/schedule.ts';
+import {HabitDetail} from '../habits/detail.tsx';
 import {HabitScheduleFields,habitScheduleDraft,habitScheduleLabel,habitScheduleNotices,parseHabitSchedule,type ScheduleDraft} from '../habits/schedule-controls.tsx';
 import {parseHabitAmount} from '../habits/domain/quantitative.ts';
 import {validReminderTimes} from '../habits/domain/reminder-times.ts';
@@ -230,7 +231,7 @@ export function JourneyView({journey}:{journey:Journey}) {
  useEffect(()=>{const subscription=BackHandler.addEventListener('hardwareBackPress',()=>{
   if(reset.view){journey.passwordRecovery.close();return true;}
   // taskEdit owns its back (confirmation of unsaved changes, issue 04).
-  if(['register','login','create','reauth','edit','sync','time','tasksDone','tags'].includes(surface)) {journey.clearError();nav.go(state.key?(surface==='edit'?'habits':surface==='create'?nav.formFrom:surface==='time'?'settings':surface==='tasksDone'||surface==='tags'?'tasks':'briefing'):'welcome');return true;}return false;
+  if(['register','login','create','reauth','edit','sync','time','tasksDone','tags','habitDetail'].includes(surface)) {journey.clearError();nav.go(state.key?(surface==='edit'||surface==='habitDetail'?'habits':surface==='create'?nav.formFrom:surface==='time'?'settings':surface==='tasksDone'||surface==='tags'?'tasks':'briefing'):'welcome');return true;}return false;
  });return ()=>subscription.remove();},[surface,state.key,journey,nav.go,reset.view]);
  let content;
  if(state.gate==='database') content=<OpeningFailure key={state.recovery!.scope} journey={journey} state={state}/>;
@@ -243,7 +244,9 @@ export function JourneyView({journey}:{journey:Journey}) {
  else if(state.local?.step==='first_habit'||surface==='create') content=<HabitForm key={state.key} journey={journey} state={state} onboarding={state.local?.step==='first_habit'} draft={firstDraft?.key===state.key?firstDraft.draft:undefined} onBackTime={draft=>{setFirstDraft({key:state.key,draft});setTimeBack(state.key);}}/>;
  else if(state.local&&surface==='sync') content=<Dashboard key={state.key} journey={journey} state={state} surface={nav.syncFrom}/ >;
  else if(state.local&&surface==='edit') content=<HabitEditor key={state.key+':'+nav.editingId} journey={journey} state={state} habitId={nav.editingId}/>;
- else if(state.local&&surface==='habits') content=<HabitManagement key={state.key} journey={journey} state={state} footer={<Footer surface={surface} go={nav.go}/>} notice={<SessionNotice state={state} journey={journey}/>} create={()=>{journey.clearError();nav.create();}} edit={id=>{journey.clearError();nav.edit(id);}}/>;
+ else if(state.local&&surface==='habits') content=<HabitManagement key={state.key} journey={journey} state={state} footer={<Footer surface={surface} go={nav.go}/>} notice={<SessionNotice state={state} journey={journey}/>} create={()=>{journey.clearError();nav.create();}} edit={id=>{journey.clearError();nav.edit(id);}} detail={id=>{journey.clearError();nav.openDetail(id);}}/>;
+ else if(state.local&&surface==='habitDetail') content=<HabitDetail key={state.key+':'+nav.detailHabitId} journey={journey} state={state} habitId={nav.detailHabitId}
+  back={()=>{journey.clearError();nav.go('habits');}} footer={<Footer surface="habits" go={nav.go}/>}/>;
  else if(state.local&&(surface==='tasks'||surface==='tasksDone')) {
   const props={tasks:state.local.tasks,writable:state.writable,status:(id:string)=>taskStatus(state,id),error:state.error,toggle:taskToggle(journey,state),
    footer:<Footer surface="tasks" go={nav.go}/>,notice:<><SessionNotice state={state} journey={journey}/><NotificationDeniedNotice journey={journey} state={state}/><DeletionUndo deletion={state.taskDeletion} undo={()=>journey.undoDeletion()}/></>,

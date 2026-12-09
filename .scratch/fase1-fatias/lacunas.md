@@ -397,3 +397,15 @@ Entregas: [hábitos binários por intervalo](../habitos-ampliados/issues/04-habi
 
 Entrega: [frequência semanal](../habitos-ampliados/issues/05-habitos-com-frequencia-semanal.md).
 
+## Rodada 19 — detalhe do hábito e heatmap, respondida por Pedro em 09/12/2026 (todas = recomendação)
+
+- G210 (= Q290). O sexto recorte de hábitos ampliados é o detalhe do hábito com heatmap, estatísticas e registro retroativo (REQ-HAB-009/006). Arquivamento, hábito negativo e banner de fuso vêm depois.
+- G211 (= Q291). Em `times_per_week`, a taxa de cumprimento é o percentual das semanas lógicas completas avaliadas que atingiram a cota. A semana parcial inicial fica fora (Q279).
+- G212 (= Q292). A taxa usa a janela dos 12 meses do heatmap, a partir do início do hábito. O dia ou a semana em aberto entra só se já foi cumprido.
+- G213 (= Q293). Em hábito quantitativo, tocar um dos últimos 7 dias no heatmap abre a folha de quantidade daquele dia, com a meta vigente nele, para somar ou reverter lançamentos.
+- G214 (= Q294). O heatmap é uma grade compacta de 12 meses, só de leitura e com descrição acessível por mês. Acima dela, uma faixa com os últimos 7 dias em células de 44 pt recebe o toque do registro retroativo.
+- G215 (= Q295). O servidor materializa um único `habit_streaks.longest_streak` por hábito, na unidade da agenda vigente: dias para as agendas diárias, de dias fixos e por intervalo; semanas para `times_per_week`. O app exibe o recorde nessa unidade.
+- G216 (= Q296). Na gestão, o detalhe abre por um botão próprio de 44 pt ("Histórico de X") ao lado de ↑ e ↓. Tocar a linha continua abrindo a edição.
+
+Entrega: [detalhe do hábito e heatmap](../habitos-ampliados/issues/06-detalhe-e-heatmap.md).
+

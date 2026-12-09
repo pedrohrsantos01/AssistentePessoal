@@ -596,6 +596,48 @@ class RuntimeTests {
         assertThat(sendHabitAt(outsider,1,"2026-12-10T14:00:00Z",three).at("/results/0/receipt/error/code").asString())
             .isEqualTo("resource_inaccessible");
     }
+    @Test void habitRecordsAreMaterializedInTheUnitOfTheRuleInForceAndOnlyForTheirAccount() throws Exception {
+        // REQ-HAB-009 / Q135 / Q295. 2026-11-30 is a Monday; Sao Paulo logical days.
+        RESET_CLOCK.now=java.time.Instant.parse("2026-12-10T15:00:00Z");
+        String token=account("records").path("accessToken").asString(),daily=dev.ritmo.shared.Json.id(),weekly=dev.ritmo.shared.Json.id();
+        int sequence=1;
+        var createDaily=(tools.jackson.databind.node.ObjectNode)createCommand(daily);
+        createDaily.put("startDayKey","2026-12-07");
+        sendHabitAt(token,sequence++,"2026-12-07T13:00:00Z",createDaily);
+        for(String day:new String[]{"2026-12-07","2026-12-08","2026-12-09"}) sendHabitMark(token,sequence++,daily,day,"2026-12-10T14:00:00Z");
+        var createWeekly=(tools.jackson.databind.node.ObjectNode)createCommand(weekly);
+        createWeekly.put("title","Nadar").put("startDayKey","2026-11-30").put("scheduleKind","times_per_week").put("timesPerWeek",1);
+        sendHabitAt(token,sequence++,"2026-11-30T13:00:00Z",createWeekly);
+        sendHabitMark(token,sequence++,weekly,"2026-12-01","2026-12-02T14:00:00Z");
+        sendHabitMark(token,sequence++,weekly,"2026-12-08","2026-12-10T14:00:00Z");
+
+        var records=records(token,true);
+        assertThat(records.get(daily)).as("three consecutive due days").isEqualTo(3);
+        assertThat(records.get(weekly)).as("two weeks, the open one already met").isEqualTo(2);
+        assertThat(records(token,false)).as("without the reward stream the record is not sent").isEmpty();
+        String outsider=account("records-outsider").path("accessToken").asString();
+        assertThat(records(outsider,true)).isEmpty();
+    }
+    private java.util.Map<String,Integer> records(String token,boolean rewards) throws Exception {
+        var request=HttpRequest.newBuilder(URI.create("http://127.0.0.1:"+port+"/api/v1/sync/snapshots"))
+            .header("Content-Type","application/json").header("X-Ritmo-Protocol","m1.1").header("X-App-Version","0.1.0")
+            .header("X-Ritmo-Streak-Protections","1").header("Idempotency-Key",dev.ritmo.shared.Json.id()).header("Authorization","Bearer "+token);
+        if(rewards) request.header("X-Ritmo-Achievement-Rewards","1");
+        var response=HttpClient.newHttpClient().send(request.POST(HttpRequest.BodyPublishers.ofString("{}")).build(),HttpResponse.BodyHandlers.ofString());
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(201);
+        var manifest=dev.ritmo.shared.Json.read(response.body());
+        var get=HttpRequest.newBuilder(URI.create("http://127.0.0.1:"+port+"/api/v1/sync/snapshots/"+manifest.path("snapshotId").asString()
+            +"?cursor="+java.net.URLEncoder.encode(manifest.path("firstPageCursor").asString(),java.nio.charset.StandardCharsets.UTF_8)))
+            .header("X-Ritmo-Protocol","m1.1").header("X-App-Version","0.1.0").header("X-Ritmo-Streak-Protections","1").header("Authorization","Bearer "+token);
+        if(rewards) get.header("X-Ritmo-Achievement-Rewards","1");
+        var pageResponse=HttpClient.newHttpClient().send(get.GET().build(),HttpResponse.BodyHandlers.ofString());
+        assertThat(pageResponse.statusCode()).as(pageResponse.body()).isEqualTo(200);
+        var page=dev.ritmo.shared.Json.read(pageResponse.body());
+        var result=new java.util.HashMap<String,Integer>();
+        for(var entity:page.path("entities")) if(entity.path("kind").asString().equals("habitStreak"))
+            result.put(entity.at("/value/habitId").asString(),entity.at("/value/longestStreak").asInt());
+        return result;
+    }
     private tools.jackson.databind.JsonNode sendHabitMark(String token,int sequence,String habit,String day,String at) throws Exception {
         return sendHabitAt(token,sequence,at,dev.ritmo.shared.Json.object().put("type","habit.mark").put("habitId",habit).put("dayKey",day)
             .set("timeContext",dev.ritmo.shared.Json.read("{\"timezone\":\"America/Sao_Paulo\",\"dayStartHour\":4}"))
@@ -1386,6 +1428,12 @@ class RuntimeTests {
     @org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable(named="RITMO_ANDROID_JOURNEY_SERIAL",matches="emulator-[0-9]+")
     void androidProductWeeklyHabitsJourneyWorksOfflineAndConverges() throws Exception {
         runTimedAndroidJourney("test/integration/android-habit-weekly.test.ts",1230);
+    }
+
+    @Test
+    @org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable(named="RITMO_ANDROID_JOURNEY_SERIAL",matches="emulator-[0-9]+")
+    void androidProductHabitHistoryJourneyRecordsRetroactivelyAndConverges() throws Exception {
+        runTimedAndroidJourney("test/integration/android-habit-history.test.ts",1230);
     }
 
     private void runTimedAndroidJourney(String testFile,long timeoutSeconds) throws Exception {

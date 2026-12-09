@@ -7,6 +7,7 @@ import dev.ritmo.tasks.Tasks;
 import dev.ritmo.gamification.Gamification;
 import dev.ritmo.gamification.StreakProtections;
 import dev.ritmo.gamification.Rewards;
+import dev.ritmo.gamification.HabitRecords;
 import java.time.Instant;
 import java.time.Clock;
 import java.time.LocalDate;
@@ -29,10 +30,10 @@ import tools.jackson.databind.node.ObjectNode;
 public class Sync {
     private final Sql db; private final TenantTransactions transactions; private final TransactionTemplate nested;
     private final Clock clock; private final Cursors cursors; private final Identity identity; private final Habits habits; private final Tasks tasks; private final Gamification xp;
-    private final StreakProtections protections; private final Rewards rewards;
-    public Sync(@Qualifier("domainSql") Sql db,TenantTransactions transactions,PlatformTransactionManager manager,Identity identity,Habits habits,Tasks tasks,Gamification xp,StreakProtections protections,Rewards rewards,Cursors cursors,Clock clock) {
+    private final StreakProtections protections; private final Rewards rewards; private final HabitRecords habitRecords;
+    public Sync(@Qualifier("domainSql") Sql db,TenantTransactions transactions,PlatformTransactionManager manager,Identity identity,Habits habits,Tasks tasks,Gamification xp,StreakProtections protections,Rewards rewards,HabitRecords habitRecords,Cursors cursors,Clock clock) {
         this.clock=clock;this.cursors=cursors;this.db=db;this.transactions=transactions;this.identity=identity;this.habits=habits;this.tasks=tasks;this.xp=xp;
-        this.protections=protections;this.rewards=rewards;
+        this.protections=protections;this.rewards=rewards;this.habitRecords=habitRecords;
         nested=new TransactionTemplate(manager);nested.setPropagationBehavior(TransactionDefinition.PROPAGATION_NESTED);
     }
     private List<Entity> projections(String user) {
@@ -239,6 +240,14 @@ public class Sync {
                 for(var award:awards.subList(offset,Math.min(offset+16,awards.size()))) entities.addAll(rewards.apply(user,award,revision,time));
                 publishServerChange(user,revision,time,entities);
             }
+            var records=habitRecords.plan(user,today,habits.habitStarts(user),activity,protections.activeDays(user),due,weeklyDays,quota);
+            for(int offset=0;offset<records.size();offset+=32) {
+                high=Math.addExact(high,1);
+                String revision=Long.toString(high);
+                var entities=new ArrayList<Entity>();
+                for(var record:records.subList(offset,Math.min(offset+32,records.size()))) entities.add(habitRecords.apply(user,record,revision));
+                publishServerChange(user,revision,time,entities);
+            }
         }
         return today.minusDays(1).toString();
     }
@@ -290,7 +299,7 @@ public class Sync {
                 from sync_changes c where c.user_id=?::uuid and c.revision>?::bigint and c.revision<=?::bigint
                  and (jsonb_array_length(c.envelope->'operationResults')>0
                    or (?::boolean and c.envelope->'entities'->0->>'kind'='streakProtection')
-                   or (?::boolean and c.envelope->'entities'->0->>'kind' in ('achievement','xpGrant')))
+                   or (?::boolean and c.envelope->'entities'->0->>'kind' in ('achievement','xpGrant','habitStreak')))
                  order by c.revision limit ?::int
                 """,user,user,Long.toString(after),Long.toString(high),Boolean.toString(includeProtections),
                 Boolean.toString(includeRewards),Integer.toString(limit));
@@ -318,7 +327,7 @@ public class Sync {
             var all=projections(user);
             if(legacyWeb) all.removeIf(entity->expandedHabitShape(entity.kind(),entity.value()));
             if(includeProtections) all.addAll(protections.projections(user));
-            if(includeRewards) all.addAll(rewards.projections(user));
+            if(includeRewards) {all.addAll(rewards.projections(user));all.addAll(habitRecords.projections(user));}
             all.sort(java.util.Comparator.comparing(Entity::key));
             db.execute("insert into sync_snapshots(user_id,id,high_water_revision,feed_epoch,expires_at,entity_count) values(?::uuid,?::uuid,?::bigint,?::uuid,?::timestamptz,?::int)",
                 user,id,state.path("revision").asString(),state.path("epoch").asString(),expires,Integer.toString(all.size()));

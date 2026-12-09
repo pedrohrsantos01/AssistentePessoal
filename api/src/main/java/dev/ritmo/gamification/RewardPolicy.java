@@ -113,6 +113,18 @@ final class RewardPolicy {
         return crossings;
     }
 
+    /** Longest weekly series up to today, in weeks (Q295). */
+    static int longestWeekly(LocalDate today,LocalDate start,List<LocalDate> days,java.util.function.ToIntFunction<LocalDate> quota) {
+        return weeklyCrossings(today,start,days,quota).keySet().stream().mapToInt(Integer::intValue).max().orElse(0);
+    }
+
+    /** Longest daily series of a habit up to today, in due days, joined across protected gaps (Q295). */
+    static int longestDaily(LocalDate today,String habit,Map<LocalDate,Set<String>> activity,Set<LocalDate> protections,Predicate<LocalDate> isDue) {
+        var days=new TreeSet<LocalDate>();
+        activity.forEach((day,series)->{if(series.contains(habit)&&!day.isAfter(today)) days.add(day);});
+        return crossings(new ArrayList<>(days),protections,isDue).keySet().stream().mapToInt(Integer::intValue).max().orElse(0);
+    }
+
     private static Map<Integer,LocalDate> crossings(List<LocalDate> days,Set<LocalDate> protections,Predicate<LocalDate> isDue) {
         var crossings=new HashMap<Integer,LocalDate>();
         LocalDate previous=null;

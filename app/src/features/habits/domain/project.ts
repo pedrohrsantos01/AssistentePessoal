@@ -89,7 +89,7 @@ export function projectHabitState(base: Entity[], pending: Operation[], day: str
     const order=(key:string)=>markOrder.get(key)??-1;
     candidates.sort((a,b)=>order(a)-order(b)||a.localeCompare(b)).slice(0,Math.max(0,quota-reserved)).forEach(key=>slotted.add(key));
   }
-  const registered=new Map<string,Set<string>>(),weekly=new Map<string,Set<string>>();
+  const registered=new Map<string,Set<string>>(),weekly=new Map<string,Set<string>>(),fulfilledDays=new Map<string,Set<string>>();
   const record=(into:Map<string,Set<string>>,habitId:string,dayKey:string)=>{
     const dates=into.get(habitId)??new Set<string>();
     dates.add(dayKey);
@@ -104,6 +104,7 @@ export function projectHabitState(base: Entity[], pending: Operation[], day: str
     if(fulfilled&&habit&&state.dayKey>=habit.startDayKey) {
       if(dueInDailySeries(versions,state.dayKey)) record(recorded,state.habitId,state.dayKey);
       if(weeklyQuotaOn(versions,state.dayKey)) record(weekly,state.habitId,state.dayKey);
+      record(fulfilledDays,state.habitId,state.dayKey);
       if(versions) record(registered,state.habitId,state.dayKey);
     }
   }
@@ -125,7 +126,7 @@ export function projectHabitState(base: Entity[], pending: Operation[], day: str
     }),totalXp};
   return {view,schedules,xpByDay,history:active.map(({habitId,startDayKey,habitType})=>{
     const versions=schedules.get(habitId);
-    return {habitId,startDayKey,days:recorded.get(habitId)??new Set<string>(),
+    return {habitId,startDayKey,days:recorded.get(habitId)??new Set<string>(),fulfilled:fulfilledDays.get(habitId)??new Set<string>(),
       ...(habitType==='quantitative'||versions?{registeredDays:registered.get(habitId)??new Set<string>()}:{}),
       ...(versions?{isDue:(dayKey:string)=>dueInDailySeries(versions,dayKey)}:{}),
       ...(versions?.some(rule=>rule.schedule.scheduleKind==='times_per_week')?{weekly:{days:weekly.get(habitId)??new Set<string>(),

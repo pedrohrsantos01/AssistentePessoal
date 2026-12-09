@@ -4936,6 +4936,76 @@
     }
   },
   {
+    "name": "pull-habit-streak-record",
+    "schema": "PullResponse",
+    "valid": true,
+    "value": {
+      "changes": [
+        {
+          "revision": "7",
+          "operationResults": [],
+          "entities": [
+            {
+              "kind": "habitStreak",
+              "value": {
+                "habitId": "01996300-0000-7000-8000-000000000003",
+                "longestStreak": 12,
+                "revision": "7"
+              }
+            }
+          ]
+        }
+      ],
+      "nextCursor": "fixture_cursor_after_7",
+      "hasMore": false,
+      "highWaterRevision": "7",
+      "serverTime": "2026-09-25T13:00:00Z"
+    }
+  },
+  {
+    "name": "snapshot-habit-streak-record",
+    "schema": "SnapshotPage",
+    "valid": true,
+    "value": {
+      "snapshotId": "01996300-0000-7000-8000-000000000020",
+      "highWaterRevision": "7",
+      "entities": [
+        {
+          "kind": "habitStreak",
+          "value": {
+            "habitId": "01996300-0000-7000-8000-000000000003",
+            "longestStreak": 12,
+            "revision": "7"
+          }
+        }
+      ],
+      "nextPageCursor": null,
+      "complete": true,
+      "pullCursor": "fixture_cursor_after_7"
+    }
+  },
+  {
+    "name": "reject-negative-habit-streak",
+    "schema": "HabitStreak",
+    "valid": false,
+    "value": {
+      "habitId": "01996300-0000-7000-8000-000000000003",
+      "longestStreak": -1,
+      "revision": "7"
+    }
+  },
+  {
+    "name": "reject-habit-streak-with-unit",
+    "schema": "HabitStreak",
+    "valid": false,
+    "value": {
+      "habitId": "01996300-0000-7000-8000-000000000003",
+      "longestStreak": 12,
+      "revision": "7",
+      "unit": "weeks"
+    }
+  },
+  {
     "name": "add-quantitative-contribution",
     "schema": "Command",
     "valid": true,

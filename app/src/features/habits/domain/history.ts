@@ -1,0 +1,72 @@
+import {shiftDayKey} from '../../gamification/domain/streak.ts';
+import {dueOnHabitDay,weekStart,weeklyQuotaOn,type HabitScheduleVersion} from './schedule.ts';
+
+// REQ-HAB-009 (Q135/Q291/Q292/Q294): pure history of one habit for the detail screen. Days, never instants.
+export type HabitDayState='done'|'missed'|'open'|'rest'|'restDone'|'partial'|'none'|'outside';
+export type HabitHistoryInput={today:string;startDayKey:string;fulfilled:ReadonlySet<string>;registered?:ReadonlySet<string>|undefined;
+ versions?:readonly HabitScheduleVersion[]|undefined};
+export type HabitRate={done:number;total:number;unit:'days'|'weeks'};
+
+/** Q294: 53 weeks ending in the current one, Monday first; days outside the habit's life are 'outside'. */
+export const HEATMAP_WEEKS=53;
+
+export function heatmapStart(today:string) {return shiftDayKey(weekStart(today),-7*(HEATMAP_WEEKS-1));}
+
+export function habitDayState({today,startDayKey,fulfilled,registered,versions}:HabitHistoryInput,day:string):HabitDayState {
+ if(day>today||day<startDayKey) return 'outside';
+ // Q132: a weekly quota has no due day, so a day without a record is never a day off.
+ if(weeklyQuotaOn(versions,day)) return fulfilled.has(day)?'done':'none';
+ const due=dueOnHabitDay(versions,day);
+ if(fulfilled.has(day)) return due?'done':'restDone';
+ if(registered?.has(day)) return 'partial';
+ if(!due) return 'rest';
+ return day===today?'open':'missed';
+}
+
+export function heatmapCells(input:HabitHistoryInput) {
+ const cells:{dayKey:string;state:HabitDayState}[]=[];
+ for(let day=heatmapStart(input.today),end=shiftDayKey(weekStart(input.today),6);day<=end;day=shiftDayKey(day,1))
+  cells.push({dayKey:day,state:habitDayState(input,day)});
+ return cells;
+}
+
+/** Fulfilled days per calendar month of the window, for the accessible description of each month (Q294). */
+export function monthTotals(input:HabitHistoryInput) {
+ const months=new Map<string,number>();
+ for(const {dayKey,state} of heatmapCells(input)) {
+  if(state==='outside') continue;
+  const month=dayKey.slice(0,7);
+  months.set(month,(months.get(month)??0)+(state==='done'||state==='restDone'?1:0));
+ }
+ return [...months].map(([month,done])=>({month,done}));
+}
+
+/**
+ * Q291/Q292: compliance over the heatmap window from the habit start, in the unit of the rule in force. Due days of daily
+ * series; under a weekly quota, complete weeks that reached it (the partial first week is out, Q279). The open day or
+ * week counts only once fulfilled.
+ */
+export function complianceRate(input:HabitHistoryInput):HabitRate {
+ const {today,startDayKey,fulfilled,versions}=input,from=heatmapStart(today);
+ if(weeklyQuotaOn(versions,today)) {
+  let done=0,total=0;
+  const firstMonday=weekStart(shiftDayKey(startDayKey,6));
+  for(let monday=from>firstMonday?from:firstMonday,current=weekStart(today);monday<=current;monday=shiftDayKey(monday,7)) {
+   const quota=weeklyQuotaOn(versions,monday);
+   if(!quota) continue;
+   let count=0;
+   for(let day=monday;day<=shiftDayKey(monday,6)&&day<=today;day=shiftDayKey(day,1)) if(fulfilled.has(day)) count++;
+   const met=count>=quota;
+   if(monday===current&&!met) continue;
+   total++;if(met) done++;
+  }
+  return {done,total,unit:'weeks'};
+ }
+ let done=0,total=0;
+ for(let day=from>startDayKey?from:startDayKey;day<=today;day=shiftDayKey(day,1)) {
+  if(weeklyQuotaOn(versions,day)||!dueOnHabitDay(versions,day)) continue;
+  if(fulfilled.has(day)) {done++;total++;}
+  else if(day<today) total++;
+ }
+ return {done,total,unit:'days'};
+}

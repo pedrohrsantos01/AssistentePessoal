@@ -88,6 +88,7 @@ export type Entity =
   | {kind:'habitContribution';value:HabitContribution}
   | {kind:'streakProtection';value:{protectionId:string;dayKey:string;releasedAt:string|null;revision:string}}
   | {kind:'achievement';value:{achievementId:string;code:string;dayKey:string;unlockedAt:string;revision:string}}
+  | {kind:'habitStreak';value:{habitId:string;longestStreak:number;revision:string}}
   | {kind:'xpGrant';value:XpGrant}
   | {kind:'xpDecision';value:XpDecision}
   | {kind:'task';value:Task}
@@ -115,6 +116,8 @@ export function entityKey(entity:Entity):string {
     case 'habitContribution': return value.contributionId;
     case 'streakProtection': return value.protectionId;
     case 'achievement': return value.achievementId;
+    // One record per habit (Q135); prefixed so it never collides with the habit itself.
+    case 'habitStreak': return 'record:'+value.habitId;
     // Habit decisions keep their M1 key; task decisions are keyed by their source.
     case 'xpDecision': return value.habitDayId??value.sourceId;
     case 'xpGrant': return value.grantId;

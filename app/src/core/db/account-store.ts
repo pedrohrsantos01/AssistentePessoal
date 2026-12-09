@@ -6,7 +6,8 @@ import {retryDelay,retryAfterDelay} from '../sync/retry.ts';
 import type { BaseSQLiteDatabase } from 'drizzle-orm/sqlite-core';
 import { project,projectHabitReminders,projectHabitState } from '../../features/habits/domain/project.ts';
 import {dueOnHabitDay,scheduleOn,type HabitScheduleVersion} from '../../features/habits/domain/schedule.ts';
-import { projectStreaks } from '../../features/gamification/domain/streak.ts';
+import { projectStreaks,shiftDayKey } from '../../features/gamification/domain/streak.ts';
+import {complianceRate,habitDayState,heatmapCells,monthTotals} from '../../features/habits/domain/history.ts';
 import {shouldWelcomeBack} from '../../features/briefing/welcome-back.ts';
 import {getDayKey} from '../../features/gamification/domain/day-key.ts';
 import {ACHIEVEMENTS,evaluateRewards,isAchievementCode,type AchievementProgress} from '../../features/gamification/achievements.ts';
@@ -264,6 +265,23 @@ export class AccountStore {
       taskDetails:{tasks:visibleTasks,tags:projectTags(base,pending),series:tasks.series,withdrawn:tasks.withdrawn,undoBlocked:tasks.undoBlocked}};
     this.cachedPresentation={day,civil,hidden,revision:this.mutationRevision,value};
     return value;
+  }
+  /** REQ-HAB-009 (Q135/Q291–Q295): heatmap, rate and the server record of one habit; null when it is not active. */
+  habitDetail(habitId:string,today:string) {
+    this.guard();
+    const base=this.base(),state=projectHabitState(base,this.pending(),today,true);
+    const history=state.history.find(habit=>habit.habitId===habitId);
+    if(!history) return null;
+    const input={today,startDayKey:history.startDayKey,fulfilled:history.fulfilled,registered:history.registeredDays,versions:state.schedules.get(habitId)};
+    let record=0;
+    for(const entity of base) if(entity.kind==='habitStreak'&&entity.value.habitId===habitId) record=entity.value.longestStreak;
+    return {record,rate:complianceRate(input),cells:heatmapCells(input),months:monthTotals(input),
+      lastDays:Array.from({length:7},(_,index)=>{const dayKey=shiftDayKey(today,index-6);return {dayKey,state:habitDayState(input,dayKey)};})};
+  }
+  /** Q293: the quantity summary of one habit on a past day, without replacing the cached presentation of today. */
+  habitQuantityOn(habitId:string,dayKey:string) {
+    this.guard();
+    return projectHabitState(this.base(),this.pending(),dayKey,true).view.habits.find(habit=>habit.habitId===habitId)?.quantitative??null;
   }
   notificationPlan(now:Date,view:AccountPresentation):PlanInput {
     this.guard();

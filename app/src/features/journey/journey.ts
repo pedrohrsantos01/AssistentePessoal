@@ -11,6 +11,7 @@ import {applyHabitAction} from '../../core/notifications/response.ts';
 import {systemClock} from '../../core/sync/scheduler.ts';
 import {IdentityHttpError} from '../../core/identity/http-identity.ts';
 import {getDayKey,nextLogicalDayAt} from '../gamification/domain/day-key.ts';
+import {shiftDayKey} from '../gamification/domain/streak.ts';
 import {levelProgress} from '../gamification/domain/level.ts';
 import {DAILY_MILESTONES} from '../gamification/achievements.ts';
 import {nextGroupBoundaryAt} from '../tasks/domain/groups.ts';
@@ -325,19 +326,48 @@ export class Journey {
    store.enqueue(command,id,at);
   }));
  }
- addHabitContribution(habitId:string,input:string) {
+  /** REQ-HAB-009: detail of one habit for today; null without an open account or when the habit is not active. */
+ habitDetail(habitId:string) {
+  if(this.snapshot.gate!=='account'||!this.snapshot.key||!this.snapshot.day) return null;
+  try {return this.runtime.session.account().habitDetail(habitId,this.snapshot.day);}
+  catch {return null;}
+ }
+ /** Q293: quantity of a quantitative habit on one of the last 7 days. */
+ habitQuantityOn(habitId:string,dayKey:string) {
+  if(this.snapshot.gate!=='account'||!this.snapshot.key) return null;
+  try {return this.runtime.session.account().habitQuantityOn(habitId,dayKey);}
+  catch {return null;}
+ }
+ /** REQ-HAB-006 / Q136: marks or undoes a binary habit on one of the last 7 logical days, folgas included (Q278). */
+ toggleDay(habitId:string,dayKey:string,expectedDone:boolean) {
+  return this.local(store=>{
+   const context=store.profile().timeContext,today=getDayKey(new Date(this.clock.now()),context.timezone,context.dayStartHour);
+   if(dayKey>today||dayKey<shiftDayKey(today,-6)) throw new Error('habit_unavailable');
+   const habit=store.presentation(today).managementHabits.find(item=>item.habitId===habitId);
+   const state=store.habitDetail(habitId,today)?.lastDays.find(item=>item.dayKey===dayKey)?.state;
+   if(!habit||habit.quantitative||state===undefined||state==='outside') throw new Error('habit_unavailable');
+   const done=state==='done'||state==='restDone';
+   if(done!==expectedDone) return;
+   const command=done?{type:'habit.unmark' as const,habitId,dayKey,timeContext:context}:
+    {type:'habit.mark' as const,habitId,dayKey,timeContext:context,observedUndoIds:store.observedUndoIds(habitId,dayKey)};
+   store.enqueue(command,this.nextId(),new Date(this.clock.now()).toISOString());
+  });
+ }
+ addHabitContribution(habitId:string,input:string,day?:string) {
   const amount=parseHabitAmount(input);
   if(!amount) {this.error=pt.invalidHabitAmount;this.refresh();return false;}
-  return this.changeHabitContribution(habitId,{amount});
+  return this.changeHabitContribution(habitId,{amount},day);
  }
- revertHabitContribution(habitId:string,contributionId:string) {
-  return this.changeHabitContribution(habitId,{contributionId});
+ revertHabitContribution(habitId:string,contributionId:string,day?:string) {
+  return this.changeHabitContribution(habitId,{contributionId},day);
  }
- private changeHabitContribution(habitId:string,change:{amount:string}|{contributionId:string}) {
+ private changeHabitContribution(habitId:string,change:{amount:string}|{contributionId:string},day?:string) {
   return this.local(store=>{
    const at=new Date(this.clock.now()),timeContext=store.profile().timeContext;
-   const dayKey=getDayKey(at,timeContext.timezone,timeContext.dayStartHour);
-   const habit=store.view(dayKey).habits.find(item=>item.habitId===habitId)?.quantitative;
+   const today=getDayKey(at,timeContext.timezone,timeContext.dayStartHour),dayKey=day??today;
+   // REQ-HAB-006 / Q293: a past day only within the last 7 logical days, never in the future.
+   if(dayKey>today||dayKey<shiftDayKey(today,-6)) throw new Error('habit_unavailable');
+   const habit=day===undefined?store.view(dayKey).habits.find(item=>item.habitId===habitId)?.quantitative:store.habitQuantityOn(habitId,dayKey);
    if(!habit) throw new Error('habit_unavailable');
    const context={habitId,dayKey,timeContext};
    if('contributionId' in change) {

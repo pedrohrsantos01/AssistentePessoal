@@ -135,3 +135,7 @@ No contrato nativo, `habit.create` aceita `scheduleKind: "interval"` com `interv
 ## Hábitos binários com frequência semanal — Q279–Q289
 
 No contrato nativo, `habit.create` aceita `scheduleKind: "times_per_week"` com `timesPerWeek` inteiro de 1 a 6 (Q286). `habit.proposeRule` recebe os mesmos campos dentro de `schedule`. Cada `habitRule` semanal traz `timesPerWeek` e `effectiveDayKey`. Uma mudança que entra, sai ou altera a frequência semanal vigora na segunda-feira lógica seguinte ao aceite (Q29). Quando a cota da semana já tem todas as vagas ocupadas, o cumprimento extra recebe `xpDecision` com `outcome: "limit_reached"` e sem concessão, o mesmo formato do teto diário. O contrato legado da PWA não recebe hábitos semanais.
+
+## Recorde do hábito — Q135/Q295
+
+A entidade `habitStreak` (`habitId`, `longestStreak` de 0 a 100000, `revision`) traz o recorde materializado pelo servidor, na unidade da agenda vigente. Ela segue pelo canal de recompensas (`X-Ritmo-Achievement-Rewards`) no pull, no push e no snapshot. A chave no cache do app é `record:<habitId>`.

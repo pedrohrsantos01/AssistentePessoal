@@ -154,12 +154,14 @@ S['Tombstone']['dependentRequired']={'seriesId':['seriesPosition'],'seriesPositi
 S['StreakProtection'] = obj({'protectionId':ref('Id'),'dayKey':ref('Day'),'releasedAt':nullable(ref('Instant')),'revision':ref('Revision')})
 S['StreakProtectionEntity'] = obj({'kind':{'const':'streakProtection'},'value':ref('StreakProtection')})
 S['Achievement'] = obj({'achievementId':ref('Id'),'code':text(80),'dayKey':ref('Day'),'unlockedAt':ref('Instant'),'revision':ref('Revision')})
+# REQ-HAB-009 / Q135 / Q295: the server-derived record of a habit, in the unit of the rule in force.
+S['HabitStreak'] = obj({'habitId':ref('Id'),'longestStreak':integer(0,100000),'revision':ref('Revision')})
 S['RewardEntity'] = {'oneOf':[obj({'kind':{'const':'achievement'},'value':ref('Achievement')}),
-    obj({'kind':{'const':'xpGrant'},'value':ref('RewardXpGrant')})]}
+    obj({'kind':{'const':'xpGrant'},'value':ref('RewardXpGrant')}),obj({'kind':{'const':'habitStreak'},'value':ref('HabitStreak')})]}
 KINDS = {'achievement':'Achievement','profile':'AccountProfile','habit':'Habit','habitDay':'HabitDay',
     'habitRule':'HabitRule','habitContribution':'HabitContribution','xpGrant':'XpGrant','xpDecision':'XpDecision',
     'xpTransition':'XpTransition','xpBudget':'XpBudget','task':'Task','taskSeries':'TaskSeries','tag':'Tag',
-    'tombstone':'Tombstone','streakProtection':'StreakProtection'}
+    'tombstone':'Tombstone','streakProtection':'StreakProtection','habitStreak':'HabitStreak'}
 S['Entity'] = {'oneOf':[obj({'kind':{'const':kind},'value':ref(schema)}) for kind,schema in KINDS.items()]}
 S['FieldError'] = obj({'path':text(200),'code':enum('required','invalid','too_long','out_of_range','not_unique')})
 BUSINESS = ('validation_failed','title_unavailable','resource_inaccessible','day_invalid','id_content_conflict','dependency_rejected','dependency_cycle','context_limit_reached','successor_in_use')
@@ -436,6 +438,14 @@ example('pull-weekly-habit','PullResponse',{'changes':[{'revision':'5','operatio
     'entities':WEEKLY_ENTITIES}],'nextCursor':'fixture_cursor_after_5','hasMore':False,'highWaterRevision':'5','serverTime':TIME})
 example('snapshot-weekly-habit','SnapshotPage',{'snapshotId':ID(20),'highWaterRevision':'5','entities':WEEKLY_ENTITIES,
     'nextPageCursor':None,'complete':True,'pullCursor':'fixture_cursor_after_5'})
+# Issue 06 / Q135 / Q295: records travel with the reward stream and in the snapshot.
+HABIT_STREAK = {'habitId':ID(3),'longestStreak':12,'revision':'7'}
+example('pull-habit-streak-record','PullResponse',{'changes':[{'revision':'7','operationResults':[],'entities':[{'kind':'habitStreak','value':HABIT_STREAK}]}],
+    'nextCursor':'fixture_cursor_after_7','hasMore':False,'highWaterRevision':'7','serverTime':TIME})
+example('snapshot-habit-streak-record','SnapshotPage',{'snapshotId':ID(20),'highWaterRevision':'7','entities':[{'kind':'habitStreak','value':HABIT_STREAK}],
+    'nextPageCursor':None,'complete':True,'pullCursor':'fixture_cursor_after_7'})
+example('reject-negative-habit-streak','HabitStreak',{**HABIT_STREAK,'longestStreak':-1},False)
+example('reject-habit-streak-with-unit','HabitStreak',{**HABIT_STREAK,'unit':'weeks'},False)
 ADD_CONTRIBUTION = {'type':'habit.addContribution','habitId':ID(3),'contributionId':ID(23),'dayKey':'2026-09-25','timeContext':TC}
 example('add-quantitative-contribution','Command',{**ADD_CONTRIBUTION,'amount':'0.500'})
 example('reject-zero-contribution','Command',{**ADD_CONTRIBUTION,'amount':'0.000'},False)

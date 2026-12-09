@@ -84,4 +84,6 @@ test('a weekly quota converges across two devices in server acceptance order, wi
  assert.equal(restored?.active,true);
  assert.equal(xp.grants.filter(grant=>grant.active).length,2);
  assert.equal(b.presentation(tuesday).todayXp,10);
+ // Q135/Q295: the server record arrives through sync, in weeks; the week of Monday 07 already met the quota.
+ assert.equal(b.habitDetail(habitId,thursday)?.record,1);
 });

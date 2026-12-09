@@ -3,16 +3,19 @@ import type {JourneyState} from './journey.ts';
 // Navigation/drafts only. Domain data always comes from Journey/SQLite.
 export type Surface='welcome'|'register'|'login'|'briefing'|'tasks'|'tasksDone'|'habits'|'settings'|'create'|'reauth'|'edit'|'sync'|'time'
  // Issue 04: dedicated task edition and tag management.
- |'taskEdit'|'tags';
+ |'taskEdit'|'tags'
+ // Issue 06 of habitos-ampliados: detail of one habit, opened from management.
+ |'habitDetail';
 export const useNavigation=create<{key:string|null;gate:JourneyState['gate']|null;surface:Surface;syncFrom:'briefing'|'settings';privacy:boolean;logout:boolean;draft:string;editingId:string|null;formFrom:'briefing'|'habits';edit:(id:string)=>void;create:()=>void;go:(surface:Surface)=>void;bind:(key:string|null,gate:JourneyState['gate'])=>void;setPrivacy:(value:boolean)=>void;setLogout:(value:boolean)=>void;setDraft:(value:string)=>void;
  editingTaskId:string|null;taskFrom:'tasks'|'tasksDone'|'briefing';editTask:(id:string)=>void;
- quantityHabitId:string|null;openQuantity:(id:string)=>void;closeQuantity:()=>void}>(set=>({
+ quantityHabitId:string|null;openQuantity:(id:string)=>void;closeQuantity:()=>void;detailHabitId:string|null;openDetail:(id:string)=>void}>(set=>({
  key:null,gate:null,surface:'welcome',syncFrom:'briefing',privacy:false,logout:false,draft:'',editingId:null,formFrom:'briefing',
  edit:editingId=>set({editingId,surface:'edit',formFrom:'habits'}),create:()=>set(state=>({surface:'create',editingId:null,formFrom:state.surface==='habits'?'habits':'briefing'})),
  go:surface=>set(state=>surface==='sync'?{surface,quantityHabitId:null,syncFrom:state.surface==='settings'?'settings':'briefing'}:{surface,quantityHabitId:null}),
- bind:(key,gate)=>set(state=>state.key===key&&state.gate===gate?state:{key,gate,surface:key?'briefing':'welcome',syncFrom:'briefing',privacy:false,logout:false,draft:'',editingId:null,formFrom:'briefing',editingTaskId:null,taskFrom:'tasks',quantityHabitId:null}),
+ bind:(key,gate)=>set(state=>state.key===key&&state.gate===gate?state:{key,gate,surface:key?'briefing':'welcome',syncFrom:'briefing',privacy:false,logout:false,draft:'',editingId:null,formFrom:'briefing',editingTaskId:null,taskFrom:'tasks',quantityHabitId:null,detailHabitId:null}),
  setPrivacy:privacy=>set({privacy}),setLogout:logout=>set({logout}),setDraft:draft=>set({draft}),
  editingTaskId:null,taskFrom:'tasks',
  editTask:editingTaskId=>set(state=>({editingTaskId,surface:'taskEdit',quantityHabitId:null,taskFrom:state.surface==='tasksDone'||state.surface==='briefing'?state.surface:'tasks'})),
  quantityHabitId:null,openQuantity:quantityHabitId=>set({surface:'briefing',quantityHabitId}),closeQuantity:()=>set({quantityHabitId:null}),
+ detailHabitId:null,openDetail:detailHabitId=>set({surface:'habitDetail',detailHabitId,quantityHabitId:null}),
 }));
