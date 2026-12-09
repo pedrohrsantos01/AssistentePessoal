@@ -651,6 +651,68 @@ class RuntimeTests {
         String outsider=account("archive-outsider").path("accessToken").asString();
         assertThat(sendHabitAt(outsider,1,"2026-12-10T14:00:00Z",archive).at("/results/0/receipt/error/code").asString()).isEqualTo("resource_inaccessible");
     }
+    @Test void recordsAfterTheArchivingOrBeforeTheNewSeriesAreRefusedWhileOfflineRecordsFromBeforeTheArchivingAreKept() throws Exception {
+        // REQ-HAB-007 / Q301 / Q302. Sao Paulo logical days; archived on 2026-12-05 and reactivated on 2026-12-08.
+        RESET_CLOCK.now=java.time.Instant.parse("2026-12-06T15:00:00Z");
+        String token=account("archive-window").path("accessToken").asString(),habit=dev.ritmo.shared.Json.id();
+        int sequence=1;
+        var create=(tools.jackson.databind.node.ObjectNode)createCommand(habit);
+        create.put("startDayKey","2026-12-01");
+        sendHabitAt(token,sequence++,"2026-12-01T13:00:00Z",create);
+        var archive=dev.ritmo.shared.Json.object().put("type","habit.patchMetadata").put("habitId",habit)
+            .set("patch",dev.ritmo.shared.Json.object().put("archivedAt","2026-12-05T15:00:00Z"));
+        sendHabitAt(token,sequence++,"2026-12-05T15:00:00Z",archive);
+        // Q302: a record made offline before the archiving is accepted; a due day before it earns XP.
+        var offline=sendHabitMark(token,sequence++,habit,"2026-12-04","2026-12-05T13:00:00Z");
+        assertThat(offline.at("/results/0/receipt/status").asString()).isEqualTo("accepted");
+        assertThat(projection(offline,"xpGrant").path("amount").asInt()).isEqualTo(10);
+        // From the archiving day the habit has no due day, so XP agrees with the streak (Q301).
+        var archivingDay=sendHabitMark(token,sequence++,habit,"2026-12-05","2026-12-05T14:00:00Z");
+        assertThat(archivingDay.at("/results/0/receipt/status").asString()).isEqualTo("accepted");
+        assertThat(projection(archivingDay,"xpGrant").isMissingNode()).isTrue();
+        assertThat(sendHabitMark(token,sequence++,habit,"2026-12-03","2026-12-05T16:00:00Z").at("/results/0/receipt/error/code").asString())
+            .as("made after the archiving instant").isEqualTo("day_invalid");
+        RESET_CLOCK.now=java.time.Instant.parse("2026-12-08T15:00:00Z");
+        var reactivate=dev.ritmo.shared.Json.object().put("type","habit.patchMetadata").put("habitId",habit)
+            .set("patch",dev.ritmo.shared.Json.object().putNull("archivedAt"));
+        assertThat(projection(sendHabitAt(token,sequence++,"2026-12-08T14:30:00Z",reactivate),"habit").path("seriesStartDayKey").asString()).isEqualTo("2026-12-08");
+        assertThat(sendHabitMark(token,sequence++,habit,"2026-12-07","2026-12-08T15:00:00Z").at("/results/0/receipt/error/code").asString())
+            .as("made after the reactivation, before the new series").isEqualTo("day_invalid");
+        assertThat(sendHabitMark(token,sequence++,habit,"2026-12-03","2026-12-05T12:00:00Z").at("/results/0/receipt/status").asString())
+            .as("made offline before the archiving (edge case 12)").isEqualTo("accepted");
+        assertThat(sendHabitMark(token,sequence++,habit,"2026-12-08","2026-12-08T15:00:00Z").at("/results/0/receipt/status").asString()).isEqualTo("accepted");
+        // Another account with the same habit ID is not bound by this archiving.
+        String outsider=account("archive-window-outsider").path("accessToken").asString();
+        sendHabitAt(outsider,1,"2026-12-01T13:00:00Z",create);
+        assertThat(sendHabitMark(outsider,2,habit,"2026-12-07","2026-12-08T15:00:00Z").at("/results/0/receipt/status").asString()).isEqualTo("accepted");
+    }
+    @Test void aWeeklySeriesReactivatedInAFulfilledWeekRestartsAfterThatWeekAndNeverJoinsTheOldOne() throws Exception {
+        // REQ-HAB-007 / Q279 / Q301. Quota of one; 2026-11-30 is a Monday. The week of 2026-12-07 is met before the archiving.
+        RESET_CLOCK.now=java.time.Instant.parse("2026-12-01T15:00:00Z");
+        String token=account("weekly-archive").path("accessToken").asString(),habit=dev.ritmo.shared.Json.id();
+        int sequence=1;
+        var create=(tools.jackson.databind.node.ObjectNode)createCommand(habit);
+        create.put("startDayKey","2026-11-30").put("scheduleKind","times_per_week").put("timesPerWeek",1);
+        sendHabitAt(token,sequence++,"2026-11-30T13:00:00Z",create);
+        sendHabitMark(token,sequence++,habit,"2026-12-01","2026-12-01T14:00:00Z");
+        RESET_CLOCK.now=java.time.Instant.parse("2026-12-08T15:00:00Z");
+        sendHabitMark(token,sequence++,habit,"2026-12-07","2026-12-08T13:00:00Z");
+        var archive=dev.ritmo.shared.Json.object().put("type","habit.patchMetadata").put("habitId",habit)
+            .set("patch",dev.ritmo.shared.Json.object().put("archivedAt","2026-12-08T14:00:00Z"));
+        sendHabitAt(token,sequence++,"2026-12-08T14:00:00Z",archive);
+        RESET_CLOCK.now=java.time.Instant.parse("2026-12-09T15:00:00Z");
+        var reactivate=dev.ritmo.shared.Json.object().put("type","habit.patchMetadata").put("habitId",habit)
+            .set("patch",dev.ritmo.shared.Json.object().putNull("archivedAt"));
+        assertThat(projection(sendHabitAt(token,sequence++,"2026-12-09T14:00:00Z",reactivate),"habit").path("seriesStartDayKey").asString()).isEqualTo("2026-12-09");
+        RESET_CLOCK.now=java.time.Instant.parse("2026-12-10T15:00:00Z");
+        sendHabitMark(token,sequence++,habit,"2026-12-10","2026-12-10T14:00:00Z");
+        RESET_CLOCK.now=java.time.Instant.parse("2026-12-30T15:00:00Z");
+        for(String day:new String[]{"2026-12-15","2026-12-22","2026-12-29"}) sendHabitMark(token,sequence++,habit,day,day+"T14:00:00Z");
+        // Old series: two weeks. New series: the weeks of 14, 21 and 28; the partial week of the restart is not evaluated.
+        assertThat(records(token,true).get(habit)).isEqualTo(3);
+        String outsider=account("weekly-archive-outsider").path("accessToken").asString();
+        assertThat(records(outsider,true)).isEmpty();
+    }
     private java.util.Map<String,Integer> records(String token,boolean rewards) throws Exception {
         var request=HttpRequest.newBuilder(URI.create("http://127.0.0.1:"+port+"/api/v1/sync/snapshots"))
             .header("Content-Type","application/json").header("X-Ritmo-Protocol","m1.1").header("X-App-Version","0.1.0")

@@ -25,7 +25,7 @@ import {anchorFor} from '../tasks/domain/rrule.ts';
 import {withdrawnSuccessor} from '../tasks/domain/undo.ts';
 import {SUBTASK_LIMIT,TASK_TAG_LIMIT,tagNameCounter,tagNameTaken} from '../tasks/domain/tags.ts';
 import {pt} from '../../i18n/pt-BR.ts';
-import {titleKey} from '../habits/domain/title.ts';
+import {titleKey,validHabitTitle} from '../habits/domain/title.ts';
 import {validReminderTimes} from '../habits/domain/reminder-times.ts';
 import {DAILY_HABIT,validHabitSchedule} from '../habits/domain/schedule.ts';
 import {parseHabitAmount} from '../habits/domain/quantitative.ts';
@@ -299,7 +299,7 @@ export class Journey {
  }
  create(title:string,iconKey:string,colorToken:string,onboarding:boolean,reminderTimes?:string[],quantity?:{targetAmount:string;unit:string},schedule:HabitSchedule=DAILY_HABIT) {
   title=title.normalize('NFC').trim();
-  if(!title||Array.from(title).length>120||Array.from(title).some(character=>/^[\uD800-\uDFFF]$/.test(character))) {this.error=pt.invalidHabit;this.refresh();return false;}
+  if(!validHabitTitle(title)) {this.error=pt.invalidHabit;this.refresh();return false;}
   if(reminderTimes&&!validReminderTimes(reminderTimes)) {this.error=pt.invalidReminderTimes;this.refresh();return false;}
   if(!validHabitSchedule(schedule)) {this.error=pt.invalidHabitSchedule(schedule.scheduleKind);this.refresh();return false;}
   const targetAmount=quantity?parseHabitAmount(quantity.targetAmount):null,unit=quantity?.unit.normalize('NFC').trim()??'';
@@ -373,7 +373,7 @@ export class Journey {
  /** Q298/Q301: reactivating needs a free title among active habits; a new title travels in the same patch. */
  reactivateHabit(habitId:string,title?:string) {
   const wanted=title===undefined?undefined:title.normalize('NFC').trim();
-  if(wanted!==undefined&&(!wanted||Array.from(wanted).length>120)) {this.error=pt.invalidHabit;this.refresh();return false;}
+  if(wanted!==undefined&&!validHabitTitle(wanted)) {this.error=pt.invalidHabit;this.refresh();return false;}
   return this.local(store=>{
    const habits=store.presentation(this.snapshot.day!).managementHabits,habit=habits.find(item=>item.habitId===habitId);
    if(!habit||!habit.archived) throw new Error('habit_unavailable');
@@ -431,7 +431,7 @@ export class Journey {
  }
  edit(habitId:string,baseline:HabitDraft,draft:HabitDraft,proposedTarget?:string,proposedSchedule?:HabitSchedule) {
   const title=draft.title===baseline.title?baseline.title:draft.title.normalize('NFC').trim();
-  if(!title||Array.from(title).length>120||Array.from(title).some(character=>/^[\uD800-\uDFFF]$/.test(character))) {this.error=pt.invalidHabit;this.refresh();return false;}
+  if(!validHabitTitle(title)) {this.error=pt.invalidHabit;this.refresh();return false;}
   if(draft.reminderTimes&&!validReminderTimes(draft.reminderTimes)) {this.error=pt.invalidReminderTimes;this.refresh();return false;}
   const targetAmount=proposedTarget===undefined?undefined:parseHabitAmount(proposedTarget);
   if(proposedSchedule&&!validHabitSchedule(proposedSchedule)) {this.error=pt.invalidHabitSchedule(proposedSchedule.scheduleKind);this.refresh();return false;}

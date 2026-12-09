@@ -4,7 +4,7 @@ import {dueOnHabitDay,weekStart,weeklyQuotaOn,type HabitScheduleVersion} from '.
 // REQ-HAB-009 (Q135/Q291/Q292/Q294): pure history of one habit for the detail screen. Days, never instants.
 export type HabitDayState='done'|'missed'|'open'|'rest'|'restDone'|'partial'|'none'|'outside';
 export type HabitHistoryInput={today:string;startDayKey:string;fulfilled:ReadonlySet<string>;registered?:ReadonlySet<string>|undefined;
- versions?:readonly HabitScheduleVersion[]|undefined};
+ versions?:readonly HabitScheduleVersion[]|undefined;archivedFrom?:string|undefined;seriesStartDayKey?:string|undefined};
 export type HabitRate={done:number;total:number;unit:'days'|'weeks'};
 
 /** Q294: 53 weeks ending in the current one, Monday first; days outside the habit's life are 'outside'. */
@@ -12,11 +12,23 @@ export const HEATMAP_WEEKS=53;
 
 export function heatmapStart(today:string) {return shiftDayKey(weekStart(today),-7*(HEATMAP_WEEKS-1));}
 
-export function habitDayState({today,startDayKey,fulfilled,registered,versions}:HabitHistoryInput,day:string):HabitDayState {
+/**
+ * Q134/Q301: no day is due from the logical day of the archiving on, nor between the last fulfilment before a new series
+ * and its start. The same archiving and series start freeze the streak.
+ */
+function paused({fulfilled,archivedFrom,seriesStartDayKey}:HabitHistoryInput,day:string) {
+ if(archivedFrom!==undefined&&day>=archivedFrom) return true;
+ if(seriesStartDayKey===undefined||day>=seriesStartDayKey) return false;
+ for(const fulfilledDay of fulfilled) if(fulfilledDay>=day&&fulfilledDay<seriesStartDayKey) return false;
+ return true;
+}
+
+export function habitDayState(input:HabitHistoryInput,day:string):HabitDayState {
+ const {today,startDayKey,fulfilled,registered,versions}=input;
  if(day>today||day<startDayKey) return 'outside';
  // Q132: a weekly quota has no due day, so a day without a record is never a day off.
  if(weeklyQuotaOn(versions,day)) return fulfilled.has(day)?'done':'none';
- const due=dueOnHabitDay(versions,day);
+ const due=dueOnHabitDay(versions,day)&&!paused(input,day);
  if(fulfilled.has(day)) return due?'done':'restDone';
  if(registered?.has(day)) return 'partial';
  if(!due) return 'rest';
@@ -57,14 +69,17 @@ export function complianceRate(input:HabitHistoryInput):HabitRate {
    let count=0;
    for(let day=monday;day<=shiftDayKey(monday,6)&&day<=today;day=shiftDayKey(day,1)) if(fulfilled.has(day)) count++;
    const met=count>=quota;
-   if(monday===current&&!met) continue;
+   // A week cut by the archiving or by the gap before a new series counts only once met, like the open week (Q301).
+   let cut=false;
+   for(let day=monday;day<=shiftDayKey(monday,6)&&!cut;day=shiftDayKey(day,1)) cut=paused(input,day);
+   if((monday===current||cut)&&!met) continue;
    total++;if(met) done++;
   }
   return {done,total,unit:'weeks'};
  }
  let done=0,total=0;
  for(let day=from>startDayKey?from:startDayKey;day<=today;day=shiftDayKey(day,1)) {
-  if(weeklyQuotaOn(versions,day)||!dueOnHabitDay(versions,day)) continue;
+  if(weeklyQuotaOn(versions,day)||!dueOnHabitDay(versions,day)||paused(input,day)) continue;
   if(fulfilled.has(day)) {done++;total++;}
   else if(day<today) total++;
  }

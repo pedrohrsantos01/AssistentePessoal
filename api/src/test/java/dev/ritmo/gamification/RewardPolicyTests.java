@@ -53,6 +53,16 @@ class RewardPolicyTests {
         assertThat(RewardPolicy.weeklyCrossings(today,start,days,day->day.isBefore(LocalDate.of(2026,9,21))?0:2)).containsOnlyKeys(1,2);
     }
 
+    @Test void aReactivatedWeeklyHabitStartsItsWeeksAfterThePartialWeekOfTheRestartAndNeverJoinsTheOldSeries() {
+        // Q279/Q301: three weeks in the old series; reactivated on Wednesday 2026-09-23, so the new series counts from 2026-09-28.
+        var start=LocalDate.of(2026,9,7);
+        var old=List.of(start,start.plusWeeks(1),start.plusWeeks(2));
+        var renewed=List.of(LocalDate.of(2026,9,24),LocalDate.of(2026,9,28),LocalDate.of(2026,10,5),LocalDate.of(2026,10,12),LocalDate.of(2026,10,19));
+        var awards=RewardPolicy.evaluate(LocalDate.of(2026,10,20),Map.of("weekly",start),Map.of(),Map.of(),List.of(),Set.of(),(id,day)->false,
+            Map.of("weekly",old,Series.of("weekly",LocalDate.of(2026,9,23),LocalDate.of(2026,9,23)),renewed),(id,day)->id.equals("weekly")?1:0);
+        assertThat(awards).containsExactly(new RewardPolicy.Award("weeks_4","weekly",50,LocalDate.of(2026,10,19)));
+    }
+
     @Test void aWeeklyQuotaIsOutsideThePerfectDay() {
         var day=LocalDate.of(2026,9,7);
         var starts=Map.of("daily",day,"weekly",day);

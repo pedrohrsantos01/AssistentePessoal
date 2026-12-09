@@ -47,6 +47,26 @@ test('Q291/Q292: the rate uses due days, or complete weeks that met the quota, a
  assert.deepEqual(complianceRate({...weekly,fulfilled:new Set([...weekly.fulfilled].filter(day=>day!=='2026-12-08'))}),{done:1,total:2,unit:'weeks'});
 });
 
+test('Q301: the archived period and the gap before a new series are not due, so they are never missed',()=>{
+ // Daily from 01, archived on the logical day 04 and still archived today.
+ const archived:HabitHistoryInput={today,startDayKey:'2026-12-01',fulfilled:new Set(['2026-12-01','2026-12-02','2026-12-03']),archivedFrom:'2026-12-04'};
+ assert.deepEqual(['2026-12-03','2026-12-04','2026-12-08',today].map(day=>habitDayState(archived,day)),['done','rest','rest','rest']);
+ assert.deepEqual(complianceRate(archived),{done:3,total:3,unit:'days'});
+ // Reactivated on 07: 02 stays missed in the old series; 04–06 lie between its last fulfilment and the new series.
+ const reactivated:HabitHistoryInput={today,startDayKey:'2026-12-01',fulfilled:new Set(['2026-12-01','2026-12-03','2026-12-08']),seriesStartDayKey:'2026-12-07'};
+ assert.deepEqual(['2026-12-02','2026-12-04','2026-12-06','2026-12-07','2026-12-08',today].map(day=>habitDayState(reactivated,day)),
+  ['missed','rest','rest','missed','done','open']);
+ assert.deepEqual(complianceRate(reactivated),{done:3,total:5,unit:'days'});
+ assert.ok(heatmapCells(reactivated).every(({dayKey,state})=>dayKey<'2026-12-04'||dayKey>='2026-12-07'||state==='rest'));
+ assert.deepEqual(monthTotals(reactivated).at(-1),{month:'2026-12',done:3});
+ // Weekly: a week cut by the archive or by the gap counts only once met, like the open week.
+ const versions:HabitScheduleVersion[]=[{effectiveDayKey:'2026-11-16',revision:'1',schedule:{scheduleKind:'times_per_week',timesPerWeek:2}}];
+ const weeks=new Set(['2026-11-16','2026-11-17','2026-11-23','2026-11-24','2026-11-30']);
+ assert.deepEqual(complianceRate({today,startDayKey:'2026-11-16',versions,fulfilled:weeks,archivedFrom:'2026-12-01'}),{done:2,total:2,unit:'weeks'});
+ assert.deepEqual(complianceRate({today,startDayKey:'2026-11-16',versions,fulfilled:new Set([...weeks,'2026-12-07','2026-12-08']),seriesStartDayKey:'2026-12-03'}),
+  {done:3,total:3,unit:'weeks'});
+});
+
 test('REQ-HAB-006: the store exposes the last 7 days and the server record of a habit, retroactive marks included',()=>{
  const account=id(1),habitId=id(3),store=openTestStore(':memory:',account,id(2));
  try {

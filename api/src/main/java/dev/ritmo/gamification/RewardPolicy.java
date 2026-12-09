@@ -76,13 +76,15 @@ final class RewardPolicy {
                 if(crossings.containsKey(length)) result.add(new Award("days_"+length,Series.habitOf(id),PRIZES[index],crossings.get(length)));
             }
         });
+        // Q279/Q301: a reactivated series counts its weeks from the first complete week after its restart.
         weeklyDays.forEach((id,days)->{
-            var start=habitStarts.get(id);
+            String habit=Series.habitOf(id);
+            var start=habitStarts.get(habit);
             if(start==null) return;
-            var crossings=weeklyCrossings(today,start,days,day->quota.applyAsInt(id,day));
+            var crossings=weeklyCrossings(today,Series.startOf(id,start),days,day->quota.applyAsInt(habit,day));
             for(int index=0;index<WEEKLY_MILESTONES.length;index++) {
                 int length=WEEKLY_MILESTONES[index];
-                if(crossings.containsKey(length)) result.add(new Award("weeks_"+length,id,WEEKLY_PRIZES[index],crossings.get(length)));
+                if(crossings.containsKey(length)) result.add(new Award("weeks_"+length,habit,WEEKLY_PRIZES[index],crossings.get(length)));
             }
         });
         var dated=tasks.stream().filter(day->day!=null&&!day.isAfter(today)).sorted().toList();

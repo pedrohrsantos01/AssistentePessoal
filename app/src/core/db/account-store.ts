@@ -273,7 +273,9 @@ export class AccountStore {
     const base=this.base(),state=projectHabitState(base,this.pending(),today,true);
     const history=state.history.find(habit=>habit.habitId===habitId);
     if(!history) return null;
-    const input={today,startDayKey:history.startDayKey,fulfilled:history.fulfilled,registered:history.registeredDays,versions:state.schedules.get(habitId)};
+    // Q301: the archived period and the gap before a new series are not due, as for the streak.
+    const input={today,startDayKey:history.startDayKey,fulfilled:history.fulfilled,registered:history.registeredDays,versions:state.schedules.get(habitId),
+      archivedFrom:history.frozenAt,seriesStartDayKey:history.seriesStartDayKey};
     let record=0;
     for(const entity of base) if(entity.kind==='habitStreak'&&entity.value.habitId===habitId) record=entity.value.longestStreak;
     // Q299/Q302: an archived habit is read-only; after a reactivation the retroactive window starts at its new series.

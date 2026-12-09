@@ -32,8 +32,11 @@ public class HabitRecords {
             .forEach(row->stored.put(row.path("habit").asString(),row.path("longest").asInt()));
         var changes=new ArrayList<Change>();
         starts.forEach((habit,start)->{
+            // Every weekly series of the habit counts for the record; a reactivation never joins them (Q134/Q301).
             int longest=quota.applyAsInt(habit,today)>0
-                ?RewardPolicy.longestWeekly(today,start,weeklyDays.getOrDefault(habit,List.of()),day->quota.applyAsInt(habit,day))
+                ?weeklyDays.entrySet().stream().filter(series->Series.habitOf(series.getKey()).equals(habit))
+                    .mapToInt(series->RewardPolicy.longestWeekly(today,Series.startOf(series.getKey(),start),series.getValue(),day->quota.applyAsInt(habit,day)))
+                    .max().orElse(0)
                 :RewardPolicy.longestDaily(today,habit,activity,protections,day->isDue.test(habit,day));
             if(!Integer.valueOf(longest).equals(stored.get(habit))&&(longest>0||stored.containsKey(habit))) changes.add(new Change(habit,longest));
         });

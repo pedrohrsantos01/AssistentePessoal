@@ -66,3 +66,19 @@ test('Q301/Q302: a reactivation starts a new series on its day; the server dates
   assert.equal(store.habitDetail(habitId,today)?.record,4);
  } finally {store.close();}
 });
+
+test('Q301: the detail treats the archived period and the gap before the new series as not due, never missed',()=>{
+ const {store,habitId,next}=archivedStore();
+ try {
+  store.enqueue({type:'habit.patchMetadata',habitId,patch:{archivedAt:shiftDayKey(today,-1)+'T12:00:00Z'}},next(),shiftDayKey(today,-1)+'T12:00:00Z');
+  let detail=store.habitDetail(habitId,today)!;
+  assert.deepEqual(detail.lastDays.slice(-3).map(day=>day.state),['done','rest','rest']);
+  assert.deepEqual(detail.rate,{done:4,total:4,unit:'days'});
+  // Reactivated two days later: the days since the last fulfilment stay out of the rate and the grid.
+  const later=shiftDayKey(today,2);
+  store.enqueue({type:'habit.patchMetadata',habitId,patch:{archivedAt:null}},next(),later+'T12:00:00Z');
+  detail=store.habitDetail(habitId,later)!;
+  assert.deepEqual(detail.lastDays.slice(-4).map(day=>day.state),['rest','rest','rest','open']);
+  assert.deepEqual(detail.rate,{done:4,total:4,unit:'days'});
+ } finally {store.close();}
+});

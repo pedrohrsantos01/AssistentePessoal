@@ -13,6 +13,12 @@ public final class Series {
         return restart!=null&&!day.isBefore(restart)?habit+"@"+restart:habit;
     }
 
+    /** The first day of a series: the restart of {@code habit@S}, otherwise the start of the habit. */
+    public static LocalDate startOf(String series,LocalDate habitStart) {
+        int at=series.indexOf('@');
+        return at<0?habitStart:LocalDate.parse(series.substring(at+1));
+    }
+
     public static String habitOf(String series) {
         int at=series.indexOf('@');
         return at<0?series:series.substring(0,at);

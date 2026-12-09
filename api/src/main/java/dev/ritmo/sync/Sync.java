@@ -222,7 +222,8 @@ public class Sync {
         for(var day:habits.streakDays(user)) {
             var series=activity.computeIfAbsent(day.day(),key->new HashSet<>());
             if(day.completed()&&due.test(day.habitId(),day.day())) series.add(dev.ritmo.gamification.Series.of(day.habitId(),day.day(),restarts.get(day.habitId())));
-            if(day.completed()&&quota.applyAsInt(day.habitId(),day.day())>0) weeklyDays.computeIfAbsent(day.habitId(),key->new ArrayList<>()).add(day.day());
+            if(day.completed()&&quota.applyAsInt(day.habitId(),day.day())>0)
+                weeklyDays.computeIfAbsent(dev.ritmo.gamification.Series.of(day.habitId(),day.day(),restarts.get(day.habitId())),key->new ArrayList<>()).add(day.day());
             series.add("global");
             if(includeRewards) habitRegistrations.merge(day.day(),1,Integer::sum);
         }

@@ -64,7 +64,11 @@ public class Habits {
      * (its series freezes), and a reactivated one has none between its last fulfilment and the start of its new series.
      */
     public BiPredicate<String,LocalDate> dueSchedule(String user,JsonNode profileTimeContext) {
-        var due=dueSchedule(user);
+        var due=dueSchedule(user);var series=inSeries(user,profileTimeContext);
+        return (habit,day)->series.test(habit,day)&&due.test(habit,day);
+    }
+    /** Q134/Q301: false on the days an archiving or the gap before a new series leaves without any due day. */
+    private BiPredicate<String,LocalDate> inSeries(String user,JsonNode profileTimeContext) {
         var archivedFrom=new HashMap<String,LocalDate>();var pause=new HashMap<String,LocalDate[]>();
         for(var row:db.rows("""
             select jsonb_build_object('id',h.id,'archivedAt',to_char(h.archived_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
@@ -81,8 +85,7 @@ public class Habits {
             var from=archivedFrom.get(habit);
             if(from!=null&&!day.isBefore(from)) return false;
             var gap=pause.get(habit);
-            if(gap!=null&&day.isBefore(gap[1])&&(gap[0]==null||day.isAfter(gap[0]))) return false;
-            return due.test(habit,day);
+            return gap==null||!day.isBefore(gap[1])||gap[0]!=null&&!day.isAfter(gap[0]);
         };
     }
     /** N of the weekly rule in force on the day, or 0 when the day follows a daily series. */
@@ -142,7 +145,10 @@ public class Habits {
                 quantities.insertRule(user,habit,day,command.path("targetAmount").asString(null),command,occurred,now,revision);
             return;
         }
-        JsonNode existing=db.one("select jsonb_build_object('start',start_day_key,'type',type) from habits where user_id=?::uuid and id=?::uuid and deleted_at is null",user,habit);
+        JsonNode existing=db.one("""
+            select jsonb_build_object('start',start_day_key,'type',type,'archivedAt',to_char(archived_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
+            'series',series_start_day_key) from habits where user_id=?::uuid and id=?::uuid and deleted_at is null
+            """,user,habit);
         if(type.equals("habit.delete")) {
             var sources=db.rows("select to_jsonb(id) from habit_day_states where user_id=?::uuid and habit_id=?::uuid",user,habit).stream().map(v->v.asString()).toList();
             db.execute("update habits set deleted_at=?::timestamptz,updated_at=?::timestamptz,revision=?::bigint where user_id=?::uuid and id=?::uuid",now,now,revision,user,habit);
@@ -200,11 +206,19 @@ public class Habits {
         String day=command.path("dayKey").asString(),op=operation.path("operationId").asString();
         LocalDate logical=logicalDay(Instant.parse(occurred),command.path("timeContext")),requested=LocalDate.parse(day);
         if(requested.isBefore(logical.minusDays(7))||requested.isAfter(logical)||requested.isBefore(LocalDate.parse(existing.path("start").asString()))) throw new BusinessFailure("day_invalid");
+        // Q302: nothing is recorded after the archiving, and after a reactivation the window starts at the new series. A record
+        // made offline before the archiving is still accepted.
+        if(!existing.path("archivedAt").isNull()&&Instant.parse(occurred).isAfter(Instant.parse(existing.path("archivedAt").asString()))) throw new BusinessFailure("day_invalid");
+        if(!existing.path("series").isNull()) {
+            LocalDate series=LocalDate.parse(existing.path("series").asString());
+            if(requested.isBefore(series)&&!logical.isBefore(series)) throw new BusinessFailure("day_invalid");
+        }
         var found=db.rows("select to_jsonb(id) from habit_day_states where user_id=?::uuid and habit_id=?::uuid and day_key=?::date",user,habit,day);
         String source=found.isEmpty()?Json.id():found.getFirst().asString();
         if(found.isEmpty()) db.execute("insert into habit_day_states(user_id,id,habit_id,day_key,done,revision) values(?::uuid,?::uuid,?::uuid,?::date,false,?::bigint)",user,source,habit,day,revision);
         boolean done=contribution?quantities.record(user,habit,day,command,occurred,now,revision):recordBinary(user,command,source,op,occurred,revision);
-        publishDay(user,source,day,done,quantities.isDue(user,habit,day),revision,op,now);
+        // Q301: XP follows the same due days as the streak, without the archived period or the gap before a new series.
+        publishDay(user,source,day,done,quantities.isDue(user,habit,day)&&inSeries(user,profileTimeContext).test(habit,requested),revision,op,now);
     }
 
     private void publishDay(String user,String source,String day,boolean done,boolean due,String revision,String op,String now) {
