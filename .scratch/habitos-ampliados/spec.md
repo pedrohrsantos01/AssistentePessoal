@@ -15,3 +15,5 @@ O sexto recorte entrega o [detalhe do hábito com heatmap e registro retroativo]
 O sétimo recorte entrega o [arquivamento de hábitos](issues/07-arquivamento.md) (Q134, Q297–Q302).
 
 O oitavo recorte [corrige os achados da revisão de fechamento](issues/08-corrigir-achados-da-revisao.md). O fechamento da fatia está em [docs/analises/2026-12-09-habitos-ampliados.md](../../docs/analises/2026-12-09-habitos-ampliados.md).
+
+A rodada 21 (Q303–Q316) acrescenta a [unificação da regra de dia devido](issues/09-unificar-regra-de-dia-devido.md), o [instante da reativação](issues/10-instante-da-reativacao.md), a [jornada Android do quantitativo](issues/11-jornada-android-quantitativo.md) e o [hábito negativo](issues/12-habito-negativo.md). Banner de fuso e ação rápida para quantitativo vão para a fatia de acabamento (Q307).

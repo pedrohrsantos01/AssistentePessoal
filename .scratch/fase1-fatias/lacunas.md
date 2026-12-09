@@ -420,3 +420,24 @@ Entrega: [detalhe do hábito e heatmap](../habitos-ampliados/issues/06-detalhe-e
 
 Entrega: [arquivamento de hábitos](../habitos-ampliados/issues/07-arquivamento.md).
 
+
+## Rodada 21 — fechamento de hábitos ampliados e hábito negativo, respondida por Pedro em 09/12/2026 (todas = recomendação)
+
+Origem: pendências do [relatório de fechamento](../../docs/analises/2026-12-09-habitos-ampliados.md).
+
+- G223 (= Q303). Criar a jornada Android visível do hábito quantitativo (criar, somar, reverter, editar meta offline, reiniciar e sincronizar) antes do primeiro build da Play.
+- G224 (= Q304). Acrescentar `habits.reactivated_at timestamptz`. A recusa de registro tardio usa o instante da reativação em vez do dia lógico, para que um registro offline anterior ao arquivamento continue aceito mesmo com arquivar e reativar no mesmo dia (Q302).
+- G225 (= Q305). O detalhe do hábito exibe o recorde como `max(habit_streaks.longest_streak, ofensiva atual)`: o recorde nunca aparece menor que a ofensiva enquanto a sincronização não chega.
+- G226 (= Q306). Dos achados de estilo da revisão, corrigir agora só a regra de "devido" duplicada em Java, SQL e TS e o nome `isDue` com sentidos diferentes. O resto fica para quando o código for tocado.
+- G227 (= Q307). O hábito negativo entra agora, como recorte de hábitos ampliados. Banner de troca de fuso e ação rápida para quantitativo vão para a fatia de acabamento. Depois, Agenda.
+- G228 (= Q308). Ordem: refatoração da regra de devido, `reactivated_at`, jornada Android do quantitativo, com merge parcial em `main`; depois o hábito negativo e o fechamento com revisão. O grill da Agenda vem em seguida.
+- G229 (= Q309). `reactivated_at` guarda só a última reativação. Linhas reativadas antes da migration ficam com valor nulo e seguem a regra pelo dia lógico.
+- G230 (= Q310). Hábito negativo só tem agenda diária no v1. O formulário esconde as outras agendas para o tipo negativo.
+- G231 (= Q311). No histórico do negativo, o dia passado sem registro conta como cumprido na taxa e na ofensiva, com estado visual próprio "sem recaída", distinto de "resisti". Hoje só conta após a virada ou com `resisted` explícito.
+- G232 (= Q312). O item do negativo tem "Resisti hoje" e "Tive uma recaída". A recaída não pede confirmação, mostra aviso com Desfazer de 5 s (padrão Q98) e não usa texto de julgamento. O retroativo usa a janela de 7 dias com os mesmos dois estados.
+- G233 (= Q313). O negativo aceita até três horários de lembrete, com texto neutro ("Como foi hoje com <título>?"), e o lembrete não toca no dia com registro explícito.
+- G234 (= Q314). O dia da criação conta para a ofensiva do negativo quando vira sem recaída ou com `resisted`. Dias anteriores à criação nunca contam.
+- G235 (= Q315). Depois de "Resisti hoje" o item recolhe como feito. Depois de "Tive uma recaída" mostra "Recaída registrada" com ofensiva 0. Tocar o item reabre as duas opções; vale a última ação e o XP concedido é mantido (Q133).
+- G236 (= Q316). Recaída retroativa quebra a série naquele dia; a ofensiva atual conta do dia seguinte e o recorde materializado permanece se a série anterior era maior. App e servidor recalculam pela mesma regra.
+
+Entrega: issues 09 a 12 de [hábitos ampliados](../habitos-ampliados/spec.md).

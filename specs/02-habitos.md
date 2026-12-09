@@ -123,6 +123,7 @@ Como usuário, quero marcar que cumpri um hábito ontem, porque esqueci de regis
 - Q300 (09/12/2026): arquivar fica na edição, ao lado de Excluir, sem confirmação; a gestão mostra um aviso com Desfazer
 - Q301 (09/12/2026): `habits.series_start_day_key` guarda o dia lógico da reativação aceita; a ofensiva atual conta a partir dele e o recorde anterior fica preservado. Enquanto arquivado, o hábito não tem dia devido; depois da reativação, os dias entre o último cumprimento anterior e o início da nova série também não são devidos, e a série nunca atravessa esse início
 - Q302 (09/12/2026): depois de reativar, a janela de registro retroativo começa em `series_start_day_key`; um registro feito offline antes do arquivamento continua aceito (caso de borda 12)
+- Q304/Q309 (09/12/2026): `habits.reactivated_at` guarda o instante da última reativação aceita. O servidor recusa registro cuja ocorrência cai entre `archived_at` e `reactivated_at`, ou que é posterior à reativação para um dia anterior a `series_start_day_key`. Sem `reactivated_at` (reativação anterior à coluna), vale o dia lógico da ocorrência
 - Excluir exige confirmação e informa que o histórico será perdido. Q30 (30/09/2026): reverter as concessões de XP desse hábito, sem devolver orçamento consumido. A exclusão é definitiva para esse ID e vence edições/registros atrasados; outro hábito exige ID novo. Fatos e recibos técnicos são preservados conforme spec/00 §12, sem reabrir histórico do hábito na UI. Confirmação nativa implementada no [recorte 02](../docs/analises/2026-10-09-interface-gestao-de-habitos.md), verificada no Android visível; aceite integral/iPhone seguem pendentes
 
 ### REQ-HAB-007a — Vigência e avaliação histórica
@@ -182,6 +183,7 @@ Q135 (15/11/2026): vive na **tela de detalhe** do hábito, aberta pela gestão.
 - Q292 (09/12/2026): a taxa usa a janela dos 12 meses do heatmap, a partir do início do hábito; o dia ou a semana em aberto entra só se já foi cumprido
 - Q294 (09/12/2026): o heatmap é uma grade compacta de 12 meses, só de leitura e com descrição acessível por mês; acima dela, uma faixa com os últimos 7 dias em células de 44 pt recebe o toque do registro retroativo
 - Q295 (09/12/2026): `longest_streak` é único por hábito e usa a unidade da agenda vigente, em dias ou, para `times_per_week`, em semanas
+- Q305 (09/12/2026): o detalhe exibe o recorde como o maior entre `longest_streak` e a ofensiva atual, para não mostrar recorde menor que a ofensiva antes da sincronização
 - Q296 (09/12/2026): a gestão abre o detalhe por um botão próprio de 44 pt ("Histórico de X"); tocar a linha continua abrindo a edição
 
 ### REQ-HAB-010 — Hábito quantitativo com meta superada
@@ -205,6 +207,13 @@ Registrar 3L numa meta de 2L conta como `done`, nunca como 150% de XP.
 - O avanço automático da ofensiva do hábito permanece; os bônus por marcos dessa ofensiva já previstos em spec/04 continuam válidos. Não confundir bônus de marco com os 10 XP diários
 - Q282 (06/12/2026): para o Dia perfeito, um hábito negativo devido só conta como cumprido com `resisted` explícito. A ausência de recaída continua suficiente para o avanço automático da ofensiva do hábito.
 - Recaída explícita não é falta de registro e não pode ser coberta por proteção de ofensiva (REQ-GAM-011)
+- Q310 (09/12/2026): hábito negativo só tem agenda diária no v1; o formulário esconde as outras agendas para esse tipo
+- Q311 (09/12/2026): no histórico, o dia passado sem registro conta como cumprido na taxa e na ofensiva, com estado visual "sem recaída", distinto de "resisti". Hoje só conta após a virada ou com `resisted` explícito
+- Q312 (09/12/2026): o item tem "Resisti hoje" e "Tive uma recaída". A recaída não pede confirmação e mostra aviso com Desfazer de 5 s (Q98). O retroativo usa a janela de 7 dias com os mesmos dois estados
+- Q313 (09/12/2026): até três horários de lembrete, com texto neutro ("Como foi hoje com <título>?"); o lembrete não toca no dia com registro explícito
+- Q314 (09/12/2026): o dia da criação conta quando vira sem recaída ou com `resisted`; dias anteriores à criação nunca contam
+- Q315 (09/12/2026): depois de "Resisti hoje" o item recolhe como feito; depois de "Tive uma recaída" mostra "Recaída registrada" com ofensiva 0. Tocar o item reabre as duas opções; vale a última ação e o XP concedido é mantido (Q133)
+- Q316 (09/12/2026): recaída retroativa quebra a série naquele dia; a ofensiva atual conta do dia seguinte e o recorde materializado permanece se a série anterior era maior. App e servidor recalculam pela mesma regra
 
 ## 4. Estados de tela
 
