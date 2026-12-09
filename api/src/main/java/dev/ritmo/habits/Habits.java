@@ -5,6 +5,7 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.text.Normalizer;
 import java.time.*;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -45,11 +46,58 @@ public class Habits {
         return starts;
     }
 
-    private record Schedule(LocalDate effective,Set<Integer> weekdays) {}
+    private record Schedule(LocalDate effective,Set<Integer> weekdays,int intervalDays,int timesPerWeek) {
+        /** Days of a daily series. A weekly quota has no due day: it is evaluated per week (Q132/Q281/Q288). */
+        boolean isDue(LocalDate day) {
+            if(timesPerWeek>0) return false;
+            if(intervalDays>0) return ChronoUnit.DAYS.between(effective,day)%intervalDays==0;
+            return weekdays.isEmpty()||weekdays.contains(day.getDayOfWeek().getValue());
+        }
+    }
     public BiPredicate<String,LocalDate> dueSchedule(String user) {
+        var byHabit=schedules(user);
+        return (habit,day)->byHabit.getOrDefault(habit,List.of()).stream().filter(rule->!rule.effective().isAfter(day)).findFirst()
+            .map(rule->rule.isDue(day)).orElse(true);
+    }
+    /**
+     * Q134/Q301: as {@link #dueSchedule(String)}, but an archived habit has no due day from the logical day of its archiving
+     * (its series freezes), and a reactivated one has none between its last fulfilment and the start of its new series.
+     */
+    public BiPredicate<String,LocalDate> dueSchedule(String user,JsonNode profileTimeContext) {
+        var due=dueSchedule(user);var series=inSeries(user,profileTimeContext);
+        return (habit,day)->series.test(habit,day)&&due.test(habit,day);
+    }
+    /** Q134/Q301: false on the days an archiving or the gap before a new series leaves without any due day. */
+    private BiPredicate<String,LocalDate> inSeries(String user,JsonNode profileTimeContext) {
+        var archivedFrom=new HashMap<String,LocalDate>();var pause=new HashMap<String,LocalDate[]>();
+        for(var row:db.rows("""
+            select jsonb_build_object('id',h.id,'archivedAt',to_char(h.archived_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
+            'series',h.series_start_day_key,'last',(select max(d.day_key) from habit_day_states d where d.user_id=h.user_id and d.habit_id=h.id
+              and d.done and d.day_key<h.series_start_day_key))
+            from habits h where h.user_id=?::uuid and h.deleted_at is null and (h.archived_at is not null or h.series_start_day_key is not null)
+            """,user)) {
+            String id=row.path("id").asString();
+            if(!row.path("archivedAt").isNull()) archivedFrom.put(id,logicalDay(Instant.parse(row.path("archivedAt").asString()),profileTimeContext));
+            if(!row.path("series").isNull()) pause.put(id,new LocalDate[]{row.path("last").isNull()?null:LocalDate.parse(row.path("last").asString()),
+                LocalDate.parse(row.path("series").asString())});
+        }
+        return (habit,day)->{
+            var from=archivedFrom.get(habit);
+            if(from!=null&&!day.isBefore(from)) return false;
+            var gap=pause.get(habit);
+            return gap==null||!day.isBefore(gap[1])||gap[0]!=null&&!day.isAfter(gap[0]);
+        };
+    }
+    /** N of the weekly rule in force on the day, or 0 when the day follows a daily series. */
+    public java.util.function.ToIntBiFunction<String,LocalDate> weeklyQuota(String user) {
+        var byHabit=schedules(user);
+        return (habit,day)->byHabit.getOrDefault(habit,List.of()).stream().filter(rule->!rule.effective().isAfter(day)).findFirst()
+            .map(Schedule::timesPerWeek).orElse(0);
+    }
+    private HashMap<String,List<Schedule>> schedules(String user) {
         var byHabit=new HashMap<String,List<Schedule>>();
         for(var rule:db.rows("""
-            select jsonb_build_object('habitId',r.habit_id,'effective',r.effective_day_key,'weekdays',r.weekdays)
+            select jsonb_build_object('habitId',r.habit_id,'effective',r.effective_day_key,'weekdays',r.weekdays,'intervalDays',r.interval_days,'timesPerWeek',r.times_per_week)
             from habit_rules r join habits h on h.user_id=r.user_id and h.id=r.habit_id
             where r.user_id=?::uuid and h.deleted_at is null and r.target_amount is null
             order by r.effective_day_key desc,r.revision desc
@@ -57,10 +105,10 @@ public class Habits {
             var weekdays=new HashSet<Integer>();
             rule.path("weekdays").forEach(day->weekdays.add(day.asInt()));
             byHabit.computeIfAbsent(rule.path("habitId").asString(),id->new ArrayList<>())
-                .add(new Schedule(LocalDate.parse(rule.path("effective").asString()),weekdays));
+                .add(new Schedule(LocalDate.parse(rule.path("effective").asString()),weekdays,rule.path("intervalDays").asInt(),
+                    rule.path("timesPerWeek").asInt()));
         }
-        return (habit,day)->byHabit.getOrDefault(habit,List.of()).stream().filter(rule->!rule.effective().isAfter(day)).findFirst()
-            .map(rule->rule.weekdays().isEmpty()||rule.weekdays().contains(day.getDayOfWeek().getValue())).orElse(true);
+        return byHabit;
     }
 
     public void execute(String user,JsonNode operation,String revision,JsonNode profileTimeContext) {
@@ -93,11 +141,14 @@ public class Habits {
                 values(?::uuid,?::uuid,?,?,?,?,?,?::date,?::jsonb,?,?,?::int,?::timestamptz,?::timestamptz,?::bigint,array(select jsonb_array_elements_text(?::jsonb)))
                 """,user,habit,title,key(title),habitType,unit,scheduleKind,day,command.path("timeContext").toString(),nullable(command,"iconKey"),nullable(command,"colorToken"),
                 command.path("sortOrder").asString(),now,now,revision,reminderTimes(command));
-            if(habitType.equals("quantitative")||scheduleKind.equals("weekdays"))
+            if(habitType.equals("quantitative")||!scheduleKind.equals("daily"))
                 quantities.insertRule(user,habit,day,command.path("targetAmount").asString(null),command,occurred,now,revision);
             return;
         }
-        JsonNode existing=db.one("select jsonb_build_object('start',start_day_key,'type',type) from habits where user_id=?::uuid and id=?::uuid and deleted_at is null",user,habit);
+        JsonNode existing=db.one("""
+            select jsonb_build_object('start',start_day_key,'type',type,'archivedAt',to_char(archived_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
+            'series',series_start_day_key) from habits where user_id=?::uuid and id=?::uuid and deleted_at is null
+            """,user,habit);
         if(type.equals("habit.delete")) {
             var sources=db.rows("select to_jsonb(id) from habit_day_states where user_id=?::uuid and habit_id=?::uuid",user,habit).stream().map(v->v.asString()).toList();
             db.execute("update habits set deleted_at=?::timestamptz,updated_at=?::timestamptz,revision=?::bigint where user_id=?::uuid and id=?::uuid",now,now,revision,user,habit);
@@ -118,13 +169,18 @@ public class Habits {
             if(patch.has("reminderTimes")) db.execute("""
                 update habits set reminder_times=array(select jsonb_array_elements_text(?::jsonb)) where user_id=?::uuid and id=?::uuid
                 """,reminderTimes(patch),user,habit);
+            if(patch.has("archivedAt")) archive(user,habit,patch.path("archivedAt"),acceptedAt,profileTimeContext,revision);
             db.execute("update habits set revision=?::bigint,updated_at=?::timestamptz where user_id=?::uuid and id=?::uuid",revision,now,user,habit);
             return;
         }
         if(type.equals("habit.proposeRule")) {
             boolean targetChange=command.has("targetAmount");
             if(targetChange!=existing.path("type").asString().equals("quantitative")) throw new BusinessFailure("resource_inaccessible");
-            LocalDate next=logicalDay(acceptedAt,profileTimeContext).plusDays(1),start=LocalDate.parse(existing.path("start").asString());
+            LocalDate today=logicalDay(acceptedAt,profileTimeContext),start=LocalDate.parse(existing.path("start").asString());
+            // Q29: entering, leaving or changing a weekly quota waits for the next logical Monday after acceptance.
+            boolean weekly=!targetChange&&(command.path("schedule").path("scheduleKind").asString().equals("times_per_week")
+                ||quantities.weeklyRuleInvolved(user,habit));
+            LocalDate next=weekly?today.with(java.time.temporal.TemporalAdjusters.next(DayOfWeek.MONDAY)):today.plusDays(1);
             String effective=(next.isBefore(start)?start:next).toString();
             var recorded=quantities.recordedSince(user,habit,effective);
             var priorDue=new HashMap<String,Boolean>();
@@ -150,16 +206,59 @@ public class Habits {
         String day=command.path("dayKey").asString(),op=operation.path("operationId").asString();
         LocalDate logical=logicalDay(Instant.parse(occurred),command.path("timeContext")),requested=LocalDate.parse(day);
         if(requested.isBefore(logical.minusDays(7))||requested.isAfter(logical)||requested.isBefore(LocalDate.parse(existing.path("start").asString()))) throw new BusinessFailure("day_invalid");
+        // Q302: nothing is recorded after the archiving, and after a reactivation the window starts at the new series. A record
+        // made offline before the archiving is still accepted.
+        if(!existing.path("archivedAt").isNull()&&Instant.parse(occurred).isAfter(Instant.parse(existing.path("archivedAt").asString()))) throw new BusinessFailure("day_invalid");
+        if(!existing.path("series").isNull()) {
+            LocalDate series=LocalDate.parse(existing.path("series").asString());
+            if(requested.isBefore(series)&&!logical.isBefore(series)) throw new BusinessFailure("day_invalid");
+        }
         var found=db.rows("select to_jsonb(id) from habit_day_states where user_id=?::uuid and habit_id=?::uuid and day_key=?::date",user,habit,day);
         String source=found.isEmpty()?Json.id():found.getFirst().asString();
         if(found.isEmpty()) db.execute("insert into habit_day_states(user_id,id,habit_id,day_key,done,revision) values(?::uuid,?::uuid,?::uuid,?::date,false,?::bigint)",user,source,habit,day,revision);
         boolean done=contribution?quantities.record(user,habit,day,command,occurred,now,revision):recordBinary(user,command,source,op,occurred,revision);
-        publishDay(user,source,day,done,quantities.isDue(user,habit,day),revision,op,now);
+        // Q301: XP follows the same due days as the streak, without the archived period or the gap before a new series.
+        publishDay(user,source,day,done,quantities.isDue(user,habit,day)&&inSeries(user,profileTimeContext).test(habit,requested),revision,op,now);
     }
 
     private void publishDay(String user,String source,String day,boolean done,boolean due,String revision,String op,String now) {
         db.execute("update habit_day_states set done=?::boolean,revision=?::bigint where user_id=?::uuid and id=?::uuid",Boolean.toString(done),revision,user,source);
-        events.publishEvent(new HabitChanged(user,source,day,done&&due,dueCount(user,day),revision,op,now));
+        int quota=quantities.weeklyQuota(user,habitOf(user,source),day);
+        events.publishEvent(new HabitChanged(user,source,day,done&&due,dueCount(user,day),revision,op,now,quota,
+            quota>0?quantities.weekSources(user,habitOf(user,source),day,source):List.of()));
+    }
+
+    /**
+     * Q134/Q298/Q301: archiving keeps the client instant; reactivating needs a free title among active habits and starts a
+     * new series on the logical day of acceptance. Either way the due habits of today change for the daily XP cap.
+     */
+    private void archive(String user,String habit,JsonNode archivedAt,Instant acceptedAt,JsonNode profileTimeContext,String revision) {
+        var current=db.one("select jsonb_build_object('archived',archived_at is not null,'title',title) from habits where user_id=?::uuid and id=?::uuid",user,habit);
+        boolean archived=current.path("archived").asBoolean();
+        if(!archivedAt.isNull()) {
+            Instant at=Instant.parse(archivedAt.asString());
+            if(at.isAfter(acceptedAt.plusSeconds(86400))) throw new BusinessFailure("day_invalid");
+            if(archived) return;
+            db.execute("update habits set archived_at=?::timestamptz where user_id=?::uuid and id=?::uuid",at.toString(),user,habit);
+        } else {
+            if(!archived) return;
+            ensureTitle(user,current.path("title").asString(),habit);
+            db.execute("update habits set archived_at=null,series_start_day_key=?::date where user_id=?::uuid and id=?::uuid",
+                logicalDay(acceptedAt,profileTimeContext).toString(),user,habit);
+        }
+        events.publishEvent(new HabitScheduleChanged(user,logicalDay(acceptedAt,profileTimeContext).toString(),revision));
+    }
+
+    /** Q301: the logical day each reactivated habit restarted its series. */
+    public java.util.Map<String,LocalDate> seriesStarts(String user) {
+        var starts=new HashMap<String,LocalDate>();
+        db.rows("select jsonb_build_object('id',id,'day',series_start_day_key) from habits where user_id=?::uuid and deleted_at is null and series_start_day_key is not null",user)
+            .forEach(row->starts.put(row.path("id").asString(),LocalDate.parse(row.path("day").asString())));
+        return starts;
+    }
+
+    private String habitOf(String user,String source) {
+        return db.one("select to_jsonb(habit_id) from habit_day_states where user_id=?::uuid and id=?::uuid",user,source).asString();
     }
 
     private boolean recordBinary(String user,JsonNode command,String source,String op,String occurred,String revision) {
@@ -187,12 +286,7 @@ public class Habits {
             """,user,source).asBoolean();
     }
     public int dueCount(String user,String day) {
-        return db.one("""
-            select to_jsonb(count(*)) from habits h where h.user_id=?::uuid and h.deleted_at is null and h.start_day_key<=?::date
-            and coalesce((select r.weekdays is null or extract(isodow from ?::date)::int=any(r.weekdays)
-              from habit_rules r where r.user_id=h.user_id and r.habit_id=h.id and r.effective_day_key<=?::date
-              order by r.effective_day_key desc,r.revision desc limit 1),true)
-            """,user,day,day,day).asInt();
+        return quantities.dueCount(user,day);
     }
     public static LocalDate logicalDay(Instant instant,JsonNode context) {return LogicalDay.of(instant,context);}
     public static String key(String title) {
@@ -204,7 +298,7 @@ public class Habits {
         return normalized;
     }
     private void ensureTitle(String user,String title,String except) {
-        if(!db.rows("select to_jsonb(id) from habits where user_id=?::uuid and title_key=? and id<>?::uuid and deleted_at is null",user,key(title),except).isEmpty())
+        if(!db.rows("select to_jsonb(id) from habits where user_id=?::uuid and title_key=? and id<>?::uuid and deleted_at is null and archived_at is null",user,key(title),except).isEmpty())
             throw new BusinessFailure("title_unavailable");
     }
     private static String nullable(JsonNode node,String field) {return node.path(field).isNull()?null:node.path(field).asString();}
@@ -227,6 +321,8 @@ public class Habits {
             'createdAt',to_char(created_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
             'updatedAt',to_char(updated_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),'deletedAt',null,'revision',revision::text)
             || case when type='quantitative' then jsonb_build_object('unit',unit) else '{}'::jsonb end
+            || case when archived_at is null then '{}'::jsonb else jsonb_build_object('archivedAt',to_char(archived_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')) end
+            || case when series_start_day_key is null then '{}'::jsonb else jsonb_build_object('seriesStartDayKey',series_start_day_key) end
             from habits where user_id=?::uuid and deleted_at is null
             """,user).forEach(v->result.add(new Entity("habit",v)));
         db.rows("""

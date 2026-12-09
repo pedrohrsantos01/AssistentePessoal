@@ -21,8 +21,9 @@ import {legalPageUrl,productOrigin} from '../../core/legal/legal-pages.ts';
 import {DeleteConfirmation,HabitManagement,HabitReminderFields,type HabitReminderRow} from '../habits/management.tsx';
 import {HabitContributionSheet,HabitTypeFields,QuantitativeHabitRow,habitTargetNotices} from '../habits/quantity-controls.tsx';
 import type {HabitSchedule} from '../../core/sync/protocol.ts';
-import {DAILY_HABIT,sameHabitSchedule,validHabitSchedule} from '../habits/domain/schedule.ts';
-import {HabitScheduleFields,habitScheduleLabel,habitScheduleNotices} from '../habits/schedule-controls.tsx';
+import {DAILY_HABIT,sameHabitSchedule} from '../habits/domain/schedule.ts';
+import {HabitDetail} from '../habits/detail.tsx';
+import {HabitScheduleFields,habitScheduleDraft,habitScheduleLabel,habitScheduleNotices,parseHabitSchedule,type ScheduleDraft} from '../habits/schedule-controls.tsx';
 import {parseHabitAmount} from '../habits/domain/quantitative.ts';
 import {validReminderTimes} from '../habits/domain/reminder-times.ts';
 import {NotificationDeniedNotice,NotificationPermissionSheet,NotificationSettings,useReminderSave} from './notification-controls.tsx';
@@ -79,8 +80,8 @@ function HabitForm({journey,state,onboarding,initial,onBackTime,draft}:{journey:
  const nav=useNavigation(),t=useTheme(),[baseline]=useState(initial),[title,setTitle]=useState(initial?.title??draft?.title??nav.draft),[icon,setIcon]=useState<string|null>(initial?initial.iconKey:draft?.iconKey??'meditation'),[color,setColor]=useState<string|null>(initial?initial.colorToken:draft?.colorToken??'accent'),[confirmDelete,setConfirmDelete]=useState(false);
  const [habitType,setHabitType]=useState<'binary'|'quantitative'>(initial?.quantity?'quantitative':'binary');
  const [targetAmount,setTargetAmount]=useState(initial?.quantity?.targetAmount??''),[unit,setUnit]=useState(initial?.quantity?.unit??'');
- const [schedule,setSchedule]=useState(initial?.schedule??DAILY_HABIT);
- const validGoal=habitType==='binary'?validHabitSchedule(schedule):Boolean(parseHabitAmount(targetAmount)&&unit.trim()&&Array.from(unit.trim()).length<=20);
+ const [schedule,setSchedule]=useState<ScheduleDraft>(()=>habitScheduleDraft(initial?.schedule??DAILY_HABIT)),parsedSchedule=parseHabitSchedule(schedule);
+ const validGoal=habitType==='binary'?parsedSchedule!==null:Boolean(parseHabitAmount(targetAmount)&&unit.trim()&&Array.from(unit.trim()).length<=20);
  const [reminderRows,setReminderRows]=useState<HabitReminderRow[]>(()=> (initial?.reminderTimes??[]).map((time,id)=>({id,time})));
  const [checkedTimes,setCheckedTimes]=useState(false),reminderTimes=reminderRows.map(row=>row.time.trim()),validTimes=validReminderTimes(reminderTimes);
  const {saved,finish}=useReminderSave({journey,state},()=>{nav.setDraft('');nav.go(baseline?'habits':onboarding?'briefing':nav.formFrom);});
@@ -93,9 +94,9 @@ function HabitForm({journey,state,onboarding,initial,onBackTime,draft}:{journey:
   if(!writable||!validGoal) return;
   if(!validTimes) {setCheckedTimes(true);return;}
   const targetChanged=baseline?.quantity&&parseHabitAmount(targetAmount)!==parseHabitAmount(baseline.quantity.targetAmount);
-  const scheduleChanged=baseline&&habitType==='binary'&&!sameHabitSchedule(schedule,baseline.schedule);
-  const committed=baseline?journey.edit(baseline.habitId,baseline,{title,iconKey:icon,colorToken:color,reminderTimes},targetChanged?targetAmount:undefined,scheduleChanged?schedule:undefined):
-   journey.create(title,icon!,color!,onboarding,reminderTimes,habitType==='quantitative'?{targetAmount,unit}:undefined,habitType==='binary'?schedule:DAILY_HABIT);
+  const proposedSchedule=parsedSchedule??DAILY_HABIT,scheduleChanged=baseline&&habitType==='binary'&&!sameHabitSchedule(proposedSchedule,baseline.schedule);
+  const committed=baseline?journey.edit(baseline.habitId,baseline,{title,iconKey:icon,colorToken:color,reminderTimes},targetChanged?targetAmount:undefined,scheduleChanged?proposedSchedule:undefined):
+   journey.create(title,icon!,color!,onboarding,reminderTimes,habitType==='quantitative'?{targetAmount,unit}:undefined,habitType==='binary'?proposedSchedule:DAILY_HABIT);
   if(committed) finish(!onboarding&&reminderTimes.length>0);
  };
  const keys=[...habitPickerIcons,...(baseline?.iconKey&&Object.hasOwn(habitIcons,baseline.iconKey)&&!habitPickerIcons.includes(baseline.iconKey as HabitIcon)?[baseline.iconKey as HabitIcon]:[])],colors=[...Object.keys(habitPickerColors),...(baseline?.colorToken&&Object.hasOwn(t.habitColors,baseline.colorToken)&&!Object.hasOwn(habitPickerColors,baseline.colorToken)?[baseline.colorToken]:[])],{fontScale}=useWindowDimensions();
@@ -103,7 +104,7 @@ function HabitForm({journey,state,onboarding,initial,onBackTime,draft}:{journey:
   {onboarding&&<View style={{flexDirection:'row',flexWrap:'wrap',gap:t.space.small}}>{pt.suggestions.map(suggestion=><Touch key={suggestion.title} accessibilityRole="button" accessibilityLabel={pt.suggestionLabel(suggestion.title,habitGlyph(suggestion.icon))} accessibilityState={{selected:title===suggestion.title,disabled:!writable}} disabled={!writable} onPress={()=>{setTitle(suggestion.title);setIcon(suggestion.icon);}} style={{minHeight:t.metrics.touch,paddingHorizontal:t.space.inputInset,paddingVertical:t.space.small,borderRadius:t.metrics.pillRadius,borderWidth:t.metrics.controlBorder,borderColor:title===suggestion.title?t.accent.text:t.border.interactive,backgroundColor:title===suggestion.title?t.bg.welcomeAccentSoft:t.bg.transparent,justifyContent:'center'}}><Type size="context">{pt.suggestionLabel(suggestion.title,habitGlyph(suggestion.icon))}</Type></Touch>)}</View>}
   <Input label={pt.habitName} displayLabel={onboarding?pt.habitName:pt.name} caption={pt.habitCount(Array.from(title).length)} value={title} onChangeText={setTitle} onSubmitEditing={save} editable={writable}/>
   {!onboarding&&<><HabitTypeFields type={habitType} writable={writable} fixed={Boolean(baseline)} onChange={setHabitType}/>
-  {habitType==='binary'&&<><HabitScheduleFields schedule={schedule} writable={canEditSchedule} onChange={setSchedule} editing={Boolean(baseline)}/>
+  {habitType==='binary'&&<><HabitScheduleFields schedule={schedule} writable={canEditSchedule} onChange={setSchedule} editing={Boolean(baseline)} current={current?.schedule}/>
    {current&&<View style={{gap:t.space.tiny}}>
     <Type size="status" tone="secondary">{pt.habitScheduleCurrent(habitScheduleLabel(current.schedule??DAILY_HABIT))}</Type>
     {habitScheduleNotices(current).map(message=><Type key={message} size="status" tone="secondary">{message}</Type>)}
@@ -120,11 +121,14 @@ function HabitForm({journey,state,onboarding,initial,onBackTime,draft}:{journey:
   <View style={{gap:t.space.small}}><Type size="label" semibold>{pt.icon}</Type>{Array.from({length:Math.ceil(keys.length/t.metrics.iconColumns)},(_,index)=>keys.slice(index*t.metrics.iconColumns,(index+1)*t.metrics.iconColumns)).map((row,index)=><View key={index} style={{flexDirection:'row',gap:t.space.compact}}>{row.map(key=><Touch key={key} accessibilityRole="radio" accessibilityLabel={pt.icons[key]} disabled={!writable} accessibilityState={{checked:icon===key,disabled:!writable}} onPress={()=>setIcon(key)} style={{flex:1,minHeight:t.metrics.button,borderRadius:t.radius.inner,borderWidth:t.metrics.controlBorder,borderColor:icon===key?t.accent.text:t.border.interactive,backgroundColor:icon===key?t.bg.welcomeAccentSoft:t.bg.transparent,alignItems:'center',justifyContent:'center'}}><Type size="section">{habitIcons[key]}</Type></Touch>)}{Array.from({length:t.metrics.iconColumns-row.length},(_,column)=><View key={column} style={{flex:1}}/>)}</View>)}</View>
   <View style={{gap:t.space.small}}><Type size="label" semibold>{pt.color}</Type>{Array.from({length:Math.ceil(colors.length/t.metrics.iconColumns)},(_,index)=>colors.slice(index*t.metrics.iconColumns,(index+1)*t.metrics.iconColumns)).map((row,index)=><View key={index} style={{flexDirection:'row',gap:t.space.compact}}>{row.map(key=><Touch key={key} accessibilityRole="radio" accessibilityLabel={pt.colors[key as keyof typeof pt.colors]} disabled={!writable} accessibilityState={{checked:color===key,disabled:!writable}} onPress={()=>setColor(key)} style={{flex:1,minHeight:t.metrics.colorChoice,paddingVertical:t.space.small,gap:t.space.micro,borderRadius:t.radius.inner,borderWidth:t.metrics.controlBorder,borderColor:color===key?t.habitColor(key):t.border.interactive,backgroundColor:color===key?t.habitSoft(t.habitColor(key)):t.bg.transparent,alignItems:'center',justifyContent:'center'}}><View accessible={false} style={{width:t.metrics.colorDot,height:t.metrics.colorDot,borderRadius:t.metrics.swatchRadius,backgroundColor:Object.hasOwn(habitPickerColors,key)?habitPickerColors[key as keyof typeof habitPickerColors]:t.habitColors[key as HabitColor]}}/><Type size="tab" style={{textAlign:'center'}}>{pt.colors[key as keyof typeof pt.colors]}</Type></Touch>)}{Array.from({length:t.metrics.iconColumns-row.length},(_,column)=><View key={column} style={{flex:1}}/>)}</View>)}</View></>}
   {baseline&&((icon!==null&&!Object.hasOwn(habitIcons,icon))||(color!==null&&!Object.hasOwn(t.habitColors,color)&&!Object.hasOwn(habitPickerColors,color)))&&<Type size="label" tone="secondary">{pt.metadataPreserved}</Type>}
-  {!onboarding&&<View style={{flexDirection:'row',alignItems:'center',gap:t.space.controlGap,paddingVertical:t.space.medium,paddingHorizontal:t.space.inputInset,borderWidth:t.metrics.border,borderStyle:'dashed',borderColor:t.habitColor(color),backgroundColor:t.habitSoft(t.habitColor(color)),borderRadius:t.radius.inner}}><View accessible={false} style={{width:t.space.small,height:t.space.small,borderRadius:t.metrics.pillRadius,backgroundColor:t.habitColor(color)}}/><Type size="tile">{habitGlyph(icon)}</Type><View style={{flex:1,flexDirection:fontScale>t.metrics.reflowScale?'column':'row',alignItems:fontScale>t.metrics.reflowScale?'flex-start':'center',gap:t.space.medium}}><Type style={{flex:fontScale>t.metrics.reflowScale?undefined:1,lineHeight:t.typeSize.body*t.line.row}}>{title.trim()||pt.habitExample}</Type><Type size="caption" mono tone="secondary" >{habitScheduleLabel(habitType==='binary'?schedule:DAILY_HABIT)}</Type></View></View>}
+  {!onboarding&&<View style={{flexDirection:'row',alignItems:'center',gap:t.space.controlGap,paddingVertical:t.space.medium,paddingHorizontal:t.space.inputInset,borderWidth:t.metrics.border,borderStyle:'dashed',borderColor:t.habitColor(color),backgroundColor:t.habitSoft(t.habitColor(color)),borderRadius:t.radius.inner}}><View accessible={false} style={{width:t.space.small,height:t.space.small,borderRadius:t.metrics.pillRadius,backgroundColor:t.habitColor(color)}}/><Type size="tile">{habitGlyph(icon)}</Type><View style={{flex:1,flexDirection:fontScale>t.metrics.reflowScale?'column':'row',alignItems:fontScale>t.metrics.reflowScale?'flex-start':'center',gap:t.space.medium}}><Type style={{flex:fontScale>t.metrics.reflowScale?undefined:1,lineHeight:t.typeSize.body*t.line.row}}>{title.trim()||pt.habitExample}</Type><Type size="caption" mono tone="secondary" >{habitType!=='binary'?habitScheduleLabel(DAILY_HABIT):parsedSchedule?habitScheduleLabel(parsedSchedule):
+   schedule.scheduleKind==='interval'?pt.habitScheduleInterval:schedule.scheduleKind==='times_per_week'?pt.habitScheduleWeekly:pt.habitScheduleWeekdays}</Type></View></View>}
   {!onboarding&&<><HabitReminderFields rows={reminderRows} writable={writable} invalid={checkedTimes&&!validTimes} update={setReminderRows}/>
    <NotificationDeniedNotice journey={journey} state={state}/></>}
   {onboarding&&<View style={{flex:1}}/>}
   {!available&&<Banner message={pt.habitUnavailable} error/>}{state.error&&<Banner message={state.error} error/>}<Button dialogKey="habit-save" label={baseline?pt.saveHabit:onboarding?pt.firstHabitAction:pt.createHabit} disabled={!writable||!title.trim()||!validGoal} onPress={save}/>
+  {/* Q300: archiving is reversible, so it needs no confirmation; management offers Desfazer. */}
+  {baseline&&<Button label={pt.archiveHabit} secondary disabled={!writable} onPress={()=>{journey.clearError();if(journey.archiveHabit(baseline.habitId)) nav.go('habits');}}/>}
   {baseline&&<Button dialogKey={'delete:'+baseline.habitId} label={pt.deleteHabit} secondary disabled={!writable} onPress={()=>{journey.clearError();setConfirmDelete(true);}}/>}
   {onboarding&&<><Link center label={pt.skip} disabled={!state.writable} onPress={()=>journey.skip()}/><Link center label={pt.back} onPress={()=>{nav.setDraft(title);onBackTime?.({title,iconKey:icon,colorToken:color});}}/><ExitOnboarding/></>}
  </Page>{confirmDelete&&baseline&&<DeleteConfirmation journey={journey} state={state} habit={baseline} close={()=>setConfirmDelete(false)} deleted={()=>{setConfirmDelete(false);nav.go('habits');}}/>}</>;
@@ -135,17 +139,25 @@ function briefingFormatters(timeZone:string) {
  if(!cached) {cached={hour:new Intl.DateTimeFormat('en-US',{timeZone,hour:'numeric',hourCycle:'h23'}),date:new Intl.DateTimeFormat('pt-BR',{timeZone,weekday:'long',day:'numeric',month:'long'})};formatters.set(timeZone,cached);}
  return cached;
 }
-const HabitRow=memo(function HabitRow({habitId,title,done,iconKey,colorToken,limitReached,streak,writable,status,journey,index}:{habitId:string;title:string;done:boolean;iconKey:string|null|undefined;colorToken:string|null|undefined;limitReached:boolean;streak:number;writable:boolean;status:string;journey:Journey;index:number}) {
+const HabitRow=memo(function HabitRow({habitId,title,done,iconKey,colorToken,limitReached,streak,weekly,weeklyStreak=false,writable,status,journey,index}:{habitId:string;title:string;done:boolean;iconKey:string|null|undefined;colorToken:string|null|undefined;limitReached:boolean;streak:number;weekly?:{done:number;quota:number;earnsXp:boolean}|undefined;weeklyStreak?:boolean;writable:boolean;status:string;journey:Journey;index:number}) {
  useLayoutEffect(()=>{performanceMark('toggle.react');},[done]);
  const t=useTheme(),color=t.habitColor(colorToken),hasCustomColor=Boolean(colorToken&&Object.hasOwn(t.habitColors,colorToken));
- return <Touch testID={performanceTest?(done?'ritmo.perf.habit.done':'ritmo.perf.habit.open'):undefined} accessibilityRole="checkbox" accessibilityLabel={pt.habitLabel(title,done)} accessibilityHint={streak>0?pt.habitStreakHint(streak,done):pt.toggleHint(done)} accessibilityState={{checked:done,disabled:!writable}} disabled={!writable} dimWhenDisabled={false} onPress={event=>{performanceMark('toggle.handler',event?.nativeEvent?.timestamp);journey.toggle(habitId,done);}} style={{minHeight:t.metrics.habitRow,paddingVertical:t.space.compact,gap:t.space.controlGap,flexDirection:'row',alignItems:'center',borderTopWidth:index?t.metrics.border:t.space.none,borderTopColor:t.border.decorative}}>
+ // Q132/Q289: a met weekly quota collapses the row; it stays tappable for today and an extra earns no XP.
+ const collapsed=Boolean(weekly&&weekly.done>=weekly.quota),withoutXp=limitReached||Boolean(weekly&&!weekly.earnsXp);
+ // An extra beyond the weekly quota shares the server outcome of the daily cap; only the daily cap shows its notice.
+ const overQuota=Boolean(weekly&&weekly.done>weekly.quota);
+ const progress=weekly?(collapsed?pt.habitWeekDone(weekly.done,weekly.quota):pt.habitWeekProgress(weekly.done,weekly.quota)):undefined;
+ const streakText=streak>0?(weeklyStreak?pt.habitWeekStreakHint(streak,done):pt.habitStreakHint(streak,done)):pt.toggleHint(done);
+ return <Touch testID={performanceTest?(done?'ritmo.perf.habit.done':'ritmo.perf.habit.open'):undefined} accessibilityRole="checkbox" accessibilityLabel={pt.habitLabel(title,done)} accessibilityHint={progress?progress+'. '+streakText:streakText} accessibilityState={{checked:done,disabled:!writable}} disabled={!writable} dimWhenDisabled={false} onPress={event=>{performanceMark('toggle.handler',event?.nativeEvent?.timestamp);journey.toggle(habitId,done);}} style={{minHeight:t.metrics.habitRow,paddingVertical:t.space.compact,gap:t.space.controlGap,flexDirection:'row',alignItems:'center',borderTopWidth:index?t.metrics.border:t.space.none,borderTopColor:t.border.decorative}}>
   <View accessible={false} importantForAccessibility="no-hide-descendants" style={{opacity:writable?1:t.metrics.disabledOpacity,width:t.metrics.touch,minHeight:t.metrics.touch,marginLeft:-t.space.small,alignItems:'center',justifyContent:'center'}}><View style={{width:t.metrics.check,height:t.metrics.check,borderRadius:t.radius.check,borderWidth:t.metrics.controlBorder,borderColor:done||hasCustomColor?color:t.border.interactive,backgroundColor:done?color:t.bg.transparent,alignItems:'center',justifyContent:'center'}}><Image source={checkIcon} tintColor={done?t.text.onAccent:t.bg.transparent} style={{width:t.space.large,height:t.space.large}}/></View></View>
-  <Type size="tile">{habitGlyph(iconKey)}</Type><View style={{flex:1,gap:t.space.tiny}}><Type style={{lineHeight:t.typeSize.body*t.line.row}}>{title}</Type><Type size="caption" mono tone="secondary">{status===pt.operationStates.acknowledged?(done?(limitReached?pt.habitDoneWithoutXp:pt.habitDone):pt.habitIdle):status}</Type>{streak>0&&<Type size="caption" mono tone="secondary">{pt.habitStreak(streak)}</Type>}{limitReached&&done&&<Type size="caption" mono tone="secondary">{pt.xpLimit}</Type>}</View>
+  <Type size="tile">{habitGlyph(iconKey)}</Type><View style={{flex:1,gap:t.space.tiny}}>{collapsed?<Type tone="secondary" style={{lineHeight:t.typeSize.body*t.line.row}}>{title}</Type>:<Type style={{lineHeight:t.typeSize.body*t.line.row}}>{title}</Type>}{progress&&<Type size="caption" mono tone="secondary">{progress}</Type>}{(!collapsed||done||status!==pt.operationStates.acknowledged)&&<Type size="caption" mono tone="secondary">{status===pt.operationStates.acknowledged?(done?(withoutXp?pt.habitDoneWithoutXp:pt.habitDone):pt.habitIdle):status}</Type>}{streak>0&&<Type size="caption" mono tone="secondary">{weeklyStreak?pt.habitWeekStreak(streak):pt.habitStreak(streak)}</Type>}{limitReached&&done&&!overQuota&&<Type size="caption" mono tone="secondary">{pt.xpLimit}</Type>}</View>
  </Touch>;
 });
 function CardTitle({xp=false,count}:{xp?:boolean;count?:string}) {const t=useTheme();return <View style={{flexDirection:'row',gap:t.space.controlGap,alignItems:'center'}}><Type>{xp?pt.symbols.xp:pt.symbols.habits}</Type><Type semibold header style={{flex:1}}>{xp?pt.xp:pt.todayHabits}</Type>{count!==undefined&&<Type size="status" mono tone="secondary">{count}</Type>}</View>;}
 function HabitsCard({state,journey}:{state:JourneyState;journey:Journey}) {
- const local=state.local!,t=useTheme(),openQuantity=useNavigation(nav=>nav.openQuantity),done=local.habits.filter(habit=>habit.done).length;
+ const local=state.local!,t=useTheme(),openQuantity=useNavigation(nav=>nav.openQuantity);
+ // A met weekly quota leaves nothing pending today (Q132).
+ const done=local.habits.filter(habit=>habit.done||habit.weekly&&habit.weekly.done>=habit.weekly.quota).length;
  return <Card style={{gap:t.space.none,paddingBottom:t.space.compact}}><View testID={performanceTest?'ritmo.perf.local-cards':undefined} style={{marginBottom:t.space.micro}}><CardTitle count={pt.ratio(done,local.habits.length)}/></View>
   {local.habits.map((habit,index)=>{
    const streak=local.profile.streaksEnabled===false?0:local.streaks.habits.get(habit.habitId)??0;
@@ -153,7 +165,8 @@ function HabitsCard({state,journey}:{state:JourneyState;journey:Journey}) {
     index={index} streak={streak} writable={state.writable} status={itemStatus(state,habit.habitId,state.day??undefined)}
     open={()=>{journey.clearError();openQuantity(habit.habitId);}}/>:
     <HabitRow key={habit.habitId} index={index} habitId={habit.habitId} title={habit.title} done={habit.done} iconKey={habit.iconKey}
-      colorToken={habit.colorToken} limitReached={habit.limitReached} streak={streak} writable={state.writable}
+      colorToken={habit.colorToken} limitReached={habit.limitReached} streak={streak} weekly={habit.weekly}
+      weeklyStreak={local.streaks.weeklyHabits.has(habit.habitId)} writable={state.writable}
       status={itemStatus(state,habit.habitId,state.day??undefined)} journey={journey}/>;
   })}
  </Card>;
@@ -166,7 +179,9 @@ function Footer({surface,go}:{surface:Surface;go:(surface:Surface)=>void}) {
 function ProfileRow({label,value,index}:{label:string;value:string;index:number}) {const t=useTheme();return <View style={{minHeight:t.metrics.profileRow,flexDirection:'row',alignItems:'center',flexWrap:'wrap',gap:t.space.medium,paddingVertical:t.space.compact,borderTopWidth:index?t.metrics.border:t.space.none,borderTopColor:t.border.decorative}}><Type size="context" tone="secondary" style={{flexGrow:1,minWidth:t.metrics.profileLabel}}>{label}</Type><Type size="context" style={{flexShrink:1}}>{value}</Type></View>;}
 function Dashboard({state,journey,surface}:{state:JourneyState;journey:Journey;surface:Surface}) {
  const nav=useNavigation(),t=useTheme(),local=state.local!,create=()=>{journey.clearError();nav.create();};
- const provider:BriefingCardProvider={id:'habits.today',module:'habits',priority:()=>100,render:data=>data.state.local!.habits.length?<HabitsCard state={data.state} journey={journey}/>:data.state.local!.managementHabits.length?<NoDue/>:<Empty create={data.create}/>};
+ const provider:BriefingCardProvider={id:'habits.today',module:'habits',priority:()=>100,render:data=>data.state.local!.habits.length?<HabitsCard state={data.state} journey={journey}/>:
+  // Q134: archived habits are not waiting for their start day; with none active the Briefing invites a new one.
+  data.state.local!.managementHabits.some(habit=>!habit.archived)?<NoDue/>:<Empty create={data.create}/>};
  // Q205: the tasks card is always present; it only moves down when nothing is due.
  const tasksProvider:BriefingCardProvider={id:'tasks.today',module:'tasks',priority:data=>tasksCardPriority(data.state.local!.tasks),
   render:data=><TasksCard tasks={data.state.local!.tasks} writable={data.state.writable} status={id=>taskStatus(data.state,id)} create={title=>journey.createTask(title)} toggle={taskToggle(journey,data.state)} open={()=>{journey.clearError();nav.go('tasks');}}/>};
@@ -220,7 +235,7 @@ export function JourneyView({journey}:{journey:Journey}) {
  useEffect(()=>{const subscription=BackHandler.addEventListener('hardwareBackPress',()=>{
   if(reset.view){journey.passwordRecovery.close();return true;}
   // taskEdit owns its back (confirmation of unsaved changes, issue 04).
-  if(['register','login','create','reauth','edit','sync','time','tasksDone','tags'].includes(surface)) {journey.clearError();nav.go(state.key?(surface==='edit'?'habits':surface==='create'?nav.formFrom:surface==='time'?'settings':surface==='tasksDone'||surface==='tags'?'tasks':'briefing'):'welcome');return true;}return false;
+  if(['register','login','create','reauth','edit','sync','time','tasksDone','tags','habitDetail'].includes(surface)) {journey.clearError();nav.go(state.key?(surface==='edit'||surface==='habitDetail'?'habits':surface==='create'?nav.formFrom:surface==='time'?'settings':surface==='tasksDone'||surface==='tags'?'tasks':'briefing'):'welcome');return true;}return false;
  });return ()=>subscription.remove();},[surface,state.key,journey,nav.go,reset.view]);
  let content;
  if(state.gate==='database') content=<OpeningFailure key={state.recovery!.scope} journey={journey} state={state}/>;
@@ -233,7 +248,9 @@ export function JourneyView({journey}:{journey:Journey}) {
  else if(state.local?.step==='first_habit'||surface==='create') content=<HabitForm key={state.key} journey={journey} state={state} onboarding={state.local?.step==='first_habit'} draft={firstDraft?.key===state.key?firstDraft.draft:undefined} onBackTime={draft=>{setFirstDraft({key:state.key,draft});setTimeBack(state.key);}}/>;
  else if(state.local&&surface==='sync') content=<Dashboard key={state.key} journey={journey} state={state} surface={nav.syncFrom}/ >;
  else if(state.local&&surface==='edit') content=<HabitEditor key={state.key+':'+nav.editingId} journey={journey} state={state} habitId={nav.editingId}/>;
- else if(state.local&&surface==='habits') content=<HabitManagement key={state.key} journey={journey} state={state} footer={<Footer surface={surface} go={nav.go}/>} notice={<SessionNotice state={state} journey={journey}/>} create={()=>{journey.clearError();nav.create();}} edit={id=>{journey.clearError();nav.edit(id);}}/>;
+ else if(state.local&&surface==='habits') content=<HabitManagement key={state.key} journey={journey} state={state} footer={<Footer surface={surface} go={nav.go}/>} notice={<SessionNotice state={state} journey={journey}/>} create={()=>{journey.clearError();nav.create();}} edit={id=>{journey.clearError();nav.edit(id);}} detail={id=>{journey.clearError();nav.openDetail(id);}}/>;
+ else if(state.local&&surface==='habitDetail') content=<HabitDetail key={state.key+':'+nav.detailHabitId} journey={journey} state={state} habitId={nav.detailHabitId}
+  back={()=>{journey.clearError();nav.go('habits');}} footer={<Footer surface="habits" go={nav.go}/>}/>;
  else if(state.local&&(surface==='tasks'||surface==='tasksDone')) {
   const props={tasks:state.local.tasks,writable:state.writable,status:(id:string)=>taskStatus(state,id),error:state.error,toggle:taskToggle(journey,state),
    footer:<Footer surface="tasks" go={nav.go}/>,notice:<><SessionNotice state={state} journey={journey}/><NotificationDeniedNotice journey={journey} state={state}/><DeletionUndo deletion={state.taskDeletion} undo={()=>journey.undoDeletion()}/></>,

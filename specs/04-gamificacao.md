@@ -33,6 +33,8 @@ Q121 (15/11/2026): marcos e conquistas pertencem ao módulo próprio `achievemen
 
 **REQ-GAM-002 — Teto diário por módulo, adaptativo.** O teto **não** é um número fixo: é `max(150, 15 × número de hábitos ativos devidos hoje)` para o módulo de hábitos, e **150 XP** para tarefas. O módulo `achievements` não tem teto (Q121). Um teto fixo de 100 seria atingido por quem tem 11 hábitos apenas cumprindo a própria rotina, e a mensagem de limite apareceria justamente quando o usuário fez tudo certo — o oposto do objetivo. O teto existe contra exploit, não contra uso legítimo. Ao atingir, a ação continua funcionando normalmente, apenas não gera XP, e a UI mostra discretamente "meta de XP do dia atingida". Isto é a defesa contra o exploit óbvio: criar e concluir 50 tarefas em um minuto.
 
+Q285 (06/12/2026): para o teto diário, cada hábito `times_per_week` entra na contagem em todos os dias lógicos em que estiver ativo, mesmo se a meta semanal já foi cumprida. A elegibilidade semanal dos registros continua limitada a N.
+
 **REQ-GAM-002a — Prêmio inteiro.** Q31 (30/09/2026): conceder os 10 XP somente quando couberem integralmente no saldo do teto. Caso contrário, confirmar o cumprimento e registrar `limit_reached`, sem prêmio parcial. A redução de N por exclusão não reabre orçamento nem altera decisões anteriores.
 
 **REQ-GAM-003 — XP não é subtraído, é revertido.** Desfazer uma ação marca `reverted_at` no evento. O total nunca fica negativo e o histórico nunca é apagado.
@@ -56,7 +58,7 @@ Q121 (15/11/2026): marcos e conquistas pertencem ao módulo próprio `achievemen
 - Mudança de fuso do perfil afeta apenas registros futuros.
 - Prazos e grupos de tarefas seguem o calendário civil, com virada à meia-noite; o XP de uma conclusão segue seu `day_key`. Não usar a data de prazo como dia automático de contabilização (R4-Q18).
 - Cumprimento e ofensiva de hábitos usam a agenda e a meta vigentes no período avaliado, inclusive ao recalcular o histórico. Após aceitação pelo servidor, novas regras começam no próximo dia lógico; mudanças de agenda que entram, saem ou alteram `times_per_week` começam na próxima segunda-feira lógica (REQ-HAB-007a/b, R6-Q25 e Q29). A proposta offline ainda não aceita não muda a avaliação corrente.
-- Folgas da agenda `weekdays` não contam como ausência para a ofensiva ou os marcos do hábito, nem entram como hábitos devidos no dia perfeito ou no teto de XP. Um registro explícito em folga conta como atividade global e para a conquista de registros de hábitos, sem XP de cumprimento diário.
+- Folgas das agendas `weekdays` e `interval` (Q278) não contam como ausência para a ofensiva ou os marcos do hábito, nem entram como hábitos devidos no Dia perfeito ou no teto de XP. Um registro explícito em folga conta como atividade global e para a conquista de registros de hábitos, sem XP de cumprimento diário.
 
 **REQ-GAM-008a — Virada do dia com o app aberto.** Se o app fica aberto atravessando a hora de virada (03:59 → 04:00), o Briefing e os cards precisam se reconstruir sozinhos: hábitos voltam a aparecer como não cumpridos, a ofensiva é reavaliada e o XP marcado às 04:01 conta para o **dia novo**. Implementar por timer agendado para a próxima virada, recriado a cada volta do foreground — nunca por polling de minuto em minuto.
 
@@ -87,6 +89,10 @@ Curva (Q118, 15/11/2026): o nível 1 começa em **0 XP**. Para n ≥ 2, `xpParaN
 ## 4. Ofensiva (streak)
 
 **REQ-GAM-009 — Ofensiva por hábito.** Conta apenas **dias devidos**. Hábito de seg/qua/sex não quebra no domingo. Marcos por hábito (7/30/100/365 dias; 4/13/52 semanas em `times_per_week`) são pagos uma única vez por hábito na vida (Q119/Q120): perder e refazer a série não paga o mesmo marco de novo.
+
+Q288 (08/12/2026): a ofensiva de `times_per_week` soma a semana lógica corrente assim que a cota é atingida. Sem a cota, a série não quebra antes do fim da semana.
+
+Q279/Q280/Q284 (06/12/2026): a primeira semana parcial de um novo hábito `times_per_week` admite registros e XP, com a avaliação da ofensiva e dos marcos a partir da primeira semana lógica completa. A elegibilidade dos primeiros N cumprimentos segue a ordem de aceite, e registros retroativos posteriores não deslocam XP concedido. Ao desfazer, a vaga do XP fica reservada ao mesmo cumprimento. Repeti-lo após incorporar o desfazer restaura a concessão original (REQ-GAM-003a).
 
 **REQ-GAM-010 — Ofensiva global.** Sequência de dias lógicos com **pelo menos um** registro explícito (hábito ou tarefa), preservada nas ausências cobertas por REQ-GAM-011. É esta que aparece na home. O avanço automático de um hábito negativo sem recaída não é registro explícito nem incrementa a global (R5-Q21).
 
@@ -134,7 +140,7 @@ Catálogo estático versionado em `src/features/gamification/achievements.ts`, c
 | 100 hábitos registrados | 100 registros de hábito | 100 |
 | 100 tarefas | 100 tarefas principais concluídas | 100 |
 | 500 tarefas | 500 tarefas principais concluídas | 300 |
-| Dia perfeito | um dia com pelo menos um hábito devido e todos os hábitos devidos cumpridos | 30 |
+| Dia perfeito | um dia com pelo menos um hábito devido na avaliação e todos os hábitos da avaliação cumpridos. Exclui a meta `times_per_week` (Q281) e exige `resisted` explícito para hábito negativo devido (Q282) | 30 |
 | 30 dias usando o app | 30 dias lógicos com registro explícito | 200 |
 
 A conquista de primeira ação por voz entra na fatia 10 (voz), não no catálogo inicial.

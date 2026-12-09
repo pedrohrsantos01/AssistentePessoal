@@ -27,7 +27,8 @@ S['Email'] = {**text(254,3), 'format':'email', 'description':'ASCII email, norma
 S['Password'] = {**text(128,8), 'writeOnly':True, 'description':'Count Unicode code points. Never trim or normalize.'}
 S['ReminderTimesInput'] = {"type":"array", "items":{"type":"string"}, "description":"Up to three HH:MM entries. The server returns a validation_failed receipt when it rejects their count or format."}
 S['ReminderTimes'] = arr(ref('LocalTime'),3)
-S['MetadataPatch'] = {**obj({'title':text(), 'iconKey':nullable(text(64)), 'colorToken':nullable(text(64)), 'sortOrder':integer(0,1000000), 'reminderTimes':ref('ReminderTimesInput')}, ('title','iconKey','colorToken','sortOrder','reminderTimes')), 'minProperties':1}
+# Q134/Q298: archivedAt archives at the client instant; null reactivates, possibly with a new title in the same patch.
+S['MetadataPatch'] = {**obj({'title':text(), 'iconKey':nullable(text(64)), 'colorToken':nullable(text(64)), 'sortOrder':integer(0,1000000), 'reminderTimes':ref('ReminderTimesInput'), 'archivedAt':nullable(ref('Instant'))}, ('title','iconKey','colorToken','sortOrder','reminderTimes','archivedAt')), 'minProperties':1}
 S['OnboardingCommand'] = obj({'type':{'const':'profile.setOnboarding'}, 'timeContext':ref('TimeContext'), 'completed':{'type':'boolean'}, 'analyticsConsent':{'type':'boolean'}})
 S['PatchProfileCommand'] = obj({'type':{'const':'profile.patch'},'patch':{**obj({'streaksEnabled':{'type':'boolean'},'streakReminderTime':nullable(ref('LocalTime'))},('streaksEnabled','streakReminderTime')),'minProperties':1}})
 S['HabitAmount'] = {'type':'string','pattern':r'^(0\.(?!000)[0-9]{3}|[1-9][0-9]{0,8}\.[0-9]{3})$',
@@ -35,11 +36,17 @@ S['HabitAmount'] = {'type':'string','pattern':r'^(0\.(?!000)[0-9]{3}|[1-9][0-9]{
 DAILY_HABIT = {'scheduleKind':{'const':'daily'}}
 S['HabitWeekdays'] = {**arr(integer(1,7),7,unique=True),'minItems':1}
 FIXED_WEEKDAYS = {'scheduleKind':{'const':'weekdays'},'weekdays':ref('HabitWeekdays')}
-S['HabitSchedule'] = {'oneOf':[obj(DAILY_HABIT),obj(FIXED_WEEKDAYS)]}
+S['HabitIntervalDays'] = integer(2,365)
+INTERVAL_HABIT = {'scheduleKind':{'const':'interval'},'intervalDays':ref('HabitIntervalDays')}
+S['HabitTimesPerWeek'] = integer(1,6)
+WEEKLY_HABIT = {'scheduleKind':{'const':'times_per_week'},'timesPerWeek':ref('HabitTimesPerWeek')}
+S['HabitSchedule'] = {'oneOf':[obj(DAILY_HABIT),obj(FIXED_WEEKDAYS),obj(INTERVAL_HABIT),obj(WEEKLY_HABIT)]}
 CREATE_HABIT = {'type':{'const':'habit.create'},'habitId':ref('Id'),'title':text(),'scheduleKind':{'const':'daily'},'startDayKey':ref('Day'),'timeContext':ref('TimeContext'),'iconKey':nullable(text(64)),'colorToken':nullable(text(64)),'sortOrder':integer(0,1000000),'reminderTimes':ref('ReminderTimesInput')}
 S['CreateHabitCommand'] = {'oneOf':[
     obj({**CREATE_HABIT,'habitType':{'const':'binary'}},('reminderTimes',)),
     obj({**CREATE_HABIT,**FIXED_WEEKDAYS,'habitType':{'const':'binary'}},('reminderTimes',)),
+    obj({**CREATE_HABIT,**INTERVAL_HABIT,'habitType':{'const':'binary'}},('reminderTimes',)),
+    obj({**CREATE_HABIT,**WEEKLY_HABIT,'habitType':{'const':'binary'}},('reminderTimes',)),
     obj({**CREATE_HABIT,'habitType':{'const':'quantitative'},'unit':text(20),'targetAmount':ref('HabitAmount')},('reminderTimes',))]}
 CONTRIBUTION_CONTEXT = {'habitId':ref('Id'),'contributionId':ref('Id'),'dayKey':ref('Day'),'timeContext':ref('TimeContext')}
 S['AddHabitContributionCommand'] = obj({'type':{'const':'habit.addContribution'},**CONTRIBUTION_CONTEXT,'amount':ref('HabitAmount')})
@@ -94,15 +101,19 @@ S['Command'] = {'oneOf':[ref(x) for x in ('OnboardingCommand','PatchProfileComma
 S['Operation'] = obj({'operationId':ref('Id'),'deviceId':ref('Id'),'clientSequence':integer(1,9007199254740991),'occurredAt':ref('Instant'),'dependsOn':arr(ref('Id'),4096,unique=True),'supersedesOperationId':nullable(ref('Id')),'command':ref('Command')},('supersedesOperationId',))
 S['AccountProfile'] = obj({'accountId':ref('Id'),'displayName':text(80),'timeContext':ref('TimeContext'),'plan':{'const':'free'},'onboardedAt':nullable(ref('Instant')),'analyticsConsentAt':nullable(ref('Instant')),'revision':ref('Revision'),'streaksEnabled':{'type':'boolean'},'streakReminderTime':nullable(ref('LocalTime'))},('streaksEnabled','streakReminderTime'))
 HABIT_FIELDS = {'habitId':ref('Id'),'title':text(),'scheduleKind':{'const':'daily'},'startDayKey':ref('Day'),'creationTimeContext':ref('TimeContext'),'iconKey':nullable(text(64)),'colorToken':nullable(text(64)),'sortOrder':integer(0,1000000),'createdAt':ref('Instant'),'updatedAt':ref('Instant'),'deletedAt':nullable(ref('Instant')),'revision':ref('Revision'),'reminderTimes':ref('ReminderTimes')}
+# Q134/Q301: present only while archived, and after a reactivation started a new series.
+HABIT_ARCHIVE = {'archivedAt':ref('Instant'),'seriesStartDayKey':ref('Day')}
 S['Habit'] = {'oneOf':[
-    obj({**HABIT_FIELDS,'habitType':{'const':'binary'},'scheduleKind':enum('daily','weekdays')},('reminderTimes',)),
-    obj({**HABIT_FIELDS,'habitType':{'const':'quantitative'},'unit':text(20)},('reminderTimes',))]}
+    obj({**HABIT_FIELDS,**HABIT_ARCHIVE,'habitType':{'const':'binary'},'scheduleKind':enum('daily','weekdays','interval','times_per_week')},('reminderTimes','archivedAt','seriesStartDayKey')),
+    obj({**HABIT_FIELDS,**HABIT_ARCHIVE,'habitType':{'const':'quantitative'},'unit':text(20)},('reminderTimes','archivedAt','seriesStartDayKey'))]}
 S['HabitDay'] = obj({'habitDayId':ref('Id'),'habitId':ref('Id'),'dayKey':ref('Day'),'done':{'type':'boolean'},'knownUndoIds':arr(ref('Id'),4096,unique=True),'revision':ref('Revision')})
 HABIT_RULE = {'habitRuleId':ref('Id'),'habitId':ref('Id'),'effectiveDayKey':ref('Day'),'proposedAt':ref('Instant'),
     'acceptedAt':ref('Instant'),'revision':ref('Revision')}
 S['HabitRule'] = {'oneOf':[
     obj({**HABIT_RULE,**DAILY_HABIT,'targetAmount':nullable(ref('HabitAmount'))}),
-    obj({**HABIT_RULE,**FIXED_WEEKDAYS,'targetAmount':{'type':'null'}})]}
+    obj({**HABIT_RULE,**FIXED_WEEKDAYS,'targetAmount':{'type':'null'}}),
+    obj({**HABIT_RULE,**INTERVAL_HABIT,'targetAmount':{'type':'null'}}),
+    obj({**HABIT_RULE,**WEEKLY_HABIT,'targetAmount':{'type':'null'}})]}
 S['HabitContribution'] = obj({'contributionId':ref('Id'),'habitId':ref('Id'),'dayKey':ref('Day'),'amount':ref('HabitAmount'),
     'occurredAt':ref('Instant'),'revertedAt':nullable(ref('Instant')),'revision':ref('Revision')})
 # sourceType/sourceId are additive: optional on habit grants/decisions (habitDayId keeps the M1 identity), required on task ones.
@@ -146,12 +157,14 @@ S['Tombstone']['dependentRequired']={'seriesId':['seriesPosition'],'seriesPositi
 S['StreakProtection'] = obj({'protectionId':ref('Id'),'dayKey':ref('Day'),'releasedAt':nullable(ref('Instant')),'revision':ref('Revision')})
 S['StreakProtectionEntity'] = obj({'kind':{'const':'streakProtection'},'value':ref('StreakProtection')})
 S['Achievement'] = obj({'achievementId':ref('Id'),'code':text(80),'dayKey':ref('Day'),'unlockedAt':ref('Instant'),'revision':ref('Revision')})
+# REQ-HAB-009 / Q135 / Q295: the server-derived record of a habit, in the unit of the rule in force.
+S['HabitStreak'] = obj({'habitId':ref('Id'),'longestStreak':integer(0,100000),'revision':ref('Revision')})
 S['RewardEntity'] = {'oneOf':[obj({'kind':{'const':'achievement'},'value':ref('Achievement')}),
-    obj({'kind':{'const':'xpGrant'},'value':ref('RewardXpGrant')})]}
+    obj({'kind':{'const':'xpGrant'},'value':ref('RewardXpGrant')}),obj({'kind':{'const':'habitStreak'},'value':ref('HabitStreak')})]}
 KINDS = {'achievement':'Achievement','profile':'AccountProfile','habit':'Habit','habitDay':'HabitDay',
     'habitRule':'HabitRule','habitContribution':'HabitContribution','xpGrant':'XpGrant','xpDecision':'XpDecision',
     'xpTransition':'XpTransition','xpBudget':'XpBudget','task':'Task','taskSeries':'TaskSeries','tag':'Tag',
-    'tombstone':'Tombstone','streakProtection':'StreakProtection'}
+    'tombstone':'Tombstone','streakProtection':'StreakProtection','habitStreak':'HabitStreak'}
 S['Entity'] = {'oneOf':[obj({'kind':{'const':kind},'value':ref(schema)}) for kind,schema in KINDS.items()]}
 S['FieldError'] = obj({'path':text(200),'code':enum('required','invalid','too_long','out_of_range','not_unique')})
 BUSINESS = ('validation_failed','title_unavailable','resource_inaccessible','day_invalid','id_content_conflict','dependency_rejected','dependency_cycle','context_limit_reached','successor_in_use')
@@ -381,6 +394,68 @@ example('reject-out-of-range-fixed-weekdays','Command',{**WEEKDAY_HABIT,'weekday
 example('propose-habit-schedule','Command',{'type':'habit.proposeRule','habitId':ID(3),'schedule':{'scheduleKind':'weekdays','weekdays':[2,4]}})
 example('fixed-weekday-rule','HabitRule',{'habitId':ID(3),'habitRuleId':ID(24),'scheduleKind':'weekdays','weekdays':[1,3,5],
     'targetAmount':None,'effectiveDayKey':'2026-09-25','proposedAt':TIME,'acceptedAt':TIME,'revision':'5'})
+# Issue 04 / Q277–Q278: only the dated rule carries the recurrence details in canonical projections.
+INTERVAL_CREATE = {**QUANTITATIVE_HABIT,'title':'Caminhar','habitType':'binary','scheduleKind':'interval'}
+INTERVAL_PROPOSAL = {'type':'habit.proposeRule','habitId':ID(3),'schedule':{'scheduleKind':'interval','intervalDays':365}}
+example('create-interval-habit-minimum','Command',{**INTERVAL_CREATE,'intervalDays':2})
+example('propose-interval-habit-maximum','Command',INTERVAL_PROPOSAL)
+example('reject-interval-habit-without-days','Command',INTERVAL_CREATE,False)
+example('reject-interval-habit-one-day','Command',{**INTERVAL_CREATE,'intervalDays':1},False)
+example('reject-interval-habit-fractional','Command',{**INTERVAL_CREATE,'intervalDays':2.5},False)
+example('reject-interval-habit-with-weekdays','Command',{**INTERVAL_CREATE,'intervalDays':3,'weekdays':[1]},False)
+example('reject-quantitative-interval-habit','Command',{**INTERVAL_CREATE,'habitType':'quantitative','intervalDays':3,'unit':'L','targetAmount':'2.000'},False)
+example('reject-interval-proposal-over-maximum','Command',{**INTERVAL_PROPOSAL,'schedule':{'scheduleKind':'interval','intervalDays':366}},False)
+example('reject-interval-proposal-string-days','Command',{**INTERVAL_PROPOSAL,'schedule':{'scheduleKind':'interval','intervalDays':'3'}},False)
+INTERVAL_RULE = {'habitId':ID(3),'habitRuleId':ID(24),'scheduleKind':'interval','intervalDays':3,'targetAmount':None,
+    'effectiveDayKey':'2026-09-25','proposedAt':TIME,'acceptedAt':TIME,'revision':'5'}
+example('reject-interval-rule-without-anchor','HabitRule',{k:v for k,v in INTERVAL_RULE.items() if k!='effectiveDayKey'},False)
+INTERVAL_ENTITIES = [{'kind':'habit','value':{**HABIT,'scheduleKind':'interval','revision':'5'}},
+    {'kind':'habitRule','value':INTERVAL_RULE}]
+INTERVAL_RECEIPT = {**RECEIPT,'acceptedRevision':'5'}
+example('push-interval-habit','PushResponse',{'results':[{'receipt':INTERVAL_RECEIPT,'replayed':False,
+    'projections':INTERVAL_ENTITIES}],'serverTime':TIME})
+example('pull-interval-habit','PullResponse',{'changes':[{'revision':'5','operationResults':[INTERVAL_RECEIPT],
+    'entities':INTERVAL_ENTITIES}],'nextCursor':'fixture_cursor_after_5','hasMore':False,'highWaterRevision':'5','serverTime':TIME})
+example('snapshot-interval-habit','SnapshotPage',{'snapshotId':ID(20),'highWaterRevision':'5','entities':INTERVAL_ENTITIES,
+    'nextPageCursor':None,'complete':True,'pullCursor':'fixture_cursor_after_5'})
+# Issue 05 / Q286: N times per logical week (Monday to Sunday), 1 to 6; seven times stays daily.
+WEEKLY_CREATE = {**QUANTITATIVE_HABIT,'title':'Nadar','habitType':'binary','scheduleKind':'times_per_week'}
+WEEKLY_PROPOSAL = {'type':'habit.proposeRule','habitId':ID(3),'schedule':{'scheduleKind':'times_per_week','timesPerWeek':6}}
+example('create-weekly-habit-minimum','Command',{**WEEKLY_CREATE,'timesPerWeek':1})
+example('propose-weekly-habit-maximum','Command',WEEKLY_PROPOSAL)
+example('reject-weekly-habit-without-quota','Command',WEEKLY_CREATE,False)
+example('reject-weekly-habit-zero','Command',{**WEEKLY_CREATE,'timesPerWeek':0},False)
+example('reject-weekly-habit-seven','Command',{**WEEKLY_CREATE,'timesPerWeek':7},False)
+example('reject-weekly-habit-fractional','Command',{**WEEKLY_CREATE,'timesPerWeek':2.5},False)
+example('reject-weekly-habit-with-interval','Command',{**WEEKLY_CREATE,'timesPerWeek':3,'intervalDays':3},False)
+example('reject-quantitative-weekly-habit','Command',{**WEEKLY_CREATE,'habitType':'quantitative','timesPerWeek':3,'unit':'L','targetAmount':'2.000'},False)
+example('reject-weekly-proposal-string-quota','Command',{**WEEKLY_PROPOSAL,'schedule':{'scheduleKind':'times_per_week','timesPerWeek':'3'}},False)
+WEEKLY_RULE = {'habitId':ID(3),'habitRuleId':ID(24),'scheduleKind':'times_per_week','timesPerWeek':3,'targetAmount':None,
+    'effectiveDayKey':'2026-09-28','proposedAt':TIME,'acceptedAt':TIME,'revision':'5'}
+example('reject-weekly-rule-with-target','HabitRule',{**WEEKLY_RULE,'targetAmount':'2.000'},False)
+WEEKLY_ENTITIES = [{'kind':'habit','value':{**HABIT,'scheduleKind':'times_per_week','revision':'5'}},
+    {'kind':'habitRule','value':WEEKLY_RULE}]
+example('push-weekly-habit','PushResponse',{'results':[{'receipt':INTERVAL_RECEIPT,'replayed':False,
+    'projections':WEEKLY_ENTITIES}],'serverTime':TIME})
+example('pull-weekly-habit','PullResponse',{'changes':[{'revision':'5','operationResults':[INTERVAL_RECEIPT],
+    'entities':WEEKLY_ENTITIES}],'nextCursor':'fixture_cursor_after_5','hasMore':False,'highWaterRevision':'5','serverTime':TIME})
+example('snapshot-weekly-habit','SnapshotPage',{'snapshotId':ID(20),'highWaterRevision':'5','entities':WEEKLY_ENTITIES,
+    'nextPageCursor':None,'complete':True,'pullCursor':'fixture_cursor_after_5'})
+# Issue 06 / Q135 / Q295: records travel with the reward stream and in the snapshot.
+HABIT_STREAK = {'habitId':ID(3),'longestStreak':12,'revision':'7'}
+example('pull-habit-streak-record','PullResponse',{'changes':[{'revision':'7','operationResults':[],'entities':[{'kind':'habitStreak','value':HABIT_STREAK}]}],
+    'nextCursor':'fixture_cursor_after_7','hasMore':False,'highWaterRevision':'7','serverTime':TIME})
+example('snapshot-habit-streak-record','SnapshotPage',{'snapshotId':ID(20),'highWaterRevision':'7','entities':[{'kind':'habitStreak','value':HABIT_STREAK}],
+    'nextPageCursor':None,'complete':True,'pullCursor':'fixture_cursor_after_7'})
+example('reject-negative-habit-streak','HabitStreak',{**HABIT_STREAK,'longestStreak':-1},False)
+example('reject-habit-streak-with-unit','HabitStreak',{**HABIT_STREAK,'unit':'weeks'},False)
+# Issue 07 / Q134 / Q298 / Q301: archive and reactivation through the metadata patch.
+example('archive-habit','Command',{'type':'habit.patchMetadata','habitId':ID(3),'patch':{'archivedAt':TIME}})
+example('reactivate-habit-with-new-title','Command',{'type':'habit.patchMetadata','habitId':ID(3),'patch':{'archivedAt':None,'title':'Caminhar de manhã'}})
+example('reject-archive-with-day','Command',{'type':'habit.patchMetadata','habitId':ID(3),'patch':{'archivedAt':'2026-09-25'}},False)
+example('archived-habit','Habit',{**HABIT,'archivedAt':TIME})
+example('reactivated-habit','Habit',{**HABIT,'seriesStartDayKey':'2026-09-28'})
+example('reject-archived-habit-null-instant','Habit',{**HABIT,'archivedAt':None},False)
 ADD_CONTRIBUTION = {'type':'habit.addContribution','habitId':ID(3),'contributionId':ID(23),'dayKey':'2026-09-25','timeContext':TC}
 example('add-quantitative-contribution','Command',{**ADD_CONTRIBUTION,'amount':'0.500'})
 example('reject-zero-contribution','Command',{**ADD_CONTRIBUTION,'amount':'0.000'},False)

@@ -7,10 +7,12 @@ import dev.ritmo.tasks.Tasks;
 import dev.ritmo.gamification.Gamification;
 import dev.ritmo.gamification.StreakProtections;
 import dev.ritmo.gamification.Rewards;
+import dev.ritmo.gamification.HabitRecords;
 import java.time.Instant;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.function.BiPredicate;
 import java.util.List;
 import java.util.HashSet;
 import java.util.Map;
@@ -29,10 +31,10 @@ import tools.jackson.databind.node.ObjectNode;
 public class Sync {
     private final Sql db; private final TenantTransactions transactions; private final TransactionTemplate nested;
     private final Clock clock; private final Cursors cursors; private final Identity identity; private final Habits habits; private final Tasks tasks; private final Gamification xp;
-    private final StreakProtections protections; private final Rewards rewards;
-    public Sync(@Qualifier("domainSql") Sql db,TenantTransactions transactions,PlatformTransactionManager manager,Identity identity,Habits habits,Tasks tasks,Gamification xp,StreakProtections protections,Rewards rewards,Cursors cursors,Clock clock) {
+    private final StreakProtections protections; private final Rewards rewards; private final HabitRecords habitRecords;
+    public Sync(@Qualifier("domainSql") Sql db,TenantTransactions transactions,PlatformTransactionManager manager,Identity identity,Habits habits,Tasks tasks,Gamification xp,StreakProtections protections,Rewards rewards,HabitRecords habitRecords,Cursors cursors,Clock clock) {
         this.clock=clock;this.cursors=cursors;this.db=db;this.transactions=transactions;this.identity=identity;this.habits=habits;this.tasks=tasks;this.xp=xp;
-        this.protections=protections;this.rewards=rewards;
+        this.protections=protections;this.rewards=rewards;this.habitRecords=habitRecords;
         nested=new TransactionTemplate(manager);nested.setPropagationBehavior(TransactionDefinition.PROPAGATION_NESTED);
     }
     private List<Entity> projections(String user) {
@@ -207,13 +209,21 @@ public class Sync {
     }
     private String recomputeGamification(String user,long high,boolean includeRewards) {
         var time=clock.instant();
-        var today=LogicalDay.of(time,identity.projections(user).getFirst().value().path("timeContext"));
+        var context=identity.projections(user).getFirst().value().path("timeContext");
+        var today=LogicalDay.of(time,context);
         var activity=new HashMap<LocalDate,Set<String>>();
         var habitRegistrations=new HashMap<LocalDate,Integer>();
-        var due=habits.dueSchedule(user);
+        var habitDue=habits.dueSchedule(user,context);
+        // Q301: a reactivated habit restarts its series; its days from the restart form a series of their own.
+        var restarts=habits.seriesStarts(user);
+        BiPredicate<String,LocalDate> due=(series,day)->habitDue.test(dev.ritmo.gamification.Series.habitOf(series),day);
+        var quota=habits.weeklyQuota(user);
+        var weeklyDays=new HashMap<String,List<LocalDate>>();
         for(var day:habits.streakDays(user)) {
             var series=activity.computeIfAbsent(day.day(),key->new HashSet<>());
-            if(day.completed()&&due.test(day.habitId(),day.day())) series.add(day.habitId());
+            if(day.completed()&&due.test(day.habitId(),day.day())) series.add(dev.ritmo.gamification.Series.of(day.habitId(),day.day(),restarts.get(day.habitId())));
+            if(day.completed()&&quota.applyAsInt(day.habitId(),day.day())>0)
+                weeklyDays.computeIfAbsent(dev.ritmo.gamification.Series.of(day.habitId(),day.day(),restarts.get(day.habitId())),key->new ArrayList<>()).add(day.day());
             series.add("global");
             if(includeRewards) habitRegistrations.merge(day.day(),1,Integer::sum);
         }
@@ -228,12 +238,20 @@ public class Sync {
         }
         if(includeRewards) {
             var awards=rewards.plan(user,today,habits.habitStarts(user),activity,habitRegistrations,
-                tasks.principalCompletionDays(user),protections.activeDays(user),due);
+                tasks.principalCompletionDays(user),protections.activeDays(user),due,weeklyDays,quota);
             for(int offset=0;offset<awards.size();offset+=16) {
                 high=Math.addExact(high,1);
                 String revision=Long.toString(high);
                 var entities=new ArrayList<Entity>();
                 for(var award:awards.subList(offset,Math.min(offset+16,awards.size()))) entities.addAll(rewards.apply(user,award,revision,time));
+                publishServerChange(user,revision,time,entities);
+            }
+            var records=habitRecords.plan(user,today,habits.habitStarts(user),activity,protections.activeDays(user),due,weeklyDays,quota);
+            for(int offset=0;offset<records.size();offset+=32) {
+                high=Math.addExact(high,1);
+                String revision=Long.toString(high);
+                var entities=new ArrayList<Entity>();
+                for(var record:records.subList(offset,Math.min(offset+32,records.size()))) entities.add(habitRecords.apply(user,record,revision));
                 publishServerChange(user,revision,time,entities);
             }
         }
@@ -287,7 +305,7 @@ public class Sync {
                 from sync_changes c where c.user_id=?::uuid and c.revision>?::bigint and c.revision<=?::bigint
                  and (jsonb_array_length(c.envelope->'operationResults')>0
                    or (?::boolean and c.envelope->'entities'->0->>'kind'='streakProtection')
-                   or (?::boolean and c.envelope->'entities'->0->>'kind' in ('achievement','xpGrant')))
+                   or (?::boolean and c.envelope->'entities'->0->>'kind' in ('achievement','xpGrant','habitStreak')))
                  order by c.revision limit ?::int
                 """,user,user,Long.toString(after),Long.toString(high),Boolean.toString(includeProtections),
                 Boolean.toString(includeRewards),Integer.toString(limit));
@@ -315,7 +333,7 @@ public class Sync {
             var all=projections(user);
             if(legacyWeb) all.removeIf(entity->expandedHabitShape(entity.kind(),entity.value()));
             if(includeProtections) all.addAll(protections.projections(user));
-            if(includeRewards) all.addAll(rewards.projections(user));
+            if(includeRewards) {all.addAll(rewards.projections(user));all.addAll(habitRecords.projections(user));}
             all.sort(java.util.Comparator.comparing(Entity::key));
             db.execute("insert into sync_snapshots(user_id,id,high_water_revision,feed_epoch,expires_at,entity_count) values(?::uuid,?::uuid,?::bigint,?::uuid,?::timestamptz,?::int)",
                 user,id,state.path("revision").asString(),state.path("epoch").asString(),expires,Integer.toString(all.size()));
@@ -327,9 +345,10 @@ public class Sync {
         });
     }
     static boolean expandedHabitShape(String kind,JsonNode value) {
+        // Q134/Q301: archived or reactivated habits carry fields the legacy PWA contract does not know.
         return kind.equals("habitRule")||kind.equals("habitContribution")||
             kind.equals("habit")&&(value.path("habitType").asString().equals("quantitative")||
-                value.path("scheduleKind").asString().equals("weekdays"));
+                !value.path("scheduleKind").asString().equals("daily")||value.has("archivedAt")||value.has("seriesStartDayKey"));
     }
     private String pageCursor(String user,String id,int position,boolean includeProtections,boolean includeRewards) {
         return cursors.seal(Json.object().put("kind","snapshot").put("user",user).put("snapshot",id).put("position",position)

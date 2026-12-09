@@ -6,7 +6,8 @@ import {retryDelay,retryAfterDelay} from '../sync/retry.ts';
 import type { BaseSQLiteDatabase } from 'drizzle-orm/sqlite-core';
 import { project,projectHabitReminders,projectHabitState } from '../../features/habits/domain/project.ts';
 import {dueOnHabitDay,scheduleOn,type HabitScheduleVersion} from '../../features/habits/domain/schedule.ts';
-import { projectStreaks } from '../../features/gamification/domain/streak.ts';
+import { projectStreaks,shiftDayKey } from '../../features/gamification/domain/streak.ts';
+import {complianceRate,habitDayState,heatmapCells,monthTotals} from '../../features/habits/domain/history.ts';
 import {shouldWelcomeBack} from '../../features/briefing/welcome-back.ts';
 import {getDayKey} from '../../features/gamification/domain/day-key.ts';
 import {ACHIEVEMENTS,evaluateRewards,isAchievementCode,type AchievementProgress} from '../../features/gamification/achievements.ts';
@@ -211,7 +212,8 @@ export class AccountStore {
     const base=this.base(),pending=this.pending(),tasks=projectTasks(base,pending,zoneOf(base));
     const habits=projectHabitState(base,pending,day,true);
     const started=new Set(habits.history.filter(habit=>habit.startDayKey<=day).map(habit=>habit.habitId));
-    const view=this.composeView({...habits.view,habits:habits.view.habits.filter(habit=>started.has(habit.habitId)&&
+    // Q134: an archived habit leaves the Briefing; it stays in management under Arquivados.
+    const view=this.composeView({...habits.view,habits:habits.view.habits.filter(habit=>started.has(habit.habitId)&&!habit.archived&&
       dueOnHabitDay(habits.schedules.get(habit.habitId),day))},pending,tasks.xpDelta);
     // Q98: a deletion inside its 5 s local undo window is hidden from every surface without being queued.
     const visibleTasks=hidden.size?tasks.tasks.filter(task=>!hidden.has(task.taskId)&&!(task.parentId!==null&&hidden.has(task.parentId))):tasks.tasks;
@@ -225,10 +227,6 @@ export class AccountStore {
           reminderTimes:patch.reminderTimes??previous?.reminderTimes??[]});
       }
     }
-    const today=base.filter(entity=>!['habitDay','habitContribution','xpGrant','xpDecision'].includes(entity.kind)||
-      (entity.kind==='habitDay'||entity.kind==='habitContribution'||entity.kind==='xpGrant')&&entity.value.dayKey===day||
-      entity.kind==='xpDecision'&&base.some(dayEntity=>dayEntity.kind==='habitDay'&&dayEntity.value.habitDayId===entity.value.habitDayId&&dayEntity.value.dayKey===day));
-    const todayPending=pending.filter(op=>!('dayKey' in op.command)||op.command.dayKey===day);
     const proposals=habits.view.habits.length?this.ruleProposals():undefined;
     const decorate=(rows:ReturnType<typeof project>['habits'])=>rows.map(habit=>{
       const proposal=proposals?.get(habit.habitId);
@@ -255,7 +253,8 @@ export class AccountStore {
       this.db.get<{streak_protections_through:string|null}>(sql`select streak_protections_through from sync_state where account_id=${this.accountId}`)?.streak_protections_through??undefined;
     const confirmedHabitHistory=pendingActivity.some(({command})=>'habitId' in command)?projectHabitState(base,[],day,true).history:habits.history;
     const confirmedTaskDays=pendingActivity.some(({command})=>'taskId' in command)?projectTasks(base,[],zoneOf(base)).recordedDays:tasks.recordedDays;
-    const value={...view,profile,step:this.onboardingStep(),todayXp:project(today,todayPending,day).totalXp+(tasks.xpDeltaByDay.get(day)??0),
+    const value={...view,profile,step:this.onboardingStep(),// The whole week is projected: a weekly quota decides today's slot from the other days (Q280/Q284).
+      todayXp:(habits.xpByDay.get(day)??0)+(tasks.xpDeltaByDay.get(day)??0),
       streaks:projectStreaks(day,habits.history,tasks.recordedDays,protections,confirmedThrough),
       showWelcomeBack:shouldWelcomeBack(day,confirmedHabitHistory,confirmedTaskDays),
       achievements:[...achievements.values()].sort((a,b)=>b.day.localeCompare(a.day)||a.code.localeCompare(b.code)),
@@ -267,6 +266,28 @@ export class AccountStore {
       taskDetails:{tasks:visibleTasks,tags:projectTags(base,pending),series:tasks.series,withdrawn:tasks.withdrawn,undoBlocked:tasks.undoBlocked}};
     this.cachedPresentation={day,civil,hidden,revision:this.mutationRevision,value};
     return value;
+  }
+  /** REQ-HAB-009 (Q135/Q291–Q295): heatmap, rate and the server record of one habit; null when it is not active. */
+  habitDetail(habitId:string,today:string) {
+    this.guard();
+    const base=this.base(),state=projectHabitState(base,this.pending(),today,true);
+    const history=state.history.find(habit=>habit.habitId===habitId);
+    if(!history) return null;
+    // Q301: the archived period and the gap before a new series are not due, as for the streak.
+    const input={today,startDayKey:history.startDayKey,fulfilled:history.fulfilled,registered:history.registeredDays,versions:state.schedules.get(habitId),
+      archivedFrom:history.frozenAt,seriesStartDayKey:history.seriesStartDayKey};
+    let record=0;
+    for(const entity of base) if(entity.kind==='habitStreak'&&entity.value.habitId===habitId) record=entity.value.longestStreak;
+    // Q299/Q302: an archived habit is read-only; after a reactivation the retroactive window starts at its new series.
+    const row=state.view.habits.find(habit=>habit.habitId===habitId),archived=row?.archived??false;
+    const retroFrom=row?.seriesStartDayKey&&row.seriesStartDayKey>history.startDayKey?row.seriesStartDayKey:history.startDayKey;
+    return {record,archived,retroFrom,rate:complianceRate(input),cells:heatmapCells(input),months:monthTotals(input),
+      lastDays:Array.from({length:7},(_,index)=>{const dayKey=shiftDayKey(today,index-6);return {dayKey,state:habitDayState(input,dayKey)};})};
+  }
+  /** Q293: the quantity summary of one habit on a past day, without replacing the cached presentation of today. */
+  habitQuantityOn(habitId:string,dayKey:string) {
+    this.guard();
+    return projectHabitState(this.base(),this.pending(),dayKey,true).view.habits.find(habit=>habit.habitId===habitId)?.quantitative??null;
   }
   notificationPlan(now:Date,view:AccountPresentation):PlanInput {
     this.guard();

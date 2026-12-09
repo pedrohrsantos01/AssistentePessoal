@@ -352,3 +352,21 @@ test('exhausted pull waiting becomes manually available at its minimum without a
   assert.deepEqual(s.f.session.account().operations(),operations);
  }finally{j.dispose();s.close();}
 });
+
+import {TASK_UNDO_WINDOW_MS} from '../src/features/journey/journey.ts';
+test('Q298: reactivating with a new title applies the same title validation as creating and editing',async()=>{
+ const s=setup(),j=s.make();
+ try {
+  await s.f.session.login('a','password');j.skip();
+  assert.equal(j.create('Ler','reading','blue',false),true);
+  const habitId=j.state().local!.habits[0]!.habitId;
+  j.archiveHabit(habitId);await s.clock.advance(TASK_UNDO_WINDOW_MS);
+  const before=s.f.session.account().operations();
+  for(const title of ['Ler \uD800','  ','x'.repeat(121)]) {
+   assert.equal(j.reactivateHabit(habitId,title),false,JSON.stringify(title));
+   assert.equal(j.state().error,pt.invalidHabit);
+  }
+  assert.deepEqual(s.f.session.account().operations(),before);
+  assert.equal(j.reactivateHabit(habitId,'Ler à noite'),true);
+ } finally {j.dispose();s.close();}
+});

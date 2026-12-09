@@ -127,3 +127,19 @@ Extensão aditiva m1.1: `operationHash` opcional em schemas, sempre emitido pela
 ## Unicidade local de títulos — 09/10/2026
 
 O app valida títulos com NFKC + full casefold + redução de espaços Unicode, usando os fixtures compartilhados. [Fonte Unicode 17](unicode/CaseFolding-17.0.0.txt), [gerador determinístico](../../scripts/generate-habit-casefold.py) e [licença](../../app/assets/licenses/unicode-3.0.txt) versionados, em consonância com o ICU 78.1 da API. O título de exibição conserva NFC. [Verificação](../../docs/analises/2026-10-09-interface-gestao-de-habitos.md); não houve alteração do normalization_version ou schema.
+
+## Hábitos binários por intervalo — Q277/Q278
+
+No contrato nativo, `habit.create` aceita `scheduleKind: "interval"` com `intervalDays` inteiro de 2 a 365. `habit.proposeRule` recebe esses campos dentro de `schedule`. A projeção `habit` inclui o tipo da agenda. Cada `habitRule` de intervalo traz `intervalDays` e `effectiveDayKey`, que ancora a contagem de dias lógicos. O contrato legado da PWA preserva apenas os hábitos binários criados com agenda diária e segue as regras de projeção de [spec/06](../../specs/06-sincronizacao.md#8-contrato-aditivo-da-fase-1--15112026).
+
+## Hábitos binários com frequência semanal — Q279–Q289
+
+No contrato nativo, `habit.create` aceita `scheduleKind: "times_per_week"` com `timesPerWeek` inteiro de 1 a 6 (Q286). `habit.proposeRule` recebe os mesmos campos dentro de `schedule`. Cada `habitRule` semanal traz `timesPerWeek` e `effectiveDayKey`. Uma mudança que entra, sai ou altera a frequência semanal vigora na segunda-feira lógica seguinte ao aceite (Q29). Quando a cota da semana já tem todas as vagas ocupadas, o cumprimento extra recebe `xpDecision` com `outcome: "limit_reached"` e sem concessão, o mesmo formato do teto diário. O contrato legado da PWA não recebe hábitos semanais.
+
+## Recorde do hábito — Q135/Q295
+
+A entidade `habitStreak` (`habitId`, `longestStreak` de 0 a 100000, `revision`) traz o recorde materializado pelo servidor, na unidade da agenda vigente. Ela segue pelo canal de recompensas (`X-Ritmo-Achievement-Rewards`) no pull, no push e no snapshot. A chave no cache do app é `record:<habitId>`.
+
+## Arquivamento — Q134/Q298/Q301
+
+`habit.patchMetadata` aceita `archivedAt` (instante) para arquivar e `archivedAt: null` para reativar, opcionalmente com `title` no mesmo patch. A projeção `habit` traz `archivedAt` enquanto arquivado e `seriesStartDayKey` depois de uma reativação. Os dois campos são opcionais. A PWA legada não recebe esses hábitos, e a web recusa o patch com `archivedAt`.

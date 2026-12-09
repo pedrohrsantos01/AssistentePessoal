@@ -368,3 +368,55 @@ Numeração: G166–G180 = Q246–Q260. Lacunas L1–L14 de `.scratch/fatia-08-n
 - G194 (= Q274, 21/11/2026). Varredura de dependências: aceito como risco residual `decode-uri-component` 0.2.2 (via `expo-router>query-string@7.1.3`; CVE-2026-45822 e CVE-2026-118664, DoS local por URI malformada). A versão corrigida (0.5.1) é só ESM e quebra `queryString.parse` em rotas com query string. Rever quando o Expo atualizar `expo-router`/`query-string`.
 - G195 (= Q275, 22/11/2026). Resolve o BLOQUEIO do agrupamento da issue 03 da fatia 8 com a opção (b), horizonte de 7 dias: lembretes de hábito são planejados só para os próximos 7 dias lógicos (hoje + 6, no fuso e início de dia do perfil), constante única. Se os lembretes de hábito desse horizonte passam de 40, cada dia com excesso ganha uma agrupada no horário do primeiro excedente desse dia (Q251), com a vaga reservada antes dos individuais, dentro das 40. Vagas de hábito não usadas no horizonte podem ir para tarefas, como no empréstimo. Tarefas continuam sem horizonte e nunca agrupadas; o total nunca passa de 64.
 - G196 (= Q276, 22/11/2026). Restringe Q110 só no sentido tarefa→hábito: teto fixo de 40 para hábitos (individuais + agrupadas), mesmo sem tarefas; hábitos não tomam emprestadas vagas de tarefas. Tarefas continuam podendo usar vagas de hábito não usadas (24 + sobra de hábito); o total nunca passa de 64.
+
+## Rodada 17 — Hábitos ampliados e primeiro teste interno, respondida em 06/12/2026
+
+Pedro respondeu “Sim para todas”. As sete perguntas desta rodada correspondem a Q277–Q283.
+
+- G197 (= Q277). Agenda `interval` aceita N inteiro de 2 a 365 dias. O intervalo de um dia é a agenda diária. A âncora continua a data de vigência da regra (Q131).
+- G198 (= Q278). Registro retroativo em folga de `interval` segue a regra aprovada para dias fixos. Conta como atividade explícita para a ofensiva global, sem XP de cumprimento nem avanço da ofensiva do hábito.
+- G199 (= Q279). Na primeira semana parcial de um hábito semanal recém-criado, registro e elegibilidade a XP já funcionam. A avaliação da meta para ofensiva e marcos começa na primeira semana lógica completa.
+- G200 (= Q280). Os primeiros N cumprimentos válidos elegíveis para XP semanal são definidos pela ordem de aceite no servidor. Registro retroativo posterior preserva as concessões já feitas. Q284 complementa a decisão para o caso de desfazer.
+- G201 (= Q281). Bater a meta de um hábito semanal fica fora dos pré-requisitos da conquista Dia perfeito.
+- G202 (= Q282). Dia perfeito exige `resisted` explícito para um hábito negativo devido. A ausência de recaída continua suficiente para o avanço automático da ofensiva do hábito.
+- G203 (= Q283). Preparar o primeiro teste interno da Play a partir da `main` integrada, com textos legais e formulários alinhados às capacidades do build enviado. Mantêm-se o teste interno sintético e seus gates (Q93, Q175, Q220).
+
+Entregas: [hábitos binários por intervalo](../habitos-ampliados/issues/04-habitos-em-intervalos.md), [frequência semanal](../habitos-ampliados/issues/05-habitos-com-frequencia-semanal.md) e [publicação Android](../publicacao-android/spec.md).
+
+### Complemento sobre XP semanal, respondido em 06/12/2026
+
+- G204 (= Q284). Ao desfazer um cumprimento semanal que deu XP, sua vaga fica reservada. Refazer o mesmo cumprimento restaura a concessão original. Outro registro da semana conserva sua própria elegibilidade a XP.
+- G205 (= Q285). Um hábito semanal entra na contagem de hábitos devidos do teto de XP em todos os dias lógicos em que estiver ativo, inclusive depois de cumprir a meta semanal.
+
+## Rodada 18 — frequência semanal, respondida por Pedro em 08/12/2026 (todas = recomendação)
+
+- G206 (= Q286). `times_per_week` aceita N inteiro de **1 a 6** no formulário e na API. Sete vezes por semana fica com a agenda Diária.
+- G207 (= Q287). Lembretes de hábito semanal tocam nos horários configurados em cada dia lógico enquanto a cota da semana não foi cumprida. Cumprida a cota, param até a próxima segunda-feira lógica.
+- G208 (= Q288). A ofensiva semanal soma a semana corrente assim que a cota é atingida. Enquanto a cota não é atingida, a série não quebra até a semana lógica terminar, como acontece com o dia de hoje nos hábitos diários.
+- G209 (= Q289). Com a cota cumprida, o item recolhido do Briefing mostra o progresso da semana (ex.: 3/3) e continua tocável para registrar ou desfazer o dia de hoje. O registro extra é aceito sem XP.
+
+Entrega: [frequência semanal](../habitos-ampliados/issues/05-habitos-com-frequencia-semanal.md).
+
+## Rodada 19 — detalhe do hábito e heatmap, respondida por Pedro em 09/12/2026 (todas = recomendação)
+
+- G210 (= Q290). O sexto recorte de hábitos ampliados é o detalhe do hábito com heatmap, estatísticas e registro retroativo (REQ-HAB-009/006). Arquivamento, hábito negativo e banner de fuso vêm depois.
+- G211 (= Q291). Em `times_per_week`, a taxa de cumprimento é o percentual das semanas lógicas completas avaliadas que atingiram a cota. A semana parcial inicial fica fora (Q279).
+- G212 (= Q292). A taxa usa a janela dos 12 meses do heatmap, a partir do início do hábito. O dia ou a semana em aberto entra só se já foi cumprido.
+- G213 (= Q293). Em hábito quantitativo, tocar um dos últimos 7 dias no heatmap abre a folha de quantidade daquele dia, com a meta vigente nele, para somar ou reverter lançamentos.
+- G214 (= Q294). O heatmap é uma grade compacta de 12 meses, só de leitura e com descrição acessível por mês. Acima dela, uma faixa com os últimos 7 dias em células de 44 pt recebe o toque do registro retroativo.
+- G215 (= Q295). O servidor materializa um único `habit_streaks.longest_streak` por hábito, na unidade da agenda vigente: dias para as agendas diárias, de dias fixos e por intervalo; semanas para `times_per_week`. O app exibe o recorde nessa unidade.
+- G216 (= Q296). Na gestão, o detalhe abre por um botão próprio de 44 pt ("Histórico de X") ao lado de ↑ e ↓. Tocar a linha continua abrindo a edição.
+
+Entrega: [detalhe do hábito e heatmap](../habitos-ampliados/issues/06-detalhe-e-heatmap.md).
+
+## Rodada 20 — arquivamento de hábitos, respondida por Pedro em 09/12/2026 (todas = recomendação)
+
+- G217 (= Q297). O sétimo recorte de hábitos ampliados é o arquivamento (REQ-HAB-007/Q134). Hábito negativo e banner de fuso vêm depois.
+- G218 (= Q298). Reativar um hábito cujo título já está em uso por outro hábito ativo pede um novo título com aviso de título em uso. Só reativa com um título livre.
+- G219 (= Q299). Na seção Arquivados, o hábito abre o histórico só para leitura, sem registro retroativo, e oferece Reativar e Excluir. A ofensiva fica congelada.
+- G220 (= Q300). Arquivar fica na tela de edição, ao lado de Excluir, sem confirmação. A gestão mostra um aviso com Desfazer.
+- G221 (= Q301). A coluna `habits.series_start_day_key` guarda o dia lógico da reativação aceita pelo servidor. A ofensiva atual conta a partir dela, e o recorde anterior fica preservado.
+- G222 (= Q302). Depois de reativar, a janela de registro retroativo começa em `series_start_day_key`. Dias do período arquivado ficam só de leitura no histórico.
+
+Entrega: [arquivamento de hábitos](../habitos-ampliados/issues/07-arquivamento.md).
+

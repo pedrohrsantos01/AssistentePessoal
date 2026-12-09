@@ -59,11 +59,12 @@ export function QuantitativeHabitRow({habit,writable,open,index,streak,status}:{
  </Touch>;
 }
 
-export function HabitContributionSheet({habit,journey,writable,error,close}:{habit:QuantitativeHabit;journey:Journey;
- writable:boolean;error:string|null;close:()=>void}) {
+export function HabitContributionSheet({habit,journey,writable,error,close,day}:{habit:QuantitativeHabit;journey:Journey;
+ writable:boolean;error:string|null;close:()=>void;day?:{dayKey:string;label:string}|undefined}) {
  const t=useTheme(),[input,setInput]=useState(''),{amount,target,unit,lastAmount,contributions}=habit.quantitative;
  const canSave=writable&&parseHabitAmount(input)!==null;
- const save=()=>{if(canSave&&journey.addHabitContribution(habit.habitId,input)) close();};
+ // Q293: from the history, the sheet records on the chosen day instead of today.
+ const save=()=>{if(canSave&&journey.addHabitContribution(habit.habitId,input,day?.dayKey)) close();};
  return <Sheet label={pt.habitRegistration} onClose={close}>
   <Type semibold>{habit.title}</Type><Type tone="secondary">{pt.habitQuantityProgress(amount,target,unit)}</Type>
   <Input label={pt.habitRegisteredValue} value={input} onChangeText={setInput} editable={writable}
@@ -74,12 +75,12 @@ export function HabitContributionSheet({habit,journey,writable,error,close}:{hab
   {error&&<Banner message={error} error/>}
   <Button label={pt.saveHabitContribution} disabled={!canSave} onPress={save}/>
   {contributions.length>0&&<View style={{gap:t.space.small}}>
-   <Type size="label" semibold header>{pt.habitEntriesToday}</Type>
+   <Type size="label" semibold header>{day?pt.habitEntriesOn(day.label):pt.habitEntriesToday}</Type>
    {contributions.map(({contributionId,amount:value},index)=><View key={contributionId} style={{gap:t.space.tiny,
     paddingTop:t.space.small,borderTopWidth:t.metrics.border,borderTopColor:t.border.decorative}}>
     <Type size="body">{pt.habitAmount(value)} {unit}</Type>
     <Button compact secondary disabled={!writable} label={pt.undoHabitContribution(index,value,unit)}
-     displayLabel={pt.habitUndoContribution} onPress={()=>journey.revertHabitContribution(habit.habitId,contributionId)}/>
+     displayLabel={pt.habitUndoContribution} onPress={()=>journey.revertHabitContribution(habit.habitId,contributionId,day?.dayKey)}/>
    </View>)}
   </View>}
   <Button label={pt.close} secondary onPress={close}/>

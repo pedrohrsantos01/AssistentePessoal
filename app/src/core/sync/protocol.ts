@@ -1,6 +1,6 @@
 export type TimeContext = { timezone: string; dayStartHour: number };
 type HabitConfiguration={habitType:'binary'}|{habitType:'quantitative';unit:string};
-export type HabitSchedule={scheduleKind:'daily'}|{scheduleKind:'weekdays';weekdays:number[]};
+export type HabitSchedule={scheduleKind:'daily'}|{scheduleKind:'weekdays';weekdays:number[]}|{scheduleKind:'interval';intervalDays:number}|{scheduleKind:'times_per_week';timesPerWeek:number};
 export type CreateHabit = {
   type: 'habit.create'; habitId: string; title: string;
   startDayKey: string; timeContext: TimeContext; iconKey: string | null; colorToken: string | null; sortOrder: number; reminderTimes?: string[];
@@ -39,7 +39,7 @@ export type Command = CreateHabit | TaskCommand
   | ({type:'habit.addContribution';amount:string}&ContributionContext)
   | ({type:'habit.revertContribution'}&ContributionContext)
   | ({type:'habit.proposeRule';habitId:string}&({targetAmount:string;schedule?:never}|{schedule:HabitSchedule;targetAmount?:never}))
-  | {type:'habit.patchMetadata';habitId:string;patch:{title?:string;iconKey?:string|null;colorToken?:string|null;sortOrder?:number;reminderTimes?:string[]}}
+  | {type:'habit.patchMetadata';habitId:string;patch:{title?:string;iconKey?:string|null;colorToken?:string|null;sortOrder?:number;reminderTimes?:string[];archivedAt?:string|null}}
   | {type:'profile.setOnboarding';timeContext:TimeContext;completed:boolean;analyticsConsent:boolean}
   | {type:'profile.patch';patch:({streaksEnabled:boolean;streakReminderTime?:string|null}|{streaksEnabled?:boolean;streakReminderTime:string|null})};
 
@@ -49,6 +49,8 @@ export type Operation = {
 };
 export type Habit = Omit<CreateHabit,'type'|'timeContext'|'habitType'> & HabitConfiguration & {
   creationTimeContext:TimeContext;createdAt:string;updatedAt:string;deletedAt:string|null;revision:string;
+  // Q134/Q301: present while archived, and after a reactivation started a new series.
+  archivedAt?:string;seriesStartDayKey?:string;
 };
 export type HabitRule={habitRuleId:string;habitId:string;targetAmount:string|null;effectiveDayKey:string;
   proposedAt:string;acceptedAt:string;revision:string}&HabitSchedule;
@@ -88,6 +90,7 @@ export type Entity =
   | {kind:'habitContribution';value:HabitContribution}
   | {kind:'streakProtection';value:{protectionId:string;dayKey:string;releasedAt:string|null;revision:string}}
   | {kind:'achievement';value:{achievementId:string;code:string;dayKey:string;unlockedAt:string;revision:string}}
+  | {kind:'habitStreak';value:{habitId:string;longestStreak:number;revision:string}}
   | {kind:'xpGrant';value:XpGrant}
   | {kind:'xpDecision';value:XpDecision}
   | {kind:'task';value:Task}
@@ -115,6 +118,8 @@ export function entityKey(entity:Entity):string {
     case 'habitContribution': return value.contributionId;
     case 'streakProtection': return value.protectionId;
     case 'achievement': return value.achievementId;
+    // One record per habit (Q135); prefixed so it never collides with the habit itself.
+    case 'habitStreak': return 'record:'+value.habitId;
     // Habit decisions keep their M1 key; task decisions are keyed by their source.
     case 'xpDecision': return value.habitDayId??value.sourceId;
     case 'xpGrant': return value.grantId;

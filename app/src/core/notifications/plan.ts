@@ -1,6 +1,6 @@
 import type {TaskPriority,TaskStatus} from '../sync/protocol.ts';
 import {getDayKey} from '../../features/gamification/domain/day-key.ts';
-import {dueOnHabitDay} from '../../features/habits/domain/schedule.ts';
+import {dueOnHabitDay,weekStart,weeklyQuotaOn} from '../../features/habits/domain/schedule.ts';
 import {civilPlus,zonedInstant} from '../../features/tasks/domain/deadline.ts';
 import type {DesiredNotification,PlanInput,PlanTask} from './types.ts';
 // Local notification planner (REQ-HAB-008/008a, REQ-TAR-006/010; spec fatia 8 §4 and §6.1). Pure: projection in,
@@ -8,7 +8,7 @@ import type {DesiredNotification,PlanInput,PlanTask} from './types.ts';
 // - Budget (Q110, Q276): 64 = 40 habits + 24 tasks. Habits never exceed 40 (groups included); tasks take the habit slots
 //   left unused.
 // - Habits (Q249/Q250/Q112/Q275): each reminder time on each due logical day of the horizon (today + 6), in the profile
-//   timezone; a day already fulfilled is skipped. Within a day: active streak (optional), time, sort_order.
+//   timezone; a day already fulfilled is skipped, and so is a week whose times_per_week quota is met (Q287). Within a day: active streak (optional), time, sort_order.
 // - Grouping (Q251/Q275): when the horizon has more habit reminders than habit slots, each day with excess gets one
 //   grouped notification at the time of its first excess; its slot is reserved before the individual reminders.
 // - Tasks (Q113/Q258/Q260): open, not subtask, reminder on, future instant; nearest first, then priority.
@@ -49,12 +49,19 @@ function habitCandidates({habits,completions,profile,now,activeStreakHabitIds}:P
   const withTimes=habits.filter(habit=>habit.reminderTimes.length>0);
   const today=getDayKey(now,profile.timezone,profile.dayStartHour),last=civilPlus(today,HABIT_HORIZON_DAYS-1);
   const done=new Set(completions.map(completion=>completion.habitId+':'+completion.dayKey));
+  // Q287: a weekly quota already met silences the habit until the next logical Monday.
+  const weekDone=new Map<string,number>();
+  for(const {habitId,dayKey} of completions) weekDone.set(habitId+':'+weekStart(dayKey),(weekDone.get(habitId+':'+weekStart(dayKey))??0)+1);
+  const quotaMet=(habit:typeof withTimes[number],dayKey:string)=>{
+    const quota=weeklyQuotaOn(habit.scheduleVersions,dayKey);
+    return quota>0&&(weekDone.get(habit.habitId+':'+weekStart(dayKey))??0)>=quota;
+  };
   const candidates:HabitCandidate[]=[];
   for(let civil=getDayKey(now,profile.timezone,0);civil<=civilPlus(last,1);civil=civilPlus(civil,1)) {
     for(const habit of withTimes) for(const time of new Set(habit.reminderTimes)) {
       const at=zonedInstant(civil,time,profile.timezone),dayKey=getDayKey(new Date(at),profile.timezone,profile.dayStartHour);
       if(at<=now.getTime()||dayKey>last||dayKey<habit.startDayKey||!dueOnHabitDay(habit.scheduleVersions,dayKey)||
-        done.has(habit.habitId+':'+dayKey)) continue;
+        done.has(habit.habitId+':'+dayKey)||quotaMet(habit,dayKey)) continue;
       const iso=new Date(at).toISOString();
       candidates.push({at,dayKey,streak:activeStreakHabitIds?.has(habit.habitId)??false,sortOrder:habit.sortOrder,habitId:habit.habitId,
         notification:{kind:'habit',key:`habit:${habit.habitId}:${dayKey}:${time}`,at:iso,channel:'habits',habitId:habit.habitId,dayKey,title:habit.title,

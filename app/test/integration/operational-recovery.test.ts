@@ -82,7 +82,8 @@ test('quarantined historical copy preserves confirmed and offline SQLite work un
     assert.equal(f.session.account().view(day).habits.some(habit=>habit.habitId===id(3)),false);
     const current=new HttpSync(origin,accountId,()=>f.session.accessToken(),nextBatchId);
     const replay=await current.push([confirmed]);assert.ok(replay.results.every(result=>'receipt' in result&&result.replayed));
-    assert.equal((await current.snapshot()).highWaterRevision,'10');
+    // The confirmations plus the habit records the server publishes on the reward stream (Q135); the replay adds none.
+    assert.equal((await current.snapshot()).highWaterRevision,'14');
     const peer=openTestStore(':memory:',accountId,id(80));
     try {await synchronize(peer,current);assert.equal(peer.view(day).totalXp,60);assert.equal(peer.view(day).habits.length,3);}
     finally {peer.close();}

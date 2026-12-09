@@ -10,6 +10,8 @@ public record Entity(String kind, JsonNode value) {
             case "habitContribution" -> value.path("contributionId").asString();
             case "streakProtection" -> value.path("protectionId").asString();
             case "achievement" -> value.path("achievementId").asString();
+            // One derived record per habit (Q135); the kind prefix keeps it apart from the habit itself.
+            case "habitStreak" -> value.path("habitId").asString();
             // Habit decisions keep their M1 key; task decisions are keyed by their source (spec/06 §8).
             case "xpDecision" -> value.has("habitDayId")?value.path("habitDayId").asString():value.path("sourceId").asString();
             case "xpGrant" -> value.path("grantId").asString();
