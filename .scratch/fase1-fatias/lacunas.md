@@ -440,4 +440,6 @@ Origem: pendências do [relatório de fechamento](../../docs/analises/2026-12-09
 - G235 (= Q315). Depois de "Resisti hoje" o item recolhe como feito. Depois de "Tive uma recaída" mostra "Recaída registrada" com ofensiva 0. Tocar o item reabre as duas opções; vale a última ação e o XP concedido é mantido (Q133).
 - G236 (= Q316). Recaída retroativa quebra a série naquele dia; a ofensiva atual conta do dia seguinte e o recorde materializado permanece se a série anterior era maior. App e servidor recalculam pela mesma regra.
 
+- G237 (= Q317, respondida em 11/12/2026 após BLOQUEIO da issue 10). A reativação mantém `archived_at`. O hábito está arquivado quando `archived_at` não é nulo e é posterior a `reactivated_at` (ou este é nulo). Assim o servidor conserva o instante do último arquivamento e aplica Q304 inteira sem coluna adicional.
+
 Entrega: issues 09 a 12 de [hábitos ampliados](../habitos-ampliados/spec.md).
