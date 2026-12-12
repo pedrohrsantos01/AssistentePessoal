@@ -17,6 +17,19 @@ A suíte usa arquivos SQLite reais através de better-sqlite3/Drizzle. O mesmo `
 
 `synchronize` recebe um transporte vinculado à mesma conta, valida respostas geradas do OpenAPI, recupera snapshot quando necessário e troca lotes de até 50 operações. Erros preservam o banco. O uso autenticado passa por `Session.synchronize`, que verifica a geração da sessão e renova acesso quando necessário. O scheduler automático e o backoff estão descritos abaixo; o aceite visual e a execução em iPhone permanecem pendentes. O cenário HTTP nativo Android está descrito abaixo.
 
+## Development client e Metro
+
+`RITMO_APP_VARIANT=development` resolve o pacote `dev.ritmo.development` ("Ritmo — desenvolvimento"): o produto com `expo-dev-client`, carregando o JavaScript do Metro. Usa a mesma regra de origem do produto (HTTPS exata, `https://ritmo.phsdev.com`), sem App Links verificados e sem o bloqueio de `SYSTEM_ALERT_WINDOW`/armazenamento, que fica só nos builds publicados. Convive no aparelho com `dev.ritmo.app` e `dev.ritmo.preview`.
+
+```bash
+pnpm start                 # Metro com as variáveis do perfil development do eas.json
+pnpm start --port 8082     # argumentos extras vão para `expo start --dev-client`
+```
+
+`scripts/start-dev-client.mjs` lê `build.development.env` do `eas.json`, para o bundle e o `app.config.ts` resolverem a mesma variante do binário instalado, e define `EXPO_NO_TYPESCRIPT_SETUP=1` para o Expo não reescrever o `tsconfig.json`. Com o Metro em outra máquina, encaminhe a porta (`ssh -L 8081:127.0.0.1:8081 <host>` e `adb reverse tcp:8081 tcp:8081`) e abra `exp+ritmo://expo-development-client/?url=http%3A%2F%2Flocalhost%3A8081`.
+
+O binário vem do perfil `development` do `eas.json` (`developmentClient`, APK interno, build debug) ou de um build debug local com a mesma variante. O plugin `expo-dev-client` está listado no `app.config.ts` com `addGeneratedScheme` ligado só nessa variante; a configuração nativa Android resolvida de produto, `preview` e harnesses (`expo config --type introspect`) é igual à anterior à dependência. O efeito da dependência no tamanho e nas medidas de desempenho dos APKs release não foi medido.
+
 ## Interface dos recortes 01 a 03
 
 `index.js` inicia Expo Router/`src/app`. `Journey` traduz apenas comandos/estados públicos de Session/AccountStore; componentes não chamam HTTP. O SQLite preserva o passo do onboarding, perfil público, intenções, IDs e projeções. `AccountStore.subscribe` publica após a transação externa confirmar; rollback não publica sucesso. Dados de domínio não são duplicados no Zustand, usado somente para navegação e rascunho de sugestão.
