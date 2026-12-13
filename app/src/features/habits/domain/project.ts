@@ -15,10 +15,11 @@ function habitState(base: Entity[], pending: Operation[]) {
   const canonicalDays = base.filter(e=>e.kind==='habitDay').map(e=>e.value);
   const deletedDays=new Set(canonicalDays.filter(d=>deleted.has(d.habitId)).map(d=>d.habitDayId));
   const days = new Map<string,DayState>(canonicalDays.filter(d=>!deleted.has(d.habitId)).map(d=>[d.habitId+':'+d.dayKey,{...d,undos:new Set(d.knownUndoIds),marks:[] as string[][],localUndo:false,resisted:false}]));
-  const reactivated=new Set<string>();
+  const reactivated=new Set<string>(),touched=new Set<string>();
   for (const op of pending) {
     const c = op.command;
     if('habitId' in c&&deleted.has(c.habitId)) continue;
+    if('habitId' in c&&'dayKey' in c) touched.add(c.habitId+':'+c.dayKey);
     if(c.type==='habit.create') habits.set(c.habitId,{
       habitId:c.habitId,title:c.title.normalize('NFC').trim(),scheduleKind:c.scheduleKind,
       ...(c.habitType==='quantitative'?{habitType:'quantitative',unit:c.unit}:{habitType:c.habitType}),
@@ -31,8 +32,7 @@ function habitState(base: Entity[], pending: Operation[]) {
         // Q134/Q301: an offline reactivation starts its series on the presentation day until the server dates it.
         const {archivedAt,...patch}=c.patch,next={...habit,...patch};
         if(archivedAt===null&&next.archivedAt!==undefined) {
-          // REQ-HAB-012: the previous series of a negative habit goes up to the archiving, without any record to show it.
-          if(next.habitType==='negative') next.previousArchivedAt=next.archivedAt;
+          next.previousArchivedAt=next.archivedAt;
           delete next.archivedAt;reactivated.add(c.habitId);
         }
         else if(typeof archivedAt==='string'&&next.archivedAt===undefined) {next.archivedAt=archivedAt;delete next.previousArchivedAt;reactivated.delete(c.habitId);}
@@ -66,7 +66,9 @@ function habitState(base: Entity[], pending: Operation[]) {
   const logicalDayOf=(at:string|undefined)=>at&&context?getDayKey(new Date(at),context.timezone,context.dayStartHour):undefined;
   const archivedFrom=(habitId:string)=>logicalDayOf(habits.get(habitId)?.archivedAt);
   const previousArchivedFrom=(habitId:string)=>logicalDayOf(habits.get(habitId)?.previousArchivedAt);
-  return {deleted,habits,deletedDays,days,done,quantities,schedules:collectBinarySchedules(base,pending),reactivated,archivedFrom,previousArchivedFrom};
+  return {deleted,habits,deletedDays,days,done,quantities,schedules:collectBinarySchedules(base,pending),reactivated,archivedFrom,previousArchivedFrom,
+    /** The server already decided this day and nothing pending changes it: its XP is exactly the grant, if any. */
+    settled:(key:string)=>!touched.has(key)&&days.get(key)?.revision!=='0'};
 }
 
 export function projectHabitReminders(base:Entity[],pending:Operation[]) {
@@ -87,7 +89,7 @@ export function project(base: Entity[], pending: Operation[], day: string, inclu
 }
 
 export function projectHabitState(base: Entity[], pending: Operation[], day: string, includeNotStarted=false) {
-  const {deleted,habits,deletedDays,days,done,quantities,schedules,reactivated,archivedFrom,previousArchivedFrom}=habitState(base,pending);
+  const {deleted,habits,deletedDays,days,done,quantities,schedules,reactivated,archivedFrom,previousArchivedFrom,settled}=habitState(base,pending);
   const seriesStart=(habitId:string)=>habits.get(habitId)?.seriesStartDayKey??(reactivated.has(habitId)?day:undefined);
   let totalXp=0;
   const activeHabitXp=new Map<string,number>(),denied=new Set<string>(),granted=new Set<string>(),recorded=new Map<string,Set<string>>();
@@ -131,7 +133,7 @@ export function projectHabitState(base: Entity[], pending: Operation[], day: str
     const fulfilled=done.get(key),versions=schedules.get(state.habitId),due=dueOnHabitDay(versions,state.dayKey);
     const slot=!weeklyQuotaOn(versions,state.dayKey)||granted.has(state.habitDayId)||slotted.has(key);
     const earned=fulfilled||state.resisted||state.status!==undefined&&activeHabitXp.has(state.habitDayId);
-    const delta=(earned&&due&&slot&&!denied.has(state.habitDayId)?10:0)-(activeHabitXp.get(state.habitDayId)??0);
+    const delta=settled(key)?0:(earned&&due&&slot&&!denied.has(state.habitDayId)?10:0)-(activeHabitXp.get(state.habitDayId)??0);
     totalXp+=delta;addXp(state.dayKey,delta);
     const habit=habits.get(state.habitId);
     if(fulfilled&&habit&&state.dayKey>=habit.startDayKey) {
@@ -171,8 +173,8 @@ export function projectHabitState(base: Entity[], pending: Operation[], day: str
     const recordedDays=recorded.get(habitId)??new Set<string>();
     return {habitId,startDayKey,days:restart?new Set([...recordedDays].filter(dayKey=>dayKey>=restart)):recordedDays,
       fulfilled:fulfilledDays.get(habitId)??new Set<string>(),
-      ...(restart?{seriesStartDayKey:restart}:{}),...(stopped?{frozenAt:stopped}:{}),
-      ...(habitType==='negative'?{negative:{relapses:relapses.get(habitId)??new Set<string>(),previousArchivedFrom:previousArchivedFrom(habitId)}}:{}),
+      ...(restart?{seriesStartDayKey:restart,previousArchivedFrom:previousArchivedFrom(habitId)}:{}),...(stopped?{frozenAt:stopped}:{}),
+      ...(habitType==='negative'?{negative:{relapses:relapses.get(habitId)??new Set<string>()}}:{}),
       ...(habitType!=='binary'||versions||restart?{registeredDays:registered.get(habitId)??fulfilledDays.get(habitId)??new Set<string>()}:{}),
       ...(versions||stopped?{isDue:(dayKey:string)=>!(stopped&&dayKey>=stopped)&&dueInDailySeries(versions,dayKey)}:{}),
       ...(versions?.some(rule=>rule.schedule.scheduleKind==='times_per_week')?{weekly:{days:weekly.get(habitId)??new Set<string>(),

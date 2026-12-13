@@ -80,7 +80,8 @@ test('the history tells the days apart and records the two answers on one of the
   expect(days(pt.dayStates.open)).toHaveLength(1);
   expect(screen.getByText('100%')).toBeOnTheScreen();
   await fireEvent.press(days(pt.dayStates.clean)[0]!);
-  await fireEvent.press(button(pt.resistedLabel('Fumar')));
+  expect(screen.queryByRole('button',{name:pt.resistedLabel('Fumar')})).toBeNull();
+  await fireEvent.press(button(pt.resistedDayLabel('Fumar')));
   expect(store.operations().at(-1)?.command).toMatchObject({type:'habit.recordNegative',dayKey:start,status:'resisted'});
   expect(days(pt.dayStates.resisted)).toHaveLength(1);
   await fireEvent.press(days(pt.dayStates.clean)[1]!);

@@ -11,10 +11,10 @@ import {habitGlyph} from './catalog.ts';
 type NegativeHabit=DecoratedHabit&{negative:NonNullable<DecoratedHabit['negative']>};
 
 /** Q312: the two answers of a day, with the same weight and without a confirmation for the relapse. */
-function NegativeOptions({title,writable,record,resistedText=pt.resistedToday}:{title:string;writable:boolean;record:(status:NegativeStatus)=>void;resistedText?:string}) {
+function NegativeOptions({title,writable,record,past=false}:{title:string;writable:boolean;record:(status:NegativeStatus)=>void;past?:boolean}) {
  const t=useTheme();
  return <View style={{flexDirection:'row',flexWrap:'wrap',gap:t.space.compact}}>
-  <Button compact secondary disabled={!writable} label={pt.resistedLabel(title)} displayLabel={resistedText} onPress={()=>record('resisted')} style={{flexGrow:1}}/>
+  <Button compact secondary disabled={!writable} label={past?pt.resistedDayLabel(title):pt.resistedLabel(title)} displayLabel={past?pt.resistedDay:pt.resistedToday} onPress={()=>record('resisted')} style={{flexGrow:1}}/>
   <Button compact secondary disabled={!writable} label={pt.relapseLabel(title)} displayLabel={pt.relapseToday} onPress={()=>record('relapse')} style={{flexGrow:1}}/>
  </View>;
 }
@@ -51,7 +51,7 @@ export function NegativeDaySheet({habit,journey,writable,error,day,close}:{habit
  return <Sheet label={pt.negativeDayTitle(day.label)} onClose={close}>
   <Type semibold>{habit.title}</Type>
   {error&&<Banner message={error} error/>}
-  <NegativeOptions title={habit.title} writable={writable} resistedText={pt.resistedDay}
+  <NegativeOptions title={habit.title} writable={writable} past
    record={status=>{if(journey.recordNegative(habit.habitId,status,day.dayKey)) close();}}/>
   <Button label={pt.close} secondary onPress={close}/>
  </Sheet>;

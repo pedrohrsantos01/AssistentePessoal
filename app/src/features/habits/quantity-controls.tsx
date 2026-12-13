@@ -24,12 +24,14 @@ export function habitTargetNotices(habit:DecoratedHabit):string[] {
  ];
 }
 
-export function HabitTypeFields({type,writable,fixed,onChange}:{type:HabitType;writable:boolean;fixed:boolean;onChange:(type:HabitType)=>void}) {
+export function HabitTypeFields({type,writable,fixed,streaks,onChange}:{type:HabitType;writable:boolean;fixed:boolean;streaks:boolean;onChange:(type:HabitType)=>void}) {
  const t=useTheme(),choices:readonly HabitType[]=fixed?[type]:['binary','quantitative','negative'];
  return <View style={{gap:t.space.small}}>
   <Type size="label" semibold>{pt.habitType}</Type>
   {choices.map(choice=>{
-   const [label,explanation]=typeTexts[choice];
+   const [label,text]=typeTexts[choice];
+   // REQ-GAM-013: no streak copy while the person hides the streaks.
+   const explanation=choice==='negative'&&!streaks?pt.negativeExplanationPlain:text;
    const content=<><Type semibold>{label}</Type><Type size="status" tone="secondary">{explanation}</Type></>;
    const selected=choice===type;
    const style={gap:t.space.tiny,minHeight:t.metrics.habitRow,paddingHorizontal:t.space.inputInset,paddingVertical:t.space.small,

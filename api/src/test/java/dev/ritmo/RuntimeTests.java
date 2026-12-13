@@ -741,6 +741,7 @@ class RuntimeTests {
         var create=(tools.jackson.databind.node.ObjectNode)createCommand(habit);
         create.put("startDayKey","2026-12-01");
         sendHabitAt(token,sequence++,"2026-12-01T13:00:00Z",create);
+        sendHabitMark(token,sequence++,habit,"2026-12-04","2026-12-04T13:00:00Z");
         sendHabitAt(token,sequence++,"2026-12-05T15:00:00Z",archival(habit,"2026-12-05T15:00:00Z"));
         // Everything below happened offline on 2026-12-08 and is accepted on the next logical day.
         RESET_CLOCK.now=java.time.Instant.parse("2026-12-09T14:00:00Z");
@@ -750,9 +751,29 @@ class RuntimeTests {
         assertThat(projection(marked,"xpGrant").path("amount").asInt()).isEqualTo(10);
         assertThat(sendHabitMark(token,sequence++,habit,"2026-12-07","2026-12-08T13:03:00Z").at("/results/0/receipt/error/code").asString())
             .as("a day of the archived period").isEqualTo("day_invalid");
+        assertThat(records(token,true).get(habit)).as("the archived days are not due between the two records (Q301)").isEqualTo(2);
         var archived=sendHabitAt(token,sequence++,"2026-12-08T13:05:00Z",archival(habit,"2026-12-08T13:05:00Z"));
         assertThat(projection(archived,"habit").path("archivedAt").asString()).isEqualTo("2026-12-08T13:05:00.000Z");
         assertThat(sendHabitMark(token,sequence++,habit,"2026-12-08","2026-12-08T13:10:00Z").at("/results/0/receipt/error/code").asString()).isEqualTo("day_invalid");
+    }
+    @Test void aRepeatedFulfilmentThatArrivesAfterTheArchivingKeepsTheXpAlreadyGranted() throws Exception {
+        // REQ-HAB-007 / Q134 / Q301: the same day marked on two devices, with the archiving accepted between them.
+        RESET_CLOCK.now=java.time.Instant.parse("2026-12-08T18:00:00Z");
+        String token=account("repeated-mark-archive").path("accessToken").asString(),habit=dev.ritmo.shared.Json.id();
+        int sequence=1;
+        var create=(tools.jackson.databind.node.ObjectNode)createCommand(habit);
+        create.put("startDayKey","2026-12-08");
+        sendHabitAt(token,sequence++,"2026-12-08T11:00:00Z",create);
+        var granted=projection(sendHabitMark(token,sequence++,habit,"2026-12-08","2026-12-08T13:00:00Z"),"xpGrant");
+        assertThat(granted.path("active").asBoolean()).isTrue();
+        sendHabitAt(token,sequence++,"2026-12-08T15:00:00Z",archival(habit,"2026-12-08T15:00:00Z"));
+        var repeated=sendHabitMark(token,sequence++,habit,"2026-12-08","2026-12-08T12:00:00Z");
+        assertThat(repeated.at("/results/0/receipt/status").asString()).isEqualTo("accepted");
+        assertThat(projection(repeated,"xpGrant").path("active").asBoolean(true)).isTrue();
+        var page=snapshotPage(token);
+        assertThat(java.util.stream.StreamSupport.stream(page.path("entities").spliterator(),false)
+            .filter(item->item.path("kind").asString().equals("xpGrant")&&item.at("/value/grantId").equals(granted.path("grantId")))
+            .allMatch(item->item.at("/value/active").asBoolean())).isTrue();
     }
     @Test void anAcceptedArchivingOrReactivationPrevailsWhenTheDeviceClocksDiverge() throws Exception {
         // REQ-HAB-007 / Q318: the last accepted change decides, even when its device clock is behind the previous one.
@@ -920,6 +941,14 @@ class RuntimeTests {
         assertThat(records(token,true).get(habit)).as("two new days never join the old five").isEqualTo(5);
         RESET_CLOCK.now=java.time.Instant.parse("2026-12-26T15:00:00Z");
         assertThat(records(token,true).get(habit)).isEqualTo(6);
+        // Archived again: the clean days of the first series are still due, so a day another habit fulfilled then is not perfect (Q282).
+        String other=dev.ritmo.shared.Json.id();
+        sendHabitAt(token,sequence++,"2026-12-26T14:00:00Z",archival(habit,"2026-12-26T14:00:00Z"));
+        var walk=(tools.jackson.databind.node.ObjectNode)createCommand(other);
+        walk.put("startDayKey","2026-12-02");
+        sendHabitAt(token,sequence++,"2026-12-02T13:00:00Z",walk);
+        assertThat(sendHabitMark(token,sequence++,other,"2026-12-03","2026-12-03T13:00:00Z").at("/results/0/receipt/status").asString()).isEqualTo("accepted");
+        assertThat(globalAwards(token)).doesNotContain("perfect_day");
     }
     @Test void aRelapseCountsAsARegistrationForTheGlobalStreakAndForTheRegistrationAchievements() throws Exception {
         // Q319: the explicit relapse is a record of the day, without XP.

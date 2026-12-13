@@ -118,9 +118,11 @@ export function projectStreaks(today:string,habits:readonly {habitId:string;star
   const habitsById=new Map<string,number>(),weeklyHabits=new Set<string>();
   for(const habit of habits) {
     // Q134: an archived series is frozen on the day before its archiving; Q301: a reactivation starts a new one.
-    const asOf=habit.frozenAt?shiftDayKey(habit.frozenAt,-1):today,firstDay=habit.seriesStartDayKey??habit.startDayKey;
+    // A device clock ahead can date the archiving after today, which is then still open.
+    const frozen=habit.frozenAt!==undefined&&habit.frozenAt<=today;
+    const asOf=frozen?shiftDayKey(habit.frozenAt!,-1):today,firstDay=habit.seriesStartDayKey??habit.startDayKey;
     if(habit.negative) {
-      habitsById.set(habit.habitId,currentNegativeStreak(asOf,firstDay,habit.days,habit.negative.relapses,habit.frozenAt!==undefined));
+      habitsById.set(habit.habitId,currentNegativeStreak(asOf,firstDay,habit.days,habit.negative.relapses,frozen));
       continue;
     }
     if(habit.weekly&&habit.weekly.quota(asOf)) {

@@ -54,7 +54,7 @@ export type Habit = Omit<CreateHabit,'type'|'timeContext'|'habitType'> & HabitCo
   creationTimeContext:TimeContext;createdAt:string;updatedAt:string;deletedAt:string|null;revision:string;
   // Q134/Q301: present while archived, and after a reactivation started a new series.
   archivedAt?:string;seriesStartDayKey?:string;
-  /** REQ-HAB-012: where the series before a reactivation stopped; only a negative habit needs it. */
+  /** Where the series before the last reactivation stopped; absent on those made before V23 (Q309). */
   previousArchivedAt?:string;
 };
 export type HabitRule={habitRuleId:string;habitId:string;targetAmount:string|null;effectiveDayKey:string;

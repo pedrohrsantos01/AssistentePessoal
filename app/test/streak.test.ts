@@ -70,4 +70,7 @@ test('REQ-GAM-010/011, Q319: a negative habit only feeds the global series with 
   const gap=projectStreaks(today,[habit({days:['2026-12-05'],relapses:['2026-12-07']})],[],new Set());
   assert.deepEqual([...gap.protectedDays],['2026-12-06']);
   assert.equal(gap.habits.get('negative'),0);
+  // A device clock ahead can date the archiving tomorrow: today is still open, as on the server.
+  const ahead=projectStreaks(today,[{...habit({}),frozenAt:'2026-12-09'}],[],new Set());
+  assert.equal(ahead.habits.get('negative'),7);
 });

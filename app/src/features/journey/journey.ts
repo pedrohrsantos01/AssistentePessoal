@@ -284,6 +284,12 @@ export class Journey {
   }
   catch(error) {this.error=this.message(error,true);this.refresh();return false;}
  }
+ /** An undo window that closes while another action blocks local writes opens again, so what the screen shows is never lost. */
+ private deferred(action:{cancel:()=>void},commit:()=>void) {
+  if(!this.busy||this.localWhileBusy||this.stopped) return false;
+  action.cancel();action.cancel=this.clock.schedule(TASK_UNDO_WINDOW_MS,commit);
+  return true;
+ }
  confirmTime(context:TimeContext) {
   try {getDayKey(new Date(this.clock.now()),context.timezone,context.dayStartHour);} catch {this.error=pt.invalidTimezone;this.refresh();return false;}
   return this.local(store=>store.saveTimeContext(context,this.nextId(),new Date(this.clock.now()).toISOString()));
@@ -345,8 +351,13 @@ export class Journey {
   /** REQ-HAB-009: detail of one habit for today; null without an open account or when the habit is not active. */
  habitDetail(habitId:string) {
   if(this.snapshot.gate!=='account'||!this.snapshot.key||!this.snapshot.day) return null;
-  try {return this.runtime.session.account().habitDetail(habitId,this.snapshot.day);}
+  try {return this.detailOf(this.runtime.session.account(),habitId,this.snapshot.day);}
   catch {return null;}
+ }
+ /** Q299: a habit inside the undo window of its archiving is already read-only. */
+ private detailOf(store:AccountStore,habitId:string,today:string) {
+  const detail=store.habitDetail(habitId,today);
+  return detail&&this.archival?.habitId===habitId?{...detail,archived:true}:detail;
  }
  /** Q293: quantity of a quantitative habit on one of the last 7 days. */
  habitQuantityOn(habitId:string,dayKey:string) {
@@ -375,12 +386,16 @@ export class Journey {
  }
  private commitArchival() {
   const archival=this.archival;
-  if(!archival) return;
+  if(!archival||this.deferred(archival,()=>this.commitArchival())) return;
   archival.cancel();this.archival=null;
   if(!this.local(store=>store.enqueue({type:'habit.patchMetadata',habitId:archival.habitId,patch:{archivedAt:archival.at}},this.nextId(),archival.at))) this.refresh();
  }
- /** Q298/Q301: reactivating needs a free title among active habits; a new title travels in the same patch. */
+ /**
+  * Q298/Q301: reactivating needs a free title among active habits; a new title travels in the same patch. Inside the undo
+  * window nothing was archived yet, so it is the same as undoing (Q300).
+  */
  reactivateHabit(habitId:string,title?:string) {
+  if(this.archival?.habitId===habitId) {this.undoArchive();return true;}
   const wanted=title===undefined?undefined:title.normalize('NFC').trim();
   if(wanted!==undefined&&!validHabitTitle(wanted)) {this.error=pt.invalidHabit;this.refresh();return false;}
   return this.local(store=>{
@@ -402,7 +417,7 @@ export class Journey {
    const context=store.profile().timeContext,today=getDayKey(new Date(this.clock.now()),context.timezone,context.dayStartHour);
    if(dayKey>today||dayKey<shiftDayKey(today,-6)) throw new Error('habit_unavailable');
    const habit=store.presentation(today).managementHabits.find(item=>item.habitId===habitId);
-   const detail=store.habitDetail(habitId,today),state=detail?.lastDays.find(item=>item.dayKey===dayKey)?.state;
+   const detail=this.detailOf(store,habitId,today),state=detail?.lastDays.find(item=>item.dayKey===dayKey)?.state;
    // Q299/Q302: no record on an archived habit, nor before the series of a reactivated one.
    if(!habit||habit.quantitative||habit.negative||!detail||detail.archived||dayKey<detail.retroFrom||state===undefined||state==='outside') throw new Error('habit_unavailable');
    const done=state==='done'||state==='restDone';
@@ -428,7 +443,7 @@ export class Journey {
    if(dayKey>today||dayKey<shiftDayKey(today,-6)) throw new Error('habit_unavailable');
    const habit=store.presentation(today).managementHabits.find(item=>item.habitId===habitId);
    // Q299/Q302: no record on an archived habit, nor before the series of a reactivated one.
-   const writable=()=>{const detail=store.habitDetail(habitId,today);return detail&&!detail.archived&&dayKey>=detail.retroFrom?detail:null;};
+   const writable=()=>{const detail=this.detailOf(store,habitId,today);return detail&&!detail.archived&&dayKey>=detail.retroFrom?detail:null;};
    if(!habit?.negative||!writable()) throw new Error('habit_unavailable');
    if(same) this.dropRelapse();
    if(writable()?.lastDays.find(item=>item.dayKey===dayKey)?.state===status) {this.refresh();return;}
@@ -451,7 +466,7 @@ export class Journey {
  }
  private commitRelapse() {
   const relapse=this.relapse;
-  if(!relapse) return;
+  if(!relapse||this.deferred(relapse,()=>this.commitRelapse())) return;
   this.dropRelapse();
   if(!this.local(store=>store.enqueue({type:'habit.recordNegative',habitId:relapse.habitId,dayKey:relapse.dayKey,
    timeContext:store.profile().timeContext,status:'relapse'},this.nextId(),relapse.at))) this.refresh();
@@ -470,7 +485,7 @@ export class Journey {
    const today=getDayKey(at,timeContext.timezone,timeContext.dayStartHour),dayKey=day??today;
    // REQ-HAB-006 / Q293: a past day only within the last 7 logical days, never in the future.
    if(dayKey>today||dayKey<shiftDayKey(today,-6)) throw new Error('habit_unavailable');
-   if(day!==undefined) {const detail=store.habitDetail(habitId,today);if(!detail||detail.archived||dayKey<detail.retroFrom) throw new Error('habit_unavailable');}
+   if(day!==undefined) {const detail=this.detailOf(store,habitId,today);if(!detail||detail.archived||dayKey<detail.retroFrom) throw new Error('habit_unavailable');}
    const habit=day===undefined?store.view(dayKey).habits.find(item=>item.habitId===habitId)?.quantitative:store.habitQuantityOn(habitId,dayKey);
    if(!habit) throw new Error('habit_unavailable');
    const context={habitId,dayKey,timeContext};
@@ -767,7 +782,7 @@ export class Journey {
  private dropDeletion() {this.deletion?.cancel();this.deletion=null;}
  private commitDeletion() {
   const deletion=this.deletion;
-  if(!deletion) return;
+  if(!deletion||this.deferred(deletion,()=>this.commitDeletion())) return;
   this.dropDeletion();
   if(deletion.kind==='skip') {if(!this.commitSkip(deletion.taskId,deletion.at)) this.refresh();return;}
   const intents:{command:Command;operationId:string;occurredAt:string}[]=[];

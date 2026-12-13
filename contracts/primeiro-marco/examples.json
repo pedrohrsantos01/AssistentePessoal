@@ -5530,9 +5530,9 @@
     }
   },
   {
-    "name": "reject-binary-previous-archiving",
+    "name": "reactivated-binary-habit",
     "schema": "Habit",
-    "valid": false,
+    "valid": true,
     "value": {
       "habitId": "01996300-0000-7000-8000-000000000003",
       "title": "Caminhar",
@@ -5550,6 +5550,7 @@
       "updatedAt": "2026-09-25T13:00:00Z",
       "deletedAt": null,
       "revision": "2",
+      "seriesStartDayKey": "2026-09-28",
       "previousArchivedAt": "2026-09-25T13:00:00Z"
     }
   },

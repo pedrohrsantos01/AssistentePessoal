@@ -153,7 +153,7 @@ async function journeySetup() {
  const journey=make();
  await f.session.login('a','password');journey.skip();
  assert.equal(journey.create('Fumar','target','blue',false,[],undefined,undefined,true),true);
- return {f,clock,journey,make,habitId:journey.state().local!.habits[0]!.habitId,
+ return {f,clock,journey,make,scheduler,habitId:journey.state().local!.habits[0]!.habitId,
   records:()=>f.session.account().operations().filter(operation=>operation.command.type==='habit.recordNegative'),
   close(){journey.dispose();scheduler.dispose();f.close();}};
 }
@@ -259,5 +259,107 @@ test('a negative habit refuses marks and schedules, and its records stay inside 
   assert.equal(journey.state().local?.streaks.habits.get(s.habitId),8);
   assert.equal(journey.recordNegative(s.habitId,'resisted',shiftDayKey(now,-2)),true);
   assert.equal(journey.state().local?.totalXp,10);
+ } finally {s.close();}
+});
+
+test('Q134/Q311: a second archiving keeps the clean days of the first series in the history and in the rate',()=>{
+ const s=openStore(),first=shiftDayKey(today,-40),patch=(archivedAt:string|null,at:string)=>s.enqueue({type:'habit.patchMetadata',habitId,patch:{archivedAt}},at);
+ try {
+  s.store.seedProfile({accountId:account,displayName:'Pessoa',timeContext,plan:'free',onboardedAt:first+'T12:00:00Z',analyticsConsentAt:null,revision:'1'});
+  const habit=(value:object):Entity=>({kind:'habit',value:{habitId,title:'Fumar',habitType:'negative',scheduleKind:'daily',startDayKey:first,creationTimeContext:timeContext,
+   iconKey:null,colorToken:null,sortOrder:0,reminderTimes:[],createdAt:first+'T12:00:00.000Z',updatedAt:first+'T12:00:00.000Z',deletedAt:null,revision:'2',...value}});
+  s.store.applyPull(pulled([habit({previousArchivedAt:shiftDayKey(today,-15)+'T12:00:00.000Z',seriesStartDayKey:shiftDayKey(today,-10)})],'2'));
+  const state=(offset:number)=>s.store.habitDetail(habitId,today)!.cells.find(cell=>cell.dayKey===shiftDayKey(today,offset))!.state;
+  assert.equal(state(-30),'clean');assert.equal(state(-12),'rest');
+  assert.deepEqual(s.store.habitDetail(habitId,today)!.rate,{done:35,total:35,unit:'days'});
+  patch(today+'T12:00:00Z',today+'T12:00:00Z');
+  assert.equal(state(-30),'clean','still there while archived again');
+  // Only the last archiving is kept (Q309), so the days of an earlier pause read as days without a relapse.
+  assert.deepEqual(s.store.habitDetail(habitId,today)!.rate,{done:40,total:40,unit:'days'});
+  patch(null,today+'T13:00:00Z');
+  assert.equal(state(-30),'clean');
+  assert.deepEqual(s.store.habitDetail(habitId,today)!.rate,{done:40,total:40,unit:'days'},'the history does not change with the archiving');
+ } finally {s.store.close();}
+});
+
+test('Q301: a day the server accepted without any XP never earns it on the device',()=>{
+ const s=openStore(),dayId=id(50);
+ try {
+  s.store.seedProfile({accountId:account,displayName:'Pessoa',timeContext,plan:'free',onboardedAt:start+'T12:00:00Z',analyticsConsentAt:null,revision:'1'});
+  // Recorded offline before an archiving on the same day that another device synchronized first.
+  s.store.applyPull(pulled([{kind:'habit',value:{habitId,title:'Fumar',habitType:'negative',scheduleKind:'daily',startDayKey:start,creationTimeContext:timeContext,
+   iconKey:null,colorToken:null,sortOrder:0,reminderTimes:[],createdAt:start+'T12:00:00.000Z',updatedAt:start+'T12:00:00.000Z',deletedAt:null,revision:'2',archivedAt:today+'T18:00:00.000Z'}},
+   {kind:'habitDay',value:{habitDayId:dayId,habitId,dayKey:today,done:true,knownUndoIds:[],revision:'3',status:'resisted'}}],'3'));
+  assert.equal(s.store.presentation(today).totalXp,0);
+ } finally {s.store.close();}
+});
+
+test('Q312: an undo window that closes during another action waits for it instead of losing the record',async()=>{
+ const s=await journeySetup(),{journey}=s;
+ let finish=()=>{};
+ const login=s.f.identity.login;
+ s.f.identity.login=async(...args)=>{await new Promise<void>(resolve=>{finish=resolve;});return login(...args);};
+ try {
+  journey.create('Roer unhas','target','blue',false,[],undefined,undefined,true);
+  const other=journey.state().local!.habits.find(habit=>habit.title==='Roer unhas')!.habitId;
+  const archivings=()=>s.f.session.account().operations().filter(({command})=>command.type==='habit.patchMetadata').length;
+  journey.recordNegative(s.habitId,'relapse');journey.archiveHabit(other);
+  s.f.session.synchronize=async()=>undefined;s.scheduler.update({active:false,online:true});
+  const signingIn=journey.authenticate('login','a@example.test','password','');
+  assert.equal(journey.state().busy,true);
+  await s.clock.advance(TASK_UNDO_WINDOW_MS);
+  assert.equal(s.records().length,0);
+  assert.deepEqual(journey.state().local?.habits[0]?.negative,{status:'relapse'},'still shown');
+  assert.equal(journey.state().habitArchival?.habitId,other);
+  finish();await signingIn;
+  await s.clock.advance(TASK_UNDO_WINDOW_MS);
+  assert.equal(s.records().length,1);
+  assert.equal(archivings(),1);
+ } finally {s.close();}
+});
+
+test('Q299: a habit inside the undo window of its archiving is already read-only',async()=>{
+ const s=await journeySetup(),{journey}=s;
+ try {
+  journey.create('Ler','reading','blue',false);
+  const reading=journey.state().local!.habits.find(habit=>habit.title==='Ler')!.habitId,day=journey.state().day!;
+  const before=s.f.session.account().operations().length;
+  journey.archiveHabit(s.habitId);
+  assert.equal(journey.habitDetail(s.habitId)?.archived,true);
+  assert.equal(journey.recordNegative(s.habitId,'relapse',day),false);
+  assert.equal(journey.recordNegative(s.habitId,'resisted',day),false);
+  assert.equal(journey.reactivateHabit(s.habitId),true,'the same as undoing');
+  assert.equal(journey.state().habitArchival,null);
+  assert.equal(journey.habitDetail(s.habitId)?.archived,false);
+  journey.archiveHabit(reading);
+  assert.equal(journey.toggleDay(reading,day,false),false);
+  journey.undoArchive();
+  assert.equal(s.f.session.account().operations().length,before);
+ } finally {s.close();}
+});
+
+test('Q301/Q318: the days archived stay out of the history even with a record made offline after the reactivation',()=>{
+ const offset=(days:number)=>shiftDayKey(today,days);
+ for(const habitType of ['negative','binary'] as const) {
+  const {store}=openStore();
+  try {
+   store.seedProfile({accountId:account,displayName:'Pessoa',timeContext,plan:'free',onboardedAt:start+'T12:00:00Z',analyticsConsentAt:null,revision:'1'});
+   const done=(dayKey:string,n:number):Entity=>({kind:'habitDay',value:{habitDayId:id(n),habitId,dayKey,done:true,knownUndoIds:[],revision:'3',...(habitType==='negative'?{status:'resisted' as const}:{})}});
+   store.applyPull(pulled([{kind:'habit',value:{habitId,title:'Fumar',habitType,scheduleKind:'daily',startDayKey:start,creationTimeContext:timeContext,
+    iconKey:null,colorToken:null,sortOrder:0,reminderTimes:[],createdAt:start+'T12:00:00.000Z',updatedAt:start+'T12:00:00.000Z',deletedAt:null,revision:'3',
+    previousArchivedAt:offset(-4)+'T12:00:00.000Z',seriesStartDayKey:today}},done(offset(-5),60),done(offset(-1),61)],'3'));
+   const detail=store.habitDetail(habitId,today)!,recorded=habitType==='negative'?'resisted':'done';
+   assert.deepEqual(detail.lastDays.slice(-6).map(day=>day.state),[recorded,'rest','rest','rest',recorded,'open']);
+   assert.deepEqual(detail.rate,habitType==='negative'?{done:5,total:5,unit:'days'}:{done:2,total:5,unit:'days'});
+  } finally {store.close();}
+ }
+});
+
+test('Q300: closing the app inside the undo window of an archiving queues nothing',async()=>{
+ const s=await journeySetup(),{journey}=s,before=s.f.session.account().operations().length;
+ try {
+  journey.archiveHabit(s.habitId);journey.dispose();
+  await s.clock.advance(TASK_UNDO_WINDOW_MS);
+  assert.equal(s.f.session.account().operations().length,before);
  } finally {s.close();}
 });

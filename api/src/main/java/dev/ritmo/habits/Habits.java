@@ -68,39 +68,50 @@ public class Habits {
 
     /**
      * Q134/Q301: the days of each habit's daily series ({@link Schedules#dueInDailySeries}), without the logical days from its
-     * archiving (its series freezes) or, for a reactivated one, those between its last fulfilment and the start of its new series.
-     * A negative habit needs no record to advance, so its previous series goes up to the archiving itself.
+     * archiving (its series freezes) or, for a reactivated one, those of the gap before its new series.
      */
     public BiPredicate<String,LocalDate> dueInDailySeries(String user,JsonNode profileTimeContext) {
         var schedules=Schedules.of(db,user);var series=inSeries(user,profileTimeContext);
         return (habit,day)->series.test(habit,day)&&schedules.dueInDailySeries(habit,day);
     }
+    /** The gap before the new series that starts on {@code restart}; {@code from} is null when the archiving it undid is unknown. */
+    private record Pause(boolean negative,LocalDate from,LocalDate restart,java.util.TreeSet<LocalDate> recorded) {
+        /**
+         * An own record inside the gap was made offline after reactivating (Q318) and still belongs to the old series. Before the
+         * gap, the old series goes up to its last fulfilment, or up to the archiving for a negative habit, which advances without
+         * records. Without that archiving, unknown before V23 and once archived again (Q309), only the records tell where it ended.
+         */
+        boolean inSeries(LocalDate day) {
+            if(!day.isBefore(restart)||recorded.contains(day)) return true;
+            if(from!=null&&!day.isBefore(from)) return false;
+            if(negative) return true;
+            var last=recorded.lower(from==null||from.isAfter(restart)?restart:from);
+            return last!=null&&!day.isAfter(last);
+        }
+    }
     /** Q134/Q301: false on the days an archiving or the gap before a new series leaves without any due day. */
     private BiPredicate<String,LocalDate> inSeries(String user,JsonNode profileTimeContext) {
-        var archivedFrom=new HashMap<String,LocalDate>();var pause=new HashMap<String,LocalDate[]>();
+        var archivedFrom=new HashMap<String,LocalDate>();var pauses=new HashMap<String,Pause>();
         for(var row:db.rows("""
-            select jsonb_build_object('id',h.id,'archivedAt',case when %1$s then to_char(h.archived_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') end,
-            'previousArchivedAt',case when h.type='negative' and not %1$s then to_char(h.archived_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') end,
-            'series',h.series_start_day_key,'last',(select max(d.day_key) from habit_day_states d where d.user_id=h.user_id and d.habit_id=h.id
-              and d.done and d.day_key<h.series_start_day_key))
+            select jsonb_build_object('id',h.id,'negative',h.type='negative','archived',%1$s,
+            'archivedAt',to_char(h.archived_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
+            'series',h.series_start_day_key,'recorded',coalesce((select jsonb_agg(d.day_key) from habit_day_states d where d.user_id=h.user_id
+              and d.habit_id=h.id and (d.done or d.status is not null) and d.day_key<h.series_start_day_key),'[]'::jsonb))
             from habits h where h.user_id=?::uuid and h.deleted_at is null and (%1$s or h.series_start_day_key is not null)
             """.formatted(ARCHIVED),user)) {
-            String id=row.path("id").asString();
-            if(!row.path("archivedAt").isNull()) archivedFrom.put(id,logicalDay(Instant.parse(row.path("archivedAt").asString()),profileTimeContext));
-            if(!row.path("series").isNull()) {
-                LocalDate last=row.path("last").isNull()?null:LocalDate.parse(row.path("last").asString());
-                if(!row.path("previousArchivedAt").isNull()) {
-                    var before=logicalDay(Instant.parse(row.path("previousArchivedAt").asString()),profileTimeContext).minusDays(1);
-                    if(last==null||before.isAfter(last)) last=before;
-                }
-                pause.put(id,new LocalDate[]{last,LocalDate.parse(row.path("series").asString())});
-            }
+            String id=row.path("id").asString();boolean archived=row.path("archived").asBoolean();
+            var from=row.path("archivedAt").isNull()?null:logicalDay(Instant.parse(row.path("archivedAt").asString()),profileTimeContext);
+            if(archived) archivedFrom.put(id,from);
+            if(row.path("series").isNull()) continue;
+            var recorded=new java.util.TreeSet<LocalDate>();
+            row.path("recorded").forEach(day->recorded.add(LocalDate.parse(day.asString())));
+            pauses.put(id,new Pause(row.path("negative").asBoolean(),archived?null:from,LocalDate.parse(row.path("series").asString()),recorded));
         }
         return (habit,day)->{
             var from=archivedFrom.get(habit);
             if(from!=null&&!day.isBefore(from)) return false;
-            var gap=pause.get(habit);
-            return gap==null||!day.isBefore(gap[1])||gap[0]!=null&&!day.isAfter(gap[0]);
+            var pause=pauses.get(habit);
+            return pause==null||pause.inSeries(day);
         };
     }
     /** N of the weekly rule in force on the day, or 0 when the day follows a daily series. */
@@ -215,7 +226,10 @@ public class Habits {
             &&!requested.isBefore(logicalDay(Instant.parse(existing.path("archivedAt").asString()),profileTimeContext));
         boolean due=!frozen&&Schedules.of(db,user,habit).dueOnHabitDay(habit,requested);
         // Q133: a relapse never reverses the XP of an earlier `resisted`, so gamification only hears about the days that earn it.
-        if(!negative||done&&due) publishDay(user,source,day,done,due,revision,op,now);
+        if(negative) {if(done&&due) publishDay(user,source,day,true,true,revision,op,now);return;}
+        // A fulfilment that arrives for a frozen day earns nothing, and never takes back what the day had already earned.
+        if(done&&frozen) db.execute("update habit_day_states set done=true,revision=?::bigint where user_id=?::uuid and id=?::uuid",revision,user,source);
+        else publishDay(user,source,day,done,due,revision,op,now);
     }
 
     /** Q133/Q312: `resisted` and `relapse` are exclusive on the day and the last accepted record prevails; every one stays as a fact. */
@@ -354,7 +368,7 @@ public class Habits {
             'updatedAt',to_char(updated_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),'deletedAt',null,'revision',revision::text)
             || case when type='quantitative' then jsonb_build_object('unit',unit) else '{}'::jsonb end
             || case when %s then jsonb_build_object('archivedAt',to_char(archived_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')) else '{}'::jsonb end
-            || case when type='negative' and archived_at is not null and not %s then jsonb_build_object('previousArchivedAt',to_char(archived_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')) else '{}'::jsonb end
+            || case when archived_at is not null and not %s then jsonb_build_object('previousArchivedAt',to_char(archived_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')) else '{}'::jsonb end
             || case when series_start_day_key is null then '{}'::jsonb else jsonb_build_object('seriesStartDayKey',series_start_day_key) end
             from habits where user_id=?::uuid and deleted_at is null
             """.formatted(ARCHIVED,ARCHIVED),user).forEach(v->result.add(new Entity("habit",v)));

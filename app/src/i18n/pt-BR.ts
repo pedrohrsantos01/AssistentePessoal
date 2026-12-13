@@ -139,9 +139,9 @@ export const pt={
  habitRegistration:'Registrar valor',habitRegisteredValue:'Valor registrado',saveHabitContribution:'Salvar registro',
  useLastHabitValue:(value:string,unit:string):string=>`Usar último valor de ${pt.habitAmount(value)} ${unit}`,
  // REQ-HAB-012 (Q133, Q312, Q313, Q315): neutral wording, without judgement.
- negativeHabit:'Evitar',negativeExplanation:'Algo que você quer deixar de fazer. Cada dia sem recaída conta na ofensiva.',
+ negativeHabit:'Evitar',negativeExplanation:'Algo que você quer deixar de fazer. Cada dia sem recaída conta na ofensiva.',negativeExplanationPlain:'Algo que você quer deixar de fazer.',
  negativeManagementCaption:'Todo dia · evitar',resistedToday:'Resisti hoje',relapseToday:'Tive uma recaída',resistedDay:'Resisti nesse dia',
- resistedLabel:(title:string)=>`Resisti hoje: ${title}`,relapseLabel:(title:string)=>`Tive uma recaída: ${title}`,
+ resistedLabel:(title:string)=>`Resisti hoje: ${title}`,resistedDayLabel:(title:string)=>`Resisti nesse dia: ${title}`,relapseLabel:(title:string)=>`Tive uma recaída: ${title}`,
  resistedDone:'Resisti hoje · +10 XP',resistedWithoutXp:'Resisti hoje · sem XP',relapseRecorded:'Recaída registrada',negativeDayTitle:(date:string)=>`Como foi ${date}?`,
  negativeReopen:(title:string,state:string)=>`${title}, ${state}`,negativeReopenHint:'Abrir as opções deste dia',
  relapseNotice:(title:string)=>`Recaída registrada em ${title}.`,undoRelapseLabel:(title:string)=>`Desfazer o registro de recaída em ${title}`,

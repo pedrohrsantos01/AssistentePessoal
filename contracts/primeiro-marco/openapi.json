@@ -3153,6 +3153,9 @@
               "seriesStartDayKey": {
                 "$ref": "#/components/schemas/Day"
               },
+              "previousArchivedAt": {
+                "$ref": "#/components/schemas/Instant"
+              },
               "habitType": {
                 "const": "binary"
               }
@@ -3250,6 +3253,9 @@
               },
               "seriesStartDayKey": {
                 "$ref": "#/components/schemas/Day"
+              },
+              "previousArchivedAt": {
+                "$ref": "#/components/schemas/Instant"
               },
               "habitType": {
                 "const": "quantitative"
@@ -3355,11 +3361,11 @@
               "seriesStartDayKey": {
                 "$ref": "#/components/schemas/Day"
               },
-              "habitType": {
-                "const": "negative"
-              },
               "previousArchivedAt": {
                 "$ref": "#/components/schemas/Instant"
+              },
+              "habitType": {
+                "const": "negative"
               }
             },
             "required": [

@@ -106,14 +106,14 @@ S['Command'] = {'oneOf':[ref(x) for x in ('OnboardingCommand','PatchProfileComma
 S['Operation'] = obj({'operationId':ref('Id'),'deviceId':ref('Id'),'clientSequence':integer(1,9007199254740991),'occurredAt':ref('Instant'),'dependsOn':arr(ref('Id'),4096,unique=True),'supersedesOperationId':nullable(ref('Id')),'command':ref('Command')},('supersedesOperationId',))
 S['AccountProfile'] = obj({'accountId':ref('Id'),'displayName':text(80),'timeContext':ref('TimeContext'),'plan':{'const':'free'},'onboardedAt':nullable(ref('Instant')),'analyticsConsentAt':nullable(ref('Instant')),'revision':ref('Revision'),'streaksEnabled':{'type':'boolean'},'streakReminderTime':nullable(ref('LocalTime'))},('streaksEnabled','streakReminderTime'))
 HABIT_FIELDS = {'habitId':ref('Id'),'title':text(),'scheduleKind':{'const':'daily'},'startDayKey':ref('Day'),'creationTimeContext':ref('TimeContext'),'iconKey':nullable(text(64)),'colorToken':nullable(text(64)),'sortOrder':integer(0,1000000),'createdAt':ref('Instant'),'updatedAt':ref('Instant'),'deletedAt':nullable(ref('Instant')),'revision':ref('Revision'),'reminderTimes':ref('ReminderTimes')}
-# Q134/Q301: present only while archived, and after a reactivation started a new series.
-HABIT_ARCHIVE = {'archivedAt':ref('Instant'),'seriesStartDayKey':ref('Day')}
+# Q134/Q301: archivedAt is present only while archived; seriesStartDayKey and previousArchivedAt, the archiving it undid,
+# after a reactivation. The days between the two belong to no series.
+HABIT_ARCHIVE = {'archivedAt':ref('Instant'),'seriesStartDayKey':ref('Day'),'previousArchivedAt':ref('Instant')}
+HABIT_OPTIONAL = ('reminderTimes',*HABIT_ARCHIVE)
 S['Habit'] = {'oneOf':[
-    obj({**HABIT_FIELDS,**HABIT_ARCHIVE,'habitType':{'const':'binary'},'scheduleKind':enum('daily','weekdays','interval','times_per_week')},('reminderTimes','archivedAt','seriesStartDayKey')),
-    obj({**HABIT_FIELDS,**HABIT_ARCHIVE,'habitType':{'const':'quantitative'},'unit':text(20)},('reminderTimes','archivedAt','seriesStartDayKey')),
-    # previousArchivedAt: the archiving undone by the last reactivation. A negative habit advances without records, so its
-    # history needs the end of the previous series; the other types derive it from their last fulfilment.
-    obj({**HABIT_FIELDS,**HABIT_ARCHIVE,'habitType':{'const':'negative'},'previousArchivedAt':ref('Instant')},('reminderTimes','archivedAt','seriesStartDayKey','previousArchivedAt'))]}
+    obj({**HABIT_FIELDS,**HABIT_ARCHIVE,'habitType':{'const':'binary'},'scheduleKind':enum('daily','weekdays','interval','times_per_week')},HABIT_OPTIONAL),
+    obj({**HABIT_FIELDS,**HABIT_ARCHIVE,'habitType':{'const':'quantitative'},'unit':text(20)},HABIT_OPTIONAL),
+    obj({**HABIT_FIELDS,**HABIT_ARCHIVE,'habitType':{'const':'negative'}},HABIT_OPTIONAL)]}
 # status is present only on the recorded days of a negative habit; done is then true for `resisted` (Q133).
 S['HabitDay'] = obj({'habitDayId':ref('Id'),'habitId':ref('Id'),'dayKey':ref('Day'),'done':{'type':'boolean'},'knownUndoIds':arr(ref('Id'),4096,unique=True),'revision':ref('Revision'),'status':ref('NegativeHabitStatus')},('status',))
 HABIT_RULE = {'habitRuleId':ref('Id'),'habitId':ref('Id'),'effectiveDayKey':ref('Day'),'proposedAt':ref('Instant'),
@@ -493,7 +493,7 @@ example('snapshot-negative-habit','SnapshotPage',{'snapshotId':ID(20),'highWater
     'nextPageCursor':None,'complete':True,'pullCursor':'fixture_cursor_after_5'})
 example('reactivated-negative-habit','Habit',{**NEGATIVE_HABIT,'seriesStartDayKey':'2026-09-28','previousArchivedAt':TIME})
 example('reject-negative-habit-weekly','Habit',{**NEGATIVE_HABIT,'scheduleKind':'times_per_week'},False)
-example('reject-binary-previous-archiving','Habit',{**HABIT,'previousArchivedAt':TIME},False)
+example('reactivated-binary-habit','Habit',{**HABIT,'seriesStartDayKey':'2026-09-28','previousArchivedAt':TIME})
 REWARD_GRANT={'grantId':ID(61),'sourceType':'achievement','sourceId':ID(62),'amount':30,'dayKey':'2026-09-25',
     'module':'achievements','budgetCost':0,'active':True,'revision':'7'}
 example('server-achievement-and-award','PullResponse',{'changes':[{'revision':'7','operationResults':[],'entities':[
