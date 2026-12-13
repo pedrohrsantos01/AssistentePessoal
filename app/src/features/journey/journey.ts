@@ -429,8 +429,8 @@ export class Journey {
  }
  /**
   * REQ-HAB-012 / Q133 / Q312: records how the day went, today or on one of the last 7 logical days. "Resisti" is queued at
-  * once; a relapse asks no confirmation and stays only in memory for 5 s (Q98), already shown, so undoing or closing the
-  * app inside the window queues nothing. The last action of the day prevails; a second relapse first commits the previous one.
+  * once; a relapse asks no confirmation and stays only in memory for 5 s (Q98), already shown, so undoing queues nothing.
+  * Leaving the app inside the window queues it (Q320). The last action of the day prevails; a second relapse first commits the previous one.
   */
  recordNegative(habitId:string,status:NegativeStatus,day?:string) {
   const context=this.snapshot.local?.profile.timeContext,open=this.relapse;
@@ -468,8 +468,21 @@ export class Journey {
   const relapse=this.relapse;
   if(!relapse||this.deferred(relapse,()=>this.commitRelapse())) return;
   this.dropRelapse();
-  if(!this.local(store=>store.enqueue({type:'habit.recordNegative',habitId:relapse.habitId,dayKey:relapse.dayKey,
-   timeContext:store.profile().timeContext,status:'relapse'},this.nextId(),relapse.at))) this.refresh();
+  if(!this.local(store=>this.enqueueRelapse(store,relapse))) this.refresh();
+ }
+ private enqueueRelapse(store:AccountStore,{habitId,dayKey,at}:{habitId:string;dayKey:string;at:string}) {
+  store.enqueue({type:'habit.recordNegative',habitId,dayKey,timeContext:store.profile().timeContext,status:'relapse'},this.nextId(),at);
+ }
+ /**
+  * Q320: the app is going to the background or closing, and may never run again. The relapse already shown is queued now,
+  * even during another action, in the account it was made in; otherwise its day would turn into one without a relapse.
+  */
+ leave() {
+  const relapse=this.relapse;
+  if(!relapse||this.stopped) return;
+  this.dropRelapse();
+  try {this.enqueueRelapse(relapse.store,relapse);} catch(error) {this.error=this.message(error,true);}
+  this.refresh();
  }
  addHabitContribution(habitId:string,input:string,day?:string) {
   const amount=parseHabitAmount(input);
@@ -860,5 +873,5 @@ export class Journey {
  }
  discard(operationId:string) {return this.local(store=>store.discard([operationId]));}
  clearError() {this.error=null;this.refresh();}
- dispose() {this.dropDeletion();this.archival?.cancel();this.relapse?.cancel();this.passwordRecovery.dispose();this.stopped=true;this.cancelClock?.();this.cancelCelebration?.();this.detachStore?.();this.detachNotifications?.();this.detach.forEach(unsubscribe=>unsubscribe());this.listeners.clear();this.runtime.close();}
+ dispose() {this.leave();this.dropDeletion();this.archival?.cancel();this.passwordRecovery.dispose();this.stopped=true;this.cancelClock?.();this.cancelCelebration?.();this.detachStore?.();this.detachNotifications?.();this.detach.forEach(unsubscribe=>unsubscribe());this.listeners.clear();this.runtime.close();}
 }

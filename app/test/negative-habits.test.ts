@@ -181,7 +181,7 @@ test('Q312/Q98: a relapse shows at once, is undone without a trace and is queued
  } finally {s.close();}
 });
 
-test('resisting inside the window replaces the relapse, and closing the app inside it queues nothing',async()=>{
+test('resisting inside the window replaces the relapse, and closing the app inside it keeps the relapse',async()=>{
  const s=await journeySetup(),{journey}=s;
  try {
   journey.recordNegative(s.habitId,'resisted');
@@ -193,9 +193,10 @@ test('resisting inside the window replaces the relapse, and closing the app insi
   journey.recordNegative(s.habitId,'relapse');
   journey.dispose();await s.f.restart();
   await s.clock.advance(TASK_UNDO_WINDOW_MS);
-  assert.equal(s.records().length,1);
+  assert.equal(s.records().length,2,'Q320: the day never turns into one without a relapse');
   const reopened=s.make();
-  assert.deepEqual(reopened.state().local?.habits[0]?.negative,{status:'resisted'});
+  assert.deepEqual(reopened.state().local?.habits[0]?.negative,{status:'relapse'});
+  assert.equal(reopened.state().local?.totalXp,10);
   reopened.dispose();
  } finally {s.close();}
 });
@@ -361,5 +362,30 @@ test('Q300: closing the app inside the undo window of an archiving queues nothin
   journey.archiveHabit(s.habitId);journey.dispose();
   await s.clock.advance(TASK_UNDO_WINDOW_MS);
   assert.equal(s.f.session.account().operations().length,before);
+ } finally {s.close();}
+});
+
+test('Q320: going to the background queues the open relapse once, with the instant of the tap, even during another action',async()=>{
+ const s=await journeySetup(),{journey}=s;
+ let finish=()=>{};
+ const login=s.f.identity.login;
+ s.f.identity.login=async(...args)=>{await new Promise<void>(resolve=>{finish=resolve;});return login(...args);};
+ s.f.session.synchronize=async()=>undefined;s.scheduler.update({active:false,online:true});
+ try {
+  journey.leave();
+  assert.equal(s.records().length,0,'nothing open');
+  const tapped=new Date(s.clock.now()).toISOString();
+  journey.recordNegative(s.habitId,'relapse');
+  await s.clock.advance(1000);
+  const signingIn=journey.authenticate('login','a@example.test','password','');
+  journey.leave();
+  assert.equal(journey.state().relapse,null);
+  assert.deepEqual(s.records().map(({occurredAt})=>occurredAt),[tapped]);
+  finish();await signingIn;
+  await s.clock.advance(TASK_UNDO_WINDOW_MS);
+  assert.equal(s.records().length,1);
+  assert.deepEqual(journey.state().local?.habits[0]?.negative,{status:'relapse'});
+  journey.recordNegative(s.habitId,'resisted');journey.recordNegative(s.habitId,'relapse');journey.undoRelapse();journey.leave();
+  assert.deepEqual(journey.state().local?.habits[0]?.negative,{status:'resisted'},'an undone relapse stays undone');
  } finally {s.close();}
 });

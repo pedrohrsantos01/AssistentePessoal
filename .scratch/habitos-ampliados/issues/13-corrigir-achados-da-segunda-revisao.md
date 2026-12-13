@@ -18,18 +18,19 @@ Origem: revisão independente de `e2cb7ca...a4e186e` (issues [09](09-unificar-re
 9. **Texto de ofensiva com ofensivas desligadas** na descrição do tipo "Evitar" (REQ-GAM-013).
 10. **Teste ausente** de fechar o app com um arquivamento em aberto.
 
-## Decisões pendentes de Pedro
+## Decisões de Pedro (13/12/2026)
 
-- **Recaída e fechamento do app.** Fechar o app nos 5 s descarta a recaída, e o dia vira "sem recaída". Q312 não define esse caso.
-- **Corrigir o tipo antes do primeiro registro.** R6-Q26 permite, mas o app fixa o tipo na criação desde a issue 01.
-- **Recorde do negativo.** Fica no maior valor já gravado mesmo com recaída retroativa. O resultado depende da ordem de chegada. Confirmar a leitura de Q316.
+- **Q320, opção a.** Sair do app ou fechá-lo nos 5 s grava a recaída. Implementado nesta issue: `Journey.leave()`, chamado quando o app vai para segundo plano e ao ser encerrado. Só um encerramento abrupto com o app em primeiro plano ainda perde o registro.
+- **Q321, opção b.** Corrigir o tipo antes do primeiro registro fica para a fatia de acabamento.
+- **Q322, opção a.** Uma recaída posterior não diminui o recorde já alcançado. O código já fazia isso.
 
 Comportamento implementado sem decisão própria, para ciência: o lembrete do negativo não tem ação rápida, e o toque abre o Briefing.
 
 ## Resultado
 
-Correções concluídas em 13/12/2026. As decisões pendentes acima não bloqueiam as correções.
+Correções concluídas em 13/12/2026. Q320 foi implementada no mesmo dia, depois das respostas de Pedro.
 
 - Testes novos em `negative-habits.test.ts`, `streak.test.ts`, `habit-negative.test.tsx` e `RuntimeTests`. Os três testes Java falham com o `Habits.java` anterior e passam com o corrigido. No app, os testes dos achados 1, 4, 5, 6, 7 e 8 foram vistos falhando antes da correção; os dos achados 2 e 10 foram escritos depois, e o achado 9 não tem teste próprio.
 - A fixture de `journey.test.tsx` sobre proteção ganhou a concessão de XP que o servidor sempre envia com o dia cumprido.
 - Checks: `pnpm typecheck`, `pnpm lint` e `pnpm test` (474 testes de domínio, 473 aprovados e 1 ignorado; 111 de componente). `./gradlew check`: 236 testes Java, 215 aprovados, nenhuma falha e 21 condicionados a emulador ou navegador, entre eles as jornadas Android. Inclui a convergência de dois aparelhos contra a API HTTP real. `validate.py`: 206 fixtures.
+- Depois de Q320: teste novo de ida para segundo plano, inclusive durante um login, e teste de fechamento ajustado. `pnpm typecheck`, `pnpm lint` e `pnpm test` (475 testes de domínio, 474 aprovados e 1 ignorado; 111 de componente). A API não mudou. O aviso de segundo plano do Android, em `app/src/app/index.tsx`, só será exercitado na jornada com emulador.

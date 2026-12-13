@@ -205,7 +205,7 @@ export class AccountStore {
   private draft:Operation|null=null;
   /**
    * Q312/Q98: a relapse inside its 5 s local undo window. Every reading of the account shows it, but nothing is stored or
-   * queued, so it is neither pending nor kept when the app closes.
+   * queued until the window closes or the person leaves the app (Q320).
    */
   setDraft(command:Extract<Command,{type:'habit.recordNegative'}>|null,occurredAt='') {
     this.draft=command?{operationId:'draft',deviceId:this.deviceId,clientSequence:0,occurredAt,dependsOn:[],command}:null;

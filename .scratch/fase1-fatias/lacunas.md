@@ -446,4 +446,8 @@ Origem: pendências do [relatório de fechamento](../../docs/analises/2026-12-09
 
 - G239 (= Q319, respondida em 13/12/2026 durante a issue 12: opção a). A recaída registrada conta. Ela zera a ofensiva do próprio hábito e não dá XP, mas o dia vale para a ofensiva global e para as contagens de registros de hábito e de dias ativos. Resolve a diferença entre REQ-GAM-010 ("registro explícito") e a redação anterior de `specs/00` §11.
 
+- G240 (= Q320, respondida em 13/12/2026 após a segunda revisão: opção a). Sair do app ou fechá-lo nos 5 s após "Tive uma recaída" grava a recaída, em vez de descartá-la.
+- G241 (= Q321, respondida em 13/12/2026: opção b). Corrigir o tipo do hábito antes do primeiro registro (R6-Q26) fica para a fatia de acabamento, com o banner de fuso e a ação rápida de quantitativo (Q307).
+- G242 (= Q322, respondida em 13/12/2026: opção a). Uma recaída registrada depois não diminui o recorde já alcançado (Q316), mesmo que o valor varie conforme a ordem de sincronização.
+
 Entrega: issues 09 a 12 de [hábitos ampliados](../habitos-ampliados/spec.md).

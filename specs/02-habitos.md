@@ -114,7 +114,7 @@ Como usuário, quero marcar que cumpri um hábito ontem, porque esqueci de regis
 - Editar título, ícone, cor e lembrete **não** afeta histórico nem ofensiva
 - Mudar a **agenda** de hábito existente preserva a avaliação de hoje e dos dias anteriores. A regra geral começa no próximo dia lógico **após aceitação pelo servidor** (R4-Q16 e R6-Q25). Mudanças que entram, saem ou alteram `times_per_week` começam na próxima segunda-feira lógica após essa aceitação (R5-Q23, mantida em Q29)
 - Mudar a **meta quantitativa** de hábito existente vale a partir do próximo dia lógico após aceitação pelo servidor, preservando a meta de hoje e as anteriores (R4-Q17 e R6-Q25). Mesmo uma correção de meta digitada errada respeita essa vigência
-- Depois do primeiro registro, **tipo e unidade ficam fixos** no v1 (R6-Q26). Para mudá-los, arquivar o hábito e criar outro, preservando o histórico anterior; o novo hábito começa outra série. Antes de existir histórico, permitir corrigir a configuração validando os campos relacionados. Alterar só a meta numérica continua permitido
+- Depois do primeiro registro, **tipo e unidade ficam fixos** no v1 (R6-Q26). Para mudá-los, arquivar o hábito e criar outro, preservando o histórico anterior; o novo hábito começa outra série. Antes de existir histórico, permitir corrigir a configuração validando os campos relacionados. Q321 (13/12/2026): corrigir o **tipo** antes do primeiro registro fica para a fatia de acabamento; até lá, o app fixa o tipo na criação. Alterar só a meta numérica continua permitido
 - Q130 (15/11/2026): mudança de tipo ou unidade é recusada (REQ-SYN-017) se, no momento da aceitação pelo servidor, já existir registro do hábito — inclusive quando o registro veio de outro aparelho. Ao receber a recusa, o app oferece arquivar o hábito e criar outro
 - Arquivar remove do Briefing, cancela lembretes, preserva histórico e congela a ofensiva
 - Q134 (15/11/2026): arquivar grava `archived_at`. A tela de gestão tem a seção "Arquivados", de onde o hábito pode ser reativado. Reativar inicia uma nova série de ofensiva e preserva o recorde. O título único vale apenas entre hábitos ativos
@@ -217,6 +217,8 @@ Registrar 3L numa meta de 2L conta como `done`, nunca como 150% de XP.
 - Q315 (09/12/2026): depois de "Resisti hoje" o item recolhe como feito; depois de "Tive uma recaída" mostra "Recaída registrada" com ofensiva 0. Tocar o item reabre as duas opções; vale a última ação e o XP concedido é mantido (Q133)
 - Q316 (09/12/2026): recaída retroativa quebra a série naquele dia; a ofensiva atual conta do dia seguinte e o recorde materializado permanece se a série anterior era maior. App e servidor recalculam pela mesma regra
 - Q319 (13/12/2026): a recaída registrada zera a ofensiva do próprio hábito e não dá XP, mas é registro explícito: o dia conta para a ofensiva global, para os registros de hábito e para os dias ativos das conquistas. Continua não contando como cumprimento no Dia perfeito (Q282)
+- Q320 (13/12/2026): sair do app ou fechá-lo nos 5 s após "Tive uma recaída" grava a recaída na hora e encerra o Desfazer. O registro não é descartado, e o dia não vira "sem recaída"
+- Q322 (13/12/2026): uma recaída registrada depois, inclusive retroativa, não diminui o recorde já alcançado. O recorde pode variar conforme a ordem em que os aparelhos sincronizam
 
 ## 4. Estados de tela
 
