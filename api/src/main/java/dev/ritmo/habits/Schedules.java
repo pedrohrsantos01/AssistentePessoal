@@ -14,7 +14,7 @@ import java.util.Set;
 /**
  * The server's single definition of the schedule rule in force on a habit's day and of its due days (Q132/Q281/Q288),
  * the counterpart of {@code schedule.ts}. Only schedule rules count: a target rule is always daily, so a habit without a
- * schedule rule in force on the day is daily.
+ * schedule rule in force on the day is daily. Rules from before a type correction no longer exist for it (Q323).
  */
 final class Schedules {
     private record Rule(LocalDate effective,String kind,Set<Integer> weekdays,int intervalDays,int timesPerWeek) {}
@@ -35,7 +35,8 @@ final class Schedules {
             select jsonb_build_object('habitId',r.habit_id,'effective',r.effective_day_key,'kind',r.schedule_kind,'weekdays',r.weekdays,
             'intervalDays',r.interval_days,'timesPerWeek',r.times_per_week)
             from habit_rules r join habits h on h.user_id=r.user_id and h.id=r.habit_id
-            where r.user_id=?::uuid and h.deleted_at is null and r.target_amount is null and (?::uuid is null or r.habit_id=?::uuid)
+            where r.user_id=?::uuid and h.deleted_at is null and r.target_amount is null
+            and (h.type_revision is null or r.revision>=h.type_revision) and (?::uuid is null or r.habit_id=?::uuid)
             order by r.effective_day_key desc,r.revision desc
             """,user,habit,habit)) {
             var weekdays=new HashSet<Integer>();

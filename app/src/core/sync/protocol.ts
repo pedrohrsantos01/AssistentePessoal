@@ -1,10 +1,13 @@
 export type TimeContext = { timezone: string; dayStartHour: number };
 type HabitConfiguration={habitType:'binary'}|{habitType:'negative'}|{habitType:'quantitative';unit:string};
 export type HabitSchedule={scheduleKind:'daily'}|{scheduleKind:'weekdays';weekdays:number[]}|{scheduleKind:'interval';intervalDays:number}|{scheduleKind:'times_per_week';timesPerWeek:number};
+/** The type with the fields that depend on it, as sent by a creation or by a type correction (Q323). */
+export type HabitTypeFields=({habitType:'binary'}&HabitSchedule)|{habitType:'negative';scheduleKind:'daily'}|
+  {habitType:'quantitative';unit:string;targetAmount:string;scheduleKind:'daily'};
 export type CreateHabit = {
   type: 'habit.create'; habitId: string; title: string;
   startDayKey: string; timeContext: TimeContext; iconKey: string | null; colorToken: string | null; sortOrder: number; reminderTimes?: string[];
-} & (({habitType:'binary'}&HabitSchedule)|{habitType:'negative';scheduleKind:'daily'}|{habitType:'quantitative';unit:string;targetAmount:string;scheduleKind:'daily'});
+} & HabitTypeFields;
 /** Q133: the explicit record of a negative habit on a day; exclusive, the last action prevails. */
 export type NegativeStatus='resisted'|'relapse';
 type ContributionContext={habitId:string;contributionId:string;dayKey:string;timeContext:TimeContext};
@@ -42,6 +45,8 @@ export type Command = CreateHabit | TaskCommand
   | ({type:'habit.addContribution';amount:string}&ContributionContext)
   | ({type:'habit.revertContribution'}&ContributionContext)
   | ({type:'habit.proposeRule';habitId:string}&({targetAmount:string;schedule?:never}|{schedule:HabitSchedule;targetAmount?:never}))
+  /** REQ-HAB-007 / Q130 / Q323: replaces the type, unit and rule of a habit without any record. */
+  | ({type:'habit.correctType';habitId:string;timeContext:TimeContext}&HabitTypeFields)
   | {type:'habit.patchMetadata';habitId:string;patch:{title?:string;iconKey?:string|null;colorToken?:string|null;sortOrder?:number;reminderTimes?:string[];archivedAt?:string|null}}
   | {type:'profile.setOnboarding';timeContext:TimeContext;completed:boolean;analyticsConsent:boolean}
   | {type:'profile.patch';patch:({streaksEnabled:boolean;streakReminderTime?:string|null}|{streaksEnabled?:boolean;streakReminderTime:string|null})};
@@ -56,6 +61,8 @@ export type Habit = Omit<CreateHabit,'type'|'timeContext'|'habitType'> & HabitCo
   archivedAt?:string;seriesStartDayKey?:string;
   /** Where the series before the last reactivation stopped; absent on those made before V23 (Q309). */
   previousArchivedAt?:string;
+  /** Q323: after a type correction, the logical day it was accepted on and its revision. Earlier rules are void. */
+  typeStartDayKey?:string;typeRevision?:string;
 };
 export type HabitRule={habitRuleId:string;habitId:string;targetAmount:string|null;effectiveDayKey:string;
   proposedAt:string;acceptedAt:string;revision:string}&HabitSchedule;

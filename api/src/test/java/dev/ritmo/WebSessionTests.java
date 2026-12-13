@@ -364,6 +364,13 @@ class WebSessionTests {
         error(call(a.path("sync/push"),relapseBatch,a.cookies(),headers),400,"invalid_request");
         assertThat(sync.push(a.account(),Json.id(),relapseBatch).at("/results/0/receipt/status").asString()).isEqualTo("accepted");
 
+        // REQ-HAB-007 / Q323: nor the correction of a type.
+        var correction=Json.object().put("type","habit.correctType").put("habitType","binary").put("scheduleKind","daily")
+            .put("habitId",intervalCommand.path("habitId").asString()).set("timeContext",negativeCommand.path("timeContext"));
+        headers.put("Idempotency-Key",Json.id());
+        error(call(a.path("sync/push"),Json.object().set("operations",Json.array().add(((ObjectNode)createOperation(a.install())).put("clientSequence",9).set("command",correction))),
+            a.cookies(),headers),400,"invalid_request");
+
         var legacyPull=ok(call(a.path("sync/pull"),Json.object().put("cursor",updatedPage.path("pullCursor").asString()).put("limit",4),a.cookies(),headers),200);
         sessions.validateWeb("PullResponse",legacyPull);
         assertThat(legacyPull.path("changes").size()).isEqualTo(4);

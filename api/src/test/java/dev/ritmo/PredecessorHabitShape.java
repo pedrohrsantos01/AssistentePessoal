@@ -17,7 +17,8 @@ final class PredecessorHabitShape {
             var weekly=PredecessorHabitShape.class.getResourceAsStream("/db/migration/V20__weekly_habit_rules.sql");
             var archive=PredecessorHabitShape.class.getResourceAsStream("/db/migration/V22__habit_archive.sql");
             var reactivation=PredecessorHabitShape.class.getResourceAsStream("/db/migration/V23__habit_reactivation_instant.sql");
-            var negatives=PredecessorHabitShape.class.getResourceAsStream("/db/migration/V24__negative_habits.sql")) {
+            var negatives=PredecessorHabitShape.class.getResourceAsStream("/db/migration/V24__negative_habits.sql");
+            var corrections=PredecessorHabitShape.class.getResourceAsStream("/db/migration/V25__correct_habit_type.sql")) {
             statement.execute("alter table habits add column reminder_times text[] not null default '{}'");
             statement.execute("alter table habit_binary_facts add column source text not null default 'manual'");
             if(quantities==null) throw new IOException("Missing V16 migration fixture");
@@ -34,6 +35,9 @@ final class PredecessorHabitShape {
             statement.execute(new String(reactivation.readAllBytes(),StandardCharsets.UTF_8));
             if(negatives==null) throw new IOException("Missing V24 migration fixture");
             statement.execute(new String(negatives.readAllBytes(),StandardCharsets.UTF_8));
+            if(corrections==null) throw new IOException("Missing V25 migration fixture");
+            // The records of V21 are not part of this fixture, so only the columns of habits are added.
+            statement.execute(new String(corrections.readAllBytes(),StandardCharsets.UTF_8).split("-- Q325")[0]);
         }
     }
 
@@ -51,6 +55,7 @@ final class PredecessorHabitShape {
             statement.execute("drop table habit_contributions,habit_rules");
             statement.execute("""
                 alter table habits drop column reminder_times,drop column unit,drop column archived_at,drop column series_start_day_key,drop column reactivated_at,
+                 drop column type_corrected_at,drop column type_revision,drop column type_start_day_key,
                  drop constraint habits_negative_daily_check,drop constraint habits_type_check,
                  add constraint habits_type_check check(type='binary'),
                  drop constraint habits_schedule_kind_check,add constraint habits_schedule_kind_check check(schedule_kind='daily')

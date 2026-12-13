@@ -1,4 +1,5 @@
 import type { Entity, Operation } from '../../../core/sync/protocol.ts';
+import {typeCorrections} from './correction.ts';
 import {projectQuantities} from './quantitative.ts';
 import {collectBinarySchedules,dueInDailySeries,dueOnHabitDay,weekStart,weeklyQuotaOn} from './schedule.ts';
 import {getDayKey} from '../../gamification/domain/day-key.ts';
@@ -15,7 +16,7 @@ function habitState(base: Entity[], pending: Operation[]) {
   const canonicalDays = base.filter(e=>e.kind==='habitDay').map(e=>e.value);
   const deletedDays=new Set(canonicalDays.filter(d=>deleted.has(d.habitId)).map(d=>d.habitDayId));
   const days = new Map<string,DayState>(canonicalDays.filter(d=>!deleted.has(d.habitId)).map(d=>[d.habitId+':'+d.dayKey,{...d,undos:new Set(d.knownUndoIds),marks:[] as string[][],localUndo:false,resisted:false}]));
-  const reactivated=new Set<string>(),touched=new Set<string>();
+  const restarted=new Set<string>(),touched=new Set<string>(),corrections=typeCorrections(base,pending);
   for (const op of pending) {
     const c = op.command;
     if('habitId' in c&&deleted.has(c.habitId)) continue;
@@ -33,10 +34,22 @@ function habitState(base: Entity[], pending: Operation[]) {
         const {archivedAt,...patch}=c.patch,next={...habit,...patch};
         if(archivedAt===null&&next.archivedAt!==undefined) {
           next.previousArchivedAt=next.archivedAt;
-          delete next.archivedAt;reactivated.add(c.habitId);
+          delete next.archivedAt;restarted.add(c.habitId);
         }
-        else if(typeof archivedAt==='string'&&next.archivedAt===undefined) {next.archivedAt=archivedAt;delete next.previousArchivedAt;reactivated.delete(c.habitId);}
+        else if(typeof archivedAt==='string'&&next.archivedAt===undefined) {next.archivedAt=archivedAt;delete next.previousArchivedAt;restarted.delete(c.habitId);}
         habits.set(c.habitId,next);
+      }
+    }
+    if(c.type==='habit.correctType') {
+      // Q323: like a reactivation, the series of the new type starts on the presentation day until the server dates it.
+      const habit=habits.get(c.habitId),correction=corrections.pending.get(c.habitId);
+      if(habit&&correction) {
+        const {title,iconKey,colorToken,sortOrder,reminderTimes,creationTimeContext,createdAt,updatedAt,deletedAt,revision,archivedAt,previousArchivedAt}=habit;
+        habits.set(c.habitId,{habitId:c.habitId,title,iconKey,colorToken,sortOrder,creationTimeContext,createdAt,updatedAt,deletedAt,revision,
+          ...(reminderTimes?{reminderTimes}:{}),...(archivedAt!==undefined?{archivedAt}:{}),...(previousArchivedAt!==undefined?{previousArchivedAt}:{}),
+          scheduleKind:c.scheduleKind,...(c.habitType==='quantitative'?{habitType:'quantitative',unit:c.unit}:{habitType:c.habitType}),
+          startDayKey:correction.startDayKey});
+        restarted.add(c.habitId);
       }
     }
     if(c.type==='habit.recordNegative') {
@@ -54,7 +67,7 @@ function habitState(base: Entity[], pending: Operation[]) {
       days.set(key,state);
     }
   }
-  const quantities=projectQuantities(base,pending);
+  const quantities=projectQuantities(base,pending,corrections);
   for(const [key,{habitId,dayKey}] of quantities.days) {
     if(deleted.has(habitId)||days.has(key)) continue;
     days.set(key,emptyDay(habitId,dayKey));
@@ -66,7 +79,7 @@ function habitState(base: Entity[], pending: Operation[]) {
   const logicalDayOf=(at:string|undefined)=>at&&context?getDayKey(new Date(at),context.timezone,context.dayStartHour):undefined;
   const archivedFrom=(habitId:string)=>logicalDayOf(habits.get(habitId)?.archivedAt);
   const previousArchivedFrom=(habitId:string)=>logicalDayOf(habits.get(habitId)?.previousArchivedAt);
-  return {deleted,habits,deletedDays,days,done,quantities,schedules:collectBinarySchedules(base,pending),reactivated,archivedFrom,previousArchivedFrom,
+  return {deleted,habits,deletedDays,days,done,quantities,schedules:collectBinarySchedules(base,pending,corrections),restarted,corrected:corrections.pending,archivedFrom,previousArchivedFrom,
     /** The server already decided this day and nothing pending changes it: its XP is exactly the grant, if any. */
     settled:(key:string)=>!touched.has(key)&&days.get(key)?.revision!=='0'};
 }
@@ -89,8 +102,9 @@ export function project(base: Entity[], pending: Operation[], day: string, inclu
 }
 
 export function projectHabitState(base: Entity[], pending: Operation[], day: string, includeNotStarted=false) {
-  const {deleted,habits,deletedDays,days,done,quantities,schedules,reactivated,archivedFrom,previousArchivedFrom,settled}=habitState(base,pending);
-  const seriesStart=(habitId:string)=>habits.get(habitId)?.seriesStartDayKey??(reactivated.has(habitId)?day:undefined);
+  const {deleted,habits,deletedDays,days,done,quantities,schedules,restarted,corrected,archivedFrom,previousArchivedFrom,settled}=habitState(base,pending);
+  const seriesStart=(habitId:string)=>habits.get(habitId)?.seriesStartDayKey??(restarted.has(habitId)?day:undefined);
+  const typeStart=(habitId:string)=>corrected.has(habitId)?day:habits.get(habitId)?.typeStartDayKey;
   let totalXp=0;
   const activeHabitXp=new Map<string,number>(),denied=new Set<string>(),granted=new Set<string>(),recorded=new Map<string,Set<string>>();
   const xpByDay=new Map<string,number>(),addXp=(dayKey:string,amount:number)=>{if(amount) xpByDay.set(dayKey,(xpByDay.get(dayKey)??0)+amount);};
@@ -167,13 +181,13 @@ export function projectHabitState(base: Entity[], pending: Operation[], day: str
         // earnsXp: today's fulfilment holds a slot of the week, already granted or assigned offline.
         ...(quota?{weekly:{done:weekDone,quota,earnsXp:granted.has(days.get(h.habitId+':'+day)?.habitDayId??'')||slotted.has(h.habitId+':'+day)}}:{})};
     }),totalXp};
-  return {view,schedules,xpByDay,history:active.map(({habitId,startDayKey,habitType})=>{
-    const versions=schedules.get(habitId),stopped=archivedFrom(habitId),restart=seriesStart(habitId);
+  return {view,schedules,corrected,xpByDay,history:active.map(({habitId,startDayKey,habitType})=>{
+    const versions=schedules.get(habitId),stopped=archivedFrom(habitId),restart=seriesStart(habitId),typeStartDayKey=typeStart(habitId);
     // Q134/Q301: the current series starts at a reactivation; an archived series is frozen and has no due day.
     const recordedDays=recorded.get(habitId)??new Set<string>();
     return {habitId,startDayKey,days:restart?new Set([...recordedDays].filter(dayKey=>dayKey>=restart)):recordedDays,
       fulfilled:fulfilledDays.get(habitId)??new Set<string>(),
-      ...(restart?{seriesStartDayKey:restart,previousArchivedFrom:previousArchivedFrom(habitId)}:{}),...(stopped?{frozenAt:stopped}:{}),
+      ...(restart?{seriesStartDayKey:restart,previousArchivedFrom:previousArchivedFrom(habitId)}:{}),...(typeStartDayKey?{typeStartDayKey}:{}),...(stopped?{frozenAt:stopped}:{}),
       ...(habitType==='negative'?{negative:{relapses:relapses.get(habitId)??new Set<string>()}}:{}),
       ...(habitType!=='binary'||versions||restart?{registeredDays:registered.get(habitId)??fulfilledDays.get(habitId)??new Set<string>()}:{}),
       ...(versions||stopped?{isDue:(dayKey:string)=>!(stopped&&dayKey>=stopped)&&dueInDailySeries(versions,dayKey)}:{}),

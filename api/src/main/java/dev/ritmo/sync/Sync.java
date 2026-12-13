@@ -91,8 +91,10 @@ public class Sync {
                     var deferred=Json.object().put("operationId",id).put("status","deferred");
                     deferred.set("missingDependencyIds",unresolved);outcome=deferred;uncertain.add(id);
                 } else {
-                    outcome=process(user,operation,cycles);
                     String type=operation.at("/command/type").asString();
+                    // Q325: the days without a relapse up to now are evaluated before a correction ends their series.
+                    if(includeRewards&&type.equals("habit.correctType")) recomputeGamification(user,state(user).path("revision").asLong(),true);
+                    outcome=process(user,operation,cycles);
                     if(includeRewards&&outcome.at("/receipt/acceptedRevision").isString()
                         &&(type.equals("habit.mark")||type.equals("habit.addContribution")||type.equals("habit.recordNegative")||type.equals("task.complete")
                         // The series that ends here is evaluated before a reactivation of the same batch replaces it.

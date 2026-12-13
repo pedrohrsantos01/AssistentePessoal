@@ -1,4 +1,5 @@
 import type {Entity,HabitSchedule,Operation} from '../../../core/sync/protocol.ts';
+import {typeCorrections,type TypeCorrections} from './correction.ts';
 
 export type HabitScheduleVersion={effectiveDayKey:string;revision:string;schedule:HabitSchedule};
 export const DAILY_HABIT:HabitSchedule={scheduleKind:'daily'};
@@ -24,7 +25,8 @@ export function sameHabitSchedule(left:HabitSchedule,right:HabitSchedule) {
  }
 }
 
-function scheduleFields(schedule:HabitSchedule):HabitSchedule {
+/** Only the schedule of a command or rule that carries other fields. */
+export function scheduleFields(schedule:HabitSchedule):HabitSchedule {
  switch(schedule.scheduleKind) {
   case 'daily':return DAILY_HABIT;
   case 'weekdays':return {scheduleKind:'weekdays',weekdays:schedule.weekdays};
@@ -33,16 +35,17 @@ function scheduleFields(schedule:HabitSchedule):HabitSchedule {
  }
 }
 
-export function collectBinarySchedules(base:Entity[],pending:Operation[]) {
+export function collectBinarySchedules(base:Entity[],pending:Operation[],corrections:TypeCorrections=typeCorrections(base,pending)) {
  const schedules=new Map<string,Map<string,HabitScheduleVersion>>();
  const add=(habitId:string,effectiveDayKey:string,revision:string,schedule:HabitSchedule)=>{
   const days=schedules.get(habitId)??new Map<string,HabitScheduleVersion>(),prior=days.get(effectiveDayKey);
   if(!prior||BigInt(revision)>BigInt(prior.revision)) days.set(effectiveDayKey,{effectiveDayKey,revision,schedule});
   schedules.set(habitId,days);
  };
- for(const {command} of pending) if(command.type==='habit.create'&&command.scheduleKind!=='daily')
+ for(const {command} of pending) if(command.type==='habit.create'&&command.scheduleKind!=='daily'&&!corrections.pending.has(command.habitId))
   add(command.habitId,command.startDayKey,'0',scheduleFields(command));
- for(const entity of base) if(entity.kind==='habitRule'&&entity.value.targetAmount===null) {
+ for(const [habitId,{command,startDayKey}] of corrections.pending) if(command.scheduleKind!=='daily') add(habitId,startDayKey,'0',scheduleFields(command));
+ for(const entity of base) if(entity.kind==='habitRule'&&entity.value.targetAmount===null&&corrections.inForce(entity.value)) {
   const {habitId,effectiveDayKey,revision}=entity.value;
   add(habitId,effectiveDayKey,revision,scheduleFields(entity.value));
  }

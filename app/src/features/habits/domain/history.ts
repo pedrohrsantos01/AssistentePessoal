@@ -5,7 +5,7 @@ import {dueOnHabitDay,weekStart,weeklyQuotaOn,type HabitScheduleVersion} from '.
 export type HabitDayState='done'|'missed'|'open'|'rest'|'restDone'|'partial'|'none'|'outside'|'resisted'|'relapse'|'clean';
 export type HabitHistoryInput={today:string;startDayKey:string;fulfilled:ReadonlySet<string>;registered?:ReadonlySet<string>|undefined;
  versions?:readonly HabitScheduleVersion[]|undefined;archivedFrom?:string|undefined;seriesStartDayKey?:string|undefined;
- previousArchivedFrom?:string|undefined;negative?:{relapses:ReadonlySet<string>}|undefined};
+ previousArchivedFrom?:string|undefined;typeStartDayKey?:string|undefined;negative?:{relapses:ReadonlySet<string>}|undefined};
 export type HabitRate={done:number;total:number;unit:'days'|'weeks'};
 
 /** Q294: 53 weeks ending in the current one, Monday first; days outside the habit's life are 'outside'. */
@@ -18,10 +18,12 @@ export function heatmapStart(today:string) {return shiftDayKey(weekStart(today),
  * and series start freeze the streak. The gap starts at the archiving the reactivation undid. An own record inside it was
  * made offline after reactivating (Q318) and still belongs to the old series. Before it, the old series goes up to its last
  * fulfilment, or up to the archiving for a negative habit, which advances without records. Without that archiving, unknown
- * before V23 and once archived again (Q309), only the records tell where the old series ended.
+ * before V23 and once archived again (Q309), only the records tell where the old series ended. Before the acceptance of a type
+ * correction, only the days recorded offline after it count (Q323).
  */
-function paused({fulfilled,archivedFrom,seriesStartDayKey,previousArchivedFrom,negative}:HabitHistoryInput,day:string) {
+function paused({fulfilled,archivedFrom,seriesStartDayKey,previousArchivedFrom,typeStartDayKey,negative}:HabitHistoryInput,day:string) {
  if(archivedFrom!==undefined&&day>=archivedFrom) return true;
+ if(typeStartDayKey!==undefined&&day<typeStartDayKey&&!fulfilled.has(day)&&!negative?.relapses.has(day)) return true;
  if(seriesStartDayKey===undefined||day>=seriesStartDayKey||fulfilled.has(day)||negative?.relapses.has(day)) return false;
  if(previousArchivedFrom!==undefined&&day>=previousArchivedFrom) return true;
  if(negative) return false;

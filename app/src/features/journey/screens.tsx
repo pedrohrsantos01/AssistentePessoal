@@ -80,24 +80,28 @@ function HabitEditor({journey,state,habitId}:{journey:Journey;state:JourneyState
 function HabitForm({journey,state,onboarding,initial,onBackTime,draft}:{journey:Journey;state:JourneyState;onboarding:boolean;
  initial?:HabitDraft&{habitId:string;schedule:HabitSchedule;negative?:boolean;quantity?:{targetAmount:string;unit:string}};draft?:HabitDraft|undefined;onBackTime?:(draft:HabitDraft)=>void}) {
  const nav=useNavigation(),t=useTheme(),[baseline]=useState(initial),[title,setTitle]=useState(initial?.title??draft?.title??nav.draft),[icon,setIcon]=useState<string|null>(initial?initial.iconKey:draft?.iconKey??'meditation'),[color,setColor]=useState<string|null>(initial?initial.colorToken:draft?.colorToken??'accent'),[confirmDelete,setConfirmDelete]=useState(false);
- const [habitType,setHabitType]=useState<HabitType>(initial?.quantity?'quantitative':initial?.negative?'negative':'binary');
- const [targetAmount,setTargetAmount]=useState(initial?.quantity?.targetAmount??''),[unit,setUnit]=useState(initial?.quantity?.unit??'');
+ const current=baseline?state.local!.managementHabits.find(habit=>habit.habitId===baseline.habitId):undefined;
+ // Q130/Q324: with a record, even one received while the form is open, the type and the unit go back to the stored ones.
+ const baselineType:HabitType=baseline?.quantity?'quantitative':baseline?.negative?'negative':'binary',typeFixed=Boolean(baseline)&&current?.typeLocked!==false;
+ const [chosenType,setHabitType]=useState<HabitType>(baselineType),habitType=typeFixed?baselineType:chosenType;
+ const [targetAmount,setTargetAmount]=useState(initial?.quantity?.targetAmount??''),[chosenUnit,setUnit]=useState(initial?.quantity?.unit??''),unit=typeFixed?baseline?.quantity?.unit??'':chosenUnit;
+ const correcting=Boolean(baseline)&&!typeFixed&&(habitType!==baselineType||habitType==='quantitative'&&unit.normalize('NFC').trim()!==baseline?.quantity?.unit);
  const [schedule,setSchedule]=useState<ScheduleDraft>(()=>habitScheduleDraft(initial?.schedule??DAILY_HABIT)),parsedSchedule=parseHabitSchedule(schedule);
  const validGoal=habitType==='binary'?parsedSchedule!==null:habitType==='negative'||Boolean(parseHabitAmount(targetAmount)&&unit.trim()&&Array.from(unit.trim()).length<=20);
  const [reminderRows,setReminderRows]=useState<HabitReminderRow[]>(()=> (initial?.reminderTimes??[]).map((time,id)=>({id,time})));
  const [checkedTimes,setCheckedTimes]=useState(false),reminderTimes=reminderRows.map(row=>row.time.trim()),validTimes=validReminderTimes(reminderTimes);
  const {saved,finish}=useReminderSave({journey,state},()=>{nav.setDraft('');nav.go(baseline?'habits':onboarding?'briefing':nav.formFrom);});
- const current=baseline?state.local!.managementHabits.find(habit=>habit.habitId===baseline.habitId):undefined;
  const available=!baseline||Boolean(current),writable=state.writable&&available&&!saved;
- const canEditTarget=writable&&current?.targetProposal?.replaceable!==false;
- const canEditSchedule=writable&&current?.scheduleProposal?.replaceable!==false;
+ const canEditTarget=writable&&(correcting||current?.targetProposal?.replaceable!==false);
+ const canEditSchedule=writable&&(correcting||current?.scheduleProposal?.replaceable!==false);
  const back=()=>{journey.clearError();if(saved) journey.dismissNotificationDeniedNotice();nav.go(baseline?'habits':nav.formFrom);};
  const save=()=>{
   if(!writable||!validGoal) return;
   if(!validTimes) {setCheckedTimes(true);return;}
-  const targetChanged=baseline?.quantity&&parseHabitAmount(targetAmount)!==parseHabitAmount(baseline.quantity.targetAmount);
-  const proposedSchedule=parsedSchedule??DAILY_HABIT,scheduleChanged=baseline&&habitType==='binary'&&!sameHabitSchedule(proposedSchedule,baseline.schedule);
-  const committed=baseline?journey.edit(baseline.habitId,baseline,{title,iconKey:icon,colorToken:color,reminderTimes},targetChanged?targetAmount:undefined,scheduleChanged?proposedSchedule:undefined):
+  const targetChanged=!correcting&&habitType==='quantitative'&&baseline?.quantity&&parseHabitAmount(targetAmount)!==parseHabitAmount(baseline.quantity.targetAmount);
+  const proposedSchedule=parsedSchedule??DAILY_HABIT,scheduleChanged=!correcting&&baseline&&habitType==='binary'&&!sameHabitSchedule(proposedSchedule,baseline.schedule);
+  const committed=baseline?journey.edit(baseline.habitId,baseline,{title,iconKey:icon,colorToken:color,reminderTimes},targetChanged?targetAmount:undefined,scheduleChanged?proposedSchedule:undefined,
+    !correcting?undefined:habitType==='quantitative'?{habitType,targetAmount,unit}:habitType==='binary'?{habitType,schedule:proposedSchedule}:{habitType}):
    journey.create(title,icon!,color!,onboarding,reminderTimes,habitType==='quantitative'?{targetAmount,unit}:undefined,habitType==='binary'?proposedSchedule:DAILY_HABIT,habitType==='negative');
   if(committed) finish(!onboarding&&reminderTimes.length>0);
  };
@@ -105,20 +109,21 @@ function HabitForm({journey,state,onboarding,initial,onBackTime,draft}:{journey:
  return <><Page hidden={confirmDelete} variant={onboarding?'onboarding':'habit'} footer={onboarding?undefined:<Footer surface="habits" go={nav.go}/>} back={onboarding?undefined:back}><SessionNotice state={state} journey={journey}/>{onboarding&&<Step step={2}/>}<Type size="title" semibold header>{baseline?pt.editHabit:onboarding?pt.firstHabit:pt.newHabit}</Type>{(onboarding||Boolean(baseline))&&<Type tone="secondary" style={{lineHeight:t.typeSize.body*t.line.onboarding}}>{baseline?pt.editExplanation:pt.habitExplanation}</Type>}
   {onboarding&&<View style={{flexDirection:'row',flexWrap:'wrap',gap:t.space.small}}>{pt.suggestions.map(suggestion=><Touch key={suggestion.title} accessibilityRole="button" accessibilityLabel={pt.suggestionLabel(suggestion.title,habitGlyph(suggestion.icon))} accessibilityState={{selected:title===suggestion.title,disabled:!writable}} disabled={!writable} onPress={()=>{setTitle(suggestion.title);setIcon(suggestion.icon);}} style={{minHeight:t.metrics.touch,paddingHorizontal:t.space.inputInset,paddingVertical:t.space.small,borderRadius:t.metrics.pillRadius,borderWidth:t.metrics.controlBorder,borderColor:title===suggestion.title?t.accent.text:t.border.interactive,backgroundColor:title===suggestion.title?t.bg.welcomeAccentSoft:t.bg.transparent,justifyContent:'center'}}><Type size="context">{pt.suggestionLabel(suggestion.title,habitGlyph(suggestion.icon))}</Type></Touch>)}</View>}
   <Input label={pt.habitName} displayLabel={onboarding?pt.habitName:pt.name} caption={pt.habitCount(Array.from(title).length)} value={title} onChangeText={setTitle} onSubmitEditing={save} editable={writable}/>
-  {!onboarding&&<><HabitTypeFields type={habitType} writable={writable} fixed={Boolean(baseline)} streaks={state.local?.profile.streaksEnabled!==false} onChange={setHabitType}/>
-  {habitType==='binary'&&<><HabitScheduleFields schedule={schedule} writable={canEditSchedule} onChange={setSchedule} editing={Boolean(baseline)} current={current?.schedule}/>
-   {current&&<View style={{gap:t.space.tiny}}>
+  {!onboarding&&<><HabitTypeFields type={habitType} writable={writable} fixed={typeFixed} streaks={state.local?.profile.streaksEnabled!==false} onChange={setHabitType}/>
+  {baseline&&<View accessibilityLiveRegion="polite"><Type size="status" tone="secondary">{typeFixed?pt.habitTypeFixed:correcting?pt.habitTypeRestart:pt.habitTypeEditable}</Type></View>}
+  {habitType==='binary'&&<><HabitScheduleFields schedule={schedule} writable={canEditSchedule} onChange={setSchedule} editing={Boolean(baseline)&&!correcting} current={correcting?undefined:current?.schedule}/>
+   {current&&!correcting&&<View style={{gap:t.space.tiny}}>
     <Type size="status" tone="secondary">{pt.habitScheduleCurrent(habitScheduleLabel(current.schedule??DAILY_HABIT))}</Type>
     {habitScheduleNotices(current).map(message=><Type key={message} size="status" tone="secondary">{message}</Type>)}
    </View>}</>}
   {habitType==='quantitative'&&<><Input label={pt.habitTarget} value={targetAmount} onChangeText={setTargetAmount}
     editable={canEditTarget} keyboardType="decimal-pad" maxLength={13}
-    caption={targetAmount&&!parseHabitAmount(targetAmount)?pt.invalidHabitAmount:baseline&&canEditTarget?pt.habitTargetHelp:undefined}/>
-   {current?.quantitative&&<View style={{gap:t.space.tiny}}>
+    caption={targetAmount&&!parseHabitAmount(targetAmount)?pt.invalidHabitAmount:baseline&&canEditTarget&&!correcting?pt.habitTargetHelp:undefined}/>
+   {current?.quantitative&&!correcting&&<View style={{gap:t.space.tiny}}>
     <Type size="status" tone="secondary">{pt.habitTargetCurrent(current.quantitative.target,current.quantitative.unit)}</Type>
     {habitTargetNotices(current).map(message=><Type key={message} size="status" tone="secondary">{message}</Type>)}
    </View>}
-   <Input label={pt.habitUnit} value={unit} onChangeText={setUnit} editable={writable&&!baseline} maxLength={40}
+   <Input label={pt.habitUnit} value={unit} onChangeText={setUnit} editable={writable&&!typeFixed} maxLength={40}
     caption={Array.from(unit.trim()).length>20?pt.invalidHabitUnit:undefined}/></>}
   <View style={{gap:t.space.small}}><Type size="label" semibold>{pt.icon}</Type>{Array.from({length:Math.ceil(keys.length/t.metrics.iconColumns)},(_,index)=>keys.slice(index*t.metrics.iconColumns,(index+1)*t.metrics.iconColumns)).map((row,index)=><View key={index} style={{flexDirection:'row',gap:t.space.compact}}>{row.map(key=><Touch key={key} accessibilityRole="radio" accessibilityLabel={pt.icons[key]} disabled={!writable} accessibilityState={{checked:icon===key,disabled:!writable}} onPress={()=>setIcon(key)} style={{flex:1,minHeight:t.metrics.button,borderRadius:t.radius.inner,borderWidth:t.metrics.controlBorder,borderColor:icon===key?t.accent.text:t.border.interactive,backgroundColor:icon===key?t.bg.welcomeAccentSoft:t.bg.transparent,alignItems:'center',justifyContent:'center'}}><Type size="section">{habitIcons[key]}</Type></Touch>)}{Array.from({length:t.metrics.iconColumns-row.length},(_,column)=><View key={column} style={{flex:1}}/>)}</View>)}</View>
   <View style={{gap:t.space.small}}><Type size="label" semibold>{pt.color}</Type>{Array.from({length:Math.ceil(colors.length/t.metrics.iconColumns)},(_,index)=>colors.slice(index*t.metrics.iconColumns,(index+1)*t.metrics.iconColumns)).map((row,index)=><View key={index} style={{flexDirection:'row',gap:t.space.compact}}>{row.map(key=><Touch key={key} accessibilityRole="radio" accessibilityLabel={pt.colors[key as keyof typeof pt.colors]} disabled={!writable} accessibilityState={{checked:color===key,disabled:!writable}} onPress={()=>setColor(key)} style={{flex:1,minHeight:t.metrics.colorChoice,paddingVertical:t.space.small,gap:t.space.micro,borderRadius:t.radius.inner,borderWidth:t.metrics.controlBorder,borderColor:color===key?t.habitColor(key):t.border.interactive,backgroundColor:color===key?t.habitSoft(t.habitColor(key)):t.bg.transparent,alignItems:'center',justifyContent:'center'}}><View accessible={false} style={{width:t.metrics.colorDot,height:t.metrics.colorDot,borderRadius:t.metrics.swatchRadius,backgroundColor:Object.hasOwn(habitPickerColors,key)?habitPickerColors[key as keyof typeof habitPickerColors]:t.habitColors[key as HabitColor]}}/><Type size="tab" style={{textAlign:'center'}}>{pt.colors[key as keyof typeof pt.colors]}</Type></Touch>)}{Array.from({length:t.metrics.iconColumns-row.length},(_,column)=><View key={column} style={{flex:1}}/>)}</View>)}</View></>}

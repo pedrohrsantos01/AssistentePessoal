@@ -91,11 +91,11 @@ public class Habits {
     }
     /** Q134/Q301: false on the days an archiving or the gap before a new series leaves without any due day. */
     private BiPredicate<String,LocalDate> inSeries(String user,JsonNode profileTimeContext) {
-        var archivedFrom=new HashMap<String,LocalDate>();var pauses=new HashMap<String,Pause>();
+        var archivedFrom=new HashMap<String,LocalDate>();var pauses=new HashMap<String,Pause>();var typeStarts=new HashMap<String,LocalDate>();
         for(var row:db.rows("""
             select jsonb_build_object('id',h.id,'negative',h.type='negative','archived',%1$s,
             'archivedAt',to_char(h.archived_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
-            'series',h.series_start_day_key,'recorded',coalesce((select jsonb_agg(d.day_key) from habit_day_states d where d.user_id=h.user_id
+            'series',h.series_start_day_key,'typeStart',h.type_start_day_key,'recorded',coalesce((select jsonb_agg(d.day_key) from habit_day_states d where d.user_id=h.user_id
               and d.habit_id=h.id and (d.done or d.status is not null) and d.day_key<h.series_start_day_key),'[]'::jsonb))
             from habits h where h.user_id=?::uuid and h.deleted_at is null and (%1$s or h.series_start_day_key is not null)
             """.formatted(ARCHIVED),user)) {
@@ -105,13 +105,18 @@ public class Habits {
             if(row.path("series").isNull()) continue;
             var recorded=new java.util.TreeSet<LocalDate>();
             row.path("recorded").forEach(day->recorded.add(LocalDate.parse(day.asString())));
+            if(!row.path("typeStart").isNull()) typeStarts.put(id,LocalDate.parse(row.path("typeStart").asString()));
             pauses.put(id,new Pause(row.path("negative").asBoolean(),archived?null:from,LocalDate.parse(row.path("series").asString()),recorded));
         }
         return (habit,day)->{
             var from=archivedFrom.get(habit);
             if(from!=null&&!day.isBefore(from)) return false;
             var pause=pauses.get(habit);
-            return pause==null||pause.inSeries(day);
+            if(pause==null) return true;
+            // Q323: before the acceptance of a type correction only the days recorded offline after it count.
+            var typeStart=typeStarts.get(habit);
+            if(typeStart!=null&&day.isBefore(typeStart)) return pause.recorded().contains(day);
+            return pause.inSeries(day);
         };
     }
     /** N of the weekly rule in force on the day, or 0 when the day follows a daily series. */
@@ -140,11 +145,7 @@ public class Habits {
             if(!day.equals(logicalDay(Instant.parse(occurred),command.path("timeContext")).toString())) throw new BusinessFailure("day_invalid");
             String habitType=command.path("habitType").asString();
             String scheduleKind=command.path("scheduleKind").asString();
-            String unit=null;
-            if(habitType.equals("quantitative")) {
-                unit=Normalizer.normalize(command.path("unit").asString(),Normalizer.Form.NFC).strip();
-                if(unit.isBlank()||unit.codePointCount(0,unit.length())>20) throw new BusinessFailure("validation_failed");
-            }
+            String unit=unit(command);
             db.execute("""
                 insert into habits(user_id,id,title,title_key,type,unit,schedule_kind,start_day_key,creation_time_context,icon,color,sort_order,created_at,updated_at,revision,reminder_times)
                 values(?::uuid,?::uuid,?,?,?,?,?,?::date,?::jsonb,?,?,?::int,?::timestamptz,?::timestamptz,?::bigint,array(select jsonb_array_elements_text(?::jsonb)))
@@ -158,6 +159,7 @@ public class Habits {
             select jsonb_build_object('start',start_day_key,'type',type,'archived',%s,
             'archivedAt',to_char(archived_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
             'reactivatedAt',to_char(reactivated_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
+            'typeCorrectedAt',to_char(type_corrected_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
             'series',series_start_day_key) from habits where user_id=?::uuid and id=?::uuid and deleted_at is null
             """.formatted(ARCHIVED),user,habit);
         if(type.equals("habit.delete")) {
@@ -184,9 +186,16 @@ public class Habits {
             db.execute("update habits set revision=?::bigint,updated_at=?::timestamptz where user_id=?::uuid and id=?::uuid",revision,now,user,habit);
             return;
         }
+        if(type.equals("habit.correctType")) {
+            correctType(user,habit,existing,command,occurred,acceptedAt,profileTimeContext,revision);
+            return;
+        }
+        // Q326: what another device did under the previous type arrives after the accepted correction and is refused by name.
+        boolean corrected=!existing.path("typeCorrectedAt").isNull();
+        var otherType=corrected?"habit_type_changed":"resource_inaccessible";
         if(type.equals("habit.proposeRule")) {
             boolean targetChange=command.has("targetAmount");
-            if(!existing.path("type").asString().equals(targetChange?"quantitative":"binary")) throw new BusinessFailure("resource_inaccessible");
+            if(!existing.path("type").asString().equals(targetChange?"quantitative":"binary")) throw new BusinessFailure(otherType);
             LocalDate today=logicalDay(acceptedAt,profileTimeContext),start=LocalDate.parse(existing.path("start").asString());
             // Q29: entering, leaving or changing a weekly quota waits for the next logical Monday after acceptance.
             boolean weekly=!targetChange&&(command.path("schedule").path("scheduleKind").asString().equals("times_per_week")
@@ -210,7 +219,9 @@ public class Habits {
             if(!targetChange) events.publishEvent(new HabitScheduleChanged(user,effective,revision));
             return;
         }
-        if(!existing.path("type").asString().equals(contribution?"quantitative":negative?"negative":"binary")) throw new BusinessFailure("resource_inaccessible");
+        if(!existing.path("type").asString().equals(contribution?"quantitative":negative?"negative":"binary")) throw new BusinessFailure(otherType);
+        // The type alone does not tell an amount in the previous unit, so it is told by its instant.
+        if(contribution&&corrected&&Instant.parse(occurred).isBefore(Instant.parse(existing.path("typeCorrectedAt").asString()))) throw new BusinessFailure(otherType);
         String day=command.path("dayKey").asString(),op=operation.path("operationId").asString();
         LocalDate logical=logicalDay(Instant.parse(occurred),command.path("timeContext")),requested=LocalDate.parse(day);
         if(requested.isBefore(logical.minusDays(7))||requested.isAfter(logical)||requested.isBefore(LocalDate.parse(existing.path("start").asString()))) throw new BusinessFailure("day_invalid");
@@ -230,6 +241,30 @@ public class Habits {
         // A fulfilment that arrives for a frozen day earns nothing, and never takes back what the day had already earned.
         if(done&&frozen) db.execute("update habit_day_states set done=true,revision=?::bigint where user_id=?::uuid and id=?::uuid",revision,user,source);
         else publishDay(user,source,day,done,due,revision,op,now);
+    }
+
+    /**
+     * REQ-HAB-007 / Q323–Q325: a habit without any record, undone ones included (Q324), takes another type, unit and rule as if
+     * created again. It exists from the correction's own day, so what the device records offline before the acceptance is kept,
+     * and its series starts on the logical day of acceptance, like a reactivation. Rules accepted before are superseded by
+     * {@code type_revision}, whatever day they were due to start on.
+     */
+    private void correctType(String user,String habit,JsonNode existing,JsonNode command,String occurred,Instant acceptedAt,JsonNode profileTimeContext,String revision) {
+        if(!db.rows("select to_jsonb(id) from habit_day_states where user_id=?::uuid and habit_id=?::uuid limit 1",user,habit).isEmpty())
+            throw new BusinessFailure("habit_type_locked");
+        LocalDate previousStart=LocalDate.parse(existing.path("start").asString()),accepted=logicalDay(acceptedAt,profileTimeContext);
+        LocalDate series=accepted.isBefore(previousStart)?previousStart:accepted,start=logicalDay(Instant.parse(occurred),command.path("timeContext"));
+        if(start.isBefore(previousStart)) start=previousStart;
+        if(start.isAfter(series)) start=series;
+        String habitType=command.path("habitType").asString(),scheduleKind=command.path("scheduleKind").asString(),unit=unit(command),now=acceptedAt.toString();
+        db.execute("""
+            update habits set type=?,unit=?,schedule_kind=?,start_day_key=?::date,series_start_day_key=?::date,type_start_day_key=?::date,
+            type_corrected_at=?::timestamptz,type_revision=?::bigint,revision=?::bigint,updated_at=?::timestamptz where user_id=?::uuid and id=?::uuid
+            """,habitType,unit,scheduleKind,start.toString(),series.toString(),series.toString(),occurred,revision,revision,now,user,habit);
+        if(habitType.equals("quantitative")||!scheduleKind.equals("daily"))
+            quantities.insertRule(user,habit,start.toString(),command.path("targetAmount").asString(null),command,occurred,now,revision);
+        events.publishEvent(new HabitTypeCorrected(user,habit));
+        events.publishEvent(new HabitScheduleChanged(user,start.toString(),revision));
     }
 
     /** Q133/Q312: `resisted` and `relapse` are exclusive on the day and the last accepted record prevails; every one stays as a fact. */
@@ -347,6 +382,13 @@ public class Habits {
         if(!db.rows("select to_jsonb(id) from habits where user_id=?::uuid and title_key=? and id<>?::uuid and deleted_at is null and not "+ARCHIVED,user,key(title),except).isEmpty())
             throw new BusinessFailure("title_unavailable");
     }
+    /** The unit of a quantitative habit, or null for the other types. */
+    private static String unit(JsonNode command) {
+        if(!command.path("habitType").asString().equals("quantitative")) return null;
+        String unit=Normalizer.normalize(command.path("unit").asString(),Normalizer.Form.NFC).strip();
+        if(unit.isBlank()||unit.codePointCount(0,unit.length())>20) throw new BusinessFailure("validation_failed");
+        return unit;
+    }
     private static String nullable(JsonNode node,String field) {return node.path(field).isNull()?null:node.path(field).asString();}
     private String reminderTimes(JsonNode command) {
         var times=command.path("reminderTimes");
@@ -370,6 +412,7 @@ public class Habits {
             || case when %s then jsonb_build_object('archivedAt',to_char(archived_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')) else '{}'::jsonb end
             || case when archived_at is not null and not %s then jsonb_build_object('previousArchivedAt',to_char(archived_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')) else '{}'::jsonb end
             || case when series_start_day_key is null then '{}'::jsonb else jsonb_build_object('seriesStartDayKey',series_start_day_key) end
+            || case when type_revision is null then '{}'::jsonb else jsonb_build_object('typeStartDayKey',type_start_day_key,'typeRevision',type_revision::text) end
             from habits where user_id=?::uuid and deleted_at is null
             """.formatted(ARCHIVED,ARCHIVED),user).forEach(v->result.add(new Entity("habit",v)));
         db.rows("""

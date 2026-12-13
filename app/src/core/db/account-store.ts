@@ -5,7 +5,8 @@ import {operationHash} from '../sync/operation-hash.ts';
 import {retryDelay,retryAfterDelay} from '../sync/retry.ts';
 import type { BaseSQLiteDatabase } from 'drizzle-orm/sqlite-core';
 import { project,projectHabitReminders,projectHabitState } from '../../features/habits/domain/project.ts';
-import {dueOnHabitDay,scheduleOn,type HabitScheduleVersion} from '../../features/habits/domain/schedule.ts';
+import {recordedHabits} from '../../features/habits/domain/correction.ts';
+import {dueOnHabitDay,scheduleOn,weeklyQuotaOn,type HabitScheduleVersion} from '../../features/habits/domain/schedule.ts';
 import { projectStreaks,shiftDayKey } from '../../features/gamification/domain/streak.ts';
 import {complianceRate,habitDayState,heatmapCells,monthTotals} from '../../features/habits/domain/history.ts';
 import {shouldWelcomeBack} from '../../features/briefing/welcome-back.ts';
@@ -41,6 +42,8 @@ export type DecoratedHabit = ReturnType<typeof project>['habits'][number] & {
   nextSchedule?:HabitScheduleVersion;
   scheduleProposal?:{schedule:import('../sync/protocol.ts').HabitSchedule;replaceable:boolean};
   limitReached: boolean;
+  /** Q130/Q324: the habit already has a record, so its type and unit are fixed. */
+  typeLocked: boolean;
 };
 export type AccountPresentation = Omit<ReturnType<typeof project>, 'habits'> & {
   pendingCount: number;
@@ -237,11 +240,11 @@ export class AccountStore {
           reminderTimes:patch.reminderTimes??previous?.reminderTimes??[]});
       }
     }
-    const proposals=habits.view.habits.length?this.ruleProposals():undefined;
+    const proposals=habits.view.habits.length?this.ruleProposals():undefined,recorded=recordedHabits(base,projected);
     const decorate=(rows:ReturnType<typeof project>['habits'])=>rows.map(habit=>{
       const proposal=proposals?.get(habit.habitId);
       const versions=habits.schedules.get(habit.habitId),nextSchedule=versions?.filter(rule=>rule.effectiveDayKey>day).at(-1);
-      return {...habit,...metadata.get(habit.habitId),
+      return {...habit,...metadata.get(habit.habitId),typeLocked:recorded.has(habit.habitId),
         ...(proposal?.command.targetAmount?{targetProposal:{targetAmount:proposal.command.targetAmount,replaceable:proposal.replaceable}}:{}),
         ...(proposal?.command.schedule?{scheduleProposal:{schedule:proposal.command.schedule,replaceable:proposal.replaceable}}:{}),
         ...(versions?{schedule:scheduleOn(versions,day)}:{}),...(nextSchedule?{nextSchedule}:{}),
@@ -285,9 +288,11 @@ export class AccountStore {
     if(!history) return null;
     // Q301: the archived period and the gap before a new series are not due, as for the streak.
     const input={today,startDayKey:history.startDayKey,fulfilled:history.fulfilled,registered:history.registeredDays,versions:state.schedules.get(habitId),
-      archivedFrom:history.frozenAt,seriesStartDayKey:history.seriesStartDayKey,previousArchivedFrom:history.previousArchivedFrom,negative:history.negative};
+      archivedFrom:history.frozenAt,seriesStartDayKey:history.seriesStartDayKey,previousArchivedFrom:history.previousArchivedFrom,typeStartDayKey:history.typeStartDayKey,negative:history.negative};
+    // Q325: a record in days says nothing about the weeks of a correction the server has not evaluated yet.
+    const toWeeks=state.corrected.has(habitId)&&weeklyQuotaOn(input.versions,today)>0;
     let record=0;
-    for(const entity of base) if(entity.kind==='habitStreak'&&entity.value.habitId===habitId) record=entity.value.longestStreak;
+    for(const entity of base) if(entity.kind==='habitStreak'&&entity.value.habitId===habitId&&!toWeeks) record=entity.value.longestStreak;
     // Q299/Q302: an archived habit is read-only; after a reactivation the retroactive window starts at its new series.
     const row=state.view.habits.find(habit=>habit.habitId===habitId),archived=row?.archived??false;
     const retroFrom=row?.seriesStartDayKey&&row.seriesStartDayKey>history.startDayKey?row.seriesStartDayKey:history.startDayKey;
@@ -332,12 +337,14 @@ export class AccountStore {
   private ruleProposals(db=this.db) {
     const proposals=new Map<string,{operation:Operation;command:Extract<Command,{type:'habit.proposeRule'}>;replaceable:boolean}>();
     const rows=db.all<Pending&{rule_dispatched:number}>(sql`select envelope,status,rule_dispatched from sync_mutations
-      where account_id=${this.accountId} and json_extract(envelope,'$.command.type')='habit.proposeRule'
+      where account_id=${this.accountId} and json_extract(envelope,'$.command.type') in ('habit.proposeRule','habit.correctType')
       and (status in ('pending','in_flight','retry_wait','deferred') or (status='blocked_local' and
       (json_extract(error,'$.identity') is not null or json_extract(error,'$.code') in ('retry_exhausted','identity_dependency_unresolved'))))
       order by client_sequence`);
     for(const row of rows) {
       const operation=JSON.parse(row.envelope) as Operation,command=operation.command;
+      // Q323: the correction voids the rules proposed before it.
+      if(command.type==='habit.correctType') proposals.delete(command.habitId);
       if(command.type==='habit.proposeRule') proposals.set(command.habitId,{
         operation,command,replaceable:row.status==='pending'&&row.rule_dispatched===0,
       });
@@ -357,12 +364,26 @@ export class AccountStore {
           return operation;
         }
       }
+      if(command.type==='habit.correctType') {
+        // Only the last configuration matters while none was sent; nothing can depend on a correction without records.
+        const waiting=tx.get<Payload>(sql`select envelope as payload from sync_mutations where account_id=${this.accountId} and status='pending'
+          and rule_dispatched=0 and json_extract(envelope,'$.command.type')='habit.correctType' and json_extract(envelope,'$.command.habitId')=${command.habitId}
+          order by client_sequence desc limit 1`);
+        const previous=waiting?JSON.parse(waiting.payload) as Operation:null;
+        if(previous&&!this.ruleProposals(tx).has(command.habitId)) {
+          const operation={...previous,occurredAt,command};
+          tx.run(sql`update sync_mutations set envelope=${JSON.stringify(operation)}
+            where account_id=${this.accountId} and operation_id=${operation.operationId}`);
+          if(!this.batching) this.rebuild(tx);
+          return operation;
+        }
+      }
       const state=tx.get<{next_sequence:number}>(sql`select next_sequence from sync_state where account_id=${this.accountId}`);
       if(!state||state.next_sequence>=Number.MAX_SAFE_INTEGER) throw new Error('sequence_exhausted');
       const previous=this.unconfirmed(tx);
       const refs=new Set(references(command));
       const dependsOn=previous.filter(({command:parent})=>command.type==='habit.proposeRule'?
-        parent.type==='habit.create'&&parent.habitId===command.habitId:owners(parent).some(own=>refs.has(own)))
+        (parent.type==='habit.create'||parent.type==='habit.correctType')&&parent.habitId===command.habitId:owners(parent).some(own=>refs.has(own)))
         .map(op=>op.operationId);
       const operation:Operation={operationId,deviceId:this.deviceId,clientSequence:state.next_sequence,occurredAt,dependsOn,command};
       tx.run(sql`insert into sync_mutations(account_id,operation_id,device_id,client_sequence,envelope,dependencies,status)
@@ -632,7 +653,7 @@ export class AccountStore {
       const next=new Date(now+retryDelay(attempts,null,now)).toISOString();
       tx.run(sql`update sync_mutations set status='in_flight',attempts=${attempts},next_attempt_at=${next}
         where account_id=${this.accountId} and operation_id=${op.operationId}`);
-      if(op.command.type==='habit.proposeRule') tx.run(sql`update sync_mutations set rule_dispatched=1
+      if(op.command.type==='habit.proposeRule'||op.command.type==='habit.correctType') tx.run(sql`update sync_mutations set rule_dispatched=1
         where account_id=${this.accountId} and operation_id=${op.operationId}`);
     }});
   }

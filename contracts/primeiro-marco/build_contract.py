@@ -50,6 +50,15 @@ S['CreateHabitCommand'] = {'oneOf':[
     obj({**CREATE_HABIT,'habitType':{'const':'quantitative'},'unit':text(20),'targetAmount':ref('HabitAmount')},('reminderTimes',)),
     # REQ-HAB-012 / Q310: a negative habit is always daily.
     obj({**CREATE_HABIT,'habitType':{'const':'negative'}},('reminderTimes',))]}
+# REQ-HAB-007 / Q130 / Q323: the whole configuration of a habit without records, replaced at once. Same shapes as a creation.
+CORRECT_TYPE = {'type':{'const':'habit.correctType'},'habitId':ref('Id'),'timeContext':ref('TimeContext')}
+S['CorrectHabitTypeCommand'] = {'oneOf':[
+    obj({**CORRECT_TYPE,**DAILY_HABIT,'habitType':{'const':'binary'}}),
+    obj({**CORRECT_TYPE,**FIXED_WEEKDAYS,'habitType':{'const':'binary'}}),
+    obj({**CORRECT_TYPE,**INTERVAL_HABIT,'habitType':{'const':'binary'}}),
+    obj({**CORRECT_TYPE,**WEEKLY_HABIT,'habitType':{'const':'binary'}}),
+    obj({**CORRECT_TYPE,**DAILY_HABIT,'habitType':{'const':'quantitative'},'unit':text(20),'targetAmount':ref('HabitAmount')}),
+    obj({**CORRECT_TYPE,**DAILY_HABIT,'habitType':{'const':'negative'}})]}
 CONTRIBUTION_CONTEXT = {'habitId':ref('Id'),'contributionId':ref('Id'),'dayKey':ref('Day'),'timeContext':ref('TimeContext')}
 S['AddHabitContributionCommand'] = obj({'type':{'const':'habit.addContribution'},**CONTRIBUTION_CONTEXT,'amount':ref('HabitAmount')})
 S['RevertHabitContributionCommand'] = obj({'type':{'const':'habit.revertContribution'},**CONTRIBUTION_CONTEXT})
@@ -102,13 +111,15 @@ S['SplitSeriesCommand'] = obj({'type':{'const':'series.split'},'taskId':ref('Id'
 S['EndSeriesCommand'] = obj({'type':{'const':'series.end'},'seriesId':ref('Id')})
 TASK_COMMANDS = ('CreateTaskCommand','PatchTaskCommand','CompleteTaskCommand','UncompleteTaskCommand','DeleteTaskCommand','CreateTagCommand','PatchTagCommand','DeleteTagCommand',
     'SkipOccurrenceCommand','SplitSeriesCommand','EndSeriesCommand')
-S['Command'] = {'oneOf':[ref(x) for x in ('OnboardingCommand','PatchProfileCommand','CreateHabitCommand','PatchHabitCommand','MarkCommand','UnmarkCommand','DeleteHabitCommand','AddHabitContributionCommand','RevertHabitContributionCommand','ProposeHabitRuleCommand','RecordNegativeHabitCommand')+TASK_COMMANDS]}
+S['Command'] = {'oneOf':[ref(x) for x in ('OnboardingCommand','PatchProfileCommand','CreateHabitCommand','PatchHabitCommand','MarkCommand','UnmarkCommand','DeleteHabitCommand','AddHabitContributionCommand','RevertHabitContributionCommand','ProposeHabitRuleCommand','RecordNegativeHabitCommand','CorrectHabitTypeCommand')+TASK_COMMANDS]}
 S['Operation'] = obj({'operationId':ref('Id'),'deviceId':ref('Id'),'clientSequence':integer(1,9007199254740991),'occurredAt':ref('Instant'),'dependsOn':arr(ref('Id'),4096,unique=True),'supersedesOperationId':nullable(ref('Id')),'command':ref('Command')},('supersedesOperationId',))
 S['AccountProfile'] = obj({'accountId':ref('Id'),'displayName':text(80),'timeContext':ref('TimeContext'),'plan':{'const':'free'},'onboardedAt':nullable(ref('Instant')),'analyticsConsentAt':nullable(ref('Instant')),'revision':ref('Revision'),'streaksEnabled':{'type':'boolean'},'streakReminderTime':nullable(ref('LocalTime'))},('streaksEnabled','streakReminderTime'))
 HABIT_FIELDS = {'habitId':ref('Id'),'title':text(),'scheduleKind':{'const':'daily'},'startDayKey':ref('Day'),'creationTimeContext':ref('TimeContext'),'iconKey':nullable(text(64)),'colorToken':nullable(text(64)),'sortOrder':integer(0,1000000),'createdAt':ref('Instant'),'updatedAt':ref('Instant'),'deletedAt':nullable(ref('Instant')),'revision':ref('Revision'),'reminderTimes':ref('ReminderTimes')}
 # Q134/Q301: archivedAt is present only while archived; seriesStartDayKey and previousArchivedAt, the archiving it undid,
 # after a reactivation. The days between the two belong to no series.
 HABIT_ARCHIVE = {'archivedAt':ref('Instant'),'seriesStartDayKey':ref('Day'),'previousArchivedAt':ref('Instant')}
+# Q323: present after a type correction. Earlier days count only with a record, and rules of an earlier revision are void.
+HABIT_ARCHIVE = {**HABIT_ARCHIVE,'typeStartDayKey':ref('Day'),'typeRevision':ref('Revision')}
 HABIT_OPTIONAL = ('reminderTimes',*HABIT_ARCHIVE)
 S['Habit'] = {'oneOf':[
     obj({**HABIT_FIELDS,**HABIT_ARCHIVE,'habitType':{'const':'binary'},'scheduleKind':enum('daily','weekdays','interval','times_per_week')},HABIT_OPTIONAL),
@@ -176,7 +187,9 @@ KINDS = {'achievement':'Achievement','profile':'AccountProfile','habit':'Habit',
     'tombstone':'Tombstone','streakProtection':'StreakProtection','habitStreak':'HabitStreak'}
 S['Entity'] = {'oneOf':[obj({'kind':{'const':kind},'value':ref(schema)}) for kind,schema in KINDS.items()]}
 S['FieldError'] = obj({'path':text(200),'code':enum('required','invalid','too_long','out_of_range','not_unique')})
-BUSINESS = ('validation_failed','title_unavailable','resource_inaccessible','day_invalid','id_content_conflict','dependency_rejected','dependency_cycle','context_limit_reached','successor_in_use')
+BUSINESS = ('validation_failed','title_unavailable','resource_inaccessible','day_invalid','id_content_conflict','dependency_rejected','dependency_cycle','context_limit_reached','successor_in_use',
+    # Q130/Q324 and Q326: a correction refused by an existing record, and a command of the type before an accepted correction.
+    'habit_type_locked','habit_type_changed')
 S['OperationHash'] = {'type':'string','pattern':'^[0-9a-f]{64}$'}
 S['IdentityConflict'] = obj({'kind':enum('operation','sequence'),'originalOperationId':ref('Id'),'originalOperationHash':ref('OperationHash')})
 S['BusinessError'] = obj({'code':enum(*BUSINESS),'fields':arr(ref('FieldError'),50),'dependencyIds':arr(ref('Id'),4096,unique=True),'identityConflict':ref('IdentityConflict')},('identityConflict',))
@@ -277,7 +290,7 @@ example('mark-by-notification','Operation',{**OP,'command':{**OP['command'],'sou
 example('reject-mark-source-outside-notification-slice','Operation',{**OP,'command':{**OP['command'],'source':'assistant_voice'}},False)
 example('ack','PushResponse',{'results':[{'receipt':RECEIPT,'replayed':False,'projections':ENTITIES}],'serverTime':TIME})
 example('retry','PushResponse',{'results':[{'receipt':RECEIPT,'replayed':True,'projections':ENTITIES}],'serverTime':TIME})
-for code in ('title_unavailable','dependency_rejected','id_content_conflict','successor_in_use'):
+for code in ('title_unavailable','dependency_rejected','id_content_conflict','successor_in_use','habit_type_locked','habit_type_changed'):
     example(code,'PushResponse',{'results':[{'receipt':{'operationId':ID(10),'status':'rejected','error':{'code':code,'fields':[],'dependencyIds':[ID(9)] if code=='dependency_rejected' else []}},'replayed':False}],'serverTime':TIME})
 example('deferred','PushResponse',{'results':[{'operationId':ID(10),'status':'deferred','missingDependencyIds':[ID(9)]}],'serverTime':TIME})
 example('pull','PullResponse',{'changes':[{'revision':'3','operationResults':[RECEIPT],'entities':ENTITIES}],'nextCursor':'fixture_cursor_after_3','hasMore':False,'highWaterRevision':'3','serverTime':TIME})
@@ -494,6 +507,16 @@ example('snapshot-negative-habit','SnapshotPage',{'snapshotId':ID(20),'highWater
 example('reactivated-negative-habit','Habit',{**NEGATIVE_HABIT,'seriesStartDayKey':'2026-09-28','previousArchivedAt':TIME})
 example('reject-negative-habit-weekly','Habit',{**NEGATIVE_HABIT,'scheduleKind':'times_per_week'},False)
 example('reactivated-binary-habit','Habit',{**HABIT,'seriesStartDayKey':'2026-09-28','previousArchivedAt':TIME})
+# REQ-HAB-007 / Q323-Q326: type and unit corrected before the first record.
+CORRECTION = {'type':'habit.correctType','habitId':ID(3),'timeContext':TC,'scheduleKind':'daily'}
+example('correct-type-to-negative','Command',{**CORRECTION,'habitType':'negative'})
+example('correct-type-to-quantitative','Command',{**CORRECTION,'habitType':'quantitative','unit':'L','targetAmount':'2.000'})
+example('correct-type-to-weekly-binary','Command',{**CORRECTION,'habitType':'binary','scheduleKind':'times_per_week','timesPerWeek':3})
+example('reject-correct-type-without-unit','Command',{**CORRECTION,'habitType':'quantitative','targetAmount':'2.000'},False)
+example('reject-correct-type-negative-weekdays','Command',{**CORRECTION,'habitType':'negative','scheduleKind':'weekdays','weekdays':[1]},False)
+example('reject-correct-type-without-time-context','Command',{k:v for k,v in {**CORRECTION,'habitType':'negative'}.items() if k!='timeContext'},False)
+example('reject-correct-type-with-title','Command',{**CORRECTION,'habitType':'negative','title':'Fumar'},False)
+example('corrected-negative-habit','Habit',{**NEGATIVE_HABIT,'seriesStartDayKey':'2026-09-28','typeStartDayKey':'2026-09-28','typeRevision':'5'})
 REWARD_GRANT={'grantId':ID(61),'sourceType':'achievement','sourceId':ID(62),'amount':30,'dayKey':'2026-09-25',
     'module':'achievements','budgetCost':0,'active':True,'revision':'7'}
 example('server-achievement-and-award','PullResponse',{'changes':[{'revision':'7','operationResults':[],'entities':[
