@@ -63,7 +63,7 @@ async function fill(label:string,value:string) {
   if(ok||attempt>=3) {assert.ok(ok,'native_text_not_typed_'+label);break;}
  }
  // BACK only dismisses a visible keyboard; without one it would leave the current screen.
- if(/mInputShown=true/.test(adb('shell','dumpsys','input_method'))) adb('shell','input','keyevent','KEYCODE_BACK');
+ if(/mInputShown=true/.test(adb('shell','dumpsys input_method | grep mInputShown || true'))) adb('shell','input','keyevent','KEYCODE_BACK');
  await pause(250);
 }
 function launch() {adb('shell','am','force-stop',pkg);adb('shell','am','start','-W','-n',pkg+'/.MainActivity');}
@@ -130,7 +130,12 @@ test('visible Android negative habits: offline creation, both answers, undo, res
 
   // 3. Q312: the relapse asks nothing and Desfazer restores the previous answer without queueing anything.
   await tap(relapse,true);await tap(pt.undoRelapseLabel('Fumar'),true);await find(done,true);
-  await tap(done,true);await tap(relapse,true);await find(fallen,true);await find(pt.relapseNotice('Fumar'),true);capture('05-recaida-desfazer');
+  // One screen read takes about half of the undo window, so the notice and the new state must come from the same read.
+  await tap(done,true);press(await find(relapse,true));
+  let shown=nodes();const noticeDeadline=Date.now()+TASK_UNDO_WINDOW_MS;
+  while(!shown.some(n=>matches(n,pt.relapseNotice('Fumar')))&&Date.now()<noticeDeadline) shown=nodes();
+  assert.ok(shown.some(n=>matches(n,pt.relapseNotice('Fumar'))),'the notice shows inside its window');
+  assert.ok(shown.some(n=>matches(n,fallen)),'the row shows the relapse while it can be undone');capture('05-recaida-desfazer');
   await pause(6000);assert.ok(absent(pt.relapseNotice('Fumar')),'the notice leaves after its window');
   await find(pt.habitStreak(0),true);await find(pt.totalXp(10),true);report('offline_relapse_keeps_xp');
 
