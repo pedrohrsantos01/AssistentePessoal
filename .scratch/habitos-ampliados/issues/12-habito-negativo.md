@@ -36,7 +36,7 @@ Implementação concluída em 13/12/2026. A issue fica aberta: falta executar a 
 
 Pendente:
 
-- Executar `RuntimeTests.androidProductNegativeHabitsJourneyWorksOfflineAndConverges` com o driver `app/test/integration/android-habit-negative.test.ts`. O driver só passou por typecheck e lint. Os achados da revisão independente estão na [issue 13](13-corrigir-achados-da-segunda-revisao.md).
+- Executar `RuntimeTests.androidProductNegativeHabitsJourneyWorksOfflineAndConverges` com o driver `app/test/integration/android-habit-negative.test.ts`. A jornada inclui sair do app e encerrar o processo dentro dos 5 s de Desfazer (Q320). O driver só passou por typecheck e lint. Os achados da revisão independente estão na [issue 13](13-corrigir-achados-da-segunda-revisao.md).
 
 Limites:
 

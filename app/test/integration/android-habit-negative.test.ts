@@ -9,6 +9,7 @@ import type {Credentials} from '../../src/core/identity/types.ts';
 import {HttpSync,synchronize} from '../../src/core/sync/synchronize.ts';
 import {openTestStore} from '../support/store.ts';
 import {getDayKey} from '../../src/features/gamification/domain/day-key.ts';
+import {TASK_UNDO_WINDOW_MS} from '../../src/features/journey/journey.ts';
 import {pt} from '../../src/i18n/pt-BR.ts';
 // Issue 12 of habitos-ampliados: visible Android acceptance of negative habits (REQ-HAB-012) against the disposable API of
 // RuntimeTests. Opt-in: it only runs with RITMO_ANDROID_JOURNEY_SERIAL and a fresh dev.ritmo.journeytest
@@ -46,10 +47,8 @@ function swipeUp(list:UiNode[]) {
  adb('shell','input','swipe',x,String(Math.floor(top+(bottom-top)*0.8)),x,String(Math.floor(top+(bottom-top)*0.35)),'400');
 }
 const absent=(label:string)=>!nodes().some(n=>matches(n,label));
-async function tap(label:string,scroll=false) {
- const b=box(await find(label,scroll));
- adb('shell','input','tap',String(Math.floor((b[0]!+b[2]!)/2)),String(Math.floor((b[1]!+b[3]!)/2)));await pause(250);
-}
+function press(node:UiNode) {const b=box(node);adb('shell','input','tap',String(Math.floor((b[0]!+b[2]!)/2)),String(Math.floor((b[1]!+b[3]!)/2)));}
+async function tap(label:string,scroll=false) {press(await find(label,scroll));await pause(250);}
 async function fill(label:string,value:string) {
  for(let attempt=1;;attempt++) {
   const current=await find(label,true);await tap(label);
@@ -76,7 +75,7 @@ function capture(name:string) {
 }
 const dayPlus=(day:string,days:number)=>new Date(Date.parse(day+'T00:00:00Z')+days*86400000).toISOString().slice(0,10);
 
-test('visible Android negative habits: offline creation, both answers, undo, restart, sync, convergence and history',
+test('visible Android negative habits: offline creation, both answers, undo, restart, leaving the app, sync, convergence and history',
  {skip:!serial,timeout:1200000},async()=>{
  assert.ok(origin&&/^http:\/\/127[.]0[.]0[.]1:[0-9]+$/.test(origin));assert.match(serial!,/^emulator-[0-9]+$/);assert.equal(adb('shell','getprop','ro.kernel.qemu'),'1');
  assert.equal(adb('reverse','--list').includes(devicePort),false,'reserved test port already owned');
@@ -135,8 +134,19 @@ test('visible Android negative habits: offline creation, both answers, undo, res
   await pause(6000);assert.ok(absent(pt.relapseNotice('Fumar')),'the notice leaves after its window');
   await find(pt.habitStreak(0),true);await find(pt.totalXp(10),true);report('offline_relapse_keeps_xp');
 
-  // 4. The queue survives a restart, then the server and another client converge on the last action.
+  // 4. The queue survives a restart.
   launch();await find(fallen,true);await find(pt.totalXp(10),true);capture('06-reinicio-offline');report('offline_restart');
+
+  // 5. Q320: leaving the app inside the undo window stores the relapse. The process dies before the window closes and the
+  // relapse on the screen lives only in memory, so finding it afterwards proves the write made on the way to the background.
+  await tap(fallen,true);await tap(resisted,true);await find(done,true);
+  await tap(done,true);const answer=await find(relapse,true),tapped=Date.now();
+  press(answer);await pause(500);adb('shell','input','keyevent','KEYCODE_HOME');await pause(1000);adb('shell','am','force-stop',pkg);
+  const elapsed=Date.now()-tapped;assert.ok(elapsed<TASK_UNDO_WINDOW_MS,'the_app_closed_after_the_undo_window_'+elapsed+'ms');
+  launch();await find(fallen,true);assert.ok(absent(pt.undoRelapseLabel('Fumar')),'leaving the app ends the undo window');
+  await find(pt.totalXp(10),true);capture('07-recaida-ao-sair');console.log(JSON.stringify({phase:'offline_leave',elapsed}));report('offline_leave_keeps_relapse');
+
+  // 6. The server and another client converge on the last action.
   await online();await find(fallen,true);await syncOther();
   const synced=other.presentation(day).habits[0];
   assert.deepEqual(synced?.negative,{status:'relapse'});assert.equal(synced?.done,false);
@@ -144,17 +154,17 @@ test('visible Android negative habits: offline creation, both answers, undo, res
   assert.equal(other.presentation(day).streaks.global,1,'Q319');
   assert.ok(other.presentation(day).todayXp>=10);report('sync_converged');
 
-  // 5. An answer from the other client reaches the device and prevails, without a second grant.
+  // 7. An answer from the other client reaches the device and prevails, without a second grant.
   other.enqueue({type:'habit.recordNegative',habitId:synced!.habitId,dayKey:day,status:'resisted',
    timeContext:{timezone:time.timezone,dayStartHour:time.dayStartHour}},uuid(),new Date().toISOString());
   await syncOther();launch();await tap(pt.briefing);await find(pt.synced,true,0,90000);await find(done,true,0,90000);
-  capture('07-resposta-do-outro-aparelho');report('other_client_record');
+  capture('08-resposta-do-outro-aparelho');report('other_client_record');
 
-  // 6. Q311/Q312: the history shows the state of the day and offers the same two answers.
+  // 8. Q311/Q312: the history shows the state of the day and offers the same two answers.
   await tap(pt.habits);await tap(pt.historyLabel('Fumar'),true);await find(pt.negativeRetroHelp,true);
   const date=new Intl.DateTimeFormat('pt-BR',{weekday:'short',day:'numeric',month:'short',timeZone:'UTC'}).format(new Date(day+'T00:00:00Z'));
-  const cell=pt.historyDayLabel(date,pt.dayStates.resisted);await assertTarget(cell);capture('08-historico');
-  await tap(cell,true);await find(pt.negativeDayTitle(date),true);await assertTarget(relapse);capture('09-registro-no-historico');
+  const cell=pt.historyDayLabel(date,pt.dayStates.resisted);await assertTarget(cell);capture('09-historico');
+  await tap(cell,true);await find(pt.negativeDayTitle(date),true);await assertTarget(relapse);capture('10-registro-no-historico');
   await tap(pt.close,true);report('history');
   console.log(JSON.stringify({phase:'targets',targets}));
   succeeded=true;
