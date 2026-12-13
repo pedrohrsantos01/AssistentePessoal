@@ -2018,6 +2018,79 @@
               "targetAmount"
             ],
             "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "habit.create"
+              },
+              "habitId": {
+                "$ref": "#/components/schemas/Id"
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              },
+              "scheduleKind": {
+                "const": "daily"
+              },
+              "startDayKey": {
+                "$ref": "#/components/schemas/Day"
+              },
+              "timeContext": {
+                "$ref": "#/components/schemas/TimeContext"
+              },
+              "iconKey": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "colorToken": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "sortOrder": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1000000
+              },
+              "reminderTimes": {
+                "$ref": "#/components/schemas/ReminderTimesInput"
+              },
+              "habitType": {
+                "const": "negative"
+              }
+            },
+            "required": [
+              "type",
+              "habitId",
+              "title",
+              "scheduleKind",
+              "startDayKey",
+              "timeContext",
+              "iconKey",
+              "colorToken",
+              "sortOrder",
+              "habitType"
+            ],
+            "additionalProperties": false
           }
         ]
       },
@@ -2207,6 +2280,41 @@
           "habitId",
           "dayKey",
           "timeContext"
+        ],
+        "additionalProperties": false
+      },
+      "NegativeHabitStatus": {
+        "type": "string",
+        "enum": [
+          "resisted",
+          "relapse"
+        ]
+      },
+      "RecordNegativeHabitCommand": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "const": "habit.recordNegative"
+          },
+          "habitId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "dayKey": {
+            "$ref": "#/components/schemas/Day"
+          },
+          "timeContext": {
+            "$ref": "#/components/schemas/TimeContext"
+          },
+          "status": {
+            "$ref": "#/components/schemas/NegativeHabitStatus"
+          }
+        },
+        "required": [
+          "type",
+          "habitId",
+          "dayKey",
+          "timeContext",
+          "status"
         ],
         "additionalProperties": false
       },
@@ -2808,6 +2916,9 @@
             "$ref": "#/components/schemas/ProposeHabitRuleCommand"
           },
           {
+            "$ref": "#/components/schemas/RecordNegativeHabitCommand"
+          },
+          {
             "$ref": "#/components/schemas/CreateTaskCommand"
           },
           {
@@ -3042,6 +3153,9 @@
               "seriesStartDayKey": {
                 "$ref": "#/components/schemas/Day"
               },
+              "previousArchivedAt": {
+                "$ref": "#/components/schemas/Instant"
+              },
               "habitType": {
                 "const": "binary"
               }
@@ -3140,6 +3254,9 @@
               "seriesStartDayKey": {
                 "$ref": "#/components/schemas/Day"
               },
+              "previousArchivedAt": {
+                "$ref": "#/components/schemas/Instant"
+              },
               "habitType": {
                 "const": "quantitative"
               },
@@ -3164,6 +3281,107 @@
               "revision",
               "habitType",
               "unit"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "habitId": {
+                "$ref": "#/components/schemas/Id"
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              },
+              "scheduleKind": {
+                "const": "daily"
+              },
+              "startDayKey": {
+                "$ref": "#/components/schemas/Day"
+              },
+              "creationTimeContext": {
+                "$ref": "#/components/schemas/TimeContext"
+              },
+              "iconKey": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "colorToken": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "sortOrder": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1000000
+              },
+              "createdAt": {
+                "$ref": "#/components/schemas/Instant"
+              },
+              "updatedAt": {
+                "$ref": "#/components/schemas/Instant"
+              },
+              "deletedAt": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/Instant"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "revision": {
+                "$ref": "#/components/schemas/Revision"
+              },
+              "reminderTimes": {
+                "$ref": "#/components/schemas/ReminderTimes"
+              },
+              "archivedAt": {
+                "$ref": "#/components/schemas/Instant"
+              },
+              "seriesStartDayKey": {
+                "$ref": "#/components/schemas/Day"
+              },
+              "previousArchivedAt": {
+                "$ref": "#/components/schemas/Instant"
+              },
+              "habitType": {
+                "const": "negative"
+              }
+            },
+            "required": [
+              "habitId",
+              "title",
+              "scheduleKind",
+              "startDayKey",
+              "creationTimeContext",
+              "iconKey",
+              "colorToken",
+              "sortOrder",
+              "createdAt",
+              "updatedAt",
+              "deletedAt",
+              "revision",
+              "habitType"
             ],
             "additionalProperties": false
           }
@@ -3195,6 +3413,9 @@
           },
           "revision": {
             "$ref": "#/components/schemas/Revision"
+          },
+          "status": {
+            "$ref": "#/components/schemas/NegativeHabitStatus"
           }
         },
         "required": [

@@ -64,7 +64,7 @@ async function fill(label:string,value:string) {
   if(ok||attempt>=3) {assert.ok(ok,'native_text_not_typed_'+label);break;}
  }
  // BACK only dismisses a visible keyboard; without one it would leave the current screen.
- if(/mInputShown=true/.test(adb('shell','dumpsys','input_method'))) adb('shell','input','keyevent','KEYCODE_BACK');
+ if(/mInputShown=true/.test(adb('shell','dumpsys input_method | grep mInputShown || true'))) adb('shell','input','keyevent','KEYCODE_BACK');
  await pause(250);
 }
 function launch() {adb('shell','am','force-stop',pkg);adb('shell','am','start','-W','-n',pkg+'/.MainActivity');}

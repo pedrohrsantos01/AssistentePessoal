@@ -73,6 +73,38 @@ A pílula e a entrada em Ajustes abrem o painel inferior da referência M1. Cont
 
 O roteiro usa controles do produto, SQLite/SecureStore/HTTP reais e uma API descartável. A fábrica da variante de teste injeta respostas 429/503/426, interrupção de página e colisão no limite HTTP; a própria API calcula a prova da colisão. Esses modos não são controles do produto nem devem ser usados com contas reais. O lançador fecha o emulador/painel que abriu, inclusive em falha, e preserva processos preexistentes.
 
+## Jornadas com a API na VPS e o emulador no Windows
+
+A VPS não tem `/dev/kvm`, então o emulador fica no Windows e o `adb` da VPS chega a ele por um túnel SSH. A API descartável, o Postgres e o driver rodam na VPS. Verificado em 13/12/2026.
+
+No Windows, com o Android Studio fechado, em duas janelas do PowerShell:
+
+```powershell
+& "$env:ANDROID_HOME\emulator\emulator.exe" -avd Pixel_9 -port 5560 -no-snapshot
+```
+
+```powershell
+& "$env:ANDROID_HOME\platform-tools\adb.exe" kill-server
+ssh -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -R 127.0.0.1:5561:127.0.0.1:5561 <usuário>@<vps>
+```
+
+Na VPS, com Java 21, Docker e o SDK em `~/Android/Sdk` (`platform-tools`, `platforms;android-36`, `build-tools;36.0.0`, `ndk;27.1.12297006`, `cmake;3.22.1`):
+
+```bash
+export ANDROID_HOME=$HOME/Android/Sdk
+# Em app/: APK de jornada.
+NODE_ENV=production EXPO_PUBLIC_RITMO_JOURNEY_TEST=1 pnpm exec expo prebuild --platform android --no-install
+(cd android && NODE_ENV=production EXPO_PUBLIC_RITMO_JOURNEY_TEST=1 ./gradlew :app:assembleRelease -PreactNativeArchitectures=x86_64 --max-workers=2 --no-daemon)
+# Com o túnel aberto, o servidor adb precisa iniciar depois dele para encontrar o emulador.
+export RITMO_ADB=$ANDROID_HOME/platform-tools/adb RITMO_ANDROID_JOURNEY_SERIAL=emulator-5560
+$RITMO_ADB kill-server; $RITMO_ADB devices   # aceitar "Permitir depuração USB?" no emulador
+$RITMO_ADB -s emulator-5560 uninstall dev.ritmo.journeytest
+$RITMO_ADB -s emulator-5560 install --no-streaming android/app/build/outputs/apk/release/app-release.apk
+# Em api/: uma jornada por vez, com instalação nova antes de cada uma.
+RITMO_JOURNEY_EVIDENCE=$PWD/../docs/design/evidencias/<data>/<pasta> ./gradlew test --no-daemon --tests 'dev.ritmo.RuntimeTests.<método>'
+$RITMO_ADB kill-server
+```
+
 ## Jornada visível de tarefas — issue 09 da fatia 6
 
 `test/integration/android-tasks.test.ts` percorre as tarefas no emulador com a API descartável de `RuntimeTests.androidProductTasksJourneyWorksOfflineAndConverges`. Ela é opt-in e só roda com `RITMO_ANDROID_JOURNEY_SERIAL`. Os screenshots para a Q99 vão para `docs/design/evidencias/2026-11-20/tarefas-android`, a menos que `-EvidenceDirectory` indique outra pasta.

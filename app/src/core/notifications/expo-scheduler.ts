@@ -31,6 +31,7 @@ function contentFor(accountId:string,item:DesiredNotification,timezone:string):N
   const data={source:MARKER,accountId,kind:item.kind};
   if(item.kind==='streak') return {title:pt.streakNotificationTitle,body:pt.streakNotificationBody,data:{...data,dayKey:item.dayKey}};
   if(item.kind==='habitGroup') return {title:pt.notificationHabitGroupTitle(item.count),data};
+  if(item.kind==='habit'&&item.negative) return {title:pt.negativeReminderTitle(item.title),data:{...data,habitId:item.habitId,dayKey:item.dayKey}};
   if(item.kind==='habit') return {title:item.title,body:item.quantitative?pt.quantitativeReminderBody:pt.notificationHabitBody,
     data:{...data,habitId:item.habitId,dayKey:item.dayKey,...(item.quantitative?{quantitative:true}:{})}};
   const deadline=draftOf(item,timezone);

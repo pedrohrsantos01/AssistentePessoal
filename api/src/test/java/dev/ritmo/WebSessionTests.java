@@ -348,6 +348,22 @@ class WebSessionTests {
         error(call(a.path("sync/push"),intervalBatch,a.cookies(),headers),400,"invalid_request");
         assertThat(sync.push(a.account(),Json.id(),intervalBatch).at("/results/0/receipt/status").asString()).isEqualTo("accepted");
 
+        // REQ-HAB-012: the legacy PWA contract knows neither the negative habit nor its records.
+        var negative=((ObjectNode)createOperation(a.install())).put("clientSequence",7);
+        var negativeCommand=(ObjectNode)negative.path("command");
+        negativeCommand.put("title","Fumar").put("habitType","negative");
+        var negativeBatch=Json.object().set("operations",Json.array().add(negative));
+        headers.put("Idempotency-Key",Json.id());
+        error(call(a.path("sync/push"),negativeBatch,a.cookies(),headers),400,"invalid_request");
+        assertThat(sync.push(a.account(),Json.id(),negativeBatch).at("/results/0/receipt/status").asString()).isEqualTo("accepted");
+        var relapse=Json.object().put("type","habit.recordNegative").put("status","relapse")
+            .put("habitId",negativeCommand.path("habitId").asString()).put("dayKey",negativeCommand.path("startDayKey").asString())
+            .set("timeContext",negativeCommand.path("timeContext"));
+        var relapseBatch=Json.object().set("operations",Json.array().add(((ObjectNode)createOperation(a.install())).put("clientSequence",8).set("command",relapse)));
+        headers.put("Idempotency-Key",Json.id());
+        error(call(a.path("sync/push"),relapseBatch,a.cookies(),headers),400,"invalid_request");
+        assertThat(sync.push(a.account(),Json.id(),relapseBatch).at("/results/0/receipt/status").asString()).isEqualTo("accepted");
+
         var legacyPull=ok(call(a.path("sync/pull"),Json.object().put("cursor",updatedPage.path("pullCursor").asString()).put("limit",4),a.cookies(),headers),200);
         sessions.validateWeb("PullResponse",legacyPull);
         assertThat(legacyPull.path("changes").size()).isEqualTo(4);
@@ -357,7 +373,10 @@ class WebSessionTests {
             Json.object().put("pageCursor",legacyManifest.path("firstPageCursor").asString()),a.cookies(),headers),200);
         sessions.validateWeb("SnapshotPage",legacyPage);
         assertThat(legacyPage.path("entities").size()).isEqualTo(legacyManifest.path("entityCount").asInt());
-        assertThat(legacyPage.path("entities").toString()).doesNotContain("intervalDays","Nadar");
+        assertThat(legacyPage.path("entities").toString()).doesNotContain("intervalDays","Nadar","Fumar","relapse",negativeCommand.path("habitId").asString());
+        var remaining=ok(call(a.path("sync/pull"),Json.object().put("cursor",legacyPull.path("nextCursor").asString()).put("limit",10),a.cookies(),headers),200);
+        sessions.validateWeb("PullResponse",remaining);
+        assertThat(remaining.path("changes").toString()).doesNotContain("Fumar","relapse",negativeCommand.path("habitId").asString());
     }
     String resetToken(Context c) {
         byte[] secret=new byte[32];new java.security.SecureRandom().nextBytes(secret);String token=Base64.getUrlEncoder().withoutPadding().encodeToString(secret);

@@ -179,6 +179,8 @@ test('the protection notice follows the authoritative pull and a protected day p
    {kind:'habit',value:{habitId:id(300),title:'Caminhar',habitType:'binary',scheduleKind:'daily',startDayKey:'2026-10-07',
     creationTimeContext:{timezone:'UTC',dayStartHour:4},iconKey:null,colorToken:null,sortOrder:0,createdAt:serverTime,updatedAt:serverTime,deletedAt:null,revision:'1'}},
    {kind:'habitDay',value:{habitDayId:id(301),habitId:id(300),dayKey:'2026-10-07',done:true,knownUndoIds:[],revision:'1'}},
+   {kind:'xpGrant',value:{habitDayId:id(301),grantId:id(303),amount:10,dayKey:'2026-10-07',module:'habits',budgetCost:10,active:true,revision:'1'}},
+   {kind:'xpDecision',value:{habitDayId:id(301),outcome:'granted',grantId:id(303),revision:'1'}},
   ]}],nextCursor:'initial',hasMore:false,highWaterRevision:'1',serverTime});
   await mount(f);
   expect(screen.getByText(pt.streakProtectionPending('08/10'))).toBeOnTheScreen();

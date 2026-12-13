@@ -251,6 +251,23 @@ class RuntimeTests {
         System.out.println(output);
     }
 
+    @Test void mobileNegativeHabitsConvergeThroughTheRealHttpApi() throws Exception {
+        // REQ-HAB-012 / Q133 / Q316 / Q319: the answers of a negative habit across two devices and an offline restart.
+        RESET_CLOCK.now=java.time.Instant.parse("2026-12-10T13:00:00Z");
+        var log=java.nio.file.Path.of("build/habit-negative-integration.log");
+        var builder=new ProcessBuilder("node","--import","tsx","--test","test/integration/habit-negative.test.ts")
+            .directory(java.nio.file.Path.of("../app").toFile()).redirectErrorStream(true).redirectOutput(log.toFile());
+        builder.environment().put("RITMO_TEST_API","http://127.0.0.1:"+port);
+        var process=builder.start();
+        boolean ended=process.waitFor(120,java.util.concurrent.TimeUnit.SECONDS);
+        if(!ended) process.destroyForcibly();
+        String output=java.nio.file.Files.readString(log);
+        if(output.length()>12000) output=output.substring(output.length()-12000);
+        assertThat(ended).as(output).isTrue();
+        assertThat(process.exitValue()).as(output).isZero();
+        System.out.println(output);
+    }
+
     @Test void mobileRepositoriesSynchronizeThroughTheRealHttpApi() throws Exception {
         var log=java.nio.file.Path.of("build/mobile-integration.log");
         var builder=new ProcessBuilder("node","--import","tsx","--test","test/integration/sync.test.ts")
@@ -724,6 +741,7 @@ class RuntimeTests {
         var create=(tools.jackson.databind.node.ObjectNode)createCommand(habit);
         create.put("startDayKey","2026-12-01");
         sendHabitAt(token,sequence++,"2026-12-01T13:00:00Z",create);
+        sendHabitMark(token,sequence++,habit,"2026-12-04","2026-12-04T13:00:00Z");
         sendHabitAt(token,sequence++,"2026-12-05T15:00:00Z",archival(habit,"2026-12-05T15:00:00Z"));
         // Everything below happened offline on 2026-12-08 and is accepted on the next logical day.
         RESET_CLOCK.now=java.time.Instant.parse("2026-12-09T14:00:00Z");
@@ -733,9 +751,29 @@ class RuntimeTests {
         assertThat(projection(marked,"xpGrant").path("amount").asInt()).isEqualTo(10);
         assertThat(sendHabitMark(token,sequence++,habit,"2026-12-07","2026-12-08T13:03:00Z").at("/results/0/receipt/error/code").asString())
             .as("a day of the archived period").isEqualTo("day_invalid");
+        assertThat(records(token,true).get(habit)).as("the archived days are not due between the two records (Q301)").isEqualTo(2);
         var archived=sendHabitAt(token,sequence++,"2026-12-08T13:05:00Z",archival(habit,"2026-12-08T13:05:00Z"));
         assertThat(projection(archived,"habit").path("archivedAt").asString()).isEqualTo("2026-12-08T13:05:00.000Z");
         assertThat(sendHabitMark(token,sequence++,habit,"2026-12-08","2026-12-08T13:10:00Z").at("/results/0/receipt/error/code").asString()).isEqualTo("day_invalid");
+    }
+    @Test void aRepeatedFulfilmentThatArrivesAfterTheArchivingKeepsTheXpAlreadyGranted() throws Exception {
+        // REQ-HAB-007 / Q134 / Q301: the same day marked on two devices, with the archiving accepted between them.
+        RESET_CLOCK.now=java.time.Instant.parse("2026-12-08T18:00:00Z");
+        String token=account("repeated-mark-archive").path("accessToken").asString(),habit=dev.ritmo.shared.Json.id();
+        int sequence=1;
+        var create=(tools.jackson.databind.node.ObjectNode)createCommand(habit);
+        create.put("startDayKey","2026-12-08");
+        sendHabitAt(token,sequence++,"2026-12-08T11:00:00Z",create);
+        var granted=projection(sendHabitMark(token,sequence++,habit,"2026-12-08","2026-12-08T13:00:00Z"),"xpGrant");
+        assertThat(granted.path("active").asBoolean()).isTrue();
+        sendHabitAt(token,sequence++,"2026-12-08T15:00:00Z",archival(habit,"2026-12-08T15:00:00Z"));
+        var repeated=sendHabitMark(token,sequence++,habit,"2026-12-08","2026-12-08T12:00:00Z");
+        assertThat(repeated.at("/results/0/receipt/status").asString()).isEqualTo("accepted");
+        assertThat(projection(repeated,"xpGrant").path("active").asBoolean(true)).isTrue();
+        var page=snapshotPage(token);
+        assertThat(java.util.stream.StreamSupport.stream(page.path("entities").spliterator(),false)
+            .filter(item->item.path("kind").asString().equals("xpGrant")&&item.at("/value/grantId").equals(granted.path("grantId")))
+            .allMatch(item->item.at("/value/active").asBoolean())).isTrue();
     }
     @Test void anAcceptedArchivingOrReactivationPrevailsWhenTheDeviceClocksDiverge() throws Exception {
         // REQ-HAB-007 / Q318: the last accepted change decides, even when its device clock is behind the previous one.
@@ -800,11 +838,157 @@ class RuntimeTests {
         String outsider=account("weekly-archive-outsider").path("accessToken").asString();
         assertThat(records(outsider,true)).isEmpty();
     }
+    @Test void aNegativeHabitKeepsOneRecordPerDayTheXpAlreadyEarnedAndTheRecordReached() throws Exception {
+        // REQ-HAB-012 / Q133 / Q311 / Q312 / Q314 / Q316. Sao Paulo logical days.
+        RESET_CLOCK.now=java.time.Instant.parse("2026-12-08T15:00:00Z");
+        var owner=account("negative");
+        String token=owner.path("accessToken").asString(),habit=dev.ritmo.shared.Json.id(),binary=dev.ritmo.shared.Json.id(),otherDevice=dev.ritmo.shared.Json.id();
+        int sequence=1;
+        var created=projection(sendHabitAt(token,sequence++,"2026-12-01T13:00:00Z",negativeHabit(habit,"2026-12-01")),"habit");
+        assertThat(created.path("habitType").asString()).isEqualTo("negative");
+        // Seven closed days without any record: the series advanced by itself.
+        assertThat(records(token,true).get(habit)).isEqualTo(7);
+
+        var resisted=sendNegative(token,sequence++,habit,"2026-12-08","2026-12-08T14:00:00Z","resisted");
+        assertThat(projection(resisted,"habitDay").path("status").asString()).isEqualTo("resisted");
+        assertThat(projection(resisted,"habitDay").path("done").asBoolean()).isTrue();
+        var grant=projection(resisted,"xpGrant");
+        assertThat(grant.path("amount").asInt()).isEqualTo(10);
+        assertThat(records(token,true).get(habit)).as("today counts with an explicit record").isEqualTo(8);
+
+        // The last accepted record prevails, from any device, and a relapse never takes back the ten points.
+        var relapse=(tools.jackson.databind.node.ObjectNode)operation(dev.ritmo.shared.Json.id(),1,negativeRecord(habit,"2026-12-08","relapse"));
+        relapse.put("deviceId",otherDevice).put("occurredAt","2026-12-08T13:30:00Z");
+        var relapsed=post("sync/push",token,batch(relapse),200);
+        assertThat(projection(relapsed,"habitDay").path("status").asString()).isEqualTo("relapse");
+        assertThat(projection(relapsed,"habitDay").path("done").asBoolean()).isFalse();
+        assertThat(relapsed.at("/results/0/projections").toString()).doesNotContain("\"active\":false","reverse");
+        assertThat(post("sync/push",token,batch(relapse),200).at("/results/0/replayed").asBoolean()).isTrue();
+        var page=snapshotPage(token);
+        var day=java.util.stream.StreamSupport.stream(page.path("entities").spliterator(),false)
+            .filter(item->item.path("kind").asString().equals("habitDay")).toList();
+        assertThat(day).hasSize(1);
+        assertThat(day.getFirst().at("/value/status").asString()).isEqualTo("relapse");
+        var grants=java.util.stream.StreamSupport.stream(page.path("entities").spliterator(),false)
+            .filter(item->item.path("kind").asString().equals("xpGrant")&&item.at("/value/sourceType").asString().equals("habit_log")).toList();
+        assertThat(grants).hasSize(1);
+        assertThat(grants.getFirst().at("/value/active").asBoolean()).isTrue();
+        assertThat(records(token,true).get(habit)).as("the record already reached stays").isEqualTo(8);
+
+        // Resisting again restores the state without a second grant.
+        var again=sendNegative(token,sequence++,habit,"2026-12-08","2026-12-08T14:10:00Z","resisted");
+        assertThat(projection(again,"xpGrant").path("grantId")).isEqualTo(grant.path("grantId"));
+        assertThat(projection(again,"xpBudget").path("consumed").asInt()).isEqualTo(10);
+
+        // A retroactive relapse follows the seven-day window, earns nothing and keeps the record (Q316).
+        var retro=sendNegative(token,sequence++,habit,"2026-12-04","2026-12-08T14:20:00Z","relapse");
+        assertThat(retro.at("/results/0/receipt/status").asString()).isEqualTo("accepted");
+        assertThat(projection(retro,"xpGrant").isMissingNode()).isTrue();
+        assertThat(records(token,true).get(habit)).isEqualTo(8);
+        assertThat(sendNegative(token,sequence++,habit,"2026-11-30","2026-12-08T14:21:00Z","relapse").at("/results/0/receipt/error/code").asString())
+            .as("before the habit started").isEqualTo("day_invalid");
+        assertThat(sendNegative(token,sequence++,habit,"2026-12-09","2026-12-08T14:22:00Z","resisted").at("/results/0/receipt/error/code").asString())
+            .as("a future day").isEqualTo("day_invalid");
+
+        // Each command belongs to its own habit type, and a negative habit has no schedule to propose (Q310).
+        assertThat(sendHabitMark(token,sequence++,habit,"2026-12-08","2026-12-08T14:30:00Z").at("/results/0/receipt/error/code").asString()).isEqualTo("resource_inaccessible");
+        var rule=dev.ritmo.shared.Json.object().put("type","habit.proposeRule").put("habitId",habit)
+            .set("schedule",dev.ritmo.shared.Json.object().put("scheduleKind","interval").put("intervalDays",2));
+        assertThat(sendHabitAt(token,sequence++,"2026-12-08T14:31:00Z",rule).at("/results/0/receipt/error/code").asString()).isEqualTo("resource_inaccessible");
+        var walk=(tools.jackson.databind.node.ObjectNode)createCommand(binary);
+        walk.put("title","Correr").put("startDayKey","2026-12-08");
+        sendHabitAt(token,sequence++,"2026-12-08T14:32:00Z",walk);
+        assertThat(sendNegative(token,sequence++,binary,"2026-12-08","2026-12-08T14:33:00Z","resisted").at("/results/0/receipt/error/code").asString()).isEqualTo("resource_inaccessible");
+
+        // Another account neither records on this habit nor sees its days.
+        var other=account("negative-outsider");String outsider=other.path("accessToken").asString();
+        assertThat(sendNegative(outsider,1,habit,"2026-12-08","2026-12-08T14:40:00Z","relapse").at("/results/0/receipt/error/code").asString()).isEqualTo("resource_inaccessible");
+        assertThat(snapshotPage(outsider).path("entities").toString()).doesNotContain(habit,"relapse");
+        assertThat(records(outsider,true)).isEmpty();
+        assertThat(projection(sendNegative(token,sequence++,habit,"2026-12-08","2026-12-08T14:41:00Z","resisted"),"habitDay").path("status").asString()).isEqualTo("resisted");
+        try(var domain=connection("ritmo_domain","test-domain")) {
+            domain.setAutoCommit(false);
+            try(var setting=domain.prepareStatement("select set_config('app.user_id',?,true)")) {
+                setting.setString(1,other.path("accountId").asString());setting.execute();
+            }
+            try(var query=domain.prepareStatement("select status from habit_day_states where habit_id=?::uuid")) {
+                query.setString(1,habit);
+                try(var rows=query.executeQuery()) {assertThat(rows.next()).isFalse();}
+            }
+            domain.rollback();
+        }
+
+        // Deleting clears the records and their points, like any other habit.
+        var removed=sendHabitAt(token,sequence++,"2026-12-08T14:50:00Z",dev.ritmo.shared.Json.object().put("type","habit.delete").put("habitId",habit));
+        assertThat(removed.at("/results/0/receipt/status").asString()).isEqualTo("accepted");
+        assertThat(removed.at("/results/0/projections").toString()).doesNotContain("\"status\":\"resisted\"");
+    }
+    @Test void anArchivedNegativeHabitFreezesAndItsReactivationStartsFromZeroWithoutLosingTheRecord() throws Exception {
+        // REQ-HAB-007 / REQ-HAB-012 / Q134 / Q301. The archiving and the reactivation arrive in the same batch.
+        RESET_CLOCK.now=java.time.Instant.parse("2026-12-06T15:00:00Z");
+        String token=account("negative-archive").path("accessToken").asString(),habit=dev.ritmo.shared.Json.id();
+        int sequence=1;
+        sendHabitAt(token,sequence++,"2026-12-01T13:00:00Z",negativeHabit(habit,"2026-12-01"));
+        var archived=sendHabitAt(token,sequence++,"2026-12-06T14:00:00Z",archival(habit,"2026-12-06T14:00:00Z"));
+        assertThat(projection(archived,"habit").has("previousArchivedAt")).isFalse();
+        RESET_CLOCK.now=java.time.Instant.parse("2026-12-20T15:00:00Z");
+        assertThat(records(token,true).get(habit)).as("frozen at the eve of the archiving").isEqualTo(5);
+        var reactivated=projection(sendHabitAt(token,sequence++,"2026-12-20T14:00:00Z",archival(habit,null)),"habit");
+        assertThat(reactivated.path("seriesStartDayKey").asString()).isEqualTo("2026-12-20");
+        assertThat(reactivated.path("previousArchivedAt").asString()).isEqualTo("2026-12-06T14:00:00.000Z");
+        assertThat(sendNegative(token,sequence++,habit,"2026-12-19","2026-12-20T14:10:00Z","relapse").at("/results/0/receipt/error/code").asString()).isEqualTo("day_invalid");
+        RESET_CLOCK.now=java.time.Instant.parse("2026-12-22T15:00:00Z");
+        assertThat(records(token,true).get(habit)).as("two new days never join the old five").isEqualTo(5);
+        RESET_CLOCK.now=java.time.Instant.parse("2026-12-26T15:00:00Z");
+        assertThat(records(token,true).get(habit)).isEqualTo(6);
+        // Archived again: the clean days of the first series are still due, so a day another habit fulfilled then is not perfect (Q282).
+        String other=dev.ritmo.shared.Json.id();
+        sendHabitAt(token,sequence++,"2026-12-26T14:00:00Z",archival(habit,"2026-12-26T14:00:00Z"));
+        var walk=(tools.jackson.databind.node.ObjectNode)createCommand(other);
+        walk.put("startDayKey","2026-12-02");
+        sendHabitAt(token,sequence++,"2026-12-02T13:00:00Z",walk);
+        assertThat(sendHabitMark(token,sequence++,other,"2026-12-03","2026-12-03T13:00:00Z").at("/results/0/receipt/status").asString()).isEqualTo("accepted");
+        assertThat(globalAwards(token)).doesNotContain("perfect_day");
+    }
+    @Test void aRelapseCountsAsARegistrationForTheGlobalStreakAndForTheRegistrationAchievements() throws Exception {
+        // Q319: the explicit relapse is a record of the day, without XP.
+        RESET_CLOCK.now=java.time.Instant.parse("2026-12-08T15:00:00Z");
+        String token=account("negative-global").path("accessToken").asString(),habit=dev.ritmo.shared.Json.id();
+        int sequence=1;
+        sendHabitAt(token,sequence++,"2026-12-01T13:00:00Z",negativeHabit(habit,"2026-12-01"));
+        assertThat(globalAwards(token)).as("silence is not activity").doesNotContain("first_week");
+        for(int day=2;day<=8;day++) {
+            var result=sendNegative(token,sequence++,habit,"2026-12-0"+day,"2026-12-08T14:00:00Z","relapse");
+            assertThat(result.at("/results/0/receipt/status").asString()).isEqualTo("accepted");
+            assertThat(projection(result,"xpGrant").isMissingNode()).isTrue();
+        }
+        assertThat(globalAwards(token)).contains("first_week").doesNotContain("days_7","perfect_day");
+    }
+    private java.util.Set<String> globalAwards(String token) throws Exception {
+        var result=new java.util.HashSet<String>();
+        for(var entity:rewardsPage(token,true).path("entities")) if(entity.path("kind").asString().equals("achievement"))
+            result.add(entity.at("/value/code").asString());
+        return result;
+    }
+    private tools.jackson.databind.JsonNode negativeHabit(String habit,String start) {
+        return ((tools.jackson.databind.node.ObjectNode)createCommand(habit)).put("title","Fumar").put("habitType","negative").put("startDayKey",start);
+    }
+    private tools.jackson.databind.JsonNode negativeRecord(String habit,String day,String status) {
+        return dev.ritmo.shared.Json.object().put("type","habit.recordNegative").put("habitId",habit).put("dayKey",day).put("status",status)
+            .set("timeContext",dev.ritmo.shared.Json.read("{\"timezone\":\"America/Sao_Paulo\",\"dayStartHour\":4}"));
+    }
+    private tools.jackson.databind.JsonNode sendNegative(String token,int sequence,String habit,String day,String at,String status) throws Exception {
+        return sendHabitAt(token,sequence,at,negativeRecord(habit,day,status));
+    }
+    private tools.jackson.databind.JsonNode snapshotPage(String token) throws Exception {
+        var manifest=post("sync/snapshots",token,"{}",201);
+        return getSync("snapshots/"+manifest.path("snapshotId").asString()+"?cursor="+manifest.path("firstPageCursor").asString(),token,200);
+    }
     private tools.jackson.databind.JsonNode archival(String habit,String at) {
         return dev.ritmo.shared.Json.object().put("type","habit.patchMetadata").put("habitId",habit)
             .set("patch",dev.ritmo.shared.Json.object().put("archivedAt",at));
     }
-    private java.util.Map<String,Integer> records(String token,boolean rewards) throws Exception {
+    private tools.jackson.databind.JsonNode rewardsPage(String token,boolean rewards) throws Exception {
         var request=HttpRequest.newBuilder(URI.create("http://127.0.0.1:"+port+"/api/v1/sync/snapshots"))
             .header("Content-Type","application/json").header("X-Ritmo-Protocol","m1.1").header("X-App-Version","0.1.0")
             .header("X-Ritmo-Streak-Protections","1").header("Idempotency-Key",dev.ritmo.shared.Json.id()).header("Authorization","Bearer "+token);
@@ -818,9 +1002,11 @@ class RuntimeTests {
         if(rewards) get.header("X-Ritmo-Achievement-Rewards","1");
         var pageResponse=HttpClient.newHttpClient().send(get.GET().build(),HttpResponse.BodyHandlers.ofString());
         assertThat(pageResponse.statusCode()).as(pageResponse.body()).isEqualTo(200);
-        var page=dev.ritmo.shared.Json.read(pageResponse.body());
+        return dev.ritmo.shared.Json.read(pageResponse.body());
+    }
+    private java.util.Map<String,Integer> records(String token,boolean rewards) throws Exception {
         var result=new java.util.HashMap<String,Integer>();
-        for(var entity:page.path("entities")) if(entity.path("kind").asString().equals("habitStreak"))
+        for(var entity:rewardsPage(token,rewards).path("entities")) if(entity.path("kind").asString().equals("habitStreak"))
             result.put(entity.at("/value/habitId").asString(),entity.at("/value/longestStreak").asInt());
         return result;
     }
@@ -1632,6 +1818,12 @@ class RuntimeTests {
     @org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable(named="RITMO_ANDROID_JOURNEY_SERIAL",matches="emulator-[0-9]+")
     void androidProductQuantitativeHabitsJourneyWorksOfflineAndConverges() throws Exception {
         runTimedAndroidJourney("test/integration/android-habit-quantitative.test.ts",1230);
+    }
+
+    @Test
+    @org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable(named="RITMO_ANDROID_JOURNEY_SERIAL",matches="emulator-[0-9]+")
+    void androidProductNegativeHabitsJourneyWorksOfflineAndConverges() throws Exception {
+        runTimedAndroidJourney("test/integration/android-habit-negative.test.ts",1230);
     }
 
     private void runTimedAndroidJourney(String testFile,long timeoutSeconds) throws Exception {

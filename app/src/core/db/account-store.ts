@@ -66,7 +66,7 @@ function isQuantitativeContribution(command:Command) {
   return command.type==='habit.addContribution'||command.type==='habit.revertContribution';
 }
 function updatesRewards(command:Command) {
-  return command.type==='habit.mark'||command.type==='task.complete'||isQuantitativeContribution(command);
+  return command.type==='habit.mark'||command.type==='habit.recordNegative'||command.type==='task.complete'||isQuantitativeContribution(command);
 }
 function confirmedProtections(base:readonly Entity[]) {
   return new Set(base.flatMap(entity=>entity.kind==='streakProtection'&&entity.value.releasedAt===null?[entity.value.dayKey]:[]));
@@ -100,7 +100,7 @@ function zoneOf(base:readonly Entity[]):string {
   return profile?.kind==='profile'?profile.value.timeContext.timezone:'UTC';
 }
 function changesStreakActivity(command:Command) {
-  return command.type==='habit.mark'||command.type==='habit.unmark'||command.type==='habit.delete'||
+  return command.type==='habit.mark'||command.type==='habit.unmark'||command.type==='habit.recordNegative'||command.type==='habit.delete'||
     isQuantitativeContribution(command)||
     command.type==='task.complete'||command.type==='task.uncomplete'||command.type==='task.delete'||
     command.type==='task.patch'&&command.patch.status!==undefined;
@@ -202,6 +202,16 @@ export class AccountStore {
     const ids=canonical?.kind==='habitDay'?canonical.value.knownUndoIds:[];
     return [...new Set([...ids,...this.pending().filter(op=>op.command.type==='habit.unmark'&&op.command.habitId===habitId&&op.command.dayKey===dayKey).map(op=>op.operationId)])];
   }
+  private draft:Operation|null=null;
+  /**
+   * Q312/Q98: a relapse inside its 5 s local undo window. Every reading of the account shows it, but nothing is stored or
+   * queued until the window closes or the person leaves the app (Q320).
+   */
+  setDraft(command:Extract<Command,{type:'habit.recordNegative'}>|null,occurredAt='') {
+    this.draft=command?{operationId:'draft',deviceId:this.deviceId,clientSequence:0,occurredAt,dependsOn:[],command}:null;
+    this.mutationRevision++;this.cachedPresentation=null;
+  }
+  private projected(pending=this.pending()):Operation[] {return this.draft?[...pending,this.draft]:pending;}
   /** `day` is the logical day of habits and XP; `civil` the civil date of task groups (REQ-BRF-005a). */
   presentation(day:string,civil:string=day,hidden:ReadonlySet<string>=NO_HIDDEN_TASKS): AccountPresentation {
     this.guard();
@@ -210,7 +220,7 @@ export class AccountStore {
       return this.cachedPresentation.value;
     }
     const base=this.base(),pending=this.pending(),tasks=projectTasks(base,pending,zoneOf(base));
-    const habits=projectHabitState(base,pending,day,true);
+    const projected=this.projected(pending),habits=projectHabitState(base,projected,day,true);
     const started=new Set(habits.history.filter(habit=>habit.startDayKey<=day).map(habit=>habit.habitId));
     // Q134: an archived habit leaves the Briefing; it stays in management under Arquivados.
     const view=this.composeView({...habits.view,habits:habits.view.habits.filter(habit=>started.has(habit.habitId)&&!habit.archived&&
@@ -248,7 +258,7 @@ export class AccountStore {
       const {code,dayKey}=entity.value;
       achievements.set(code,{code,day:dayKey,pending:false});
     }
-    const pendingActivity=pending.filter(({command})=>changesStreakActivity(command));
+    const pendingActivity=projected.filter(({command})=>changesStreakActivity(command));
     const confirmedThrough=pendingActivity.length?undefined:
       this.db.get<{streak_protections_through:string|null}>(sql`select streak_protections_through from sync_state where account_id=${this.accountId}`)?.streak_protections_through??undefined;
     const confirmedHabitHistory=pendingActivity.some(({command})=>'habitId' in command)?projectHabitState(base,[],day,true).history:habits.history;
@@ -270,12 +280,12 @@ export class AccountStore {
   /** REQ-HAB-009 (Q135/Q291–Q295): heatmap, rate and the server record of one habit; null when it is not active. */
   habitDetail(habitId:string,today:string) {
     this.guard();
-    const base=this.base(),state=projectHabitState(base,this.pending(),today,true);
+    const base=this.base(),state=projectHabitState(base,this.projected(),today,true);
     const history=state.history.find(habit=>habit.habitId===habitId);
     if(!history) return null;
     // Q301: the archived period and the gap before a new series are not due, as for the streak.
     const input={today,startDayKey:history.startDayKey,fulfilled:history.fulfilled,registered:history.registeredDays,versions:state.schedules.get(habitId),
-      archivedFrom:history.frozenAt,seriesStartDayKey:history.seriesStartDayKey};
+      archivedFrom:history.frozenAt,seriesStartDayKey:history.seriesStartDayKey,previousArchivedFrom:history.previousArchivedFrom,negative:history.negative};
     let record=0;
     for(const entity of base) if(entity.kind==='habitStreak'&&entity.value.habitId===habitId) record=entity.value.longestStreak;
     // Q299/Q302: an archived habit is read-only; after a reactivation the retroactive window starts at its new series.
@@ -292,7 +302,7 @@ export class AccountStore {
   notificationPlan(now:Date,view:AccountPresentation):PlanInput {
     this.guard();
     if(this.cachedReminders?.revision!==this.mutationRevision)
-      this.cachedReminders={revision:this.mutationRevision,value:projectHabitReminders(this.base(),this.pending())};
+      this.cachedReminders={revision:this.mutationRevision,value:projectHabitReminders(this.base(),this.projected())};
     const time=view.profile.streakReminderTime;
     const streakReminder=time&&view.profile.streaksEnabled!==false?{
       time,atRisk:view.streaks.global>0&&!view.streaks.registeredToday&&view.streaks.monthlyRemaining===0,

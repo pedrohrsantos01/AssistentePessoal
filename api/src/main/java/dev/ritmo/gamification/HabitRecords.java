@@ -1,5 +1,6 @@
 package dev.ritmo.gamification;
 
+import dev.ritmo.habits.Habits.NegativeSeries;
 import dev.ritmo.shared.Entity;
 import dev.ritmo.shared.Sql;
 import java.time.LocalDate;
@@ -26,12 +27,23 @@ public class HabitRecords {
     public record Change(String habitId,int longest) {}
 
     public List<Change> plan(String user,LocalDate today,Map<String,LocalDate> starts,Map<LocalDate,Set<String>> activity,
-        Set<LocalDate> protections,BiPredicate<String,LocalDate> isDue,Map<String,List<LocalDate>> weeklyDays,ToIntBiFunction<String,LocalDate> quota) {
+        Set<LocalDate> protections,BiPredicate<String,LocalDate> isDue,Map<String,List<LocalDate>> weeklyDays,ToIntBiFunction<String,LocalDate> quota,
+        List<NegativeSeries> negatives) {
         var stored=new HashMap<String,Integer>();
         db.rows("select jsonb_build_object('habit',habit_id,'longest',longest_streak) from habit_streaks where user_id=?::uuid",user)
             .forEach(row->stored.put(row.path("habit").asString(),row.path("longest").asInt()));
         var changes=new ArrayList<Change>();
+        var negativeRecords=new HashMap<String,Integer>();
+        for(var series:negatives) negativeRecords.put(series.habitId(),
+            RewardPolicy.negativeCrossings(today,series).keySet().stream().mapToInt(Integer::intValue).max().orElse(0));
         starts.forEach((habit,start)->{
+            if(negativeRecords.containsKey(habit)) {
+                // Q316: a retroactive relapse cuts the current series and keeps the record already reached. Older series of a
+                // reactivated habit are only known through it, so it never goes down.
+                int longest=negativeRecords.get(habit);
+                if(longest>stored.getOrDefault(habit,0)) changes.add(new Change(habit,longest));
+                return;
+            }
             // Every weekly series of the habit counts for the record; a reactivation never joins them (Q134/Q301).
             int longest=quota.applyAsInt(habit,today)>0
                 ?weeklyDays.entrySet().stream().filter(series->Series.habitOf(series.getKey()).equals(habit))

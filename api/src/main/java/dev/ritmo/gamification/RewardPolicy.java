@@ -1,5 +1,6 @@
 package dev.ritmo.gamification;
 
+import dev.ritmo.habits.Habits.NegativeSeries;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.temporal.TemporalAdjusters;
@@ -41,6 +42,14 @@ final class RewardPolicy {
     static List<Award> evaluate(LocalDate today,Map<String,LocalDate> habitStarts,
         Map<LocalDate,Set<String>> activity,Map<LocalDate,Integer> habitRegistrations,List<LocalDate> tasks,
         Set<LocalDate> protections,BiPredicate<String,LocalDate> isDue,Map<String,List<LocalDate>> weeklyDays,ToIntBiFunction<String,LocalDate> quota) {
+        return evaluate(today,habitStarts,activity,habitRegistrations,tasks,protections,isDue,weeklyDays,quota,List.of());
+    }
+
+    /** {@code negatives} pay the same daily milestones without records; a perfect day needs their explicit `resisted` (Q282). */
+    static List<Award> evaluate(LocalDate today,Map<String,LocalDate> habitStarts,
+        Map<LocalDate,Set<String>> activity,Map<LocalDate,Integer> habitRegistrations,List<LocalDate> tasks,
+        Set<LocalDate> protections,BiPredicate<String,LocalDate> isDue,Map<String,List<LocalDate>> weeklyDays,ToIntBiFunction<String,LocalDate> quota,
+        List<NegativeSeries> negatives) {
         var result=new ArrayList<Award>();
         var habitDays=new HashMap<String,List<LocalDate>>();
         var explicit=new ArrayList<LocalDate>();
@@ -54,6 +63,7 @@ final class RewardPolicy {
                 habitDays.computeIfAbsent(id,key->new ArrayList<>()).add(day);
                 done++;
             }
+            for(var negative:negatives) if(negative.resisted().contains(day)&&isDue.test(negative.habitId(),day)) done++;
             int registered=habitRegistrations.getOrDefault(day,0);
             if(registrations<100&&registrations+registered>=100) result.add(new Award("habits_100",null,null,day));
             registrations+=registered;
@@ -69,13 +79,8 @@ final class RewardPolicy {
         for(int length:new int[]{7,30,100}) {
             if(global.containsKey(length)) result.add(new Award("streak_"+length,null,null,global.get(length)));
         }
-        habitDays.forEach((id,days)->{
-            var crossings=crossings(days,protections,day->isDue.test(id,day));
-            for(int index=0;index<MILESTONES.length;index++) {
-                int length=MILESTONES[index];
-                if(crossings.containsKey(length)) result.add(new Award("days_"+length,Series.habitOf(id),PRIZES[index],crossings.get(length)));
-            }
-        });
+        habitDays.forEach((id,days)->dailyMilestones(result,Series.habitOf(id),crossings(days,protections,day->isDue.test(id,day))));
+        for(var negative:negatives) dailyMilestones(result,negative.habitId(),negativeCrossings(today,negative));
         // Q279/Q301: a reactivated series counts its weeks from the first complete week after its restart.
         weeklyDays.forEach((id,days)->{
             String habit=Series.habitOf(id);
@@ -93,6 +98,28 @@ final class RewardPolicy {
             if(total>=length) result.add(new Award("tasks_"+length,null,null,dated.size()>=length?dated.get(length-1):today));
         }
         return result;
+    }
+
+    private static void dailyMilestones(List<Award> result,String habit,Map<Integer,LocalDate> crossings) {
+        for(int index=0;index<MILESTONES.length;index++) {
+            int length=MILESTONES[index];
+            if(crossings.containsKey(length)) result.add(new Award("days_"+length,habit,PRIZES[index],crossings.get(length)));
+        }
+    }
+
+    /**
+     * REQ-HAB-012/Q311/Q314: every closed day from the start of the series counts unless it has a relapse; today counts only
+     * with an explicit `resisted`. No protection applies: without a relapse there is no gap, and a relapse is never covered.
+     */
+    static Map<Integer,LocalDate> negativeCrossings(LocalDate today,NegativeSeries series) {
+        var crossings=new HashMap<Integer,LocalDate>();
+        var end=series.frozenFrom()==null||series.frozenFrom().isAfter(today)?today:series.frozenFrom().minusDays(1);
+        int length=0;
+        for(var day=series.start();!day.isAfter(end);day=day.plusDays(1)) {
+            if(series.relapses().contains(day)) length=0;
+            else if(day.isBefore(today)||series.resisted().contains(day)) crossings.putIfAbsent(++length,day);
+        }
+        return crossings;
     }
 
     private static void threshold(List<Award> result,String code,List<LocalDate> days,int length) {

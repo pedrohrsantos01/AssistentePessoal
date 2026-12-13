@@ -7,6 +7,7 @@ import type {Journey,JourneyState} from '../journey/journey.ts';
 import {habitGlyph} from './catalog.ts';
 import type {HabitDayState} from './domain/history.ts';
 import {DeleteConfirmation} from './management.tsx';
+import {NegativeDaySheet,RelapseUndo} from './negative-controls.tsx';
 import {HabitContributionSheet} from './quantity-controls.tsx';
 import {habitScheduleLabel} from './schedule-controls.tsx';
 
@@ -16,7 +17,9 @@ const dayFormat=new Intl.DateTimeFormat('pt-BR',{weekday:'short',day:'numeric',m
 const shortDay=new Intl.DateTimeFormat('pt-BR',{weekday:'narrow',timeZone:'UTC'});
 const monthFormat=new Intl.DateTimeFormat('pt-BR',{month:'long',year:'numeric',timeZone:'UTC'});
 const asDate=(dayKey:string)=>new Date(dayKey+'T00:00:00Z');
-const fulfilled=(state:HabitDayState)=>state==='done'||state==='restDone';
+const fulfilled=(state:HabitDayState)=>state==='done'||state==='restDone'||state==='resisted'||state==='clean';
+/** Days filled with the habit color, whose text uses the tone for that background. */
+const solid=(state:HabitDayState)=>state==='done'||state==='resisted';
 
 export function HabitDetail({journey,state,habitId,back,footer}:{journey:Journey;state:JourneyState;habitId:string|null;back:()=>void;footer:ReactNode}) {
  const t=useTheme(),local=state.local!,habit=local.managementHabits.find(item=>item.habitId===habitId);
@@ -27,25 +30,28 @@ export function HabitDetail({journey,state,habitId,back,footer}:{journey:Journey
  const streak=local.profile.streaksEnabled===false?0:local.streaks.habits.get(habit.habitId)??0;
  // The server record can lag an offline series; the current one is a record too (Q135).
  const record=Math.max(detail.record,streak),color=t.habitColor(habit.colorToken);
- const fill=(state:HabitDayState)=>state==='done'?color:state==='restDone'?t.heatmap.restDone(color):state==='partial'?t.heatmap.partial(color):
-  state==='missed'?t.heatmap.missed:state==='outside'||state==='rest'?t.bg.transparent:t.heatmap.empty;
+ const fill=(state:HabitDayState)=>solid(state)?color:state==='clean'?t.heatmap.clean(color):state==='restDone'?t.heatmap.restDone(color):state==='partial'?t.heatmap.partial(color):
+  state==='missed'||state==='relapse'?t.heatmap.missed:state==='outside'||state==='rest'?t.bg.transparent:t.heatmap.empty;
  const weeks:{dayKey:string;state:HabitDayState}[][]=[];
  detail.cells.forEach((cell,index)=>{if(index%7===0) weeks.push([]);weeks.at(-1)!.push(cell);});
  const months=detail.months.map(({month,done})=>pt.heatmapMonth(monthFormat.format(asDate(month+'-01')),done));
  const sheetHabit=sheetDay&&habit.quantitative?journey.habitQuantityOn(habit.habitId,sheetDay):null;
+ // Q293/Q312: these types answer a day with more than a check, so a tap opens a sheet.
+ const choices=Boolean(habit.quantitative||habit.negative),sheetNegative=sheetDay!==null&&habit.negative;
  const stat=(label:string,value:string,caption?:string)=><View accessible accessibilityLabel={[label,value,caption].filter(Boolean).join(', ')}
   style={{flex:1,minWidth:t.metrics.touch,gap:t.space.tiny}}>
   <Type size="status" tone="secondary">{label}</Type><Type size="tile" semibold>{value}</Type>
   {caption&&<Type size="caption" mono tone="secondary">{caption}</Type>}
  </View>;
- return <><Page back={back} footer={footer} hidden={Boolean(sheetHabit)||confirmDelete}>
+ return <><Page back={back} footer={footer} hidden={Boolean(sheetHabit||sheetNegative)||confirmDelete}>
   <View style={{flexDirection:'row',alignItems:'center',gap:t.space.controlGap}}>
    <Type size="tile">{habitGlyph(habit.iconKey)}</Type>
    <View style={{flex:1,gap:t.space.tiny}}>
     <Type size="title" semibold header>{habit.title}</Type>
-    <Type size="status" tone="secondary">{habit.quantitative?pt.quantitativeManagementCaption:habitScheduleLabel(habit.schedule??{scheduleKind:'daily'})}</Type>
+    <Type size="status" tone="secondary">{habit.quantitative?pt.quantitativeManagementCaption:habit.negative?pt.negativeManagementCaption:habitScheduleLabel(habit.schedule??{scheduleKind:'daily'})}</Type>
    </View>
   </View>
+  <RelapseUndo state={state} journey={journey}/>
   {state.error&&<Banner message={state.error} error/>}
   {detail.archived&&<Card style={{gap:t.space.small}}>
    <Type tone="secondary">{pt.habitArchivedNotice}</Type>
@@ -66,20 +72,20 @@ export function HabitDetail({journey,state,habitId,back,footer}:{journey:Journey
   </Card>
   <Card style={{gap:t.space.small}}>
    <Type size="label" semibold header>{pt.lastSevenDays}</Type>
-   {!detail.archived&&<Type size="status" tone="secondary">{pt.historyRetroHelp}</Type>}
+   {!detail.archived&&<Type size="status" tone="secondary">{habit.negative?pt.negativeRetroHelp:pt.historyRetroHelp}</Type>}
    <View style={{flexDirection:'row',gap:t.space.tiny}}>
     {detail.lastDays.map(({dayKey,state:dayState})=>{
      const label=pt.historyDayLabel(dayFormat.format(asDate(dayKey)),pt.dayStates[dayState]),done=fulfilled(dayState);
      // Q299/Q302: read-only while archived, and only from the series of a reactivated habit.
      const writable=state.writable&&dayState!=='outside'&&!detail.archived&&dayKey>=detail.retroFrom;
-     return <Touch key={dayKey} accessibilityRole={habit.quantitative?'button':'checkbox'} accessibilityLabel={label}
-      accessibilityState={{checked:habit.quantitative?undefined:done,disabled:!writable}} disabled={!writable}
-      onPress={()=>{journey.clearError();if(habit.quantitative) setSheetDay(dayKey);else journey.toggleDay(habit.habitId,dayKey,done);}}
+     return <Touch key={dayKey} accessibilityRole={choices?'button':'checkbox'} accessibilityLabel={label}
+      accessibilityState={{checked:choices?undefined:done,disabled:!writable}} disabled={!writable}
+      onPress={()=>{journey.clearError();if(choices) setSheetDay(dayKey);else journey.toggleDay(habit.habitId,dayKey,done);}}
       style={{flex:1,minHeight:t.metrics.touch,minWidth:t.metrics.touch,borderRadius:t.radius.inner,borderWidth:t.metrics.controlBorder,
        borderColor:dayState==='open'?t.border.interactive:t.border.decorative,backgroundColor:fill(dayState),alignItems:'center',justifyContent:'center'}}>
-      <Type size="caption" mono tone={dayState==='done'?'primary':'secondary'} style={dayState==='done'?{color:t.text.onAccent}:{}}>
+      <Type size="caption" mono tone={solid(dayState)?'primary':'secondary'} style={solid(dayState)?{color:t.text.onAccent}:{}}>
        {shortDay.format(asDate(dayKey))}</Type>
-      <Type size="label" semibold style={dayState==='done'?{color:t.text.onAccent}:{}}>{String(asDate(dayKey).getUTCDate())}</Type>
+      <Type size="label" semibold style={solid(dayState)?{color:t.text.onAccent}:{}}>{String(asDate(dayKey).getUTCDate())}</Type>
      </Touch>;
     })}
    </View>
@@ -99,5 +105,7 @@ export function HabitDetail({journey,state,habitId,back,footer}:{journey:Journey
  {confirmDelete&&<DeleteConfirmation journey={journey} state={state} habit={habit} close={()=>setConfirmDelete(false)} deleted={()=>{setConfirmDelete(false);back();}}/>}
  {sheetHabit&&sheetDay&&<HabitContributionSheet key={habit.habitId+':'+sheetDay} habit={{...habit,quantitative:sheetHabit}} journey={journey}
   writable={state.writable} error={state.error} day={{dayKey:sheetDay,label:dayFormat.format(asDate(sheetDay))}}
-  close={()=>{journey.clearError();setSheetDay(null);}}/>}</>;
+  close={()=>{journey.clearError();setSheetDay(null);}}/>}
+ {sheetDay&&habit.negative&&<NegativeDaySheet habit={{...habit,negative:habit.negative}} journey={journey} writable={state.writable} error={state.error}
+  day={{dayKey:sheetDay,label:dayFormat.format(asDate(sheetDay))}} close={()=>{journey.clearError();setSheetDay(null);}}/>}</>;
 }

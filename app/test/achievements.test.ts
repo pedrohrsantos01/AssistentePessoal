@@ -50,3 +50,22 @@ test('the daily habit and global streak recognize every catalog threshold at its
  assert.equal(catalog.get('tasks_500'),'2026-11-01');
  assert.deepEqual(milestones.map(({days,amount})=>[days,amount]),[[7,50],[30,200],[100,500],[365,2000]]);
 });
+
+test('REQ-HAB-012/Q282/Q319: a negative habit earns its milestones in silence, but a perfect day needs the explicit resisted',()=>{
+ const start='2026-12-01',today='2026-12-08';
+ const negative=(days:string[],relapses:string[],extra={})=>({habitId:'negative',startDayKey:start,days:new Set(days),
+  registeredDays:new Set([...days,...relapses]),negative:{relapses:new Set(relapses)},...extra});
+ const other={habitId:'walk',startDayKey:today,days:new Set([today])};
+ const evaluate=(habit:ReturnType<typeof negative>)=>evaluateRewards(today,[habit,other],[],[],new Set());
+ const [silent,milestones]=evaluate(negative([],[]));
+ assert.deepEqual(milestones,[{habitId:'negative',days:7,amount:50,day:'2026-12-07'}]);
+ assert.equal(silent.has('perfect_day'),false);
+ assert.equal(silent.has('first_week'),false,'silence is not a registration');
+ assert.equal(evaluate(negative([],[today]))[0].has('perfect_day'),false);
+ assert.equal(evaluate(negative([today],[]))[0].get('perfect_day'),today);
+ assert.deepEqual(evaluate(negative([],['2026-12-04']))[1],[]);
+ // Q134: the archiving day freezes the series before the seventh day.
+ assert.deepEqual(evaluate(negative([],[],{frozenAt:'2026-12-07'}))[1],[]);
+ const relapses=Array.from({length:7},(_,index)=>shiftDayKey(start,index+1));
+ assert.equal(evaluate(negative([],relapses))[0].get('first_week'),today,'an explicit relapse is a registration');
+});

@@ -2,9 +2,10 @@ import {shiftDayKey} from '../../gamification/domain/streak.ts';
 import {dueOnHabitDay,weekStart,weeklyQuotaOn,type HabitScheduleVersion} from './schedule.ts';
 
 // REQ-HAB-009 (Q135/Q291/Q292/Q294): pure history of one habit for the detail screen. Days, never instants.
-export type HabitDayState='done'|'missed'|'open'|'rest'|'restDone'|'partial'|'none'|'outside';
+export type HabitDayState='done'|'missed'|'open'|'rest'|'restDone'|'partial'|'none'|'outside'|'resisted'|'relapse'|'clean';
 export type HabitHistoryInput={today:string;startDayKey:string;fulfilled:ReadonlySet<string>;registered?:ReadonlySet<string>|undefined;
- versions?:readonly HabitScheduleVersion[]|undefined;archivedFrom?:string|undefined;seriesStartDayKey?:string|undefined};
+ versions?:readonly HabitScheduleVersion[]|undefined;archivedFrom?:string|undefined;seriesStartDayKey?:string|undefined;
+ previousArchivedFrom?:string|undefined;negative?:{relapses:ReadonlySet<string>}|undefined};
 export type HabitRate={done:number;total:number;unit:'days'|'weeks'};
 
 /** Q294: 53 weeks ending in the current one, Monday first; days outside the habit's life are 'outside'. */
@@ -13,19 +14,31 @@ export const HEATMAP_WEEKS=53;
 export function heatmapStart(today:string) {return shiftDayKey(weekStart(today),-7*(HEATMAP_WEEKS-1));}
 
 /**
- * Q134/Q301: no day is due from the logical day of the archiving on, nor between the last fulfilment before a new series
- * and its start. The same archiving and series start freeze the streak.
+ * Q134/Q301: no day is due from the logical day of the archiving on, nor in the gap before a new series; the same archiving
+ * and series start freeze the streak. The gap starts at the archiving the reactivation undid. An own record inside it was
+ * made offline after reactivating (Q318) and still belongs to the old series. Before it, the old series goes up to its last
+ * fulfilment, or up to the archiving for a negative habit, which advances without records. Without that archiving, unknown
+ * before V23 and once archived again (Q309), only the records tell where the old series ended.
  */
-function paused({fulfilled,archivedFrom,seriesStartDayKey}:HabitHistoryInput,day:string) {
+function paused({fulfilled,archivedFrom,seriesStartDayKey,previousArchivedFrom,negative}:HabitHistoryInput,day:string) {
  if(archivedFrom!==undefined&&day>=archivedFrom) return true;
- if(seriesStartDayKey===undefined||day>=seriesStartDayKey) return false;
- for(const fulfilledDay of fulfilled) if(fulfilledDay>=day&&fulfilledDay<seriesStartDayKey) return false;
+ if(seriesStartDayKey===undefined||day>=seriesStartDayKey||fulfilled.has(day)||negative?.relapses.has(day)) return false;
+ if(previousArchivedFrom!==undefined&&day>=previousArchivedFrom) return true;
+ if(negative) return false;
+ const end=previousArchivedFrom!==undefined&&previousArchivedFrom<seriesStartDayKey?previousArchivedFrom:seriesStartDayKey;
+ for(const fulfilledDay of fulfilled) if(fulfilledDay>=day&&fulfilledDay<end) return false;
  return true;
 }
 
 export function habitDayState(input:HabitHistoryInput,day:string):HabitDayState {
- const {today,startDayKey,fulfilled,registered,versions}=input;
+ const {today,startDayKey,fulfilled,registered,versions,negative}=input;
  if(day>today||day<startDayKey) return 'outside';
+ // Q311: a closed day without a record was fulfilled ("sem recaída"), apart from an explicit "resisti".
+ if(negative) {
+  if(negative.relapses.has(day)) return 'relapse';
+  if(fulfilled.has(day)) return 'resisted';
+  return paused(input,day)?'rest':day===today?'open':'clean';
+ }
  // Q132: a weekly quota has no due day, so a day without a record is never a day off.
  if(weeklyQuotaOn(versions,day)) return fulfilled.has(day)?'done':'none';
  const due=dueOnHabitDay(versions,day)&&!paused(input,day);
@@ -42,13 +55,15 @@ export function heatmapCells(input:HabitHistoryInput) {
  return cells;
 }
 
+const FULFILLED:ReadonlySet<HabitDayState>=new Set<HabitDayState>(['done','restDone','resisted','clean']);
+
 /** Fulfilled days per calendar month of the window, for the accessible description of each month (Q294). */
 export function monthTotals(input:HabitHistoryInput) {
  const months=new Map<string,number>();
  for(const {dayKey,state} of heatmapCells(input)) {
   if(state==='outside') continue;
   const month=dayKey.slice(0,7);
-  months.set(month,(months.get(month)??0)+(state==='done'||state==='restDone'?1:0));
+  months.set(month,(months.get(month)??0)+(FULFILLED.has(state)?1:0));
  }
  return [...months].map(([month,done])=>({month,done}));
 }
@@ -59,7 +74,7 @@ export function monthTotals(input:HabitHistoryInput) {
  * week counts only once fulfilled.
  */
 export function complianceRate(input:HabitHistoryInput):HabitRate {
- const {today,startDayKey,fulfilled,versions}=input,from=heatmapStart(today);
+ const {today,startDayKey,fulfilled,versions,negative}=input,from=heatmapStart(today);
  if(weeklyQuotaOn(versions,today)) {
   let done=0,total=0;
   const firstMonday=weekStart(shiftDayKey(startDayKey,6));
@@ -80,7 +95,7 @@ export function complianceRate(input:HabitHistoryInput):HabitRate {
  let done=0,total=0;
  for(let day=from>startDayKey?from:startDayKey;day<=today;day=shiftDayKey(day,1)) {
   if(weeklyQuotaOn(versions,day)||!dueOnHabitDay(versions,day)||paused(input,day)) continue;
-  if(fulfilled.has(day)) {done++;total++;}
+  if(fulfilled.has(day)||negative&&day<today&&!negative.relapses.has(day)) {done++;total++;}
   else if(day<today) total++;
  }
  return {done,total,unit:'days'};

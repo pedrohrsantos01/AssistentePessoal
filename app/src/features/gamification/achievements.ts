@@ -9,7 +9,8 @@ export function isAchievementCode(code:string):code is AchievementCode {return O
 export type AchievementProgress={code:AchievementCode;day:string;pending:boolean};
 export const DAILY_MILESTONES={7:50,30:200,100:500,365:2000} as const;
 
-type HabitHistory={habitId:string;startDayKey:string;days:ReadonlySet<string>;registeredDays?:ReadonlySet<string>;isDue?:(day:string)=>boolean};
+type HabitHistory={habitId:string;startDayKey:string;days:ReadonlySet<string>;registeredDays?:ReadonlySet<string>;isDue?:(day:string)=>boolean;
+ seriesStartDayKey?:string;frozenAt?:string;negative?:{relapses:ReadonlySet<string>}};
 type Milestone={habitId:string;days:number;amount:number;day:string};
 
 function streakThresholds(days:readonly string[],protection:ReadonlySet<string>,isDue:(day:string)=>boolean=()=>true) {
@@ -29,6 +30,17 @@ function streakThresholds(days:readonly string[],protection:ReadonlySet<string>,
  return crossings;
 }
 
+/** REQ-HAB-012: the same daily milestones, from closed days without a relapse; today only with an explicit `resisted`. */
+function negativeThresholds(today:string,habit:HabitHistory,relapses:ReadonlySet<string>) {
+ const crossings=new Map<number,string>(),end=habit.frozenAt!==undefined&&habit.frozenAt<=today?shiftDayKey(habit.frozenAt,-1):today;
+ let length=0;
+ for(let day=habit.seriesStartDayKey??habit.startDayKey;day<=end;day=shiftDayKey(day,1)) {
+  if(relapses.has(day)) length=0;
+  else if(day<today||habit.days.has(day)) {length++;if(!crossings.has(length)) crossings.set(length,day);}
+ }
+ return crossings;
+}
+
 /** Evaluate retained, eligible history. Protecting a gap connects its neighbors without adding a registration. */
 export function evaluateRewards(today:string,habits:readonly HabitHistory[],taskDays:Iterable<string>,
  principalCompletions:readonly (string|null)[],protection:ReadonlySet<string>) {
@@ -43,7 +55,7 @@ export function evaluateRewards(today:string,habits:readonly HabitHistory[],task
    registrationsByDay.set(day,(registrationsByDay.get(day)??0)+1);
   }
   for(const day of days) habitCountByDay.set(day,(habitCountByDay.get(day)??0)+1);
-  const crossings=streakThresholds(days,protection,habit.isDue);
+  const crossings=habit.negative?negativeThresholds(today,habit,habit.negative.relapses):streakThresholds(days,protection,habit.isDue);
   for(const [length,amount] of Object.entries(DAILY_MILESTONES)) {
    const day=crossings.get(Number(length));
    if(day) milestones.push({habitId:habit.habitId,days:Number(length),amount,day});

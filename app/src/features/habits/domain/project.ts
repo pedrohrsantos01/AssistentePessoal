@@ -3,20 +3,26 @@ import {projectQuantities} from './quantitative.ts';
 import {collectBinarySchedules,dueInDailySeries,dueOnHabitDay,weekStart,weeklyQuotaOn} from './schedule.ts';
 import {getDayKey} from '../../gamification/domain/day-key.ts';
 
+type DayState=Extract<Entity,{kind:'habitDay'}>['value']&{undos:Set<string>;marks:string[][];localUndo:boolean;resisted:boolean};
+function emptyDay(habitId:string,dayKey:string):DayState {
+  return {habitDayId:habitId+':'+dayKey,habitId,dayKey,done:false,knownUndoIds:[],revision:'0',undos:new Set(),marks:[],localUndo:false,resisted:false};
+}
+
 function habitState(base: Entity[], pending: Operation[]) {
   const deleted=new Set(base.flatMap(e=>e.kind==='tombstone'?[e.value.entityId]:e.kind==='habit'&&e.value.deletedAt?[e.value.habitId]:[]));
   for(const op of pending) if(op.command.type==='habit.delete') deleted.add(op.command.habitId);
   const habits = new Map(base.filter(e=>e.kind==='habit').map(e=>[e.value.habitId,e.value]));
   const canonicalDays = base.filter(e=>e.kind==='habitDay').map(e=>e.value);
   const deletedDays=new Set(canonicalDays.filter(d=>deleted.has(d.habitId)).map(d=>d.habitDayId));
-  const days = new Map(canonicalDays.filter(d=>!deleted.has(d.habitId)).map(d=>[d.habitId+':'+d.dayKey,{...d,undos:new Set(d.knownUndoIds),marks:[] as string[][],localUndo:false}]));
-  const reactivated=new Set<string>();
+  const days = new Map<string,DayState>(canonicalDays.filter(d=>!deleted.has(d.habitId)).map(d=>[d.habitId+':'+d.dayKey,{...d,undos:new Set(d.knownUndoIds),marks:[] as string[][],localUndo:false,resisted:false}]));
+  const reactivated=new Set<string>(),touched=new Set<string>();
   for (const op of pending) {
     const c = op.command;
     if('habitId' in c&&deleted.has(c.habitId)) continue;
+    if('habitId' in c&&'dayKey' in c) touched.add(c.habitId+':'+c.dayKey);
     if(c.type==='habit.create') habits.set(c.habitId,{
       habitId:c.habitId,title:c.title.normalize('NFC').trim(),scheduleKind:c.scheduleKind,
-      ...(c.habitType==='quantitative'?{habitType:'quantitative',unit:c.unit}:{habitType:'binary'}),
+      ...(c.habitType==='quantitative'?{habitType:'quantitative',unit:c.unit}:{habitType:c.habitType}),
       startDayKey:c.startDayKey,creationTimeContext:c.timeContext,iconKey:c.iconKey,colorToken:c.colorToken,
       sortOrder:c.sortOrder,reminderTimes:c.reminderTimes??[],createdAt:op.occurredAt,updatedAt:op.occurredAt,deletedAt:null,revision:'0',
     });
@@ -25,14 +31,24 @@ function habitState(base: Entity[], pending: Operation[]) {
       if(habit) {
         // Q134/Q301: an offline reactivation starts its series on the presentation day until the server dates it.
         const {archivedAt,...patch}=c.patch,next={...habit,...patch};
-        if(archivedAt===null&&next.archivedAt!==undefined) {delete next.archivedAt;reactivated.add(c.habitId);}
-        else if(typeof archivedAt==='string'&&next.archivedAt===undefined) {next.archivedAt=archivedAt;reactivated.delete(c.habitId);}
+        if(archivedAt===null&&next.archivedAt!==undefined) {
+          next.previousArchivedAt=next.archivedAt;
+          delete next.archivedAt;reactivated.add(c.habitId);
+        }
+        else if(typeof archivedAt==='string'&&next.archivedAt===undefined) {next.archivedAt=archivedAt;delete next.previousArchivedAt;reactivated.delete(c.habitId);}
         habits.set(c.habitId,next);
       }
     }
+    if(c.type==='habit.recordNegative') {
+      // Q133: the last action prevails. A relapse keeps the XP of an earlier `resisted`, still pending or already granted.
+      const key=c.habitId+':'+c.dayKey,state=days.get(key)??emptyDay(c.habitId,c.dayKey);
+      state.status=c.status;
+      if(c.status==='resisted') state.resisted=true;
+      days.set(key,state);
+    }
     if(c.type==='habit.mark'||c.type==='habit.unmark') {
       const key=c.habitId+':'+c.dayKey;
-      const state=days.get(key)??{habitDayId:key,habitId:c.habitId,dayKey:c.dayKey,done:false,knownUndoIds:[],revision:'0',undos:new Set<string>(),marks:[] as string[][],localUndo:false};
+      const state=days.get(key)??emptyDay(c.habitId,c.dayKey);
       if(c.type==='habit.unmark') {state.undos.add(op.operationId);state.localUndo=true;}
       else state.marks.push(c.observedUndoIds);
       days.set(key,state);
@@ -41,17 +57,18 @@ function habitState(base: Entity[], pending: Operation[]) {
   const quantities=projectQuantities(base,pending);
   for(const [key,{habitId,dayKey}] of quantities.days) {
     if(deleted.has(habitId)||days.has(key)) continue;
-    days.set(key,{habitDayId:key,habitId,dayKey,done:false,knownUndoIds:[],revision:'0',undos:new Set<string>(),marks:[],localUndo:false});
+    days.set(key,emptyDay(habitId,dayKey));
   }
   const done = new Map([...days].map(([key,s])=>[key,habits.get(s.habitId)?.habitType==='quantitative'
-    ?quantities.done(s.habitId,s.dayKey):(!s.localUndo&&s.done)||s.marks.some(m=>[...s.undos].every(id=>m.includes(id)))]));
+    ?quantities.done(s.habitId,s.dayKey):habits.get(s.habitId)?.habitType==='negative'?s.status==='resisted':(!s.localUndo&&s.done)||s.marks.some(m=>[...s.undos].every(id=>m.includes(id)))]));
   const profile=base.find(entity=>entity.kind==='profile'),context=profile?.kind==='profile'?profile.value.timeContext:null;
   /** Q134: the logical day an archived habit stopped; its series freezes from it. */
-  const archivedFrom=(habitId:string)=>{
-    const at=habits.get(habitId)?.archivedAt;
-    return at&&context?getDayKey(new Date(at),context.timezone,context.dayStartHour):undefined;
-  };
-  return {deleted,habits,deletedDays,days,done,quantities,schedules:collectBinarySchedules(base,pending),reactivated,archivedFrom};
+  const logicalDayOf=(at:string|undefined)=>at&&context?getDayKey(new Date(at),context.timezone,context.dayStartHour):undefined;
+  const archivedFrom=(habitId:string)=>logicalDayOf(habits.get(habitId)?.archivedAt);
+  const previousArchivedFrom=(habitId:string)=>logicalDayOf(habits.get(habitId)?.previousArchivedAt);
+  return {deleted,habits,deletedDays,days,done,quantities,schedules:collectBinarySchedules(base,pending),reactivated,archivedFrom,previousArchivedFrom,
+    /** The server already decided this day and nothing pending changes it: its XP is exactly the grant, if any. */
+    settled:(key:string)=>!touched.has(key)&&days.get(key)?.revision!=='0'};
 }
 
 export function projectHabitReminders(base:Entity[],pending:Operation[]) {
@@ -59,10 +76,11 @@ export function projectHabitReminders(base:Entity[],pending:Operation[]) {
   // Q134: an archived habit has its reminders cancelled.
   const reminders=[...habits.values()].flatMap(({habitId,title,startDayKey,sortOrder,deletedAt,reminderTimes,habitType,archivedAt})=>
     !deleted.has(habitId)&&!deletedAt&&archivedAt===undefined&&reminderTimes?.length?[{habitId,title,startDayKey,sortOrder,reminderTimes,
-      ...(habitType==='quantitative'?{quantitative:true as const}:{}),
+      ...(habitType==='quantitative'?{quantitative:true as const}:habitType==='negative'?{negative:true as const}:{}),
       ...(schedules.has(habitId)?{scheduleVersions:schedules.get(habitId)!}:{})}]:[]);
   const activeIds=new Set(reminders.map(habit=>habit.habitId));
-  const completions=[...days].flatMap(([key,{habitId,dayKey}])=>activeIds.has(habitId)&&done.get(key)?[{habitId,dayKey}]:[]);
+  // Q313: any explicit record of a negative habit, relapse included, silences its day.
+  const completions=[...days].flatMap(([key,{habitId,dayKey,status}])=>activeIds.has(habitId)&&(done.get(key)||status!==undefined)?[{habitId,dayKey}]:[]);
   return {habits:reminders,completions};
 }
 
@@ -71,7 +89,7 @@ export function project(base: Entity[], pending: Operation[], day: string, inclu
 }
 
 export function projectHabitState(base: Entity[], pending: Operation[], day: string, includeNotStarted=false) {
-  const {deleted,habits,deletedDays,days,done,quantities,schedules,reactivated,archivedFrom}=habitState(base,pending);
+  const {deleted,habits,deletedDays,days,done,quantities,schedules,reactivated,archivedFrom,previousArchivedFrom,settled}=habitState(base,pending);
   const seriesStart=(habitId:string)=>habits.get(habitId)?.seriesStartDayKey??(reactivated.has(habitId)?day:undefined);
   let totalXp=0;
   const activeHabitXp=new Map<string,number>(),denied=new Set<string>(),granted=new Set<string>(),recorded=new Map<string,Set<string>>();
@@ -105,7 +123,7 @@ export function projectHabitState(base: Entity[], pending: Operation[], day: str
     const order=(key:string)=>markOrder.get(key)??-1;
     candidates.sort((a,b)=>order(a)-order(b)||a.localeCompare(b)).slice(0,Math.max(0,quota-reserved)).forEach(key=>slotted.add(key));
   }
-  const registered=new Map<string,Set<string>>(),weekly=new Map<string,Set<string>>(),fulfilledDays=new Map<string,Set<string>>();
+  const registered=new Map<string,Set<string>>(),weekly=new Map<string,Set<string>>(),fulfilledDays=new Map<string,Set<string>>(),relapses=new Map<string,Set<string>>();
   const record=(into:Map<string,Set<string>>,habitId:string,dayKey:string)=>{
     const dates=into.get(habitId)??new Set<string>();
     dates.add(dayKey);
@@ -114,7 +132,8 @@ export function projectHabitState(base: Entity[], pending: Operation[], day: str
   for(const [key,state] of days) {
     const fulfilled=done.get(key),versions=schedules.get(state.habitId),due=dueOnHabitDay(versions,state.dayKey);
     const slot=!weeklyQuotaOn(versions,state.dayKey)||granted.has(state.habitDayId)||slotted.has(key);
-    const delta=(fulfilled&&due&&slot&&!denied.has(state.habitDayId)?10:0)-(activeHabitXp.get(state.habitDayId)??0);
+    const earned=fulfilled||state.resisted||state.status!==undefined&&activeHabitXp.has(state.habitDayId);
+    const delta=settled(key)?0:(earned&&due&&slot&&!denied.has(state.habitDayId)?10:0)-(activeHabitXp.get(state.habitDayId)??0);
     totalXp+=delta;addXp(state.dayKey,delta);
     const habit=habits.get(state.habitId);
     if(fulfilled&&habit&&state.dayKey>=habit.startDayKey) {
@@ -122,6 +141,11 @@ export function projectHabitState(base: Entity[], pending: Operation[], day: str
       if(weeklyQuotaOn(versions,state.dayKey)) record(weekly,state.habitId,state.dayKey);
       record(fulfilledDays,state.habitId,state.dayKey);
       if(versions) record(registered,state.habitId,state.dayKey);
+    }
+    // Q319: an explicit relapse is a record of the day, though it fulfils nothing.
+    if(state.status!==undefined&&habit&&state.dayKey>=habit.startDayKey) {
+      record(registered,state.habitId,state.dayKey);
+      if(state.status==='relapse') record(relapses,state.habitId,state.dayKey);
     }
   }
   const active=[...habits.values()].filter(habit=>!deleted.has(habit.habitId)&&!habit.deletedAt);
@@ -139,6 +163,7 @@ export function projectHabitState(base: Entity[], pending: Operation[], day: str
       return {habitId:h.habitId,title:h.title,done:done.get(h.habitId+':'+day)??false,...(h.archivedAt!==undefined?{archived:true}:{}),
         ...(restart?{seriesStartDayKey:restart}:{}),
         ...(h.habitType==='quantitative'?{quantitative:quantities.summary(h.habitId,day<h.startDayKey?h.startDayKey:day,h.unit)}:{}),
+        ...(h.habitType==='negative'?{negative:{status:days.get(h.habitId+':'+day)?.status??null}}:{}),
         // earnsXp: today's fulfilment holds a slot of the week, already granted or assigned offline.
         ...(quota?{weekly:{done:weekDone,quota,earnsXp:granted.has(days.get(h.habitId+':'+day)?.habitDayId??'')||slotted.has(h.habitId+':'+day)}}:{})};
     }),totalXp};
@@ -148,8 +173,9 @@ export function projectHabitState(base: Entity[], pending: Operation[], day: str
     const recordedDays=recorded.get(habitId)??new Set<string>();
     return {habitId,startDayKey,days:restart?new Set([...recordedDays].filter(dayKey=>dayKey>=restart)):recordedDays,
       fulfilled:fulfilledDays.get(habitId)??new Set<string>(),
-      ...(restart?{seriesStartDayKey:restart}:{}),...(stopped?{frozenAt:stopped}:{}),
-      ...(habitType==='quantitative'||versions||restart?{registeredDays:registered.get(habitId)??fulfilledDays.get(habitId)??new Set<string>()}:{}),
+      ...(restart?{seriesStartDayKey:restart,previousArchivedFrom:previousArchivedFrom(habitId)}:{}),...(stopped?{frozenAt:stopped}:{}),
+      ...(habitType==='negative'?{negative:{relapses:relapses.get(habitId)??new Set<string>()}}:{}),
+      ...(habitType!=='binary'||versions||restart?{registeredDays:registered.get(habitId)??fulfilledDays.get(habitId)??new Set<string>()}:{}),
       ...(versions||stopped?{isDue:(dayKey:string)=>!(stopped&&dayKey>=stopped)&&dueInDailySeries(versions,dayKey)}:{}),
       ...(versions?.some(rule=>rule.schedule.scheduleKind==='times_per_week')?{weekly:{days:weekly.get(habitId)??new Set<string>(),
         quota:(dayKey:string)=>weeklyQuotaOn(versions,dayKey)}}:{})};

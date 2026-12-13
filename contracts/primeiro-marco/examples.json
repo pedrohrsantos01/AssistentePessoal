@@ -5199,6 +5199,362 @@
     }
   },
   {
+    "name": "create-negative-habit",
+    "schema": "Command",
+    "valid": true,
+    "value": {
+      "type": "habit.create",
+      "habitId": "01996300-0000-7000-8000-000000000003",
+      "title": "Fumar",
+      "habitType": "negative",
+      "scheduleKind": "daily",
+      "startDayKey": "2026-09-25",
+      "timeContext": {
+        "timezone": "America/Sao_Paulo",
+        "dayStartHour": 4
+      },
+      "iconKey": null,
+      "colorToken": null,
+      "sortOrder": 0
+    }
+  },
+  {
+    "name": "reject-negative-fixed-weekdays",
+    "schema": "Command",
+    "valid": false,
+    "value": {
+      "type": "habit.create",
+      "habitId": "01996300-0000-7000-8000-000000000003",
+      "title": "Fumar",
+      "habitType": "negative",
+      "scheduleKind": "weekdays",
+      "startDayKey": "2026-09-25",
+      "timeContext": {
+        "timezone": "America/Sao_Paulo",
+        "dayStartHour": 4
+      },
+      "iconKey": null,
+      "colorToken": null,
+      "sortOrder": 0,
+      "weekdays": [
+        1,
+        3
+      ]
+    }
+  },
+  {
+    "name": "reject-negative-with-target",
+    "schema": "Command",
+    "valid": false,
+    "value": {
+      "type": "habit.create",
+      "habitId": "01996300-0000-7000-8000-000000000003",
+      "title": "Fumar",
+      "habitType": "negative",
+      "scheduleKind": "daily",
+      "startDayKey": "2026-09-25",
+      "timeContext": {
+        "timezone": "America/Sao_Paulo",
+        "dayStartHour": 4
+      },
+      "iconKey": null,
+      "colorToken": null,
+      "sortOrder": 0,
+      "unit": "cigarro",
+      "targetAmount": "1.000"
+    }
+  },
+  {
+    "name": "record-negative-resisted",
+    "schema": "Command",
+    "valid": true,
+    "value": {
+      "type": "habit.recordNegative",
+      "habitId": "01996300-0000-7000-8000-000000000003",
+      "dayKey": "2026-09-25",
+      "timeContext": {
+        "timezone": "America/Sao_Paulo",
+        "dayStartHour": 4
+      },
+      "status": "resisted"
+    }
+  },
+  {
+    "name": "record-negative-relapse",
+    "schema": "Command",
+    "valid": true,
+    "value": {
+      "type": "habit.recordNegative",
+      "habitId": "01996300-0000-7000-8000-000000000003",
+      "dayKey": "2026-09-25",
+      "timeContext": {
+        "timezone": "America/Sao_Paulo",
+        "dayStartHour": 4
+      },
+      "status": "relapse"
+    }
+  },
+  {
+    "name": "reject-negative-without-status",
+    "schema": "Command",
+    "valid": false,
+    "value": {
+      "type": "habit.recordNegative",
+      "habitId": "01996300-0000-7000-8000-000000000003",
+      "dayKey": "2026-09-25",
+      "timeContext": {
+        "timezone": "America/Sao_Paulo",
+        "dayStartHour": 4
+      }
+    }
+  },
+  {
+    "name": "reject-negative-unknown-status",
+    "schema": "Command",
+    "valid": false,
+    "value": {
+      "type": "habit.recordNegative",
+      "habitId": "01996300-0000-7000-8000-000000000003",
+      "dayKey": "2026-09-25",
+      "timeContext": {
+        "timezone": "America/Sao_Paulo",
+        "dayStartHour": 4
+      },
+      "status": "done"
+    }
+  },
+  {
+    "name": "push-negative-habit",
+    "schema": "PushResponse",
+    "valid": true,
+    "value": {
+      "results": [
+        {
+          "receipt": {
+            "operationId": "01996300-0000-7000-8000-000000000010",
+            "status": "accepted",
+            "acceptedRevision": "5"
+          },
+          "replayed": false,
+          "projections": [
+            {
+              "kind": "habit",
+              "value": {
+                "habitId": "01996300-0000-7000-8000-000000000003",
+                "title": "Fumar",
+                "habitType": "negative",
+                "scheduleKind": "daily",
+                "startDayKey": "2026-09-25",
+                "creationTimeContext": {
+                  "timezone": "America/Sao_Paulo",
+                  "dayStartHour": 4
+                },
+                "iconKey": null,
+                "colorToken": null,
+                "sortOrder": 0,
+                "createdAt": "2026-09-25T13:00:00Z",
+                "updatedAt": "2026-09-25T13:00:00Z",
+                "deletedAt": null,
+                "revision": "5"
+              }
+            },
+            {
+              "kind": "habitDay",
+              "value": {
+                "habitDayId": "01996300-0000-7000-8000-000000000004",
+                "habitId": "01996300-0000-7000-8000-000000000003",
+                "dayKey": "2026-09-25",
+                "done": false,
+                "knownUndoIds": [],
+                "revision": "5",
+                "status": "relapse"
+              }
+            }
+          ]
+        }
+      ],
+      "serverTime": "2026-09-25T13:00:00Z"
+    }
+  },
+  {
+    "name": "pull-negative-habit",
+    "schema": "PullResponse",
+    "valid": true,
+    "value": {
+      "changes": [
+        {
+          "revision": "5",
+          "operationResults": [
+            {
+              "operationId": "01996300-0000-7000-8000-000000000010",
+              "status": "accepted",
+              "acceptedRevision": "5"
+            }
+          ],
+          "entities": [
+            {
+              "kind": "habit",
+              "value": {
+                "habitId": "01996300-0000-7000-8000-000000000003",
+                "title": "Fumar",
+                "habitType": "negative",
+                "scheduleKind": "daily",
+                "startDayKey": "2026-09-25",
+                "creationTimeContext": {
+                  "timezone": "America/Sao_Paulo",
+                  "dayStartHour": 4
+                },
+                "iconKey": null,
+                "colorToken": null,
+                "sortOrder": 0,
+                "createdAt": "2026-09-25T13:00:00Z",
+                "updatedAt": "2026-09-25T13:00:00Z",
+                "deletedAt": null,
+                "revision": "5"
+              }
+            },
+            {
+              "kind": "habitDay",
+              "value": {
+                "habitDayId": "01996300-0000-7000-8000-000000000004",
+                "habitId": "01996300-0000-7000-8000-000000000003",
+                "dayKey": "2026-09-25",
+                "done": false,
+                "knownUndoIds": [],
+                "revision": "5",
+                "status": "relapse"
+              }
+            }
+          ]
+        }
+      ],
+      "nextCursor": "fixture_cursor_after_5",
+      "hasMore": false,
+      "highWaterRevision": "5",
+      "serverTime": "2026-09-25T13:00:00Z"
+    }
+  },
+  {
+    "name": "snapshot-negative-habit",
+    "schema": "SnapshotPage",
+    "valid": true,
+    "value": {
+      "snapshotId": "01996300-0000-7000-8000-000000000020",
+      "highWaterRevision": "5",
+      "entities": [
+        {
+          "kind": "habit",
+          "value": {
+            "habitId": "01996300-0000-7000-8000-000000000003",
+            "title": "Fumar",
+            "habitType": "negative",
+            "scheduleKind": "daily",
+            "startDayKey": "2026-09-25",
+            "creationTimeContext": {
+              "timezone": "America/Sao_Paulo",
+              "dayStartHour": 4
+            },
+            "iconKey": null,
+            "colorToken": null,
+            "sortOrder": 0,
+            "createdAt": "2026-09-25T13:00:00Z",
+            "updatedAt": "2026-09-25T13:00:00Z",
+            "deletedAt": null,
+            "revision": "5"
+          }
+        },
+        {
+          "kind": "habitDay",
+          "value": {
+            "habitDayId": "01996300-0000-7000-8000-000000000004",
+            "habitId": "01996300-0000-7000-8000-000000000003",
+            "dayKey": "2026-09-25",
+            "done": false,
+            "knownUndoIds": [],
+            "revision": "5",
+            "status": "relapse"
+          }
+        }
+      ],
+      "nextPageCursor": null,
+      "complete": true,
+      "pullCursor": "fixture_cursor_after_5"
+    }
+  },
+  {
+    "name": "reactivated-negative-habit",
+    "schema": "Habit",
+    "valid": true,
+    "value": {
+      "habitId": "01996300-0000-7000-8000-000000000003",
+      "title": "Fumar",
+      "habitType": "negative",
+      "scheduleKind": "daily",
+      "startDayKey": "2026-09-25",
+      "creationTimeContext": {
+        "timezone": "America/Sao_Paulo",
+        "dayStartHour": 4
+      },
+      "iconKey": null,
+      "colorToken": null,
+      "sortOrder": 0,
+      "createdAt": "2026-09-25T13:00:00Z",
+      "updatedAt": "2026-09-25T13:00:00Z",
+      "deletedAt": null,
+      "revision": "5",
+      "seriesStartDayKey": "2026-09-28",
+      "previousArchivedAt": "2026-09-25T13:00:00Z"
+    }
+  },
+  {
+    "name": "reject-negative-habit-weekly",
+    "schema": "Habit",
+    "valid": false,
+    "value": {
+      "habitId": "01996300-0000-7000-8000-000000000003",
+      "title": "Fumar",
+      "habitType": "negative",
+      "scheduleKind": "times_per_week",
+      "startDayKey": "2026-09-25",
+      "creationTimeContext": {
+        "timezone": "America/Sao_Paulo",
+        "dayStartHour": 4
+      },
+      "iconKey": null,
+      "colorToken": null,
+      "sortOrder": 0,
+      "createdAt": "2026-09-25T13:00:00Z",
+      "updatedAt": "2026-09-25T13:00:00Z",
+      "deletedAt": null,
+      "revision": "5"
+    }
+  },
+  {
+    "name": "reactivated-binary-habit",
+    "schema": "Habit",
+    "valid": true,
+    "value": {
+      "habitId": "01996300-0000-7000-8000-000000000003",
+      "title": "Caminhar",
+      "habitType": "binary",
+      "scheduleKind": "daily",
+      "startDayKey": "2026-09-25",
+      "creationTimeContext": {
+        "timezone": "America/Sao_Paulo",
+        "dayStartHour": 4
+      },
+      "iconKey": null,
+      "colorToken": null,
+      "sortOrder": 0,
+      "createdAt": "2026-09-25T13:00:00Z",
+      "updatedAt": "2026-09-25T13:00:00Z",
+      "deletedAt": null,
+      "revision": "2",
+      "seriesStartDayKey": "2026-09-28",
+      "previousArchivedAt": "2026-09-25T13:00:00Z"
+    }
+  },
+  {
     "name": "server-achievement-and-award",
     "schema": "PullResponse",
     "valid": true,
