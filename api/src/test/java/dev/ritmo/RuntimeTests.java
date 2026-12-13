@@ -686,6 +686,93 @@ class RuntimeTests {
         sendHabitAt(outsider,1,"2026-12-01T13:00:00Z",create);
         assertThat(sendHabitMark(outsider,2,habit,"2026-12-07","2026-12-08T15:00:00Z").at("/results/0/receipt/status").asString()).isEqualTo("accepted");
     }
+    @Test void archivingAndReactivatingOnTheSameDayKeepsOfflineRecordsFromBeforeAndRefusesThoseMadeWhileArchived() throws Exception {
+        // REQ-HAB-007 / Q302 / Q304 / Q317. Archived at 13:00Z and reactivated at 14:00Z of the same logical day.
+        RESET_CLOCK.now=java.time.Instant.parse("2026-12-08T18:00:00Z");
+        String token=account("same-day-archive").path("accessToken").asString(),habit=dev.ritmo.shared.Json.id();
+        int sequence=1;
+        var create=(tools.jackson.databind.node.ObjectNode)createCommand(habit);
+        create.put("startDayKey","2026-12-01");
+        sendHabitAt(token,sequence++,"2026-12-01T13:00:00Z",create);
+        sendHabitAt(token,sequence++,"2026-12-08T13:00:00Z",archival(habit,"2026-12-08T13:00:00Z"));
+        var reactivated=projection(sendHabitAt(token,sequence++,"2026-12-08T14:00:00Z",archival(habit,null)),"habit");
+        assertThat(reactivated.path("seriesStartDayKey").asString()).isEqualTo("2026-12-08");
+        assertThat(reactivated.has("archivedAt")).as("the kept instant is not sent while active (Q317)").isFalse();
+
+        var yesterday=sendHabitMark(token,sequence++,habit,"2026-12-07","2026-12-08T12:00:00Z");
+        assertThat(yesterday.at("/results/0/receipt/status").asString()).as("made before the archiving").isEqualTo("accepted");
+        assertThat(projection(yesterday,"xpGrant").path("amount").asInt()).as("XP agrees with the old series (Q301)").isEqualTo(10);
+        assertThat(sendHabitMark(token,sequence++,habit,"2026-12-08","2026-12-08T13:30:00Z").at("/results/0/receipt/error/code").asString())
+            .as("made while archived").isEqualTo("day_invalid");
+        assertThat(sendHabitMark(token,sequence++,habit,"2026-12-06","2026-12-08T15:00:00Z").at("/results/0/receipt/error/code").asString())
+            .as("made after the reactivation, before the new series").isEqualTo("day_invalid");
+        var today=sendHabitMark(token,sequence++,habit,"2026-12-08","2026-12-08T15:00:00Z");
+        assertThat(projection(today,"xpGrant").path("amount").asInt()).isEqualTo(10);
+        assertThat(records(token,true).get(habit)).as("the two series never join").isEqualTo(1);
+
+        // Another account with the same habit ID is not bound by these instants and cannot reach them.
+        String outsider=account("same-day-archive-outsider").path("accessToken").asString();
+        assertThat(sendHabitAt(outsider,1,"2026-12-08T14:00:00Z",archival(habit,null)).at("/results/0/receipt/error/code").asString()).isEqualTo("resource_inaccessible");
+        sendHabitAt(outsider,2,"2026-12-01T13:00:00Z",create);
+        assertThat(sendHabitMark(outsider,3,habit,"2026-12-08","2026-12-08T13:30:00Z").at("/results/0/receipt/status").asString()).isEqualTo("accepted");
+    }
+    @Test void aReactivationSyncedLaterKeepsWhatTheSameDeviceDidAfterIt() throws Exception {
+        // REQ-HAB-007 / Q318: the reactivation keeps the client instant, the same clock of the archiving and of the records.
+        RESET_CLOCK.now=java.time.Instant.parse("2026-12-05T18:00:00Z");
+        String token=account("offline-reactivation").path("accessToken").asString(),habit=dev.ritmo.shared.Json.id();
+        int sequence=1;
+        var create=(tools.jackson.databind.node.ObjectNode)createCommand(habit);
+        create.put("startDayKey","2026-12-01");
+        sendHabitAt(token,sequence++,"2026-12-01T13:00:00Z",create);
+        sendHabitAt(token,sequence++,"2026-12-05T15:00:00Z",archival(habit,"2026-12-05T15:00:00Z"));
+        // Everything below happened offline on 2026-12-08 and is accepted on the next logical day.
+        RESET_CLOCK.now=java.time.Instant.parse("2026-12-09T14:00:00Z");
+        assertThat(projection(sendHabitAt(token,sequence++,"2026-12-08T13:00:00Z",archival(habit,null)),"habit").path("seriesStartDayKey").asString()).isEqualTo("2026-12-09");
+        var marked=sendHabitMark(token,sequence++,habit,"2026-12-08","2026-12-08T13:02:00Z");
+        assertThat(marked.at("/results/0/receipt/status").asString()).as("made on its own day after reactivating").isEqualTo("accepted");
+        assertThat(projection(marked,"xpGrant").path("amount").asInt()).isEqualTo(10);
+        assertThat(sendHabitMark(token,sequence++,habit,"2026-12-07","2026-12-08T13:03:00Z").at("/results/0/receipt/error/code").asString())
+            .as("a day of the archived period").isEqualTo("day_invalid");
+        var archived=sendHabitAt(token,sequence++,"2026-12-08T13:05:00Z",archival(habit,"2026-12-08T13:05:00Z"));
+        assertThat(projection(archived,"habit").path("archivedAt").asString()).isEqualTo("2026-12-08T13:05:00.000Z");
+        assertThat(sendHabitMark(token,sequence++,habit,"2026-12-08","2026-12-08T13:10:00Z").at("/results/0/receipt/error/code").asString()).isEqualTo("day_invalid");
+    }
+    @Test void anAcceptedArchivingOrReactivationPrevailsWhenTheDeviceClocksDiverge() throws Exception {
+        // REQ-HAB-007 / Q318: the last accepted change decides, even when its device clock is behind the previous one.
+        RESET_CLOCK.now=java.time.Instant.parse("2026-12-08T18:00:00Z");
+        String token=account("diverging-clocks").path("accessToken").asString(),habit=dev.ritmo.shared.Json.id(),other=dev.ritmo.shared.Json.id();
+        int sequence=1;
+        var create=(tools.jackson.databind.node.ObjectNode)createCommand(habit);
+        create.put("startDayKey","2026-12-01");
+        sendHabitAt(token,sequence++,"2026-12-01T13:00:00Z",create);
+        sendHabitAt(token,sequence++,"2026-12-08T15:00:00Z",archival(habit,"2026-12-08T15:00:00Z"));
+        assertThat(projection(sendHabitAt(token,sequence++,"2026-12-08T14:00:00Z",archival(habit,null)),"habit").has("archivedAt")).isFalse();
+        // Active again: its title is taken.
+        var again=(tools.jackson.databind.node.ObjectNode)createCommand(other);
+        again.put("startDayKey","2026-12-08");
+        assertThat(sendHabitAt(token,sequence++,"2026-12-08T16:00:00Z",again).at("/results/0/receipt/error/code").asString()).isEqualTo("title_unavailable");
+        var archived=sendHabitAt(token,sequence++,"2026-12-08T14:30:00Z",archival(habit,"2026-12-08T14:30:00Z"));
+        assertThat(projection(archived,"habit").has("archivedAt")).isTrue();
+        assertThat(sendHabitAt(token,sequence++,"2026-12-08T16:10:00Z",again).at("/results/0/receipt/status").asString()).isEqualTo("accepted");
+    }
+    @Test void aHabitReactivatedBeforeTheInstantWasStoredFollowsTheLogicalDayOfTheRecord() throws Exception {
+        // REQ-HAB-007 / Q309: the shape V22 left, without either instant.
+        RESET_CLOCK.now=java.time.Instant.parse("2026-12-08T18:00:00Z");
+        String token=account("legacy-reactivation").path("accessToken").asString(),habit=dev.ritmo.shared.Json.id();
+        int sequence=1;
+        var create=(tools.jackson.databind.node.ObjectNode)createCommand(habit);
+        create.put("startDayKey","2026-12-01");
+        sendHabitAt(token,sequence++,"2026-12-01T13:00:00Z",create);
+        sendHabitAt(token,sequence++,"2026-12-05T13:00:00Z",archival(habit,"2026-12-05T13:00:00Z"));
+        sendHabitAt(token,sequence++,"2026-12-08T14:00:00Z",archival(habit,null));
+        try(var owner=java.sql.DriverManager.getConnection(POSTGRES.getJdbcUrl(),POSTGRES.getUsername(),POSTGRES.getPassword());
+            var legacy=owner.prepareStatement("update habits set archived_at=null,reactivated_at=null where id=?::uuid")) {
+            legacy.setString(1,habit);assertThat(legacy.executeUpdate()).isEqualTo(1);
+        }
+        assertThat(sendHabitMark(token,sequence++,habit,"2026-12-04","2026-12-05T12:00:00Z").at("/results/0/receipt/status").asString()).isEqualTo("accepted");
+        assertThat(sendHabitMark(token,sequence++,habit,"2026-12-07","2026-12-08T12:00:00Z").at("/results/0/receipt/error/code").asString()).isEqualTo("day_invalid");
+        assertThat(sendHabitMark(token,sequence++,habit,"2026-12-08","2026-12-08T15:00:00Z").at("/results/0/receipt/status").asString()).isEqualTo("accepted");
+    }
     @Test void aWeeklySeriesReactivatedInAFulfilledWeekRestartsAfterThatWeekAndNeverJoinsTheOldOne() throws Exception {
         // REQ-HAB-007 / Q279 / Q301. Quota of one; 2026-11-30 is a Monday. The week of 2026-12-07 is met before the archiving.
         RESET_CLOCK.now=java.time.Instant.parse("2026-12-01T15:00:00Z");
@@ -712,6 +799,10 @@ class RuntimeTests {
         assertThat(records(token,true).get(habit)).isEqualTo(3);
         String outsider=account("weekly-archive-outsider").path("accessToken").asString();
         assertThat(records(outsider,true)).isEmpty();
+    }
+    private tools.jackson.databind.JsonNode archival(String habit,String at) {
+        return dev.ritmo.shared.Json.object().put("type","habit.patchMetadata").put("habitId",habit)
+            .set("patch",dev.ritmo.shared.Json.object().put("archivedAt",at));
     }
     private java.util.Map<String,Integer> records(String token,boolean rewards) throws Exception {
         var request=HttpRequest.newBuilder(URI.create("http://127.0.0.1:"+port+"/api/v1/sync/snapshots"))
@@ -1535,6 +1626,12 @@ class RuntimeTests {
     @org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable(named="RITMO_ANDROID_JOURNEY_SERIAL",matches="emulator-[0-9]+")
     void androidProductHabitArchiveJourneyReactivatesWithANewSeries() throws Exception {
         runTimedAndroidJourney("test/integration/android-habit-archive.test.ts",1230);
+    }
+
+    @Test
+    @org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable(named="RITMO_ANDROID_JOURNEY_SERIAL",matches="emulator-[0-9]+")
+    void androidProductQuantitativeHabitsJourneyWorksOfflineAndConverges() throws Exception {
+        runTimedAndroidJourney("test/integration/android-habit-quantitative.test.ts",1230);
     }
 
     private void runTimedAndroidJourney(String testFile,long timeoutSeconds) throws Exception {

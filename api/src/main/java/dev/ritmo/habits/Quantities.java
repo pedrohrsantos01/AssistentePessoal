@@ -9,14 +9,6 @@ import tools.jackson.databind.JsonNode;
 
 /** Quantitative contributions are immutable except for a one-way reversal. */
 final class Quantities {
-    private static final String DUE_AT = """
-        coalesce((select case r.schedule_kind
-          when 'weekdays' then extract(isodow from destination.day_key)::int=any(r.weekdays)
-          when 'interval' then mod(destination.day_key-r.effective_day_key,r.interval_days)=0
-          else true end
-        from habit_rules r where r.user_id=h.user_id and r.habit_id=h.id and r.effective_day_key<=destination.day_key
-        order by r.effective_day_key desc,r.revision desc limit 1),true)
-        """;
     private final Sql db;
 
     Quantities(Sql db) {this.db=db;}
@@ -33,44 +25,12 @@ final class Quantities {
             schedule.path("intervalDays").asString(null),schedule.path("timesPerWeek").asString(null),day,amount,occurred,now,revision);
     }
 
-    boolean isDue(String user,String habit,String day) {
-        return db.one("""
-            select to_jsonb(%s) from habits h cross join (values (?::date)) destination(day_key)
-            where h.user_id=?::uuid and h.id=?::uuid
-            """.formatted(DUE_AT),day,user,habit).asBoolean();
-    }
-
-    /** N of the {@code times_per_week} rule in force on the day, or 0 under any other rule. */
-    int weeklyQuota(String user,String habit,String day) {
-        return db.one("""
-            select to_jsonb(coalesce((select case when r.schedule_kind='times_per_week' then r.times_per_week else 0 end
-            from habit_rules r where r.user_id=?::uuid and r.habit_id=?::uuid and r.effective_day_key<=?::date
-            order by r.effective_day_key desc,r.revision desc limit 1),0))
-            """,user,habit,day).asInt();
-    }
-
     /** Other recorded days of the habit in the logical week (Monday to Sunday) that contains the day. */
     java.util.List<String> weekSources(String user,String habit,String day,String except) {
         return db.rows("""
             select to_jsonb(id) from habit_day_states where user_id=?::uuid and habit_id=?::uuid and id<>?::uuid
             and day_key between date_trunc('week',?::date)::date and date_trunc('week',?::date)::date+6
             """,user,habit,except,day,day).stream().map(v->v.asString()).toList();
-    }
-
-    /** The latest accepted rule, which a new proposal replaces or follows. */
-    boolean weeklyRuleInvolved(String user,String habit) {
-        return db.one("""
-            select to_jsonb(coalesce((select schedule_kind='times_per_week' from habit_rules where user_id=?::uuid and habit_id=?::uuid
-            order by effective_day_key desc,revision desc limit 1),false))
-            """,user,habit).asBoolean();
-    }
-
-    int dueCount(String user,String day) {
-        return db.one("""
-            select to_jsonb(count(*)) from habits h cross join (values (?::date)) destination(day_key)
-            where h.user_id=?::uuid and h.deleted_at is null and h.archived_at is null and h.start_day_key<=destination.day_key
-            and %s
-            """.formatted(DUE_AT),day,user).asInt();
     }
 
     boolean record(String user,String habit,String day,JsonNode command,String occurred,String now,String revision) {

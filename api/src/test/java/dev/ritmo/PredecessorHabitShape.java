@@ -15,7 +15,8 @@ final class PredecessorHabitShape {
             var weekdays=PredecessorHabitShape.class.getResourceAsStream("/db/migration/V18__fixed_habit_weekdays.sql");
             var intervals=PredecessorHabitShape.class.getResourceAsStream("/db/migration/V19__interval_habit_rules.sql");
             var weekly=PredecessorHabitShape.class.getResourceAsStream("/db/migration/V20__weekly_habit_rules.sql");
-            var archive=PredecessorHabitShape.class.getResourceAsStream("/db/migration/V22__habit_archive.sql")) {
+            var archive=PredecessorHabitShape.class.getResourceAsStream("/db/migration/V22__habit_archive.sql");
+            var reactivation=PredecessorHabitShape.class.getResourceAsStream("/db/migration/V23__habit_reactivation_instant.sql")) {
             statement.execute("alter table habits add column reminder_times text[] not null default '{}'");
             statement.execute("alter table habit_binary_facts add column source text not null default 'manual'");
             if(quantities==null) throw new IOException("Missing V16 migration fixture");
@@ -28,6 +29,8 @@ final class PredecessorHabitShape {
             statement.execute(new String(weekly.readAllBytes(),StandardCharsets.UTF_8));
             if(archive==null) throw new IOException("Missing V22 migration fixture");
             statement.execute(new String(archive.readAllBytes(),StandardCharsets.UTF_8));
+            if(reactivation==null) throw new IOException("Missing V23 migration fixture");
+            statement.execute(new String(reactivation.readAllBytes(),StandardCharsets.UTF_8));
         }
     }
 
@@ -44,7 +47,7 @@ final class PredecessorHabitShape {
         try(var statement=owner.createStatement()) {
             statement.execute("drop table habit_contributions,habit_rules");
             statement.execute("""
-                alter table habits drop column reminder_times,drop column unit,drop column archived_at,drop column series_start_day_key,
+                alter table habits drop column reminder_times,drop column unit,drop column archived_at,drop column series_start_day_key,drop column reactivated_at,
                  drop constraint habits_type_check,
                  add constraint habits_type_check check(type='binary'),
                  drop constraint habits_schedule_kind_check,add constraint habits_schedule_kind_check check(schedule_kind='daily')

@@ -15,6 +15,7 @@ import org.springframework.context.ConfigurableApplicationContext;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import tools.jackson.databind.JsonNode;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** V7 applies over V1-V6 and keeps receipts accepted before it replayable with the new xpBudget key. */
 class TasksMigrationTests {
@@ -91,7 +92,7 @@ class TasksMigrationTests {
                 assertThat(snapshot.path("entityCount").asInt()).isEqualTo(7);
             }
             try(var connection=DriverManager.getConnection(db.getJdbcUrl(),db.getUsername(),db.getPassword());var statement=connection.createStatement()) {
-                try(var rows=statement.executeQuery("select string_agg(version,',' order by installed_rank) from flyway_schema_history where success and installed_rank>(select installed_rank from flyway_schema_history where version='6')")) {rows.next();assertThat(rows.getString(1)).isEqualTo("7,7.1,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22");}
+                try(var rows=statement.executeQuery("select string_agg(version,',' order by installed_rank) from flyway_schema_history where success and installed_rank>(select installed_rank from flyway_schema_history where version='6')")) {rows.next();assertThat(rows.getString(1)).isEqualTo("7,7.1,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23");}
                 try(var rows=statement.executeQuery("select count(*) from sync_operation_receipts where affected_keys @> '[\"xpBudget:2026-09-25:habits\"]'")) {rows.next();assertThat(rows.getInt(1)).isEqualTo(1);}
                 try(var rows=statement.executeQuery("select count(*) from xp_events where active")) {rows.next();assertThat(rows.getInt(1)).isEqualTo(1);}
                 try(var rows=statement.executeQuery("select relforcerowsecurity from pg_class where relname='sync_operation_receipts'")) {rows.next();assertThat(rows.getBoolean(1)).isTrue();}
@@ -140,6 +141,37 @@ class TasksMigrationTests {
                     assertThat(rows.next()).isTrue();assertThat(rows.getString(1)).isNull();
                     assertThat(rows.next()).isTrue();assertThat(rows.getString(1)).isNull();
                 }
+            }
+        }
+    }
+
+    @Test void reactivationInstantKeepsArchivedAndReactivatedHabitsAndTheirTitleRule() throws Exception {
+        // REQ-HAB-007 / Q309 / Q317: V23 over habits archived and reactivated under V22.
+        try(var db=new PostgreSQLContainer("postgres@sha256:5a5a84b19854a9ffaa54082c166ff4ec27473a361e496e5ea167f298f2da9722")) {
+            db.start();
+            try(var connection=DriverManager.getConnection(db.getJdbcUrl(),db.getUsername(),db.getPassword());var statement=connection.createStatement()) {
+                statement.execute("create role ritmo_domain; create role ritmo_identity;");
+                var config=org.flywaydb.core.Flyway.configure().dataSource(db.getJdbcUrl(),db.getUsername(),db.getPassword());
+                config.target("22").load().migrate();
+                String user=Json.id(),insert="""
+                    insert into habits(user_id,id,title,title_key,type,schedule_kind,start_day_key,creation_time_context,sort_order,created_at,updated_at,revision,archived_at,series_start_day_key)
+                    values('%s','%s','Habito','%s','binary','daily','2026-12-01','{"timezone":"UTC","dayStartHour":0}',0,now(),now(),1,%s,%s)
+                    """;
+                statement.execute("""
+                    insert into users(id,email,email_key,password_hash,display_name,timezone,created_at,updated_at)
+                    values('%s','fixture@example.test','fixture@example.test','synthetic','Pessoa','UTC',now(),now())
+                    """.formatted(user));
+                statement.execute(insert.formatted(user,Json.id(),"arquivado","'2026-12-05T15:00Z'","null"));
+                statement.execute(insert.formatted(user,Json.id(),"reativado","null","'2026-12-06'"));
+                config.target("23").load().migrate();
+                try(var rows=statement.executeQuery("select title_key,archived_at='2026-12-05T15:00Z',series_start_day_key::text,reactivated_at from habits order by title_key")) {
+                    assertThat(rows.next()).isTrue();assertThat(rows.getBoolean(2)).isTrue();assertThat(rows.getObject(4)).isNull();
+                    assertThat(rows.next()).isTrue();assertThat(rows.getString(3)).isEqualTo("2026-12-06");assertThat(rows.getObject(4)).isNull();
+                }
+                statement.execute(insert.formatted(user,Json.id(),"arquivado","null","null"));
+                assertThatThrownBy(()->statement.execute(insert.formatted(user,Json.id(),"reativado","null","null"))).hasMessageContaining("habits_active_title");
+                // The archived habit cannot become active again while the other one holds its title.
+                assertThatThrownBy(()->statement.execute("update habits set reactivated_at='2026-12-07T15:00Z' where archived_at is not null")).hasMessageContaining("habits_active_title");
             }
         }
     }
