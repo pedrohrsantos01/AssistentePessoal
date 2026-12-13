@@ -442,4 +442,6 @@ Origem: pendências do [relatório de fechamento](../../docs/analises/2026-12-09
 
 - G237 (= Q317, respondida em 11/12/2026 após BLOQUEIO da issue 10). A reativação mantém `archived_at`. O hábito está arquivado quando `archived_at` não é nulo e é posterior a `reactivated_at` (ou este é nulo). Assim o servidor conserva o instante do último arquivamento e aplica Q304 inteira sem coluna adicional.
 
+- G238 (= Q318, respondida em 12/12/2026 após novo BLOQUEIO da issue 10: opção a). `reactivated_at` grava o instante do aparelho (`occurredAt` da reativação), como `archived_at`, e não o do aceite. Corrige a redação de Q304/Q309 ("aceita"). A reativação nunca fica antes do arquivamento que desfaz (piso de 1 µs). `series_start_day_key` continua sendo o dia lógico do aceite (Q301). Consequências aplicadas na implementação, pela mesma razão: o piso vale também para um arquivamento aceito depois da reativação, e o registro feito offline no próprio dia, depois de reativar, é aceito mesmo se a sincronização ocorrer num dia lógico seguinte.
+
 Entrega: issues 09 a 12 de [hábitos ampliados](../habitos-ampliados/spec.md).
