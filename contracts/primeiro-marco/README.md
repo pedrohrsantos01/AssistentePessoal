@@ -143,3 +143,7 @@ A entidade `habitStreak` (`habitId`, `longestStreak` de 0 a 100000, `revision`) 
 ## Arquivamento — Q134/Q298/Q301
 
 `habit.patchMetadata` aceita `archivedAt` (instante) para arquivar e `archivedAt: null` para reativar, opcionalmente com `title` no mesmo patch. A projeção `habit` traz `archivedAt` enquanto arquivado e `seriesStartDayKey` depois de uma reativação. Os dois campos são opcionais. A PWA legada não recebe esses hábitos, e a web recusa o patch com `archivedAt`.
+
+## Hábito negativo — Q133/Q310–Q316/Q319
+
+`habit.create` aceita `habitType: "negative"`, só com agenda diária e sem unidade ou meta. `habit.recordNegative` leva `habitId`, `dayKey`, `timeContext` e `status` (`resisted` ou `relapse`); vale a última ação aceita no dia. Só `resisted` em dia devido decide XP, e uma recaída posterior não o reverte. `habitDay.status` traz o registro em vigor e fica ausente nos outros tipos. `habit.previousArchivedAt` aparece depois de uma reativação. O comando de um tipo aplicado a hábito de outro tipo recebe `resource_inaccessible`. A PWA legada não recebe esses hábitos e recusa o comando.

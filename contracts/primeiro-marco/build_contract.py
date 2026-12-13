@@ -47,7 +47,9 @@ S['CreateHabitCommand'] = {'oneOf':[
     obj({**CREATE_HABIT,**FIXED_WEEKDAYS,'habitType':{'const':'binary'}},('reminderTimes',)),
     obj({**CREATE_HABIT,**INTERVAL_HABIT,'habitType':{'const':'binary'}},('reminderTimes',)),
     obj({**CREATE_HABIT,**WEEKLY_HABIT,'habitType':{'const':'binary'}},('reminderTimes',)),
-    obj({**CREATE_HABIT,'habitType':{'const':'quantitative'},'unit':text(20),'targetAmount':ref('HabitAmount')},('reminderTimes',))]}
+    obj({**CREATE_HABIT,'habitType':{'const':'quantitative'},'unit':text(20),'targetAmount':ref('HabitAmount')},('reminderTimes',)),
+    # REQ-HAB-012 / Q310: a negative habit is always daily.
+    obj({**CREATE_HABIT,'habitType':{'const':'negative'}},('reminderTimes',))]}
 CONTRIBUTION_CONTEXT = {'habitId':ref('Id'),'contributionId':ref('Id'),'dayKey':ref('Day'),'timeContext':ref('TimeContext')}
 S['AddHabitContributionCommand'] = obj({'type':{'const':'habit.addContribution'},**CONTRIBUTION_CONTEXT,'amount':ref('HabitAmount')})
 S['RevertHabitContributionCommand'] = obj({'type':{'const':'habit.revertContribution'},**CONTRIBUTION_CONTEXT})
@@ -58,6 +60,9 @@ S['ProposeHabitRuleCommand'] = {'oneOf':[
     obj({**PROPOSE_HABIT_RULE,'schedule':ref('HabitSchedule')})]}
 S['MarkCommand'] = obj({'type':{'const':'habit.mark'},'habitId':ref('Id'),'dayKey':ref('Day'),'timeContext':ref('TimeContext'),'observedUndoIds':arr(ref('Id'),4096,unique=True),'source':enum('manual','notification')}, ('source',))
 S['UnmarkCommand'] = obj({'type':{'const':'habit.unmark'},'habitId':ref('Id'),'dayKey':ref('Day'),'timeContext':ref('TimeContext')})
+# Q133 / Q312: the two explicit records of a negative habit's day are exclusive; the last accepted one prevails.
+S['NegativeHabitStatus'] = enum('resisted','relapse')
+S['RecordNegativeHabitCommand'] = obj({'type':{'const':'habit.recordNegative'},'habitId':ref('Id'),'dayKey':ref('Day'),'timeContext':ref('TimeContext'),'status':ref('NegativeHabitStatus')})
 S['DeleteHabitCommand'] = obj({'type':{'const':'habit.delete'},'habitId':ref('Id')})
 # Slice 6 tasks foundation (spec/06 §8, REQ-TAR-008b): additive commands; series commands arrive with issue 07.
 S['Priority'] = enum('none','low','medium','high')
@@ -97,7 +102,7 @@ S['SplitSeriesCommand'] = obj({'type':{'const':'series.split'},'taskId':ref('Id'
 S['EndSeriesCommand'] = obj({'type':{'const':'series.end'},'seriesId':ref('Id')})
 TASK_COMMANDS = ('CreateTaskCommand','PatchTaskCommand','CompleteTaskCommand','UncompleteTaskCommand','DeleteTaskCommand','CreateTagCommand','PatchTagCommand','DeleteTagCommand',
     'SkipOccurrenceCommand','SplitSeriesCommand','EndSeriesCommand')
-S['Command'] = {'oneOf':[ref(x) for x in ('OnboardingCommand','PatchProfileCommand','CreateHabitCommand','PatchHabitCommand','MarkCommand','UnmarkCommand','DeleteHabitCommand','AddHabitContributionCommand','RevertHabitContributionCommand','ProposeHabitRuleCommand')+TASK_COMMANDS]}
+S['Command'] = {'oneOf':[ref(x) for x in ('OnboardingCommand','PatchProfileCommand','CreateHabitCommand','PatchHabitCommand','MarkCommand','UnmarkCommand','DeleteHabitCommand','AddHabitContributionCommand','RevertHabitContributionCommand','ProposeHabitRuleCommand','RecordNegativeHabitCommand')+TASK_COMMANDS]}
 S['Operation'] = obj({'operationId':ref('Id'),'deviceId':ref('Id'),'clientSequence':integer(1,9007199254740991),'occurredAt':ref('Instant'),'dependsOn':arr(ref('Id'),4096,unique=True),'supersedesOperationId':nullable(ref('Id')),'command':ref('Command')},('supersedesOperationId',))
 S['AccountProfile'] = obj({'accountId':ref('Id'),'displayName':text(80),'timeContext':ref('TimeContext'),'plan':{'const':'free'},'onboardedAt':nullable(ref('Instant')),'analyticsConsentAt':nullable(ref('Instant')),'revision':ref('Revision'),'streaksEnabled':{'type':'boolean'},'streakReminderTime':nullable(ref('LocalTime'))},('streaksEnabled','streakReminderTime'))
 HABIT_FIELDS = {'habitId':ref('Id'),'title':text(),'scheduleKind':{'const':'daily'},'startDayKey':ref('Day'),'creationTimeContext':ref('TimeContext'),'iconKey':nullable(text(64)),'colorToken':nullable(text(64)),'sortOrder':integer(0,1000000),'createdAt':ref('Instant'),'updatedAt':ref('Instant'),'deletedAt':nullable(ref('Instant')),'revision':ref('Revision'),'reminderTimes':ref('ReminderTimes')}
@@ -105,8 +110,12 @@ HABIT_FIELDS = {'habitId':ref('Id'),'title':text(),'scheduleKind':{'const':'dail
 HABIT_ARCHIVE = {'archivedAt':ref('Instant'),'seriesStartDayKey':ref('Day')}
 S['Habit'] = {'oneOf':[
     obj({**HABIT_FIELDS,**HABIT_ARCHIVE,'habitType':{'const':'binary'},'scheduleKind':enum('daily','weekdays','interval','times_per_week')},('reminderTimes','archivedAt','seriesStartDayKey')),
-    obj({**HABIT_FIELDS,**HABIT_ARCHIVE,'habitType':{'const':'quantitative'},'unit':text(20)},('reminderTimes','archivedAt','seriesStartDayKey'))]}
-S['HabitDay'] = obj({'habitDayId':ref('Id'),'habitId':ref('Id'),'dayKey':ref('Day'),'done':{'type':'boolean'},'knownUndoIds':arr(ref('Id'),4096,unique=True),'revision':ref('Revision')})
+    obj({**HABIT_FIELDS,**HABIT_ARCHIVE,'habitType':{'const':'quantitative'},'unit':text(20)},('reminderTimes','archivedAt','seriesStartDayKey')),
+    # previousArchivedAt: the archiving undone by the last reactivation. A negative habit advances without records, so its
+    # history needs the end of the previous series; the other types derive it from their last fulfilment.
+    obj({**HABIT_FIELDS,**HABIT_ARCHIVE,'habitType':{'const':'negative'},'previousArchivedAt':ref('Instant')},('reminderTimes','archivedAt','seriesStartDayKey','previousArchivedAt'))]}
+# status is present only on the recorded days of a negative habit; done is then true for `resisted` (Q133).
+S['HabitDay'] = obj({'habitDayId':ref('Id'),'habitId':ref('Id'),'dayKey':ref('Day'),'done':{'type':'boolean'},'knownUndoIds':arr(ref('Id'),4096,unique=True),'revision':ref('Revision'),'status':ref('NegativeHabitStatus')},('status',))
 HABIT_RULE = {'habitRuleId':ref('Id'),'habitId':ref('Id'),'effectiveDayKey':ref('Day'),'proposedAt':ref('Instant'),
     'acceptedAt':ref('Instant'),'revision':ref('Revision')}
 S['HabitRule'] = {'oneOf':[
@@ -464,6 +473,27 @@ example('revert-quantitative-contribution','Command',{**ADD_CONTRIBUTION,'type':
 PROPOSE_TARGET = {'type':'habit.proposeRule','habitId':ID(3),'targetAmount':'2.000'}
 example('propose-quantitative-target','Command',PROPOSE_TARGET)
 example('reject-client-chosen-target-date','Command',{**PROPOSE_TARGET,'effectiveDayKey':'2026-09-25'},False)
+# REQ-HAB-012 / Q133 / Q310: negative habit, always daily, with two exclusive explicit records.
+NEGATIVE_CREATE = {**QUANTITATIVE_HABIT,'title':'Fumar','habitType':'negative'}
+example('create-negative-habit','Command',NEGATIVE_CREATE)
+example('reject-negative-fixed-weekdays','Command',{**NEGATIVE_CREATE,'scheduleKind':'weekdays','weekdays':[1,3]},False)
+example('reject-negative-with-target','Command',{**NEGATIVE_CREATE,'unit':'cigarro','targetAmount':'1.000'},False)
+RECORD_NEGATIVE = {'type':'habit.recordNegative','habitId':ID(3),'dayKey':'2026-09-25','timeContext':TC}
+example('record-negative-resisted','Command',{**RECORD_NEGATIVE,'status':'resisted'})
+example('record-negative-relapse','Command',{**RECORD_NEGATIVE,'status':'relapse'})
+example('reject-negative-without-status','Command',RECORD_NEGATIVE,False)
+example('reject-negative-unknown-status','Command',{**RECORD_NEGATIVE,'status':'done'},False)
+NEGATIVE_HABIT = {**HABIT,'title':'Fumar','habitType':'negative','revision':'5'}
+NEGATIVE_ENTITIES = [{'kind':'habit','value':NEGATIVE_HABIT},{'kind':'habitDay','value':{**DAY,'done':False,'status':'relapse','revision':'5'}}]
+example('push-negative-habit','PushResponse',{'results':[{'receipt':INTERVAL_RECEIPT,'replayed':False,
+    'projections':NEGATIVE_ENTITIES}],'serverTime':TIME})
+example('pull-negative-habit','PullResponse',{'changes':[{'revision':'5','operationResults':[INTERVAL_RECEIPT],
+    'entities':NEGATIVE_ENTITIES}],'nextCursor':'fixture_cursor_after_5','hasMore':False,'highWaterRevision':'5','serverTime':TIME})
+example('snapshot-negative-habit','SnapshotPage',{'snapshotId':ID(20),'highWaterRevision':'5','entities':NEGATIVE_ENTITIES,
+    'nextPageCursor':None,'complete':True,'pullCursor':'fixture_cursor_after_5'})
+example('reactivated-negative-habit','Habit',{**NEGATIVE_HABIT,'seriesStartDayKey':'2026-09-28','previousArchivedAt':TIME})
+example('reject-negative-habit-weekly','Habit',{**NEGATIVE_HABIT,'scheduleKind':'times_per_week'},False)
+example('reject-binary-previous-archiving','Habit',{**HABIT,'previousArchivedAt':TIME},False)
 REWARD_GRANT={'grantId':ID(61),'sourceType':'achievement','sourceId':ID(62),'amount':30,'dayKey':'2026-09-25',
     'module':'achievements','budgetCost':0,'active':True,'revision':'7'}
 example('server-achievement-and-award','PullResponse',{'changes':[{'revision':'7','operationResults':[],'entities':[

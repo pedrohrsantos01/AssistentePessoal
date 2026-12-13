@@ -94,7 +94,9 @@ public class Sync {
                     outcome=process(user,operation,cycles);
                     String type=operation.at("/command/type").asString();
                     if(includeRewards&&outcome.at("/receipt/acceptedRevision").isString()
-                        &&(type.equals("habit.mark")||type.equals("habit.addContribution")||type.equals("task.complete"))) {
+                        &&(type.equals("habit.mark")||type.equals("habit.addContribution")||type.equals("habit.recordNegative")||type.equals("task.complete")
+                        // The series that ends here is evaluated before a reactivation of the same batch replaces it.
+                        ||type.equals("habit.patchMetadata")&&operation.at("/command/patch/archivedAt").isString())) {
                         recomputeGamification(user,state(user).path("revision").asLong(),true);
                     }
                     if(outcome.at("/receipt/error/identityConflict").isObject()) uncertain.add(id);
@@ -218,6 +220,7 @@ public class Sync {
         var restarts=habits.seriesStarts(user);
         BiPredicate<String,LocalDate> due=(series,day)->habitDue.test(dev.ritmo.gamification.Series.habitOf(series),day);
         var quota=habits.weeklyQuota(user);
+        var negatives=includeRewards?habits.negativeSeries(user,context):List.<Habits.NegativeSeries>of();
         var weeklyDays=new HashMap<String,List<LocalDate>>();
         for(var day:habits.streakDays(user)) {
             var series=activity.computeIfAbsent(day.day(),key->new HashSet<>());
@@ -238,7 +241,7 @@ public class Sync {
         }
         if(includeRewards) {
             var awards=rewards.plan(user,today,habits.habitStarts(user),activity,habitRegistrations,
-                tasks.principalCompletionDays(user),protections.activeDays(user),due,weeklyDays,quota);
+                tasks.principalCompletionDays(user),protections.activeDays(user),due,weeklyDays,quota,negatives);
             for(int offset=0;offset<awards.size();offset+=16) {
                 high=Math.addExact(high,1);
                 String revision=Long.toString(high);
@@ -246,7 +249,7 @@ public class Sync {
                 for(var award:awards.subList(offset,Math.min(offset+16,awards.size()))) entities.addAll(rewards.apply(user,award,revision,time));
                 publishServerChange(user,revision,time,entities);
             }
-            var records=habitRecords.plan(user,today,habits.habitStarts(user),activity,protections.activeDays(user),due,weeklyDays,quota);
+            var records=habitRecords.plan(user,today,habits.habitStarts(user),activity,protections.activeDays(user),due,weeklyDays,quota,negatives);
             for(int offset=0;offset<records.size();offset+=32) {
                 high=Math.addExact(high,1);
                 String revision=Long.toString(high);
@@ -345,9 +348,11 @@ public class Sync {
         });
     }
     static boolean expandedHabitShape(String kind,JsonNode value) {
-        // Q134/Q301: archived or reactivated habits carry fields the legacy PWA contract does not know.
+        // Q134/Q301: archived or reactivated habits, and the recorded days of a negative one, carry fields the legacy PWA
+        // contract does not know.
         return kind.equals("habitRule")||kind.equals("habitContribution")||
-            kind.equals("habit")&&(value.path("habitType").asString().equals("quantitative")||
+            kind.equals("habitDay")&&value.has("status")||
+            kind.equals("habit")&&(!value.path("habitType").asString().equals("binary")||
                 !value.path("scheduleKind").asString().equals("daily")||value.has("archivedAt")||value.has("seriesStartDayKey"));
     }
     private String pageCursor(String user,String id,int position,boolean includeProtections,boolean includeRewards) {

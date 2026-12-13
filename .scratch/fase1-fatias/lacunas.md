@@ -444,4 +444,6 @@ Origem: pendências do [relatório de fechamento](../../docs/analises/2026-12-09
 
 - G238 (= Q318, respondida em 12/12/2026 após novo BLOQUEIO da issue 10: opção a). `reactivated_at` grava o instante do aparelho (`occurredAt` da reativação), como `archived_at`, e não o do aceite. Corrige a redação de Q304/Q309 ("aceita"). A reativação nunca fica antes do arquivamento que desfaz (piso de 1 µs). `series_start_day_key` continua sendo o dia lógico do aceite (Q301). Consequências aplicadas na implementação, pela mesma razão: o piso vale também para um arquivamento aceito depois da reativação, e o registro feito offline no próprio dia, depois de reativar, é aceito mesmo se a sincronização ocorrer num dia lógico seguinte.
 
+- G239 (= Q319, respondida em 13/12/2026 durante a issue 12: opção a). A recaída registrada conta. Ela zera a ofensiva do próprio hábito e não dá XP, mas o dia vale para a ofensiva global e para as contagens de registros de hábito e de dias ativos. Resolve a diferença entre REQ-GAM-010 ("registro explícito") e a redação anterior de `specs/00` §11.
+
 Entrega: issues 09 a 12 de [hábitos ampliados](../habitos-ampliados/spec.md).

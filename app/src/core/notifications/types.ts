@@ -4,7 +4,7 @@ import type {HabitScheduleVersion} from '../../features/habits/domain/schedule.t
 // Pure types: no expo-notifications, no core/db. Content is data; the adapter turns it into pt-BR text.
 
 /** Daily habit with its reminder times (`HH:MM` in the profile timezone, Q250/Q260). */
-export type PlanHabit={habitId:string;title:string;sortOrder:number;startDayKey:string;reminderTimes:readonly string[];quantitative?:true;
+export type PlanHabit={habitId:string;title:string;sortOrder:number;startDayKey:string;reminderTimes:readonly string[];quantitative?:true;negative?:true;
   scheduleVersions?:readonly HabitScheduleVersion[]};
 /** Any task of the projection, subtasks included: the planner needs them for the quick action (Q258). */
 export type PlanTask={
@@ -23,7 +23,7 @@ export type PlanInput={
 export type NotificationChannel='habits'|'tasks'|'gamification';
 /** `at` is the UTC instant (ISO). `key` is stable per item and is the identity used by the reconciliation. */
 export type DesiredNotification=
-  | {kind:'habit';key:string;at:string;channel:'habits';habitId:string;dayKey:string;title:string;quickAction:boolean;quantitative?:true}
+  | {kind:'habit';key:string;at:string;channel:'habits';habitId:string;dayKey:string;title:string;quickAction:boolean;quantitative?:true;negative?:true}
   /** Q251/Q275: the excess habit reminders of one logical day; no quick action, a tap opens the Briefing (Q111). */
   | {kind:'habitGroup';key:string;at:string;channel:'habits';dayKey:string;count:number;quickAction:false}
   | {kind:'streak';key:string;at:string;channel:'gamification';dayKey:string;quickAction:false}

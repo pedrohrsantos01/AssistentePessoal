@@ -3,7 +3,7 @@
 Status: ready-for-agent
 Blocked by: 09-unificar-regra-de-dia-devido.md; 10-instante-da-reativacao.md
 
-Origem: [REQ-HAB-012](../../../specs/02-habitos.md#req-hab-012--hábito-negativo), Q133, Q282, R5-Q21, Q310–Q316 (rodada 21 de [lacunas.md](../../fase1-fatias/lacunas.md)); [spec/04](../../../specs/04-gamificacao.md) (XP `resisted`, REQ-GAM-010/011, Dia perfeito); [spec/00](../../../specs/00-modelo-de-dados.md) §12 (representação de `resisted`/`relapse`).
+Origem: [REQ-HAB-012](../../../specs/02-habitos.md#req-hab-012--hábito-negativo), Q133, Q282, R5-Q21, Q310–Q316 e Q319 (rodada 21 de [lacunas.md](../../fase1-fatias/lacunas.md)); [spec/04](../../../specs/04-gamificacao.md) (XP `resisted`, REQ-GAM-010/011, Dia perfeito); [spec/00](../../../specs/00-modelo-de-dados.md) §12 (representação de `resisted`/`relapse`).
 
 ## Escopo
 
@@ -23,3 +23,23 @@ Entregar no Android o tipo `negative`, offline e sincronizado, com migration, co
 - Checks integrais: `pnpm typecheck && pnpm lint && pnpm test` e `./gradlew check`.
 
 ## Resultado
+
+Implementação concluída em 13/12/2026. A issue fica aberta: falta executar a jornada Android, que exige uma máquina com emulador.
+
+- Q319 (13/12/2026): a recaída registrada conta para a ofensiva global, os registros de hábito e os dias ativos, sem XP.
+- Migration `V24__negative_habits.sql`, com `specs/00` atualizado. Contrato: `habitType: "negative"`, comando `habit.recordNegative`, `habitDay.status` e `habit.previousArchivedAt`.
+- Servidor: última ação do dia em vigor; só `resisted` em dia devido decide XP, e a recaída não o reverte. Marcos e recorde do negativo usam os dias sem recaída. Um comando de outro tipo no mesmo hábito é recusado. A web legada não recebe o tipo e recusa o comando.
+- App: terceiro tipo "Evitar" no formulário, sem outras agendas; as duas respostas no Briefing e no histórico; Desfazer de 5 s; estado "sem recaída"; lembrete neutro sem ação rápida, cujo toque abre o Briefing.
+- Defeito anterior corrigido junto, por usar o mesmo mecanismo do Desfazer: um arquivamento ainda na janela de 5 s podia chegar à conta seguinte após a troca de conta. Agora é descartado na troca e ao fechar, com teste.
+- Testes novos: domínio (`negative-habits.test.ts`, `streak.test.ts`, `achievements.test.ts`), componente (`habit-negative.test.tsx`), V23→V24 com base populada, regra de prêmios, isolamento entre contas, web legada e dois aparelhos contra a API HTTP real (`habit-negative.test.ts`).
+- Checks: `pnpm typecheck`, `pnpm lint` e `pnpm test` (468 testes de domínio, 467 aprovados e 1 ignorado; 111 de componente). `./gradlew check`: 235 testes Java, 214 aprovados, nenhuma falha e 21 condicionados a emulador ou navegador, não executados nesta máquina. `validate.py`: 206 fixtures.
+
+Pendente:
+
+- Executar `RuntimeTests.androidProductNegativeHabitsJourneyWorksOfflineAndConverges` com o driver `app/test/integration/android-habit-negative.test.ts`. O driver só passou por typecheck e lint.
+
+Limites:
+
+- Só o último arquivamento é conhecido (Q309): os dias de uma pausa anterior a ele aparecem como dias sem recaída.
+- O recorde já materializado não diminui com recaída retroativa, nem com recaída no mesmo dia depois de "Resisti hoje".
+- A ofensiva atual é calculada na janela de 400 dias (Q135).

@@ -1,6 +1,8 @@
 type StreakWindow = {firstDay?:string;days?:number;protection?:ReadonlySet<string>;isDue?:(day:string)=>boolean};
 const MONTHLY_PROTECTIONS=2;
 const GLOBAL='global';
+/** Q135: the current streak is calculated on the device over this window. */
+const STREAK_WINDOW_DAYS=400;
 const EMPTY:ReadonlySet<string>=new Set();
 
 export function shiftDayKey(day:string,offset:number) {
@@ -60,6 +62,17 @@ export function currentStreak(today:string,registered:ReadonlySet<string>,window
   return streak;
 }
 
+/**
+ * REQ-HAB-012: a negative series needs no record. Closed days count back until a relapse (Q133/Q314); the open day counts
+ * only with an explicit `resisted` and zeroes the series with a relapse (Q311). No protection covers a relapse.
+ */
+export function currentNegativeStreak(asOf:string,firstDay:string,resisted:ReadonlySet<string>,relapses:ReadonlySet<string>,closed=false) {
+  let streak=0;
+  for(let offset=0,day=asOf;offset<STREAK_WINDOW_DAYS&&day>=firstDay&&!relapses.has(day);offset++,day=shiftDayKey(day,-1))
+    if(offset>0||closed||resisted.has(day)) streak++;
+  return streak;
+}
+
 type WeeklyHistory={days:ReadonlySet<string>;quota:(day:string)=>number};
 
 /**
@@ -86,7 +99,7 @@ function mondayOf(day:string) {
 }
 
 export function projectStreaks(today:string,habits:readonly {habitId:string;startDayKey:string;days:ReadonlySet<string>;registeredDays?:ReadonlySet<string>;isDue?:(day:string)=>boolean;weekly?:WeeklyHistory;
-  seriesStartDayKey?:string;frozenAt?:string}[],taskDays:Iterable<string>,
+  seriesStartDayKey?:string;frozenAt?:string;negative?:{relapses:ReadonlySet<string>}}[],taskDays:Iterable<string>,
   confirmed:ReadonlySet<string>,sealedThrough?:string) {
   const activity=new Map<string,Set<string>>();
   const record=(day:string,series:string)=>{
@@ -96,7 +109,8 @@ export function projectStreaks(today:string,habits:readonly {habitId:string;star
   };
   for(const day of taskDays) record(day,GLOBAL);
   for(const habit of habits) {
-    for(const day of habit.days) record(day,habit.habitId);
+    // A negative habit only adds its explicit records to the global series: its own never has a gap to protect.
+    if(!habit.negative) for(const day of habit.days) record(day,habit.habitId);
     for(const day of habit.registeredDays??[]) record(day,GLOBAL);
   }
   const schedules=new Map(habits.flatMap(habit=>habit.isDue?[[habit.habitId,habit.isDue] as const]:[]));
@@ -105,13 +119,17 @@ export function projectStreaks(today:string,habits:readonly {habitId:string;star
   for(const habit of habits) {
     // Q134: an archived series is frozen on the day before its archiving; Q301: a reactivation starts a new one.
     const asOf=habit.frozenAt?shiftDayKey(habit.frozenAt,-1):today,firstDay=habit.seriesStartDayKey??habit.startDayKey;
+    if(habit.negative) {
+      habitsById.set(habit.habitId,currentNegativeStreak(asOf,firstDay,habit.days,habit.negative.relapses,habit.frozenAt!==undefined));
+      continue;
+    }
     if(habit.weekly&&habit.weekly.quota(asOf)) {
       weeklyHabits.add(habit.habitId);
       habitsById.set(habit.habitId,currentWeeklyStreak(asOf,firstDay,habit.weekly));
       continue;
     }
     habitsById.set(habit.habitId,currentStreak(asOf,habit.days,{
-      firstDay,days:400,protection,...(habit.isDue?{isDue:habit.isDue}:{}),
+      firstDay,days:STREAK_WINDOW_DAYS,protection,...(habit.isDue?{isDue:habit.isDue}:{}),
     }));
   }
   const month=today.slice(0,7),yesterday=shiftDayKey(today,-1);

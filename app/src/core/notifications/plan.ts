@@ -65,7 +65,8 @@ function habitCandidates({habits,completions,profile,now,activeStreakHabitIds}:P
       const iso=new Date(at).toISOString();
       candidates.push({at,dayKey,streak:activeStreakHabitIds?.has(habit.habitId)??false,sortOrder:habit.sortOrder,habitId:habit.habitId,
         notification:{kind:'habit',key:`habit:${habit.habitId}:${dayKey}:${time}`,at:iso,channel:'habits',habitId:habit.habitId,dayKey,title:habit.title,
-          quickAction:!habit.quantitative,...(habit.quantitative?{quantitative:true}:{})}});
+          // Q313: the answer of a negative habit is either of two, so a tap opens the Briefing instead.
+          quickAction:!habit.quantitative&&!habit.negative,...(habit.quantitative?{quantitative:true}:habit.negative?{negative:true}:{})}});
     }
   }
   return candidates.sort((a,b)=>a.dayKey.localeCompare(b.dayKey)||Number(b.streak)-Number(a.streak)||a.at-b.at

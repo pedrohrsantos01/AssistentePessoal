@@ -168,7 +168,7 @@ Origem: Q107, Q108, Q123, Q124, Q129, Q143, Q146, Q155 e Q160 (G27, G28, G43, G4
 
 No recorte de lembrete de ofensiva, `profile.patch` aceita `streakReminderTime` no formato `HH:MM` ou `null` para desligar. O pull e o snapshot nativos trazem o mesmo campo no perfil. Payloads nativos anteriores podem omiti-lo e o cliente interpreta ausência como desligado. O adaptador da PWA conserva a projeção anterior. A publicação do contrato nativo segue Q262.
 
-Os nomes `habit.proposeRule`, `habit.addContribution`/`habit.revertContribution`, o comando de registro negativo e `profile.patch` são designações deste spec; o contrato executável da fatia fixa o nome final sem mudar a semântica.
+Os nomes `habit.proposeRule`, `habit.addContribution`/`habit.revertContribution` e `profile.patch` são designações deste spec; o contrato executável da fatia fixa o nome final sem mudar a semântica. O registro do hábito negativo é `habit.recordNegative`, com `status` `resisted` ou `relapse` (REQ-HAB-012). O adaptador da PWA não projeta hábitos negativos e recusa esse comando.
 
 No recorte quantitativo diário, `habit.create` com `habitType=quantitative` exige `unit` e `targetAmount`. `habit.addContribution` envia `habitId`, `contributionId` gerado no cliente, `dayKey`, `timeContext` e `amount`. `habit.revertContribution` recebe a mesma identidade e contexto do dia, sem valor. `targetAmount` e `amount` trafegam como texto decimal positivo com ponto e três casas, preservando a precisão de `numeric(12,3)`. As projeções `habitRule` e `habitContribution` trazem a vigência da regra e a reversão do lançamento, respectivamente. O estado `habitDay` mantém a identidade do cumprimento usada pelo XP. A PWA preserva o formato do M1 e a publicação do contrato nativo segue Q262.
 

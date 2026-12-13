@@ -16,7 +16,8 @@ final class PredecessorHabitShape {
             var intervals=PredecessorHabitShape.class.getResourceAsStream("/db/migration/V19__interval_habit_rules.sql");
             var weekly=PredecessorHabitShape.class.getResourceAsStream("/db/migration/V20__weekly_habit_rules.sql");
             var archive=PredecessorHabitShape.class.getResourceAsStream("/db/migration/V22__habit_archive.sql");
-            var reactivation=PredecessorHabitShape.class.getResourceAsStream("/db/migration/V23__habit_reactivation_instant.sql")) {
+            var reactivation=PredecessorHabitShape.class.getResourceAsStream("/db/migration/V23__habit_reactivation_instant.sql");
+            var negatives=PredecessorHabitShape.class.getResourceAsStream("/db/migration/V24__negative_habits.sql")) {
             statement.execute("alter table habits add column reminder_times text[] not null default '{}'");
             statement.execute("alter table habit_binary_facts add column source text not null default 'manual'");
             if(quantities==null) throw new IOException("Missing V16 migration fixture");
@@ -31,6 +32,8 @@ final class PredecessorHabitShape {
             statement.execute(new String(archive.readAllBytes(),StandardCharsets.UTF_8));
             if(reactivation==null) throw new IOException("Missing V23 migration fixture");
             statement.execute(new String(reactivation.readAllBytes(),StandardCharsets.UTF_8));
+            if(negatives==null) throw new IOException("Missing V24 migration fixture");
+            statement.execute(new String(negatives.readAllBytes(),StandardCharsets.UTF_8));
         }
     }
 
@@ -48,11 +51,15 @@ final class PredecessorHabitShape {
             statement.execute("drop table habit_contributions,habit_rules");
             statement.execute("""
                 alter table habits drop column reminder_times,drop column unit,drop column archived_at,drop column series_start_day_key,drop column reactivated_at,
-                 drop constraint habits_type_check,
+                 drop constraint habits_negative_daily_check,drop constraint habits_type_check,
                  add constraint habits_type_check check(type='binary'),
                  drop constraint habits_schedule_kind_check,add constraint habits_schedule_kind_check check(schedule_kind='daily')
                 """);
-            statement.execute("alter table habit_binary_facts drop column source");
+            statement.execute("alter table habit_day_states drop column status");
+            statement.execute("""
+                alter table habit_binary_facts drop column source,drop constraint habit_binary_facts_kind_check,
+                 add constraint habit_binary_facts_kind_check check(kind in ('mark','unmark'))
+                """);
             statement.execute("create unique index habits_active_title on habits(user_id,title_key) where deleted_at is null");
         }
     }

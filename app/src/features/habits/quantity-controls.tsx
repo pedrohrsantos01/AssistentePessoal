@@ -8,7 +8,9 @@ import type {Journey} from '../journey/journey.ts';
 import {habitGlyph} from './catalog.ts';
 import {parseHabitAmount} from './domain/quantitative.ts';
 
-type HabitType='binary'|'quantitative';
+export type HabitType='binary'|'quantitative'|'negative';
+const typeTexts:Readonly<Record<HabitType,readonly [label:string,explanation:string]>>={
+ binary:[pt.binaryHabit,pt.binaryExplanation],quantitative:[pt.quantitativeHabit,pt.quantitativeExplanation],negative:[pt.negativeHabit,pt.negativeExplanation]};
 type Quantity=NonNullable<DecoratedHabit['quantitative']>;
 type QuantitativeHabit=DecoratedHabit&{quantitative:Quantity};
 
@@ -23,13 +25,12 @@ export function habitTargetNotices(habit:DecoratedHabit):string[] {
 }
 
 export function HabitTypeFields({type,writable,fixed,onChange}:{type:HabitType;writable:boolean;fixed:boolean;onChange:(type:HabitType)=>void}) {
- const t=useTheme(),choices:readonly HabitType[]=fixed?[type]:['binary','quantitative'];
+ const t=useTheme(),choices:readonly HabitType[]=fixed?[type]:['binary','quantitative','negative'];
  return <View style={{gap:t.space.small}}>
   <Type size="label" semibold>{pt.habitType}</Type>
   {choices.map(choice=>{
-   const label=choice==='binary'?pt.binaryHabit:pt.quantitativeHabit;
-   const content=<><Type semibold>{label}</Type><Type size="status" tone="secondary">
-    {choice==='binary'?pt.binaryExplanation:pt.quantitativeExplanation}</Type></>;
+   const [label,explanation]=typeTexts[choice];
+   const content=<><Type semibold>{label}</Type><Type size="status" tone="secondary">{explanation}</Type></>;
    const selected=choice===type;
    const style={gap:t.space.tiny,minHeight:t.metrics.habitRow,paddingHorizontal:t.space.inputInset,paddingVertical:t.space.small,
     borderWidth:t.metrics.controlBorder,borderRadius:t.radius.inner,borderColor:selected?t.accent.text:t.border.interactive,

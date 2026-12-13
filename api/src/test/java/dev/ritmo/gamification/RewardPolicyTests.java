@@ -70,5 +70,36 @@ class RewardPolicyTests {
         var awards=RewardPolicy.evaluate(day,starts,Map.of(day,Set.of("daily","global")),Map.of(day,2),List.of(),Set.of(),BiPredicateHolder.due);
         assertThat(awards).contains(new RewardPolicy.Award("perfect_day",null,null,day));
     }
+    @Test void aNegativeSeriesAdvancesWithoutRecordsAndOnlyARelapseResetsIt() {
+        // REQ-HAB-012 / Q133 / Q311 / Q314.
+        var start=LocalDate.of(2026,12,1);var today=LocalDate.of(2026,12,8);
+        assertThat(RewardPolicy.negativeCrossings(today,negative(start,null,Set.of(),Set.of()))).as("today without a record does not count")
+            .containsOnlyKeys(1,2,3,4,5,6,7).containsEntry(7,LocalDate.of(2026,12,7));
+        assertThat(RewardPolicy.negativeCrossings(today,negative(start,null,Set.of(),Set.of(today)))).containsEntry(8,today);
+        assertThat(RewardPolicy.negativeCrossings(today,negative(start,null,Set.of(today),Set.of()))).containsOnlyKeys(1,2,3,4,5,6,7);
+        assertThat(RewardPolicy.negativeCrossings(today,negative(start,null,Set.of(LocalDate.of(2026,12,4)),Set.of())))
+            .containsOnlyKeys(1,2,3).containsEntry(3,LocalDate.of(2026,12,3));
+        // Q134: the archiving day freezes the series, even with a record made earlier on that day.
+        assertThat(RewardPolicy.negativeCrossings(today,negative(start,LocalDate.of(2026,12,5),Set.of(),Set.of(LocalDate.of(2026,12,5))))).containsOnlyKeys(1,2,3,4);
+        assertThat(RewardPolicy.negativeCrossings(start,negative(start,null,Set.of(),Set.of()))).isEmpty();
+    }
+
+    @Test void aNegativeHabitEarnsItsMilestonesAndAPerfectDayNeedsTheExplicitResisted() {
+        // Q282: the silence that keeps the series is not enough for a perfect day.
+        var start=LocalDate.of(2026,12,1);var today=LocalDate.of(2026,12,8);var seventh=LocalDate.of(2026,12,7);
+        var starts=Map.of("walk",today,"smoke",start);
+        java.util.function.BiPredicate<String,LocalDate> due=(id,day)->!day.isBefore(starts.get(id));
+        var activity=Map.of(today,Set.of("walk","global"));
+        assertThat(RewardPolicy.evaluate(today,starts,activity,Map.of(today,1),List.of(),Set.of(),due,Map.of(),(id,day)->0,
+            List.of(negative(start,null,Set.of(),Set.of()))))
+            .contains(new RewardPolicy.Award("days_7","smoke",50,seventh)).noneMatch(award->award.code().equals("perfect_day"));
+        assertThat(RewardPolicy.evaluate(today,starts,activity,Map.of(today,2),List.of(),Set.of(),due,Map.of(),(id,day)->0,
+            List.of(negative(start,null,Set.of(today),Set.of())))).noneMatch(award->award.code().equals("perfect_day"));
+        assertThat(RewardPolicy.evaluate(today,starts,activity,Map.of(today,2),List.of(),Set.of(),due,Map.of(),(id,day)->0,
+            List.of(negative(start,null,Set.of(),Set.of(today))))).contains(new RewardPolicy.Award("perfect_day",null,null,today));
+    }
+    private static dev.ritmo.habits.Habits.NegativeSeries negative(LocalDate start,LocalDate frozenFrom,Set<LocalDate> relapses,Set<LocalDate> resisted) {
+        return new dev.ritmo.habits.Habits.NegativeSeries("smoke",start,frozenFrom,relapses,resisted);
+    }
     private static final class BiPredicateHolder {static java.util.function.BiPredicate<String,LocalDate> due;}
 }

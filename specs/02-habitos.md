@@ -216,6 +216,7 @@ Registrar 3L numa meta de 2L conta como `done`, nunca como 150% de XP.
 - Q314 (09/12/2026): o dia da criação conta quando vira sem recaída ou com `resisted`; dias anteriores à criação nunca contam
 - Q315 (09/12/2026): depois de "Resisti hoje" o item recolhe como feito; depois de "Tive uma recaída" mostra "Recaída registrada" com ofensiva 0. Tocar o item reabre as duas opções; vale a última ação e o XP concedido é mantido (Q133)
 - Q316 (09/12/2026): recaída retroativa quebra a série naquele dia; a ofensiva atual conta do dia seguinte e o recorde materializado permanece se a série anterior era maior. App e servidor recalculam pela mesma regra
+- Q319 (13/12/2026): a recaída registrada zera a ofensiva do próprio hábito e não dá XP, mas é registro explícito: o dia conta para a ofensiva global, para os registros de hábito e para os dias ativos das conquistas. Continua não contando como cumprimento no Dia perfeito (Q282)
 
 ## 4. Estados de tela
 

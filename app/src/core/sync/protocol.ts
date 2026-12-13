@@ -1,10 +1,12 @@
 export type TimeContext = { timezone: string; dayStartHour: number };
-type HabitConfiguration={habitType:'binary'}|{habitType:'quantitative';unit:string};
+type HabitConfiguration={habitType:'binary'}|{habitType:'negative'}|{habitType:'quantitative';unit:string};
 export type HabitSchedule={scheduleKind:'daily'}|{scheduleKind:'weekdays';weekdays:number[]}|{scheduleKind:'interval';intervalDays:number}|{scheduleKind:'times_per_week';timesPerWeek:number};
 export type CreateHabit = {
   type: 'habit.create'; habitId: string; title: string;
   startDayKey: string; timeContext: TimeContext; iconKey: string | null; colorToken: string | null; sortOrder: number; reminderTimes?: string[];
-} & (({habitType:'binary'}&HabitSchedule)|{habitType:'quantitative';unit:string;targetAmount:string;scheduleKind:'daily'});
+} & (({habitType:'binary'}&HabitSchedule)|{habitType:'negative';scheduleKind:'daily'}|{habitType:'quantitative';unit:string;targetAmount:string;scheduleKind:'daily'});
+/** Q133: the explicit record of a negative habit on a day; exclusive, the last action prevails. */
+export type NegativeStatus='resisted'|'relapse';
 type ContributionContext={habitId:string;contributionId:string;dayKey:string;timeContext:TimeContext};
 export type TaskPriority='none'|'low'|'medium'|'high';
 export type TaskStatus='todo'|'doing'|'done'|'canceled'|'skipped';
@@ -36,6 +38,7 @@ export type Command = CreateHabit | TaskCommand
   | {type:'habit.delete';habitId:string}
   | {type:'habit.mark';habitId:string;dayKey:string;timeContext:TimeContext;observedUndoIds:string[];source?:'manual'|'notification'}
   | {type:'habit.unmark';habitId:string;dayKey:string;timeContext:TimeContext}
+  | {type:'habit.recordNegative';habitId:string;dayKey:string;timeContext:TimeContext;status:NegativeStatus}
   | ({type:'habit.addContribution';amount:string}&ContributionContext)
   | ({type:'habit.revertContribution'}&ContributionContext)
   | ({type:'habit.proposeRule';habitId:string}&({targetAmount:string;schedule?:never}|{schedule:HabitSchedule;targetAmount?:never}))
@@ -51,6 +54,8 @@ export type Habit = Omit<CreateHabit,'type'|'timeContext'|'habitType'> & HabitCo
   creationTimeContext:TimeContext;createdAt:string;updatedAt:string;deletedAt:string|null;revision:string;
   // Q134/Q301: present while archived, and after a reactivation started a new series.
   archivedAt?:string;seriesStartDayKey?:string;
+  /** REQ-HAB-012: where the series before a reactivation stopped; only a negative habit needs it. */
+  previousArchivedAt?:string;
 };
 export type HabitRule={habitRuleId:string;habitId:string;targetAmount:string|null;effectiveDayKey:string;
   proposedAt:string;acceptedAt:string;revision:string}&HabitSchedule;
@@ -85,7 +90,7 @@ export type XpGrant=
 export type XpDecision=(HabitSource|TaskSource) & {outcome:'granted'|'limit_reached';grantId:string|null;revision:string};
 export type Entity =
   | {kind:'habit';value:Habit}
-  | {kind:'habitDay';value:{habitDayId:string;habitId:string;dayKey:string;done:boolean;knownUndoIds:string[];revision:string}}
+  | {kind:'habitDay';value:{habitDayId:string;habitId:string;dayKey:string;done:boolean;knownUndoIds:string[];revision:string;status?:NegativeStatus}}
   | {kind:'habitRule';value:HabitRule}
   | {kind:'habitContribution';value:HabitContribution}
   | {kind:'streakProtection';value:{protectionId:string;dayKey:string;releasedAt:string|null;revision:string}}

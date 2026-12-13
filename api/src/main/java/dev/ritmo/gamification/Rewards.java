@@ -34,8 +34,9 @@ public class Rewards {
     /** Planning and applying run under the same account lock as sync revisions. */
     public List<Grant> plan(String user,LocalDate today,Map<String,LocalDate> starts,
         Map<LocalDate,Set<String>> activity,Map<LocalDate,Integer> habitRegistrations,List<LocalDate> tasks,Set<LocalDate> protections,BiPredicate<String,LocalDate> isDue,
-        Map<String,List<LocalDate>> weeklyDays,java.util.function.ToIntBiFunction<String,LocalDate> weeklyQuota) {
-        var eligible=RewardPolicy.evaluate(today,starts,activity,habitRegistrations,tasks,protections,isDue,weeklyDays,weeklyQuota);
+        Map<String,List<LocalDate>> weeklyDays,java.util.function.ToIntBiFunction<String,LocalDate> weeklyQuota,
+        List<dev.ritmo.habits.Habits.NegativeSeries> negatives) {
+        var eligible=RewardPolicy.evaluate(today,starts,activity,habitRegistrations,tasks,protections,isDue,weeklyDays,weeklyQuota,negatives);
         if(eligible.isEmpty()) return List.of();
         var catalog=new HashMap<String,Integer>();
         db.rows("""

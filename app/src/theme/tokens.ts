@@ -117,7 +117,8 @@ export function tokens(mode:ColorMode,skin:Skin='holo') {
   habitColors,habitColor,
   habitSoft:(color:string)=>blend(color,p.surf,dark?0.2:0.14),
   // REQ-HAB-009 heatmap: neutral empties, a stronger neutral for a missed due day, the habit color for fulfilment.
-  heatmap:{empty:blend(p.text,p.surf,dark?0.1:0.08),missed:blend(p.text,p.surf,dark?0.26:0.2),partial:(color:string)=>blend(color,p.surf,0.45),restDone:(color:string)=>blend(color,p.surf,0.7)},swatchCheck:dark?'#06080B':'#FFFFFF',
+  // REQ-HAB-012: a closed day without a relapse is lighter than an explicit "resisti"; a relapse uses the neutral of a missed day.
+  heatmap:{clean:(color:string)=>blend(color,p.surf,0.45),empty:blend(p.text,p.surf,dark?0.1:0.08),missed:blend(p.text,p.surf,dark?0.26:0.2),partial:(color:string)=>blend(color,p.surf,0.45),restDone:(color:string)=>blend(color,p.surf,0.7)},swatchCheck:dark?'#06080B':'#FFFFFF',
   toast:{bg:dark?'#F2F4F5':'#12181C',text:dark?'#0B1115':'#F2F4F5',link:dark?(skin==='neo'?'#AD2261':'#06687C'):(skin==='neo'?'#FF8DBD':skin==='cockpit'?'#6FE8FF':'#7FF7E0')},
  };
 }

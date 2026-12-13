@@ -92,7 +92,7 @@ class TasksMigrationTests {
                 assertThat(snapshot.path("entityCount").asInt()).isEqualTo(7);
             }
             try(var connection=DriverManager.getConnection(db.getJdbcUrl(),db.getUsername(),db.getPassword());var statement=connection.createStatement()) {
-                try(var rows=statement.executeQuery("select string_agg(version,',' order by installed_rank) from flyway_schema_history where success and installed_rank>(select installed_rank from flyway_schema_history where version='6')")) {rows.next();assertThat(rows.getString(1)).isEqualTo("7,7.1,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23");}
+                try(var rows=statement.executeQuery("select string_agg(version,',' order by installed_rank) from flyway_schema_history where success and installed_rank>(select installed_rank from flyway_schema_history where version='6')")) {rows.next();assertThat(rows.getString(1)).isEqualTo("7,7.1,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24");}
                 try(var rows=statement.executeQuery("select count(*) from sync_operation_receipts where affected_keys @> '[\"xpBudget:2026-09-25:habits\"]'")) {rows.next();assertThat(rows.getInt(1)).isEqualTo(1);}
                 try(var rows=statement.executeQuery("select count(*) from xp_events where active")) {rows.next();assertThat(rows.getInt(1)).isEqualTo(1);}
                 try(var rows=statement.executeQuery("select relforcerowsecurity from pg_class where relname='sync_operation_receipts'")) {rows.next();assertThat(rows.getBoolean(1)).isTrue();}
@@ -172,6 +172,49 @@ class TasksMigrationTests {
                 assertThatThrownBy(()->statement.execute(insert.formatted(user,Json.id(),"reativado","null","null"))).hasMessageContaining("habits_active_title");
                 // The archived habit cannot become active again while the other one holds its title.
                 assertThatThrownBy(()->statement.execute("update habits set reactivated_at='2026-12-07T15:00Z' where archived_at is not null")).hasMessageContaining("habits_active_title");
+            }
+        }
+    }
+
+    @Test void negativeHabitsKeepTheExistingHabitsDaysAndFactsAndAcceptOnlyExclusiveDailyRecords() throws Exception {
+        // REQ-HAB-012 / Q133 / Q310: V24 over binary and quantitative habits recorded under V23.
+        try(var db=new PostgreSQLContainer("postgres@sha256:5a5a84b19854a9ffaa54082c166ff4ec27473a361e496e5ea167f298f2da9722")) {
+            db.start();
+            try(var connection=DriverManager.getConnection(db.getJdbcUrl(),db.getUsername(),db.getPassword());var statement=connection.createStatement()) {
+                statement.execute("create role ritmo_domain; create role ritmo_identity;");
+                var config=org.flywaydb.core.Flyway.configure().dataSource(db.getJdbcUrl(),db.getUsername(),db.getPassword());
+                config.target("23").load().migrate();
+                String user=Json.id(),binary=Json.id(),quantitative=Json.id(),negative=Json.id(),day=Json.id(),operation=Json.id();
+                String habit="""
+                    insert into habits(user_id,id,title,title_key,type,unit,schedule_kind,start_day_key,creation_time_context,sort_order,created_at,updated_at,revision)
+                    values('%s','%s','%s','%s','%s',%s,'%s','2026-12-01','{"timezone":"UTC","dayStartHour":0}',0,now(),now(),1)
+                    """;
+                statement.execute("""
+                    insert into users(id,email,email_key,password_hash,display_name,timezone,created_at,updated_at)
+                    values('%s','fixture@example.test','fixture@example.test','synthetic','Pessoa','UTC',now(),now())
+                    """.formatted(user));
+                statement.execute(habit.formatted(user,binary,"Caminhar","caminhar","binary","null","daily"));
+                statement.execute(habit.formatted(user,quantitative,"Agua","agua","quantitative","'L'","daily"));
+                statement.execute("insert into habit_day_states(user_id,id,habit_id,day_key,done,revision) values('%s','%s','%s','2026-12-02',true,1)".formatted(user,day,binary));
+                String fact="insert into habit_binary_facts(user_id,operation_id,habit_day_id,kind,occurred_at,time_context,accepted_revision,source) values('%s','%s','%s','%s',now(),'{\"timezone\":\"UTC\",\"dayStartHour\":0}',1,'manual')";
+                statement.execute(fact.formatted(user,operation,day,"mark"));
+                assertThatThrownBy(()->statement.execute(habit.formatted(user,negative,"Fumar","fumar","negative","null","daily"))).hasMessageContaining("habits_type_check");
+                config.target("24").load().migrate();
+                try(var rows=statement.executeQuery("select count(*) from habits where type in ('binary','quantitative') and revision=1")) {rows.next();assertThat(rows.getInt(1)).isEqualTo(2);}
+                try(var rows=statement.executeQuery("select d.done,d.status,f.kind from habit_day_states d join habit_binary_facts f on f.habit_day_id=d.id")) {
+                    assertThat(rows.next()).isTrue();assertThat(rows.getBoolean(1)).isTrue();assertThat(rows.getString(2)).isNull();assertThat(rows.getString(3)).isEqualTo("mark");
+                }
+                statement.execute(habit.formatted(user,negative,"Fumar","fumar","negative","null","daily"));
+                assertThatThrownBy(()->statement.execute(habit.formatted(user,Json.id(),"Outro","outro","negative","null","weekdays"))).hasMessageContaining("habits_negative_daily_check");
+                assertThatThrownBy(()->statement.execute(habit.formatted(user,Json.id(),"Outro","outro","negative","'L'","daily"))).hasMessageContaining("habits_unit_check");
+                assertThatThrownBy(()->statement.execute(habit.formatted(user,Json.id(),"Outro","outro","quantitative","null","daily"))).hasMessageContaining("habits_unit_check");
+                String record="insert into habit_day_states(user_id,id,habit_id,day_key,done,status,revision) values('%s','%s','%s','%s',%s,'%s',1)",recorded=Json.id();
+                statement.execute(record.formatted(user,recorded,negative,"2026-12-02","true","resisted"));
+                statement.execute(record.formatted(user,Json.id(),negative,"2026-12-03","false","relapse"));
+                assertThatThrownBy(()->statement.execute(record.formatted(user,Json.id(),negative,"2026-12-04","true","relapse"))).hasMessageContaining("habit_day_states_status_check");
+                statement.execute(fact.formatted(user,Json.id(),recorded,"resisted"));
+                statement.execute(fact.formatted(user,Json.id(),recorded,"relapse"));
+                assertThatThrownBy(()->statement.execute(fact.formatted(user,Json.id(),recorded,"other"))).hasMessageContaining("habit_binary_facts_kind_check");
             }
         }
     }
