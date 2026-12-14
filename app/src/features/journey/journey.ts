@@ -19,7 +19,7 @@ import {TASK_NOTES_MAX,normalizeTaskTitle,taskTitleCounter} from '../tasks/domai
 import {reorderWithinGroup} from '../tasks/domain/reorder.ts';
 import {rescheduleToToday} from '../tasks/domain/reschedule.ts';
 import type {SearchHit} from '../tasks/domain/search-index.ts';
-import type {TimeContext,CreateHabit,HabitSchedule,NegativeStatus,Command,Successor,TaskPatch,TaskPriority,TaskSeries} from '../../core/sync/protocol.ts';
+import type {TimeContext,CreateHabit,HabitSchedule,HabitTypeFields,NegativeStatus,Command,Successor,TaskPatch,TaskPriority,TaskSeries} from '../../core/sync/protocol.ts';
 import {activeSeries,checkRule,occurrenceRule,plannedSuccessor} from '../tasks/domain/series.ts';
 import {anchorFor} from '../tasks/domain/rrule.ts';
 import {withdrawnSuccessor} from '../tasks/domain/undo.ts';
@@ -27,11 +27,13 @@ import {SUBTASK_LIMIT,TASK_TAG_LIMIT,tagNameCounter,tagNameTaken} from '../tasks
 import {pt} from '../../i18n/pt-BR.ts';
 import {titleKey,validHabitTitle} from '../habits/domain/title.ts';
 import {validReminderTimes} from '../habits/domain/reminder-times.ts';
-import {DAILY_HABIT,validHabitSchedule} from '../habits/domain/schedule.ts';
+import {DAILY_HABIT,scheduleFields,validHabitSchedule} from '../habits/domain/schedule.ts';
 import {parseHabitAmount} from '../habits/domain/quantitative.ts';
 import {habitIcons} from '../habits/catalog.ts';
 import {habitPickerColors,motion} from '../../theme/tokens.ts';
 export type HabitDraft={title:string;iconKey:string|null;colorToken:string|null;reminderTimes?:string[]};
+/** REQ-HAB-007 / Q323: the type chosen while editing a habit without records, with the fields that depend on it. */
+export type HabitTypeChange={habitType:'binary';schedule:HabitSchedule}|{habitType:'negative'}|{habitType:'quantitative';targetAmount:string;unit:string};
 type Notifications=Pick<NotificationRuntime,'state'|'subscribe'|'refreshPermission'|'offerPermission'|'resolvePrompt'|'dismissDeniedNotice'|'openSettings'|'update'|'subscribeTap'>;
 export type Runtime={readonly session:Session;readonly sync:SyncScheduler;readonly identity?:PasswordResetTransport;readonly notifications?:Notifications;recovery:()=>DatabaseRecovery|null;retryDatabase:()=>Promise<void>;close:()=>void};
 export type JourneyState={gate:'entry'|'database'|'logout'|'initial'|'account';key:string|null;busy:boolean;error:string|null;
@@ -244,6 +246,7 @@ export class Journey {
   if(error instanceof Error&&error.message==='duplicate_habit') return pt.duplicateHabit;
   if(error instanceof Error&&error.message==='habit_unavailable') return pt.habitUnavailable;
   if(error instanceof Error&&error.message==='habit_rule_waiting') return pt.habitRuleLocked;
+  if(error instanceof Error&&error.message==='habit_type_locked') return pt.habitTypeLocked;
   if(error instanceof Error&&error.message==='task_unavailable') return pt.taskUnavailable;
   if(error instanceof Error&&error.message==='successor_in_use') return pt.undoSuccessorInUse;
   if(error instanceof Error&&error.message==='invalid_recurrence') return pt.invalidRecurrence;
@@ -314,19 +317,16 @@ export class Journey {
   if(!validHabitTitle(title)) {this.error=pt.invalidHabit;this.refresh();return false;}
   if(reminderTimes&&!validReminderTimes(reminderTimes)) {this.error=pt.invalidReminderTimes;this.refresh();return false;}
   if(!validHabitSchedule(schedule)) {this.error=pt.invalidHabitSchedule(schedule.scheduleKind);this.refresh();return false;}
-  const targetAmount=quantity?parseHabitAmount(quantity.targetAmount):null,unit=quantity?.unit.normalize('NFC').trim()??'';
-  if(quantity&&!targetAmount) {this.error=pt.invalidHabitAmount;this.refresh();return false;}
-  if(quantity&&(!unit||Array.from(unit).length>20||Array.from(unit).some(character=>/^[\uD800-\uDFFF]$/.test(character)))) {
-   this.error=pt.invalidHabitUnit;this.refresh();return false;
-  }
+  const goal=quantity?this.goal(quantity):null;
+  if(quantity&&!goal) return false;
   const saved=this.local(store=>{
    const context=store.profile().timeContext,day=getDayKey(new Date(this.clock.now()),context.timezone,context.dayStartHour),view=store.presentation(day);
    // Q134: titles are unique only among active, non-archived habits.
    if(view.managementHabits.some(habit=>!habit.archived&&titleKey(habit.title)===titleKey(title))) throw new Error('duplicate_habit');
    const metadata={type:'habit.create' as const,habitId:this.nextId(),title,startDayKey:day,timeContext:context,iconKey,colorToken,sortOrder:view.managementHabits.length,
     ...(!onboarding&&reminderTimes?.length?{reminderTimes:[...reminderTimes]}:{})};
-   const command:CreateHabit=!onboarding&&targetAmount
-    ?{...metadata,habitType:'quantitative',scheduleKind:'daily',targetAmount,unit}
+   const command:CreateHabit=!onboarding&&goal
+    ?{...metadata,habitType:'quantitative',scheduleKind:'daily',...goal}
     // Q310: a negative habit is always daily.
     :!onboarding&&negative?{...metadata,habitType:'negative',scheduleKind:'daily'}
     :{...metadata,habitType:'binary',...(onboarding?DAILY_HABIT:schedule)};
@@ -335,6 +335,19 @@ export class Journey {
   });
   if(saved&&!onboarding&&reminderTimes?.length) this.offerNotificationPermission();
   return saved;
+ }
+ /** The canonical target and unit of a quantitative habit; null after reporting what is invalid. */
+ private goal(quantity:{targetAmount:string;unit:string}) {
+  const targetAmount=parseHabitAmount(quantity.targetAmount),unit=quantity.unit.normalize('NFC').trim();
+  if(!targetAmount) {this.error=pt.invalidHabitAmount;this.refresh();return null;}
+  if(!unit||Array.from(unit).length>20||Array.from(unit).some(character=>/^[\uD800-\uDFFF]$/.test(character))) {this.error=pt.invalidHabitUnit;this.refresh();return null;}
+  return {targetAmount,unit};
+ }
+ private typeFields(change:HabitTypeChange):HabitTypeFields|null {
+  if(change.habitType==='negative') return {habitType:'negative',scheduleKind:'daily'};
+  if(change.habitType==='quantitative') {const goal=this.goal(change);return goal&&{habitType:'quantitative',scheduleKind:'daily',...goal};}
+  if(!validHabitSchedule(change.schedule)) {this.error=pt.invalidHabitSchedule(change.schedule.scheduleKind);this.refresh();return null;}
+  return {habitType:'binary',...change.schedule};
  }
  skip() {return this.local(store=>store.finishOnboarding(null,this.nextId(),this.nextId(),new Date(this.clock.now()).toISOString()));}
  toggle(habitId:string,expectedDone:boolean) {
@@ -510,17 +523,22 @@ export class Journey {
    }
   });
  }
- edit(habitId:string,baseline:HabitDraft,draft:HabitDraft,proposedTarget?:string,proposedSchedule?:HabitSchedule) {
+ /** `type` replaces the configuration of a habit without records at once (Q323); a target or schedule alone is a dated proposal. */
+ edit(habitId:string,baseline:HabitDraft,draft:HabitDraft,proposedTarget?:string,proposedSchedule?:HabitSchedule,type?:HabitTypeChange) {
   const title=draft.title===baseline.title?baseline.title:draft.title.normalize('NFC').trim();
   if(!validHabitTitle(title)) {this.error=pt.invalidHabit;this.refresh();return false;}
   if(draft.reminderTimes&&!validReminderTimes(draft.reminderTimes)) {this.error=pt.invalidReminderTimes;this.refresh();return false;}
   const targetAmount=proposedTarget===undefined?undefined:parseHabitAmount(proposedTarget);
   if(proposedSchedule&&!validHabitSchedule(proposedSchedule)) {this.error=pt.invalidHabitSchedule(proposedSchedule.scheduleKind);this.refresh();return false;}
   if(targetAmount===null) {this.error=pt.invalidHabitAmount;this.refresh();return false;}
+  const fields=type&&this.typeFields(type);
+  if(fields===null) return false;
   const saved=this.local(store=>{
    const habits=store.presentation(this.snapshot.day!).managementHabits;
    const habit=habits.find(habit=>habit.habitId===habitId);
    if(!habit||targetAmount!==undefined&&!habit.quantitative||proposedSchedule&&(habit.quantitative||habit.negative)) throw new Error('habit_unavailable');
+   // Q130: a record made or received while the form was open fixes the type.
+   if(fields&&habit.typeLocked) throw new Error('habit_type_locked');
    if(habits.some(habit=>habit.habitId!==habitId&&!habit.archived&&titleKey(habit.title)===titleKey(title))) throw new Error('duplicate_habit');
    const patch:Extract<import('../../core/sync/protocol.ts').Command,{type:'habit.patchMetadata'}>['patch']={};
    if(title!==baseline.title) patch.title=title;
@@ -540,6 +558,7 @@ export class Journey {
    if(Object.keys(patch).length) intents.push({type:'habit.patchMetadata',habitId,patch});
    if(targetAmount!==undefined) intents.push({type:'habit.proposeRule',habitId,targetAmount});
    if(proposedSchedule) intents.push({type:'habit.proposeRule',habitId,schedule:proposedSchedule});
+   if(fields) intents.push({type:'habit.correctType',habitId,timeContext:store.profile().timeContext,...fields});
    if(intents.length) {
     const occurredAt=new Date(this.clock.now()).toISOString();
     store.enqueueBatch(intents.map(command=>({command,operationId:this.nextId(),occurredAt})));
@@ -869,6 +888,27 @@ export class Journey {
    if(!item||item.error.identity||item.error.code==='identity_dependency_unresolved') throw new Error('operation_not_recoverable');
    if(command.type==='habit.create'&&item.error.code==='id_content_conflict'&&!item.error.identity) command={...command,habitId:this.nextId()};
    store.correct([{operationId,replacementId:this.nextId(),command},...dependentIds.map(operationId=>({operationId,replacementId:this.nextId()}))]);
+  });
+ }
+ /**
+  * REQ-HAB-007 / Q130: the server refused a type correction because the habit already had a record. Archives that habit, which
+  * keeps its history, and creates another one from today with the same title and look under the intended type.
+  */
+ replaceHabit(operationId:string) {
+  return this.local(store=>{
+   const item=store.recovery().find(item=>item.operation.operationId===operationId&&!item.resolution),refused=item?.operation.command;
+   if(refused?.type!=='habit.correctType'||item?.error.code!=='habit_type_locked') throw new Error('operation_not_recoverable');
+   const context=store.profile().timeContext,now=new Date(this.clock.now()),occurredAt=now.toISOString(),day=getDayKey(now,context.timezone,context.dayStartHour);
+   const habits=store.presentation(day).managementHabits,habit=habits.find(habit=>habit.habitId===refused.habitId);
+   if(!habit) throw new Error('habit_unavailable');
+   if(habits.some(other=>other.habitId!==habit.habitId&&!other.archived&&titleKey(other.title)===titleKey(habit.title))) throw new Error('duplicate_habit');
+   const fields:HabitTypeFields=refused.habitType==='quantitative'?{habitType:'quantitative',scheduleKind:'daily',unit:refused.unit,targetAmount:refused.targetAmount}:
+    refused.habitType==='negative'?{habitType:'negative',scheduleKind:'daily'}:{habitType:'binary',...scheduleFields(refused)};
+   const intents:Command[]=habit.archived?[]:[{type:'habit.patchMetadata',habitId:habit.habitId,patch:{archivedAt:occurredAt}}];
+   intents.push({type:'habit.create',habitId:this.nextId(),title:habit.title,startDayKey:day,timeContext:context,iconKey:habit.iconKey??null,colorToken:habit.colorToken??null,
+    sortOrder:habit.sortOrder??habits.length,...(habit.reminderTimes?.length?{reminderTimes:[...habit.reminderTimes]}:{}),...fields});
+   store.enqueueBatch(intents.map(command=>({command,operationId:this.nextId(),occurredAt})));
+   store.discard([operationId]);
   });
  }
  discard(operationId:string) {return this.local(store=>store.discard([operationId]));}

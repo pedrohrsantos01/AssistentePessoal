@@ -19,3 +19,5 @@ O oitavo recorte [corrige os achados da revisão de fechamento](issues/08-corrig
 A rodada 21 (Q303–Q319) acrescenta a [unificação da regra de dia devido](issues/09-unificar-regra-de-dia-devido.md), o [instante da reativação](issues/10-instante-da-reativacao.md), a [jornada Android do quantitativo](issues/11-jornada-android-quantitativo.md) e o [hábito negativo](issues/12-habito-negativo.md). Banner de fuso, ação rápida para quantitativo e correção do tipo antes do primeiro registro vão para a fatia de acabamento (Q307, Q321).
 
 A [issue 13](issues/13-corrigir-achados-da-segunda-revisao.md) corrige os achados da revisão independente das issues 09 a 12 (Q308).
+
+A [issue 14](issues/14-corrigir-tipo-antes-do-registro.md) abre a fatia de acabamento com a correção de tipo e unidade antes do primeiro registro (Q321, Q323–Q326).

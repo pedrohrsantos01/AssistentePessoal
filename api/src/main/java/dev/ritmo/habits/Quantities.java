@@ -64,8 +64,9 @@ final class Quantities {
             select to_jsonb(coalesce((
                 select sum(amount) from habit_contributions where user_id=?::uuid and habit_id=?::uuid and day_key=?::date and reverted_at is null
             ),0)>=(
-                select target_amount from habit_rules where user_id=?::uuid and habit_id=?::uuid and effective_day_key<=?::date
-                order by effective_day_key desc,revision desc limit 1
+                select r.target_amount from habit_rules r join habits h on h.user_id=r.user_id and h.id=r.habit_id
+                where r.user_id=?::uuid and r.habit_id=?::uuid and r.effective_day_key<=?::date and (h.type_revision is null or r.revision>=h.type_revision)
+                order by r.effective_day_key desc,r.revision desc limit 1
             ))
             """,user,habit,day,user,habit,day).asBoolean();
     }
@@ -88,7 +89,7 @@ final class Quantities {
             || case when r.interval_days is null then '{}'::jsonb else jsonb_build_object('intervalDays',r.interval_days) end
             || case when r.times_per_week is null then '{}'::jsonb else jsonb_build_object('timesPerWeek',r.times_per_week) end
             from habit_rules r join habits h on h.user_id=r.user_id and h.id=r.habit_id
-            where r.user_id=?::uuid and h.deleted_at is null and (?::bigint is null or r.revision=?::bigint)
+            where r.user_id=?::uuid and h.deleted_at is null and (h.type_revision is null or r.revision>=h.type_revision) and (?::bigint is null or r.revision=?::bigint)
             """,user,revision,revision).forEach(value->into.add(new Entity("habitRule",value)));
         db.rows("""
             select jsonb_build_object('contributionId',c.id,'habitId',c.habit_id,'dayKey',c.day_key,'amount',c.amount::text,

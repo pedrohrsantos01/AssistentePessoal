@@ -451,3 +451,14 @@ Origem: pendências do [relatório de fechamento](../../docs/analises/2026-12-09
 - G242 (= Q322, respondida em 13/12/2026: opção a). Uma recaída registrada depois não diminui o recorde já alcançado (Q316), mesmo que o valor varie conforme a ordem de sincronização.
 
 Entrega: issues 09 a 12 de [hábitos ampliados](../habitos-ampliados/spec.md).
+
+## Rodada 22 — corrigir o tipo antes do primeiro registro, respondida por Pedro em 13/12/2026 (todas = recomendação)
+
+Origem: item 3 da fatia de acabamento (Q321), depois de BLOQUEIO sobre Q130.
+
+- G243 (= Q323, opção a). A correção vale a partir do dia lógico em que o servidor a aceita, e os dias anteriores não contam, como na reativação. No aparelho, o novo tipo aparece na hora, mesmo offline.
+- G244 (= Q324, opção a). Registro desfeito conta como primeiro registro e fixa o tipo. Recaída desfeita nos 5 s não conta, porque não é gravada.
+- G245 (= Q325, opção a). Um hábito "Evitar" só com dias sem recaída, sem registro, pode mudar de tipo. A ofensiva recomeça; o recorde e o XP de marcos já ganhos ficam.
+- G246 (= Q326, opção a). Um registro no tipo anterior que chega depois da correção é recusado e aparece nas pendências com a explicação de que o tipo mudou.
+
+Entrega: [corrigir tipo antes do primeiro registro](../habitos-ampliados/issues/14-corrigir-tipo-antes-do-registro.md).

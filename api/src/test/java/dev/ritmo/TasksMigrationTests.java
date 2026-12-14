@@ -92,7 +92,7 @@ class TasksMigrationTests {
                 assertThat(snapshot.path("entityCount").asInt()).isEqualTo(7);
             }
             try(var connection=DriverManager.getConnection(db.getJdbcUrl(),db.getUsername(),db.getPassword());var statement=connection.createStatement()) {
-                try(var rows=statement.executeQuery("select string_agg(version,',' order by installed_rank) from flyway_schema_history where success and installed_rank>(select installed_rank from flyway_schema_history where version='6')")) {rows.next();assertThat(rows.getString(1)).isEqualTo("7,7.1,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24");}
+                try(var rows=statement.executeQuery("select string_agg(version,',' order by installed_rank) from flyway_schema_history where success and installed_rank>(select installed_rank from flyway_schema_history where version='6')")) {rows.next();assertThat(rows.getString(1)).isEqualTo("7,7.1,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25");}
                 try(var rows=statement.executeQuery("select count(*) from sync_operation_receipts where affected_keys @> '[\"xpBudget:2026-09-25:habits\"]'")) {rows.next();assertThat(rows.getInt(1)).isEqualTo(1);}
                 try(var rows=statement.executeQuery("select count(*) from xp_events where active")) {rows.next();assertThat(rows.getInt(1)).isEqualTo(1);}
                 try(var rows=statement.executeQuery("select relforcerowsecurity from pg_class where relname='sync_operation_receipts'")) {rows.next();assertThat(rows.getBoolean(1)).isTrue();}
@@ -172,6 +172,36 @@ class TasksMigrationTests {
                 assertThatThrownBy(()->statement.execute(insert.formatted(user,Json.id(),"reativado","null","null"))).hasMessageContaining("habits_active_title");
                 // The archived habit cannot become active again while the other one holds its title.
                 assertThatThrownBy(()->statement.execute("update habits set reactivated_at='2026-12-07T15:00Z' where archived_at is not null")).hasMessageContaining("habits_active_title");
+            }
+        }
+    }
+
+    @Test void theTypeCorrectionKeepsTheExistingHabitsAndRecordsAndNeedsItsThreeFieldsTogether() throws Exception {
+        // REQ-HAB-007 / Q323 / Q325: V25 over a habit and a record stored under V24.
+        try(var db=new PostgreSQLContainer("postgres@sha256:5a5a84b19854a9ffaa54082c166ff4ec27473a361e496e5ea167f298f2da9722")) {
+            db.start();
+            try(var connection=DriverManager.getConnection(db.getJdbcUrl(),db.getUsername(),db.getPassword());var statement=connection.createStatement()) {
+                statement.execute("create role ritmo_domain; create role ritmo_identity;");
+                var config=org.flywaydb.core.Flyway.configure().dataSource(db.getJdbcUrl(),db.getUsername(),db.getPassword());
+                config.target("24").load().migrate();
+                String user=Json.id(),habit=Json.id();
+                statement.execute("""
+                    insert into users(id,email,email_key,password_hash,display_name,timezone,created_at,updated_at)
+                    values('%s','fixture@example.test','fixture@example.test','synthetic','Pessoa','UTC',now(),now())
+                    """.formatted(user));
+                statement.execute("""
+                    insert into habits(user_id,id,title,title_key,type,schedule_kind,start_day_key,creation_time_context,sort_order,created_at,updated_at,revision)
+                    values('%s','%s','Fumar','fumar','negative','daily','2026-12-01','{"timezone":"UTC","dayStartHour":0}',0,now(),now(),1)
+                    """.formatted(user,habit));
+                statement.execute("insert into habit_streaks(user_id,habit_id,longest_streak,revision) values('%s','%s',9,1)".formatted(user,habit));
+                config.target("25").load().migrate();
+                try(var rows=statement.executeQuery("select h.type,h.type_corrected_at,h.type_revision,h.type_start_day_key,s.longest_streak,s.kept_days from habits h join habit_streaks s on s.habit_id=h.id")) {
+                    assertThat(rows.next()).isTrue();assertThat(rows.getString(1)).isEqualTo("negative");
+                    for(int column=2;column<=4;column++) assertThat(rows.getObject(column)).isNull();
+                    assertThat(rows.getInt(5)).isEqualTo(9);assertThat(rows.getInt(6)).isZero();
+                }
+                assertThatThrownBy(()->statement.execute("update habits set type_revision=2")).hasMessageContaining("habits_type_correction_check");
+                statement.execute("update habits set type='binary',type_revision=2,type_corrected_at=now(),type_start_day_key='2026-12-10'");
             }
         }
     }

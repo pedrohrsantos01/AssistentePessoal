@@ -2094,6 +2094,200 @@
           }
         ]
       },
+      "CorrectHabitTypeCommand": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "habit.correctType"
+              },
+              "habitId": {
+                "$ref": "#/components/schemas/Id"
+              },
+              "timeContext": {
+                "$ref": "#/components/schemas/TimeContext"
+              },
+              "scheduleKind": {
+                "const": "daily"
+              },
+              "habitType": {
+                "const": "binary"
+              }
+            },
+            "required": [
+              "type",
+              "habitId",
+              "timeContext",
+              "scheduleKind",
+              "habitType"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "habit.correctType"
+              },
+              "habitId": {
+                "$ref": "#/components/schemas/Id"
+              },
+              "timeContext": {
+                "$ref": "#/components/schemas/TimeContext"
+              },
+              "scheduleKind": {
+                "const": "weekdays"
+              },
+              "weekdays": {
+                "$ref": "#/components/schemas/HabitWeekdays"
+              },
+              "habitType": {
+                "const": "binary"
+              }
+            },
+            "required": [
+              "type",
+              "habitId",
+              "timeContext",
+              "scheduleKind",
+              "weekdays",
+              "habitType"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "habit.correctType"
+              },
+              "habitId": {
+                "$ref": "#/components/schemas/Id"
+              },
+              "timeContext": {
+                "$ref": "#/components/schemas/TimeContext"
+              },
+              "scheduleKind": {
+                "const": "interval"
+              },
+              "intervalDays": {
+                "$ref": "#/components/schemas/HabitIntervalDays"
+              },
+              "habitType": {
+                "const": "binary"
+              }
+            },
+            "required": [
+              "type",
+              "habitId",
+              "timeContext",
+              "scheduleKind",
+              "intervalDays",
+              "habitType"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "habit.correctType"
+              },
+              "habitId": {
+                "$ref": "#/components/schemas/Id"
+              },
+              "timeContext": {
+                "$ref": "#/components/schemas/TimeContext"
+              },
+              "scheduleKind": {
+                "const": "times_per_week"
+              },
+              "timesPerWeek": {
+                "$ref": "#/components/schemas/HabitTimesPerWeek"
+              },
+              "habitType": {
+                "const": "binary"
+              }
+            },
+            "required": [
+              "type",
+              "habitId",
+              "timeContext",
+              "scheduleKind",
+              "timesPerWeek",
+              "habitType"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "habit.correctType"
+              },
+              "habitId": {
+                "$ref": "#/components/schemas/Id"
+              },
+              "timeContext": {
+                "$ref": "#/components/schemas/TimeContext"
+              },
+              "scheduleKind": {
+                "const": "daily"
+              },
+              "habitType": {
+                "const": "quantitative"
+              },
+              "unit": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 20
+              },
+              "targetAmount": {
+                "$ref": "#/components/schemas/HabitAmount"
+              }
+            },
+            "required": [
+              "type",
+              "habitId",
+              "timeContext",
+              "scheduleKind",
+              "habitType",
+              "unit",
+              "targetAmount"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "habit.correctType"
+              },
+              "habitId": {
+                "$ref": "#/components/schemas/Id"
+              },
+              "timeContext": {
+                "$ref": "#/components/schemas/TimeContext"
+              },
+              "scheduleKind": {
+                "const": "daily"
+              },
+              "habitType": {
+                "const": "negative"
+              }
+            },
+            "required": [
+              "type",
+              "habitId",
+              "timeContext",
+              "scheduleKind",
+              "habitType"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
       "AddHabitContributionCommand": {
         "type": "object",
         "properties": {
@@ -2919,6 +3113,9 @@
             "$ref": "#/components/schemas/RecordNegativeHabitCommand"
           },
           {
+            "$ref": "#/components/schemas/CorrectHabitTypeCommand"
+          },
+          {
             "$ref": "#/components/schemas/CreateTaskCommand"
           },
           {
@@ -3156,6 +3353,12 @@
               "previousArchivedAt": {
                 "$ref": "#/components/schemas/Instant"
               },
+              "typeStartDayKey": {
+                "$ref": "#/components/schemas/Day"
+              },
+              "typeRevision": {
+                "$ref": "#/components/schemas/Revision"
+              },
               "habitType": {
                 "const": "binary"
               }
@@ -3256,6 +3459,12 @@
               },
               "previousArchivedAt": {
                 "$ref": "#/components/schemas/Instant"
+              },
+              "typeStartDayKey": {
+                "$ref": "#/components/schemas/Day"
+              },
+              "typeRevision": {
+                "$ref": "#/components/schemas/Revision"
               },
               "habitType": {
                 "const": "quantitative"
@@ -3363,6 +3572,12 @@
               },
               "previousArchivedAt": {
                 "$ref": "#/components/schemas/Instant"
+              },
+              "typeStartDayKey": {
+                "$ref": "#/components/schemas/Day"
+              },
+              "typeRevision": {
+                "$ref": "#/components/schemas/Revision"
               },
               "habitType": {
                 "const": "negative"
@@ -4952,7 +5167,9 @@
               "dependency_rejected",
               "dependency_cycle",
               "context_limit_reached",
-              "successor_in_use"
+              "successor_in_use",
+              "habit_type_locked",
+              "habit_type_changed"
             ]
           },
           "fields": {

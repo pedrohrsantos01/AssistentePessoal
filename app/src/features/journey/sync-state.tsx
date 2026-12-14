@@ -16,6 +16,8 @@ export function operationLabel(operation:Operation,state:JourneyState) {
  const name=c.type==='habit.proposeRule'&&c.schedule?pt.changeHabitSchedule:pt.operationNames[c.type];
  return name+(title?pt.symbols.separator+title:'')+('dayKey' in c?pt.symbols.separator+c.dayKey:'');
 }
+/** Refusals that the same intent, corrected here, would only meet again. */
+const UNREPEATABLE:ReadonlySet<string>=new Set(['context_limit_reached','successor_in_use','habit_type_locked','habit_type_changed']);
 const uncertain=(item:RecoveryItem)=>!!item.error.identity||item.error.code==='identity_dependency_unresolved';
 export function itemStatus(state:JourneyState,habitId:string,day?:string) {
  const rows=state.operations.filter(row=>!row.resolution&&'habitId' in row.operation.command&&row.operation.command.habitId===habitId&&(!day||!('dayKey' in row.operation.command)||row.operation.command.dayKey===day));
@@ -96,7 +98,11 @@ function RecoverySheet({journey,state,item,close}:{journey:Journey;state:Journey
   {children.length>0&&<><Type size="label" semibold>{pt.dependentsTitle}</Type><Type size="label" tone="secondary">{locked?pt.dependentsLockedHelp:pt.dependentsHelp}</Type>{children.map(child=>!locked&&!uncertain(child)?<Touch key={child.operation.operationId} accessibilityRole="checkbox" accessibilityLabel={pt.recoverDependent(operationLabel(child.operation,state))} accessibilityState={{checked:selected.includes(child.operation.operationId),disabled:!state.writable}} disabled={!state.writable} onPress={()=>setSelected(ids=>ids.includes(child.operation.operationId)?ids.filter(id=>id!==child.operation.operationId):[...ids,child.operation.operationId])} style={{minHeight:t.metrics.touch,justifyContent:'center',padding:t.space.small,borderWidth:t.metrics.border,borderColor:t.border.interactive,borderRadius:t.radius.inner}}><Type size="label">{(selected.includes(child.operation.operationId)?pt.symbols.check:pt.plus)+pt.symbols.separator+operationLabel(child.operation,state)}</Type></Touch>:<Type key={child.operation.operationId} size="label">{operationLabel(child.operation,state)}</Type>)}</>}
   {(invalid||state.error)&&<Banner message={invalid?pt.correctionInvalid:state.error!} error/ >}
   <Button label={diagnosis?pt.intentDetailsHide:pt.intentDetails} secondary onPress={()=>setDiagnosis(!diagnosis)}/>{diagnosis&&<><Type size="caption" mono>{pt.operationId(item.operation.operationId)}</Type>{item.error.dependencyIds.map(id=><Type key={id} size="caption" mono>{pt.dependencyId(id)}</Type>)}<Type size="caption" mono>{JSON.stringify({intention:item.operation,diagnosis:item.error},null,2)}</Type></>}
-  {!locked&&available&&<><Button label={pt.correctOperation} disabled={!state.writable||item.error.code==='context_limit_reached'||item.error.code==='successor_in_use'} onPress={correct}/>{discarding?<><Type tone="warning">{pt.discardHelp}</Type><Button label={pt.discardConfirm} disabled={!state.writable} onPress={()=>{if(journey.discard(item.operation.operationId)) close();}}/></>:<Button label={pt.discardOperation} secondary disabled={!state.writable} onPress={()=>setDiscarding(true)}/>}</>}
+  {/* Q130: the way out of a type fixed by a record that came first. */}
+  {!locked&&available&&original.type==='habit.correctType'&&item.error.code==='habit_type_locked'&&<>
+   <Button label={pt.replaceHabit} disabled={!state.writable} onPress={()=>{if(journey.replaceHabit(item.operation.operationId)) close();}}/>
+   <Type size="label" tone="secondary">{pt.replaceHabitHelp}</Type></>}
+  {!locked&&available&&<><Button label={pt.correctOperation} disabled={!state.writable||UNREPEATABLE.has(item.error.code)} onPress={correct}/>{discarding?<><Type tone="warning">{pt.discardHelp}</Type><Button label={pt.discardConfirm} disabled={!state.writable} onPress={()=>{if(journey.discard(item.operation.operationId)) close();}}/></>:<Button label={pt.discardOperation} secondary disabled={!state.writable} onPress={()=>setDiscarding(true)}/>}</>}
   <Button label={pt.close} secondary onPress={cancel}/>
  </Sheet>;
 }

@@ -268,6 +268,23 @@ class RuntimeTests {
         System.out.println(output);
     }
 
+    @Test void mobileHabitTypeCorrectionsConvergeThroughTheRealHttpApi() throws Exception {
+        // REQ-HAB-007 / Q130 / Q323 / Q326: both orders of a type correction and a first record across two devices.
+        RESET_CLOCK.now=java.time.Instant.parse("2026-12-10T13:00:00Z");
+        var log=java.nio.file.Path.of("build/habit-type-correction-integration.log");
+        var builder=new ProcessBuilder("node","--import","tsx","--test","test/integration/habit-type-correction.test.ts")
+            .directory(java.nio.file.Path.of("../app").toFile()).redirectErrorStream(true).redirectOutput(log.toFile());
+        builder.environment().put("RITMO_TEST_API","http://127.0.0.1:"+port);
+        var process=builder.start();
+        boolean ended=process.waitFor(120,java.util.concurrent.TimeUnit.SECONDS);
+        if(!ended) process.destroyForcibly();
+        String output=java.nio.file.Files.readString(log);
+        if(output.length()>12000) output=output.substring(output.length()-12000);
+        assertThat(ended).as(output).isTrue();
+        assertThat(process.exitValue()).as(output).isZero();
+        System.out.println(output);
+    }
+
     @Test void mobileRepositoriesSynchronizeThroughTheRealHttpApi() throws Exception {
         var log=java.nio.file.Path.of("build/mobile-integration.log");
         var builder=new ProcessBuilder("node","--import","tsx","--test","test/integration/sync.test.ts")
@@ -963,6 +980,148 @@ class RuntimeTests {
             assertThat(projection(result,"xpGrant").isMissingNode()).isTrue();
         }
         assertThat(globalAwards(token)).contains("first_week").doesNotContain("days_7","perfect_day");
+    }
+    private tools.jackson.databind.node.ObjectNode correction(String habit,String type) {
+        var command=dev.ritmo.shared.Json.object().put("type","habit.correctType").put("habitId",habit).put("habitType",type).put("scheduleKind","daily");
+        command.set("timeContext",dev.ritmo.shared.Json.read("{\"timezone\":\"America/Sao_Paulo\",\"dayStartHour\":4}"));
+        return command;
+    }
+    private tools.jackson.databind.node.ObjectNode quantityCorrection(String habit,String unit,String target) {
+        return correction(habit,"quantitative").put("unit",unit).put("targetAmount",target);
+    }
+    private static String outcome(tools.jackson.databind.JsonNode result) {
+        return result.at("/results/0/receipt/status").asString().equals("accepted")?"accepted":result.at("/results/0/receipt/error/code").asString();
+    }
+    private tools.jackson.databind.node.ObjectNode habitOn(String habit,String title,String start) {
+        return ((tools.jackson.databind.node.ObjectNode)createCommand(habit)).put("title",title).put("startDayKey",start);
+    }
+    @Test void aHabitWithoutRecordsTakesAnotherTypeFromTheLogicalDayOfAcceptance() throws Exception {
+        // REQ-HAB-007 / Q323. Thirty days as a binary habit that was never marked give neither a streak nor XP.
+        RESET_CLOCK.now=java.time.Instant.parse("2026-12-08T15:00:00Z");
+        var owner=account("correct-type");
+        String token=owner.path("accessToken").asString(),habit=dev.ritmo.shared.Json.id(),other=dev.ritmo.shared.Json.id();
+        int sequence=1;
+        sendHabitAt(token,sequence++,"2026-11-08T13:00:00Z",habitOn(habit,"Fumar","2026-11-08"));
+        var corrected=sendHabitAt(token,sequence++,"2026-12-08T14:00:00Z",correction(habit,"negative"));
+        assertThat(outcome(corrected)).isEqualTo("accepted");
+        var value=projection(corrected,"habit");
+        assertThat(value.path("habitType").asString()).isEqualTo("negative");
+        assertThat(value.path("startDayKey").asString()).isEqualTo("2026-12-08");
+        assertThat(value.path("seriesStartDayKey").asString()).isEqualTo("2026-12-08");
+        assertThat(value.path("typeStartDayKey").asString()).isEqualTo("2026-12-08");
+        assertThat(value.path("typeRevision")).isEqualTo(value.path("revision"));
+        assertThat(records(token,true)).as("no streak and no milestone from the previous days").doesNotContainKey(habit);
+        assertThat(outcome(sendNegative(token,sequence++,habit,"2026-12-07","2026-12-08T14:10:00Z","relapse"))).as("the previous days do not count").isEqualTo("day_invalid");
+        // The habit can still be corrected: to a quantity, then to another unit, each with its own target in force today.
+        assertThat(outcome(sendHabitAt(token,sequence++,"2026-12-08T14:20:00Z",quantityCorrection(habit,"km","5.000")))).isEqualTo("accepted");
+        var unit=sendHabitAt(token,sequence++,"2026-12-08T14:30:00Z",quantityCorrection(habit," min ","30.000"));
+        assertThat(projection(unit,"habit").path("unit").asString()).isEqualTo("min");
+        assertThat(projection(unit,"habitRule").path("targetAmount").asString()).isEqualTo("30.000");
+        assertThat(projection(unit,"habitRule").path("effectiveDayKey").asString()).isEqualTo("2026-12-08");
+        var rules=java.util.stream.StreamSupport.stream(snapshotPage(token).path("entities").spliterator(),false)
+            .filter(item->item.path("kind").asString().equals("habitRule")).toList();
+        assertThat(rules).as("superseded rules are not delivered").hasSize(1);
+        assertThat(projection(sendHabitAmount(token,sequence++,habit,"2026-12-08","2026-12-08T14:40:00Z","5.000"),"habitDay").path("done").asBoolean()).isFalse();
+        var reached=sendHabitAmount(token,sequence++,habit,"2026-12-08","2026-12-08T14:41:00Z","25.000");
+        assertThat(projection(reached,"habitDay").path("done").asBoolean()).isTrue();
+        assertThat(projection(reached,"xpGrant").path("amount").asInt()).isEqualTo(10);
+        assertThat(outcome(sendHabitAt(token,sequence++,"2026-12-08T14:50:00Z",quantityCorrection(habit,"h","1.000")))).isEqualTo("habit_type_locked");
+
+        // Another account can neither correct this habit nor see that it was corrected.
+        var outsider=account("correct-type-outsider");String stranger=outsider.path("accessToken").asString();
+        sendHabitAt(token,sequence++,"2026-12-08T14:51:00Z",habitOn(other,"Outro","2026-12-08"));
+        assertThat(outcome(sendHabitAt(stranger,1,"2026-12-08T14:52:00Z",correction(other,"negative")))).isEqualTo("resource_inaccessible");
+        assertThat(snapshotPage(stranger).path("entities").toString()).doesNotContain(habit,other,"typeRevision");
+        assertThat(outcome(sendHabitMark(token,sequence++,other,"2026-12-08","2026-12-08T14:53:00Z"))).as("the refused attempt changed nothing").isEqualTo("accepted");
+    }
+    @Test void anyRecordAlreadyMadeLocksTheTypeEvenWhenUndoneOrFromAnotherDevice() throws Exception {
+        // Q130 / Q324.
+        RESET_CLOCK.now=java.time.Instant.parse("2026-12-08T15:00:00Z");
+        String token=account("locked-type").path("accessToken").asString(),habit=dev.ritmo.shared.Json.id();
+        int sequence=1;
+        sendHabitAt(token,sequence++,"2026-12-08T13:00:00Z",habitOn(habit,"Ler","2026-12-08"));
+        var mark=(tools.jackson.databind.node.ObjectNode)operation(dev.ritmo.shared.Json.id(),1,dev.ritmo.shared.Json.object().put("type","habit.mark").put("habitId",habit)
+            .put("dayKey","2026-12-08").set("timeContext",correction(habit,"binary").path("timeContext")).set("observedUndoIds",dev.ritmo.shared.Json.array()));
+        post("sync/push",token,batch(mark.put("deviceId",dev.ritmo.shared.Json.id()).put("occurredAt","2026-12-08T13:30:00Z")),200);
+        assertThat(outcome(sendHabitAt(token,sequence++,"2026-12-08T13:10:00Z",correction(habit,"negative")))).as("made first, accepted later").isEqualTo("habit_type_locked");
+        sendHabitAt(token,sequence++,"2026-12-08T13:40:00Z",dev.ritmo.shared.Json.object().put("type","habit.unmark").put("habitId",habit)
+            .put("dayKey","2026-12-08").set("timeContext",correction(habit,"binary").path("timeContext")));
+        assertThat(outcome(sendHabitAt(token,sequence++,"2026-12-08T13:50:00Z",correction(habit,"negative")))).as("an undone record still counts").isEqualTo("habit_type_locked");
+        assertThat(outcome(sendHabitMark(token,sequence++,habit,"2026-12-08","2026-12-08T14:00:00Z"))).as("the habit is still binary").isEqualTo("accepted");
+    }
+    @Test void aCorrectedNegativeHabitKeepsItsRecordAndMilestonesAndRestartsFromZero() throws Exception {
+        // Q325. Twelve closed days without a relapse, never evaluated before the correction that ends them.
+        RESET_CLOCK.now=java.time.Instant.parse("2026-12-13T15:00:00Z");
+        String token=account("corrected-negative").path("accessToken").asString(),habit=dev.ritmo.shared.Json.id();
+        int sequence=1;
+        sendHabitAt(token,sequence++,"2026-12-01T13:00:00Z",negativeHabit(habit,"2026-12-01"));
+        var op=(tools.jackson.databind.node.ObjectNode)operation(dev.ritmo.shared.Json.id(),sequence++,correction(habit,"binary"));
+        assertThat(outcome(pushWithRewards(token,op.put("occurredAt","2026-12-13T14:00:00Z")))).isEqualTo("accepted");
+        assertThat(records(token,true).get(habit)).isEqualTo(12);
+        assertThat(milestones(token)).containsExactly(50);
+        // One fulfilled day is a new series of one; the days of the previous type neither join it nor lower the record.
+        assertThat(outcome(sendHabitMark(token,sequence++,habit,"2026-12-13","2026-12-13T14:10:00Z"))).isEqualTo("accepted");
+        assertThat(records(token,true).get(habit)).isEqualTo(12);
+        for(int day=14;day<=26;day++) {
+            RESET_CLOCK.now=java.time.Instant.parse("2026-12-"+day+"T15:00:00Z");
+            sendHabitMark(token,sequence++,habit,"2026-12-"+day,"2026-12-"+day+"T14:00:00Z");
+        }
+        assertThat(records(token,true).get(habit)).isEqualTo(14);
+        sendHabitAt(token,sequence++,"2026-12-26T14:20:00Z",dev.ritmo.shared.Json.object().put("type","habit.unmark").put("habitId",habit)
+            .put("dayKey","2026-12-26").set("timeContext",correction(habit,"binary").path("timeContext")));
+        assertThat(records(token,true).get(habit)).as("only the kept days are a floor").isEqualTo(13);
+        assertThat(milestones(token)).as("the same milestone is never paid twice").containsExactly(50);
+    }
+    @Test void theRecordKeptInDaysIsNotShownInWeeks() throws Exception {
+        // Q295 / Q325: the record follows the unit of the rule in force and the kept days return with a daily one.
+        RESET_CLOCK.now=java.time.Instant.parse("2026-12-13T15:00:00Z");
+        String token=account("corrected-weekly").path("accessToken").asString(),habit=dev.ritmo.shared.Json.id();
+        sendHabitAt(token,1,"2026-12-01T13:00:00Z",negativeHabit(habit,"2026-12-01"));
+        assertThat(records(token,true).get(habit)).isEqualTo(12);
+        assertThat(outcome(sendHabitAt(token,2,"2026-12-13T14:00:00Z",correction(habit,"binary").put("scheduleKind","times_per_week").put("timesPerWeek",3)))).isEqualTo("accepted");
+        assertThat(records(token,true).get(habit)).isZero();
+        assertThat(outcome(sendHabitAt(token,3,"2026-12-13T14:10:00Z",correction(habit,"binary")))).isEqualTo("accepted");
+        assertThat(records(token,true).get(habit)).isEqualTo(12);
+    }
+    @Test void aRecordOfThePreviousTypeThatArrivesLaterIsRefusedAndWhatTheDeviceDidAfterCorrectingIsKept() throws Exception {
+        // Q323 / Q326. The correction was made offline on the 5th and is only accepted on the 8th.
+        RESET_CLOCK.now=java.time.Instant.parse("2026-12-08T15:00:00Z");
+        String token=account("late-type").path("accessToken").asString(),habit=dev.ritmo.shared.Json.id(),amount=dev.ritmo.shared.Json.id();
+        int sequence=1;
+        sendHabitAt(token,sequence++,"2026-12-01T13:00:00Z",habitOn(habit,"Correr","2026-12-01"));
+        // A weekly rule that would start next Monday is void after the correction.
+        var weekly=dev.ritmo.shared.Json.object().put("type","habit.proposeRule").put("habitId",habit)
+            .set("schedule",dev.ritmo.shared.Json.object().put("scheduleKind","times_per_week").put("timesPerWeek",2));
+        assertThat(projection(sendHabitAt(token,sequence++,"2026-12-01T14:00:00Z",weekly),"habitRule").path("effectiveDayKey").asString()).isEqualTo("2026-12-14");
+        var corrected=projection(sendHabitAt(token,sequence++,"2026-12-05T13:00:00Z",quantityCorrection(habit,"km","2.000")),"habit");
+        assertThat(corrected.path("startDayKey").asString()).isEqualTo("2026-12-05");
+        assertThat(corrected.path("seriesStartDayKey").asString()).isEqualTo("2026-12-08");
+        var offline=sendHabitAmount(token,sequence++,habit,"2026-12-05","2026-12-05T14:00:00Z","2.000");
+        assertThat(outcome(offline)).isEqualTo("accepted");
+        assertThat(projection(offline,"xpGrant").path("amount").asInt()).isEqualTo(10);
+        assertThat(outcome(sendHabitAmount(token,sequence++,habit,"2026-12-04","2026-12-05T14:00:00Z","2.000"))).isEqualTo("day_invalid");
+        // Another device, offline since before the correction.
+        assertThat(outcome(sendHabitMark(token,sequence++,habit,"2026-12-05","2026-12-05T12:00:00Z"))).isEqualTo("habit_type_changed");
+        assertThat(outcome(sendHabitAt(token,sequence++,"2026-12-05T12:00:00Z",weekly))).isEqualTo("habit_type_changed");
+        assertThat(outcome(sendHabitAmount(token,sequence++,habit,"2026-12-05","2026-12-05T12:00:00Z","30.000"))).as("an amount in an unknown unit").isEqualTo("habit_type_changed");
+        assertThat(outcome(sendHabitAt(token,sequence++,"2026-12-08T14:00:00Z",quantityCorrection(habit,"min","30.000")))).isEqualTo("habit_type_locked");
+        RESET_CLOCK.now=java.time.Instant.parse("2026-12-14T15:00:00Z");
+        assertThat(projection(sendHabitAmount(token,sequence++,habit,"2026-12-14","2026-12-14T14:00:00Z","2.000"),"habitDay").path("done").asBoolean()).isTrue();
+    }
+    private tools.jackson.databind.JsonNode pushWithRewards(String token,tools.jackson.databind.JsonNode operation) throws Exception {
+        var response=HttpClient.newHttpClient().send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:"+port+"/api/v1/sync/push"))
+            .header("Content-Type","application/json").header("X-Ritmo-Protocol","m1.1").header("X-App-Version","0.1.0")
+            .header("X-Ritmo-Streak-Protections","1").header("X-Ritmo-Achievement-Rewards","1")
+            .header("Idempotency-Key",dev.ritmo.shared.Json.id()).header("Authorization","Bearer "+token)
+            .POST(HttpRequest.BodyPublishers.ofString(batch(operation))).build(),HttpResponse.BodyHandlers.ofString());
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+        return dev.ritmo.shared.Json.read(response.body());
+    }
+    private java.util.List<Integer> milestones(String token) throws Exception {
+        var result=new java.util.ArrayList<Integer>();
+        for(var entity:rewardsPage(token,true).path("entities")) if(entity.at("/value/sourceType").asString("").equals("streak_milestone"))
+            result.add(entity.at("/value/amount").asInt());
+        return result;
     }
     private java.util.Set<String> globalAwards(String token) throws Exception {
         var result=new java.util.HashSet<String>();
@@ -1824,6 +1983,12 @@ class RuntimeTests {
     @org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable(named="RITMO_ANDROID_JOURNEY_SERIAL",matches="emulator-[0-9]+")
     void androidProductNegativeHabitsJourneyWorksOfflineAndConverges() throws Exception {
         runTimedAndroidJourney("test/integration/android-habit-negative.test.ts",1230);
+    }
+
+    @Test
+    @org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable(named="RITMO_ANDROID_JOURNEY_SERIAL",matches="emulator-[0-9]+")
+    void androidProductHabitTypeCorrectionJourneyWorksOfflineAndConverges() throws Exception {
+        runTimedAndroidJourney("test/integration/android-habit-type-correction.test.ts",1830);
     }
 
     private void runTimedAndroidJourney(String testFile,long timeoutSeconds) throws Exception {

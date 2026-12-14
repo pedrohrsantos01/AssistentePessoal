@@ -539,6 +539,50 @@
     }
   },
   {
+    "name": "habit_type_locked",
+    "schema": "PushResponse",
+    "valid": true,
+    "value": {
+      "results": [
+        {
+          "receipt": {
+            "operationId": "01996300-0000-7000-8000-000000000010",
+            "status": "rejected",
+            "error": {
+              "code": "habit_type_locked",
+              "fields": [],
+              "dependencyIds": []
+            }
+          },
+          "replayed": false
+        }
+      ],
+      "serverTime": "2026-09-25T13:00:00Z"
+    }
+  },
+  {
+    "name": "habit_type_changed",
+    "schema": "PushResponse",
+    "valid": true,
+    "value": {
+      "results": [
+        {
+          "receipt": {
+            "operationId": "01996300-0000-7000-8000-000000000010",
+            "status": "rejected",
+            "error": {
+              "code": "habit_type_changed",
+              "fields": [],
+              "dependencyIds": []
+            }
+          },
+          "replayed": false
+        }
+      ],
+      "serverTime": "2026-09-25T13:00:00Z"
+    }
+  },
+  {
     "name": "deferred",
     "schema": "PushResponse",
     "valid": true,
@@ -5552,6 +5596,141 @@
       "revision": "2",
       "seriesStartDayKey": "2026-09-28",
       "previousArchivedAt": "2026-09-25T13:00:00Z"
+    }
+  },
+  {
+    "name": "correct-type-to-negative",
+    "schema": "Command",
+    "valid": true,
+    "value": {
+      "type": "habit.correctType",
+      "habitId": "01996300-0000-7000-8000-000000000003",
+      "timeContext": {
+        "timezone": "America/Sao_Paulo",
+        "dayStartHour": 4
+      },
+      "scheduleKind": "daily",
+      "habitType": "negative"
+    }
+  },
+  {
+    "name": "correct-type-to-quantitative",
+    "schema": "Command",
+    "valid": true,
+    "value": {
+      "type": "habit.correctType",
+      "habitId": "01996300-0000-7000-8000-000000000003",
+      "timeContext": {
+        "timezone": "America/Sao_Paulo",
+        "dayStartHour": 4
+      },
+      "scheduleKind": "daily",
+      "habitType": "quantitative",
+      "unit": "L",
+      "targetAmount": "2.000"
+    }
+  },
+  {
+    "name": "correct-type-to-weekly-binary",
+    "schema": "Command",
+    "valid": true,
+    "value": {
+      "type": "habit.correctType",
+      "habitId": "01996300-0000-7000-8000-000000000003",
+      "timeContext": {
+        "timezone": "America/Sao_Paulo",
+        "dayStartHour": 4
+      },
+      "scheduleKind": "times_per_week",
+      "habitType": "binary",
+      "timesPerWeek": 3
+    }
+  },
+  {
+    "name": "reject-correct-type-without-unit",
+    "schema": "Command",
+    "valid": false,
+    "value": {
+      "type": "habit.correctType",
+      "habitId": "01996300-0000-7000-8000-000000000003",
+      "timeContext": {
+        "timezone": "America/Sao_Paulo",
+        "dayStartHour": 4
+      },
+      "scheduleKind": "daily",
+      "habitType": "quantitative",
+      "targetAmount": "2.000"
+    }
+  },
+  {
+    "name": "reject-correct-type-negative-weekdays",
+    "schema": "Command",
+    "valid": false,
+    "value": {
+      "type": "habit.correctType",
+      "habitId": "01996300-0000-7000-8000-000000000003",
+      "timeContext": {
+        "timezone": "America/Sao_Paulo",
+        "dayStartHour": 4
+      },
+      "scheduleKind": "weekdays",
+      "habitType": "negative",
+      "weekdays": [
+        1
+      ]
+    }
+  },
+  {
+    "name": "reject-correct-type-without-time-context",
+    "schema": "Command",
+    "valid": false,
+    "value": {
+      "type": "habit.correctType",
+      "habitId": "01996300-0000-7000-8000-000000000003",
+      "scheduleKind": "daily",
+      "habitType": "negative"
+    }
+  },
+  {
+    "name": "reject-correct-type-with-title",
+    "schema": "Command",
+    "valid": false,
+    "value": {
+      "type": "habit.correctType",
+      "habitId": "01996300-0000-7000-8000-000000000003",
+      "timeContext": {
+        "timezone": "America/Sao_Paulo",
+        "dayStartHour": 4
+      },
+      "scheduleKind": "daily",
+      "habitType": "negative",
+      "title": "Fumar"
+    }
+  },
+  {
+    "name": "corrected-negative-habit",
+    "schema": "Habit",
+    "valid": true,
+    "value": {
+      "habitId": "01996300-0000-7000-8000-000000000003",
+      "title": "Fumar",
+      "habitType": "negative",
+      "scheduleKind": "daily",
+      "startDayKey": "2026-09-25",
+      "creationTimeContext": {
+        "timezone": "America/Sao_Paulo",
+        "dayStartHour": 4
+      },
+      "iconKey": null,
+      "colorToken": null,
+      "sortOrder": 0,
+      "createdAt": "2026-09-25T13:00:00Z",
+      "updatedAt": "2026-09-25T13:00:00Z",
+      "deletedAt": null,
+      "revision": "5",
+      "seriesStartDayKey": "2026-09-28",
+      "typeStartDayKey": "2026-09-28",
+      "typeRevision": "5"
     }
   },
   {

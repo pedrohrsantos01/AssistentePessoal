@@ -93,16 +93,18 @@ test('the history tells the days apart and records the two answers on one of the
  } finally {f.close();}
 });
 
-test('Q130: the type is fixed when editing, and the edition offers no schedule for a negative habit',async()=>{
+test('Q130/Q324: a record fixes the type when editing, and the edition offers no schedule for a negative habit',async()=>{
  const f=open();
  try {
   await f.session.login('a@example.test','password');f.journey.skip();
   await act(()=>{f.journey.create('Fumar','target','blue',false,[],undefined,undefined,true);});
+  await act(()=>{f.journey.recordNegative(f.journey.state().local!.habits[0]!.habitId,'resisted');});
   await mount(f);
   await fireEvent.press(screen.getByRole('tab',{name:pt.habits}));
   await fireEvent.press(button(pt.editLabel('Fumar')));
   expect(screen.getByText(pt.negativeHabit)).toBeOnTheScreen();
   expect(screen.queryByRole('radio',{name:pt.binaryHabit})).toBeNull();
+  expect(screen.getByText(pt.habitTypeFixed)).toBeOnTheScreen();
   expect(screen.queryByText(pt.habitSchedule)).toBeNull();
   await fireEvent.changeText(screen.getByLabelText(pt.habitName),'Fumar à noite');
   await fireEvent.press(button(pt.saveHabit));

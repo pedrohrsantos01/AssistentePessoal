@@ -1,4 +1,5 @@
 import type {Entity,HabitContribution,HabitRule,Operation} from '../../../core/sync/protocol.ts';
+import {typeCorrections,type TypeCorrections} from './correction.ts';
 
 export function parseHabitAmount(input:string):string|null {
  const match=/^([0-9]{1,9})(?:[,.]([0-9]{1,3}))?$/.exec(input.trim());
@@ -16,12 +17,12 @@ function decimal(amount:bigint):string {
  return digits.slice(0,-3)+'.'+digits.slice(-3);
 }
 
-export function projectQuantities(base:Entity[],pending:Operation[]) {
+export function projectQuantities(base:Entity[],pending:Operation[],corrections:TypeCorrections=typeCorrections(base,pending)) {
  const contributions=new Map<string,HabitContribution>(),ruleDays=new Map<string,Map<string,HabitRule>>();
  const initialTargets=new Map<string,string>();
  for(const entity of base) {
   if(entity.kind==='habitContribution') contributions.set(entity.value.contributionId,entity.value);
-  if(entity.kind==='habitRule'&&entity.value.targetAmount!==null) {
+  if(entity.kind==='habitRule'&&entity.value.targetAmount!==null&&corrections.inForce(entity.value)) {
    const rule=entity.value,dates=ruleDays.get(rule.habitId)??new Map<string,HabitRule>();
    const previous=dates.get(rule.effectiveDayKey);
    if(!previous||BigInt(rule.revision)>BigInt(previous.revision)) dates.set(rule.effectiveDayKey,rule);
@@ -40,6 +41,7 @@ export function projectQuantities(base:Entity[],pending:Operation[]) {
     contributions.set(command.contributionId,{...previous,revertedAt:occurredAt});
   }
  }
+ for(const [habitId,{command}] of corrections.pending) if(command.habitType==='quantitative') initialTargets.set(habitId,command.targetAmount);
  const rules=new Map([...ruleDays].map(([habitId,dates])=>[habitId,[...dates.values()].sort((a,b)=>b.effectiveDayKey.localeCompare(a.effectiveDayKey))]));
  const days=new Map<string,{habitId:string;dayKey:string;amount:bigint;entries:HabitContribution[]}>();
  const latest=new Map<string,HabitContribution>();

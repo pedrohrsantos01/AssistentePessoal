@@ -146,4 +146,8 @@ A entidade `habitStreak` (`habitId`, `longestStreak` de 0 a 100000, `revision`) 
 
 ## Hábito negativo — Q133/Q310–Q316/Q319
 
-`habit.create` aceita `habitType: "negative"`, só com agenda diária e sem unidade ou meta. `habit.recordNegative` leva `habitId`, `dayKey`, `timeContext` e `status` (`resisted` ou `relapse`); vale a última ação aceita no dia. Só `resisted` em dia devido decide XP, e uma recaída posterior não o reverte. `habitDay.status` traz o registro em vigor e fica ausente nos outros tipos. O comando de um tipo aplicado a hábito de outro tipo recebe `resource_inaccessible`. A PWA legada não recebe esses hábitos e recusa o comando.
+`habit.create` aceita `habitType: "negative"`, só com agenda diária e sem unidade ou meta. `habit.recordNegative` leva `habitId`, `dayKey`, `timeContext` e `status` (`resisted` ou `relapse`); vale a última ação aceita no dia. Só `resisted` em dia devido decide XP, e uma recaída posterior não o reverte. `habitDay.status` traz o registro em vigor e fica ausente nos outros tipos. O comando de um tipo aplicado a hábito de outro tipo recebe `resource_inaccessible`, ou `habit_type_changed` se o tipo desse hábito já foi corrigido. A PWA legada não recebe esses hábitos e recusa o comando.
+
+## Correção de tipo — Q130/Q323–Q326
+
+`habit.correctType` leva `habitId`, `timeContext` e os campos de tipo, agenda, unidade e meta de uma criação, com as mesmas combinações válidas. É aceito só em hábito sem nenhum registro; com registro, mesmo desfeito, recebe `habit_type_locked`. A projeção `habit` passa a trazer `typeStartDayKey`, o dia lógico da aceitação, e `typeRevision`, a revisão da correção: o cliente ignora as `habitRule` do hábito com revisão menor. Os dois campos são opcionais e ausentes em hábito nunca corrigido. Registros e propostas do tipo ou da unidade anterior recebem `habit_type_changed`. A PWA legada recusa o comando e não recebe hábitos corrigidos.
