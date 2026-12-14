@@ -1985,6 +1985,12 @@ class RuntimeTests {
         runTimedAndroidJourney("test/integration/android-habit-negative.test.ts",1230);
     }
 
+    @Test
+    @org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable(named="RITMO_ANDROID_JOURNEY_SERIAL",matches="emulator-[0-9]+")
+    void androidProductHabitTypeCorrectionJourneyWorksOfflineAndConverges() throws Exception {
+        runTimedAndroidJourney("test/integration/android-habit-type-correction.test.ts",1830);
+    }
+
     private void runTimedAndroidJourney(String testFile,long timeoutSeconds) throws Exception {
         // The emulator clock may run ahead of this host (e.g. API in WSL, emulator on Windows): follow the device so its
         // createdAt/completedAt are not "future" here (Q96). One second absorbs drift during the run; never behind.
