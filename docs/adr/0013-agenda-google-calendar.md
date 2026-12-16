@@ -33,3 +33,7 @@ A integração ainda tinha lacunas: quais calendários entram (Q8 do PRD), como 
 - Dois relógios coexistem na tela inicial (aparelho para agenda, perfil para tarefas/hábitos); testes de virada e de troca de fuso precisam cobrir os dois.
 - Ficam para a fatia do assistente: gatilho e estados do escopo de escrita e o tipo de sync de criação de evento (marcados como pendentes no spec/12).
 - A exclusão de conta revoga o token Google na conta do usuário (spec/01 REQ-CTA-011).
+
+## Atualização de 16/12/2026
+
+Q332–Q338 (rodada 25) completam o uso: desenvolvimento contra um Google simulado e aceite real depois do projeto do Google Cloud; quinta aba "Agenda"; conexão e desconexão em Ajustes, com o cache apagado ao desconectar; folha de detalhe só de leitura; cor do calendário pela paleta do app; dia inteiro numa linha no topo do card. Uma conta Google por conta do Ritmo na Fase 1. Detalhes em spec/12.

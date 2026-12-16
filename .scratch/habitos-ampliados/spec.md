@@ -23,3 +23,5 @@ A [issue 13](issues/13-corrigir-achados-da-segunda-revisao.md) corrige os achado
 A [issue 14](issues/14-corrigir-tipo-antes-do-registro.md) abre a fatia de acabamento com a correção de tipo e unidade antes do primeiro registro (Q321, Q323–Q326).
 
 A [issue 15](issues/15-banner-de-fuso.md) entrega o banner de troca de fuso no Briefing (REQ-HAB-011, Q137, Q179, Q327–Q330).
+
+O item "ação rápida para quantitativo" (Q307) foi encerrado sem código por Q331: vale Q117. Com isso, a fatia de acabamento de hábitos termina.
