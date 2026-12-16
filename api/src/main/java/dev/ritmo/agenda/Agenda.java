@@ -289,6 +289,12 @@ public class Agenda implements DisposableBean {
         } catch(java.util.concurrent.RejectedExecutionException stopped) {queued.remove(user);}
     }
     @Override public void destroy() {background.shutdownNow();}
+    /** Waits for the refreshes already requested: the queue is a single thread, so a later no-op runs after all of them. */
+    public void awaitRefreshes() {
+        try {background.submit(()->{}).get(1,java.util.concurrent.TimeUnit.MINUTES);}
+        catch(InterruptedException e) {Thread.currentThread().interrupt();}
+        catch(java.util.concurrent.ExecutionException|java.util.concurrent.TimeoutException|java.util.concurrent.RejectedExecutionException e) {throw new IllegalStateException(e);}
+    }
     /**
      * REQ-AGD-003/004 (spec/12 §8.10): one synchronization per account, on the server. Reimports the calendar list, then
      * reads each selected calendar from its sync token (a full load without one, or after a 410) and records the changes.
@@ -306,17 +312,24 @@ public class Agenda implements DisposableBean {
         if(!google.configured()||!cipher.available()) return;
         var account=transactions.run(user,()->db.rows("""
             select jsonb_build_object('id',id,'token',encode(refresh_token_ciphertext,'hex')) from calendar_accounts
-            where user_id=?::uuid and deleted_at is null and status='active'
+            where user_id=?::uuid and deleted_at is null and status in ('active','error')
             """,user).stream().findFirst());
         if(account.isEmpty()) return;
         String accountId=account.get().path("id").asString(),sealed=account.get().path("token").asString();
         TokenCipher.Opened opened;
         try {opened=cipher.open(user,HexFormat.of().parseHex(sealed));}
-        catch(IllegalStateException e) {LOG.warn("calendar token could not be opened: {}",e.getMessage());return;}
+        catch(IllegalStateException e) {LOG.warn("calendar token could not be opened: {}",e.getMessage());status(user,accountId,"error");return;}
         if(opened.stale()) reseal(user,accountId,sealed,opened.token());
         String access;List<GoogleCalendar.CalendarEntry> calendars;
-        try {access=google.accessToken(opened.token());calendars=google.calendars(access);}
-        catch(GoogleCalendar.Failure failure) {LOG.warn("agenda refresh skipped: {}",failure.getMessage());return;}
+        // REQ-AGD-005: every cycle renews the access token. A revoked grant disconnects; anything else is retried.
+        try {access=google.accessToken(opened.token());}
+        catch(GoogleCalendar.Failure failure) {
+            LOG.warn("agenda access renewal failed: {}",failure.getMessage());
+            status(user,accountId,failure.rejected?"disconnected":"error");
+            return;
+        }
+        try {calendars=google.calendars(access);}
+        catch(GoogleCalendar.Failure failure) {LOG.warn("agenda calendar list failed: {}",failure.getMessage());status(user,accountId,"error");return;}
         boolean alive=transactions.run(user,()->{
             lock(user);
             if(!connected(user,accountId)) return false;
@@ -328,13 +341,14 @@ public class Agenda implements DisposableBean {
             select jsonb_build_object('id',id,'external',external_id,'token',sync_token) from calendars
             where user_id=?::uuid and account_id=?::uuid and deleted_at is null and is_selected order by id
             """,user,accountId));
+        boolean failed=false;
         for(var calendar:selected) {
             String calendarId=calendar.path("id").asString(),token=calendar.path("token").asString(null);
             GoogleCalendar.EventPage page;
             try {
                 try {page=google.events(access,calendar.path("external").asString(),token,clock.instant().minus(BEHIND));}
                 catch(GoogleCalendar.Expired expired) {page=google.events(access,calendar.path("external").asString(),null,clock.instant().minus(BEHIND));}
-            } catch(GoogleCalendar.Failure|GoogleCalendar.Expired failure) {LOG.warn("agenda calendar refresh skipped: {}",failure.getMessage());continue;}
+            } catch(GoogleCalendar.Failure|GoogleCalendar.Expired failure) {LOG.warn("agenda calendar refresh skipped: {}",failure.getMessage());failed=true;continue;}
             var result=page;
             transactions.run(user,()->{
                 lock(user);
@@ -347,6 +361,23 @@ public class Agenda implements DisposableBean {
             });
         }
         transactions.run(user,()->{lock(user);advance(user);return null;});
+        status(user,accountId,failed?"error":"active");
+    }
+    /**
+     * REQ-AGD-005 (never silent): the state of the connection reaches devices through the feed. {@code disconnected}: Google
+     * revoked the access; the person reconnects. {@code error}: Google could not be read; the next cycle tries again.
+     */
+    private void status(String user,String accountId,String status) {
+        transactions.run(user,()->{
+            lock(user);
+            var current=db.rows("select to_jsonb(status) from calendar_accounts where user_id=?::uuid and id=?::uuid and deleted_at is null for update",user,accountId);
+            if(current.isEmpty()||current.getFirst().asString().equals(status)||current.getFirst().asString().equals("disconnected")) return null;
+            change(user,revision->{
+                db.execute("update calendar_accounts set status=?,revision=?::bigint,updated_at=now() where user_id=?::uuid and id=?::uuid",status,revision,user,accountId);
+                return List.of(projection(user,accountId));
+            });
+            return null;
+        });
     }
     private boolean connected(String user,String accountId) {
         return !db.rows("select to_jsonb(id) from calendar_accounts where user_id=?::uuid and id=?::uuid and deleted_at is null",user,accountId).isEmpty();

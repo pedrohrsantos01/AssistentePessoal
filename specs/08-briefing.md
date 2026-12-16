@@ -53,7 +53,7 @@ A tabela abaixo descreve o Briefing da Fase 1 completa.
 | Card | Prioridade | Conteúdo |
 |---|---|---|
 | **Saudação e data** | sempre no topo | nome, data por extenso, ofensiva global |
-| **Agenda de hoje** | alta se houver evento hoje | até 4 eventos; próximo evento em <1h ganha destaque (spec/12 §4). Aplicado na Agenda issue 04 (16/12/2026): prioridade 100, oculto sem evento hoje; dia inteiro numa linha fora do limite (Q338) |
+| **Agenda de hoje** | alta se houver evento hoje | até 4 eventos; próximo evento em <1h ganha destaque (spec/12 §4). Aplicado na Agenda issue 04 (16/12/2026): prioridade 100, oculto sem evento hoje; dia inteiro numa linha fora do limite (Q338). Na issue 05, com o acesso revogado no Google o card sai e o aviso `agenda.reconnect` (prioridade 100) oferece "Reconectar" (REQ-AGD-005) |
 | **Hábitos de hoje** | alta se houver hábito devido não cumprido | lista marcável direto no card, sem navegar |
 | **Tarefas de hoje** | alta se houver atrasada ou vencendo hoje; baixa quando nada vence (Q205 (15/11/2026)) | até 5 itens, concluíveis direto no card. Q205 (15/11/2026): sempre presente, com o campo de criação rápida, mesmo sem tarefas devidas (REQ-TAR-001) |
 | **Fechamento do dia** | após as 21:00 civis do perfil, só se tudo devido foi cumprido (REQ-BRF-005b) | resumo do dia, XP ganho |

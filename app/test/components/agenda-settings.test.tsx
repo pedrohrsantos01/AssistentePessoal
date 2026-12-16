@@ -104,3 +104,16 @@ test('the calendars of the connection can be switched offline; the primary is on
  } finally {f.close();}
 });
 
+
+test('revoked at Google, Ajustes says so and offers to reconnect or disconnect; a transient failure says it retries (REQ-AGD-005)',async()=>{
+ const f=await open({connect:jest.fn(async():Promise<ConnectionOutcome>=>'connected'),disconnect:jest.fn(async()=>{})});
+ try {
+  await pull(f,{...account,status:'disconnected',revision:'9'});
+  expect(screen.getByText(pt.agendaRevokedTitle)).toBeOnTheScreen();
+  expect(screen.getByRole('button',{name:pt.agendaReconnectLabel('pessoa@example.test')})).toBeOnTheScreen();
+  expect(screen.getByRole('button',{name:pt.agendaDisconnectLabel('pessoa@example.test')})).toBeOnTheScreen();
+  await pull(f,{...account,status:'error',revision:'10'});
+  expect(screen.queryByText(pt.agendaRevokedTitle)).toBeNull();
+  expect(screen.getByText(pt.agendaSyncError)).toBeOnTheScreen();
+ } finally {f.close();}
+});

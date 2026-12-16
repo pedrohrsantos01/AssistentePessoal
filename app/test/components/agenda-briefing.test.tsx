@@ -1,4 +1,4 @@
-import {act,fireEvent,render,screen} from '@testing-library/react-native';
+import {act,fireEvent,render,screen,waitFor} from '@testing-library/react-native';
 import {SafeAreaProvider} from 'react-native-safe-area-context';
 import {ThemeProvider} from '../../src/theme/theme.tsx';
 import {tokens} from '../../src/theme/tokens.ts';
@@ -6,7 +6,7 @@ import {JourneyView} from '../../src/features/journey/screens.tsx';
 import {useNavigation} from '../../src/features/journey/navigation.ts';
 import {pt} from '../../src/i18n/pt-BR.ts';
 import type {SyncClock} from '../../src/core/sync/scheduler.ts';
-import type {CalendarEvent,Entity} from '../../src/core/sync/protocol.ts';
+import type {CalendarAccount,CalendarEvent,Entity} from '../../src/core/sync/protocol.ts';
 import type {ConnectionOutcome} from '../../src/core/agenda/consent.ts';
 import {fixture} from './fixture.ts';
 
@@ -44,7 +44,7 @@ async function open(entities:Entity[],clock?:SyncClock) {
  await act(()=>{f.journey.skip();});
  if(entities.length) f.session.account().applyPull({changes:[{revision:'10',operationResults:[],entities}],nextCursor:'cursor-10',hasMore:false,highWaterRevision:'10',serverTime:'2026-10-09T13:00:00Z'});
  await render(<SafeAreaProvider initialMetrics={frame}><ThemeProvider value={tokens('dark')}><JourneyView journey={f.journey}/></ThemeProvider></SafeAreaProvider>);
- return f;
+ return Object.assign(f,{connect});
 }
 
 test('without a connection, or with nothing today, the Briefing has no Agenda card and does not invite (Q334)',async()=>{
@@ -92,5 +92,32 @@ test('four events by start with a countdown for the next within the hour; all-da
 
   await fireEvent.press(screen.getByRole('button',{name:pt.agendaSeeAll}));
   expect(screen.getByText(pt.agendaShowEarlier)).toBeOnTheScreen();
+ } finally {f.close();}
+});
+
+test('revoked at Google, the card leaves the Briefing for a non-blocking reconnect notice; reconnecting brings it back (REQ-AGD-005)',async()=>{
+ const revoked=agenda.map((entity):Entity=>entity.kind==='calendarAccount'?{kind:'calendarAccount',value:{...entity.value,status:'disconnected'}}:entity);
+ const f=await open([...revoked,{kind:'calendarEvent',value:timed(1,'Almoço','2026-10-09T12:00:00','2026-10-09T13:00:00')}]);
+ try {
+  expect(screen.queryByText(pt.agendaTodayTitle)).toBeNull();
+  expect(screen.getByText(pt.agendaRevokedTitle)).toBeOnTheScreen();
+  expect(screen.getByText(pt.agendaRevokedBody)).toBeOnTheScreen();
+  // Non-blocking: the rest of the app stays in reach.
+  expect(screen.getByRole('tab',{name:pt.tasks})).toBeOnTheScreen();
+  const reconnect=screen.getByRole('button',{name:pt.agendaReconnectLabel('pessoa@example.test')});
+  // Offline, it says so instead of failing silently.
+  await fireEvent.press(reconnect);
+  expect(f.connect).not.toHaveBeenCalled();
+  expect(screen.getByText(pt.agendaNotice.offline)).toBeOnTheScreen();
+  await act(()=>f.scheduler.update({active:true,online:true}));
+  await fireEvent.press(screen.getByRole('button',{name:pt.agendaReconnectLabel('pessoa@example.test')}));
+  await waitFor(()=>expect(screen.getByText(pt.agendaNotice.connected)).toBeOnTheScreen());
+  expect(f.connect).toHaveBeenCalledTimes(1);
+  // The server reactivates the same account; the selection and the events were kept.
+  await act(()=>{f.session.account().applyPull({changes:[{revision:'11',operationResults:[],entities:[{kind:'calendarAccount',value:{...(agenda[0]!.value as CalendarAccount),revision:'11'}}]}],
+   nextCursor:'cursor-11',hasMore:false,highWaterRevision:'11',serverTime:'2026-10-09T13:01:00Z'});});
+  expect(screen.queryByText(pt.agendaRevokedTitle)).toBeNull();
+  expect(screen.getByText(pt.agendaTodayTitle)).toBeOnTheScreen();
+  expect(screen.getByLabelText(pt.agendaCardEvent('Almoço','12:00–13:00',null,''))).toBeOnTheScreen();
  } finally {f.close();}
 });

@@ -106,3 +106,21 @@ test('the tab labels fit in one line with large system fonts (REQ-AGD-009a)',asy
   }
  } finally {f.close();}
 });
+
+test('revoked at Google the cached days stay readable with "Reconectar"; a transient failure only says it retries (REQ-AGD-005)',async()=>{
+ const pull=(f:ReturnType<typeof fixture>,status:CalendarAccount['status'],revision:string)=>act(()=>{f.session.account().applyPull({changes:[{revision,operationResults:[],
+  entities:[{kind:'calendarAccount',value:{...account,status,revision}}]}],nextCursor:'cursor-'+revision,hasMore:false,highWaterRevision:revision,serverTime:'2026-10-09T13:00:00Z'});});
+ const {f}=await open([{kind:'calendarAccount',value:{...account,status:'disconnected'}},{kind:'calendar',value:calendar(true)},
+  {kind:'calendarEvent',value:timed(1,'Consulta','2026-10-09T18:00:00Z','2026-10-09T19:00:00Z')}]);
+ try {
+  expect(screen.getByText(pt.agendaRevokedTitle)).toBeOnTheScreen();
+  expect(screen.getByRole('button',{name:pt.agendaReconnectLabel('pessoa@example.test')})).toBeOnTheScreen();
+  expect(screen.getByText('Consulta')).toBeOnTheScreen();
+  await pull(f,'error','11');
+  expect(screen.queryByText(pt.agendaRevokedTitle)).toBeNull();
+  expect(screen.getByText(pt.agendaSyncError)).toBeOnTheScreen();
+  expect(screen.getByText('Consulta')).toBeOnTheScreen();
+  await pull(f,'active','12');
+  expect(screen.queryByText(pt.agendaSyncError)).toBeNull();
+ } finally {f.close();}
+});

@@ -100,6 +100,11 @@ class AgendaConnectionTests {
         final Map<String,Events> events=new ConcurrentHashMap<>();
         final Map<String,String> refreshEmails=new ConcurrentHashMap<>();
         final Map<String,String> latestRefresh=new ConcurrentHashMap<>();
+        /** Google out of service: the token and Calendar endpoints answer 503. */
+        volatile boolean unavailable;
+        /** The server's own OAuth client is refused (rotated secret, deleted client): Google answers invalid_client. */
+        volatile boolean clientRejected;
+        final AtomicInteger renewals=new AtomicInteger();
         /** Every event list request, as {@code calendarId?query}. */
         final List<String> eventRequests=new CopyOnWriteArrayList<>();
         synchronized void put(String calendar,JsonNode event) {
@@ -117,6 +122,7 @@ class AgendaConnectionTests {
         synchronized void expire(String calendar) {events.get(calendar).expired=true;}
         List<String> requestsOf(String calendar) {return eventRequests.stream().filter(r->r.startsWith(calendar+"?")).toList();}
         private void events(HttpExchange exchange) throws IOException {
+            if(unavailable) {answer(exchange,503,"{}");return;}
             if(!accessEmails.containsKey(exchange.getRequestHeaders().getFirst("Authorization").substring(7))) {answer(exchange,401,"{}");return;}
             String path=exchange.getRequestURI().getRawPath();
             String calendar=URLDecoder.decode(path.substring("/calendar/v3/calendars/".length(),path.length()-"/events".length()),StandardCharsets.UTF_8);
@@ -159,6 +165,7 @@ class AgendaConnectionTests {
             server.createContext("/revoke",exchange->{revoked.add(form(exchange).get("token"));answer(exchange,200,"{}");});
             // Two pages: the list of the Google account the person consented with (primary id = e-mail).
             server.createContext("/calendar/v3/users/me/calendarList",exchange->{
+                if(unavailable) {answer(exchange,503,"{}");return;}
                 String email=accessEmails.get(exchange.getRequestHeaders().getFirst("Authorization").substring(7));
                 if(email==null) {answer(exchange,401,"{}");return;}
                 var list=calendarsOf(email);
@@ -183,8 +190,11 @@ class AgendaConnectionTests {
         private void token(HttpExchange exchange) throws IOException {
             var form=form(exchange);
             if("refresh_token".equals(form.get("grant_type"))) {
+                renewals.incrementAndGet();
+                if(unavailable) {answer(exchange,503,"{}");return;}
+                if(clientRejected||!form.get("client_secret").equals("fixture-client-secret")) {answer(exchange,401,"{\"error\":\"invalid_client\"}");return;}
                 String email=refreshEmails.get(form.get("refresh_token"));
-                if(email==null||!form.get("client_secret").equals("fixture-client-secret")) {answer(exchange,400,"{\"error\":\"invalid_grant\"}");return;}
+                if(email==null) {answer(exchange,400,"{\"error\":\"invalid_grant\"}");return;}
                 String access="access-"+sequence.incrementAndGet();accessEmails.put(access,email);
                 answer(exchange,200,Json.object().put("access_token",access).put("expires_in",3599).put("token_type","Bearer").toString());
                 return;
@@ -252,6 +262,7 @@ class AgendaConnectionTests {
         String url=call("POST","agenda/google/connect",token,"{}",200).path("authorizationUrl").asString();
         var link=callback(GOOGLE.consent(url,email,List.of(READONLY)),SimulatedGoogle.query(url).get("state"));
         call("POST","agenda/google/complete",token,Json.object().put("code",link.get("code")).put("state",link.get("state")).toString(),204);
+        agenda.awaitRefreshes();
     }
     private List<JsonNode> agendaEntities(String token,boolean agenda) throws Exception {return snapshotOf(token,agenda,"calendarAccount");}
     private List<JsonNode> snapshotCalendars(String token) throws Exception {return snapshotOf(token,true,"calendar");}
@@ -289,6 +300,7 @@ class AgendaConnectionTests {
         var body=Json.object();body.set("operations",Json.array().add(operation));
         var response=send("POST","sync/push",token,body.toString(),Map.of("Idempotency-Key",Json.id()));
         assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+        agenda.awaitRefreshes();
         return Json.read(response.body()).path("results").get(0);
     }
     private static JsonNode named(List<JsonNode> calendars,String name) {
@@ -725,5 +737,57 @@ class AgendaConnectionTests {
         cipher.updateAAD(user.getBytes(StandardCharsets.US_ASCII));
         byte[] body=cipher.doFinal(token.getBytes(StandardCharsets.UTF_8));
         return java.util.HexFormat.of().formatHex(java.nio.ByteBuffer.allocate(3+iv.length+body.length).put((byte)2).put("k1".getBytes(StandardCharsets.US_ASCII)).put(iv).put(body).array());
+    }
+
+    @Test void revocationDisconnectsAnOutageIsRetriedAndReconnectingTheSameAccountKeepsTheSelection() throws Exception {
+        var account=register("agenda-revoke");String token=account.path("accessToken").asString(),user=account.path("accountId").asString();
+        String email="revogar-"+Json.id()+"@example.test",work="work-"+Json.id()+"@group.calendar.google.com";
+        GOOGLE.extras.put(email,List.of(Json.object().put("id",work).put("summary","Trabalho")));
+        var now=java.time.Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+        GOOGLE.put(email,timed("r1","Consulta",now.plus(days(1)),now.plus(days(1)).plus(HOUR)));
+        GOOGLE.put(work,timed("w1","Planejamento",now.plus(days(2)),now.plus(days(2)).plus(HOUR)));
+        connect(token,email);
+        String workId=named(snapshotCalendars(token),"Trabalho").path("calendarId").asString();
+        select(token,workId,true);agenda.refresh(user);
+        assertThat(titles(snapshotAll(token,"calendarEvent"))).containsExactlyInAnyOrder("Consulta","Planejamento");
+
+        // REQ-AGD-005: every cycle renews the access token; expired access tokens do not matter.
+        GOOGLE.accessEmails.clear();
+        GOOGLE.put(email,timed("r2","Dentista",now.plus(days(3)),now.plus(days(3)).plus(HOUR)));
+        agenda.refresh(user);
+        assertThat(titles(snapshotAll(token,"calendarEvent"))).contains("Dentista");
+
+        // An outage is not a disconnection: the state is error, the cache stays, the next cycle recovers.
+        String cursor=pullCursor(token);
+        GOOGLE.unavailable=true;agenda.refresh(user);
+        assertThat(agendaEntities(token,true).getFirst().path("status").asString()).isEqualTo("error");
+        assertThat(titles(snapshotAll(token,"calendarEvent"))).containsExactlyInAnyOrder("Consulta","Planejamento","Dentista");
+        GOOGLE.unavailable=false;agenda.refresh(user);
+        assertThat(agendaEntities(token,true).getFirst().path("status").asString()).isEqualTo("active");
+        assertThat(pulled(token,cursor).stream().map(a->a.path("status").asString()).toList()).containsExactly("error","active");
+        // A refused OAuth client is our fault, not the person's: it must never disconnect anyone.
+        GOOGLE.clientRejected=true;agenda.refresh(user);
+        assertThat(agendaEntities(token,true).getFirst().path("status").asString()).isEqualTo("error");
+        GOOGLE.clientRejected=false;agenda.refresh(user);
+        assertThat(agendaEntities(token,true).getFirst().path("status").asString()).isEqualTo("active");
+
+        // §8.5: the person revoked the access at Google (invalid_grant). Never silent: disconnected, and polling stops.
+        cursor=pullCursor(token);
+        GOOGLE.refreshEmails.remove(GOOGLE.latestRefresh.get(email));
+        agenda.refresh(user);
+        var disconnected=agendaEntities(token,true).getFirst();
+        assertThat(disconnected.path("status").asString()).isEqualTo("disconnected");
+        assertThat(disconnected.path("deletedAt").isNull()).isTrue();
+        assertThat(pulled(token,cursor)).singleElement().satisfies(a->assertThat(a.path("status").asString()).isEqualTo("disconnected"));
+        int renewals=GOOGLE.renewals.get();
+        agenda.refresh(user);
+        assertThat(GOOGLE.renewals.get()).isEqualTo(renewals);
+
+        // Reconnecting the same Google account keeps the selection and the events, and resumes.
+        connect(token,email);agenda.refresh(user);
+        assertThat(agendaEntities(token,true).getFirst().path("status").asString()).isEqualTo("active");
+        assertThat(named(snapshotCalendars(token),"Trabalho").path("isSelected").asBoolean()).isTrue();
+        assertThat(named(snapshotCalendars(token),"Trabalho").path("calendarId").asString()).isEqualTo(workId);
+        assertThat(titles(snapshotAll(token,"calendarEvent"))).containsExactlyInAnyOrder("Consulta","Planejamento","Dentista");
     }
 }
