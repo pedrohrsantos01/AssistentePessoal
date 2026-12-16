@@ -1,3 +1,4 @@
+import {HttpAgenda} from '../agenda/http-agenda.ts';
 import {LocalRecoveryRequired,type DatabaseRecovery} from '../db/local-migrations.ts';
 import {Compatibility} from '../sync/compatibility.ts';
 import {failureKind} from '../sync/retry.ts';
@@ -148,6 +149,16 @@ export class Session {
       if(failureKind(error)==='update_required') this.compatibility.requireUpdate();
       throw error;
     }
+  }
+  /** REQ-AGD-001a: the Google connection travels online, with this session's credentials. */
+  agenda(origin:string):HttpAgenda {
+    this.assertVault();this.compatibility.assertRequestAllowed();
+    const generation=this.control.state().session_generation;
+    return new HttpAgenda(origin,async force=>{
+      this.assertGeneration(generation);
+      const token=await this.accessToken(force);
+      this.assertGeneration(generation);return token;
+    },this.compatibility);
   }
   private renewal:Promise<string>|null=null;
   async accessToken(force=false):Promise<string> {

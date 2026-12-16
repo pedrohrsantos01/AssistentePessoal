@@ -151,3 +151,10 @@ A entidade `habitStreak` (`habitId`, `longestStreak` de 0 a 100000, `revision`) 
 ## Correção de tipo — Q130/Q323–Q326
 
 `habit.correctType` leva `habitId`, `timeContext` e os campos de tipo, agenda, unidade e meta de uma criação, com as mesmas combinações válidas. É aceito só em hábito sem nenhum registro; com registro, mesmo desfeito, recebe `habit_type_locked`. A projeção `habit` passa a trazer `typeStartDayKey`, o dia lógico da aceitação, e `typeRevision`, a revisão da correção: o cliente ignora as `habitRule` do hábito com revisão menor. Os dois campos são opcionais e ausentes em hábito nunca corrigido. Registros e propostas do tipo ou da unidade anterior recebem `habit_type_changed`. A PWA legada recusa o comando e não recebe hábitos corrigidos.
+
+## Conexão da Agenda Google — spec/12, issue 01 (16/12/2026)
+
+`POST /agenda/google/connect` (corpo vazio) devolve `authorizationUrl`. `GET /agenda/google/callback` é a única rota sem credencial e sem cabeçalhos de protocolo: confere a assinatura e a validade do `state` e redireciona (302) para `ritmo://agenda/connected?code=…&state=…` ou `?error=denied|failed`. `POST /agenda/google/complete` (`code`, `state`) responde 204 e recusa `state` de outra conta ou sessão. `DELETE /agenda/google` responde 204 e é idempotente. A entidade `calendarAccount` (`calendarAccountId`, `provider`, `status`, `email`, `scopes`, `deletedAt`, `revision`) segue pelo canal `X-Ritmo-Agenda` no pull e no snapshot, em envelope exclusivo do servidor. Tokens do Google nunca aparecem no contrato.
+
+`validation-result.json` não foi regenerado nesta alteração: o ambiente não tinha `pip` para instalar as ferramentas de `requirements.txt`. Os 224 exemplos foram verificados com Ajv 2020 no app, sem divergência.
+

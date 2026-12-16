@@ -35,6 +35,7 @@ Configuração por variáveis de ambiente, sem arquivo de credenciais no reposit
 - `RITMO_MIGRATION_USER`, `RITMO_MIGRATION_PASSWORD`
 - `RITMO_IDENTITY_USER`, `RITMO_IDENTITY_PASSWORD`
 - `RITMO_SIGNING_KEY`: chave aleatória de pelo menos 32 bytes em Base64, persistida entre reinícios.
+- Agenda Google (spec/12), opcional: `RITMO_GOOGLE_CLIENT_ID`, `RITMO_GOOGLE_CLIENT_SECRET`, `RITMO_GOOGLE_REDIRECT_URI` (`https://<origem>/api/v1/agenda/google/callback`) e `RITMO_CALENDAR_TOKEN_KEY` (`id:base64(32 bytes)`, com chaves antigas depois de vírgula para rotação). Sem qualquer um deles, `/api/v1/agenda/google/connect` responde 503 e o restante da API segue normal. `RITMO_GOOGLE_*_URL` só são usadas para apontar a um Google simulado em teste.
 
 Os valores constantes nos testes pertencem exclusivamente ao container descartável.
 

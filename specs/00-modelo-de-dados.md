@@ -573,6 +573,8 @@ Criação de evento pelo assistente (Q192 (15/11/2026)): `calendar_events` ganha
 
 Estado da conexão Google (Q181 (15/11/2026)): kind de pull `calendarAccount`, sem segredos, com `id`, `provider`, `status`, e-mail exibido e `scopes`. Tokens, `sync_token` e dados do canal de watch continuam fora do pull.
 
+**Físico aplicado — Flyway V26 (Agenda issue 01, 16/12/2026).** `calendar_accounts` ganha `revision bigint` para entrar no feed. `external_account_id` é o id do calendário primário, que é o e-mail da conta Google e o "e-mail exibido" do pull, legível só com `calendar.readonly`. As unicidades valem para a conexão viva: índices únicos parciais `(user_id,provider,external_account_id)` e `(user_id)` (uma conta Google por conta, Q335), ambos `WHERE deleted_at IS NULL`. Desconectar preenche `deleted_at` e apaga, na mesma linha, `refresh_token_ciphertext`, `sync_token` e os dados do canal (CHECK); por isso o token é anulável, obrigatório só na conexão viva. Reconectar cria uma linha nova (Q334). O kind `calendarAccount` usa a chave `calendarAccountId`. `calendars` e `calendar_events` entram nas migrations das issues 02 e 03. SQLite `0009_calendar_account` aceita o kind no cache.
+
 ### 13.5 Assistente
 
 | Tabela | Campos essenciais | Chave e garantia |

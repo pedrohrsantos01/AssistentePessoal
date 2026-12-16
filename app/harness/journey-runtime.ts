@@ -10,6 +10,8 @@ import {HttpIdentity} from '../src/core/identity/http-identity.ts';
 import {startExpoSync} from '../src/core/sync/start-expo-sync.ts';
 import {createExpoNotificationRuntime} from '../src/core/notifications/expo-scheduler.ts';
 import {createDeviceTimezone} from '../src/core/preferences/timezone.ts';
+import {connectGoogle} from '../src/core/agenda/consent.ts';
+import {expoConsentBrowser} from '../src/core/agenda/expo-consent.ts';
 
 // Only the disposable product-test build can inject faults at external ports.
 // All recovery, isolation, persistence and UI remain the product implementation.
@@ -80,6 +82,7 @@ export async function openJourneyTestRuntime(origin:string) {
  return {
   ...(notifications?{notifications}:{}),
   timezone:createDeviceTimezone(()=>owner.timezonePreferences),
+  agenda:{connect:()=>connectGoogle(owner.session.agenda(origin),expoConsentBrowser),disconnect:()=>owner.session.agenda(origin).disconnect()},
   get session(){return owner.session;},
   get identity(){if(!identity) throw new Error('installation_locked');return identity;},
   get sync(){if(!sync) throw new Error('installation_locked');return sync.scheduler;},

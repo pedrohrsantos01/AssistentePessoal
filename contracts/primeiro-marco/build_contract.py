@@ -181,10 +181,14 @@ S['Achievement'] = obj({'achievementId':ref('Id'),'code':text(80),'dayKey':ref('
 S['HabitStreak'] = obj({'habitId':ref('Id'),'longestStreak':integer(0,100000),'revision':ref('Revision')})
 S['RewardEntity'] = {'oneOf':[obj({'kind':{'const':'achievement'},'value':ref('Achievement')}),
     obj({'kind':{'const':'xpGrant'},'value':ref('RewardXpGrant')}),obj({'kind':{'const':'habitStreak'},'value':ref('HabitStreak')})]}
+# Spec/12 (Q181, Q335): the Google connection without secrets. A disconnection publishes the row with deletedAt.
+S['CalendarAccount'] = obj({'calendarAccountId':ref('Id'),'provider':enum('google'),'status':enum('active','disconnected','error'),
+    'email':text(254),'scopes':arr(text(200),20,0,True),'deletedAt':nullable(ref('Instant')),'revision':ref('Revision')})
+S['AgendaEntity'] = obj({'kind':{'const':'calendarAccount'},'value':ref('CalendarAccount')})
 KINDS = {'achievement':'Achievement','profile':'AccountProfile','habit':'Habit','habitDay':'HabitDay',
     'habitRule':'HabitRule','habitContribution':'HabitContribution','xpGrant':'XpGrant','xpDecision':'XpDecision',
     'xpTransition':'XpTransition','xpBudget':'XpBudget','task':'Task','taskSeries':'TaskSeries','tag':'Tag',
-    'tombstone':'Tombstone','streakProtection':'StreakProtection','habitStreak':'HabitStreak'}
+    'tombstone':'Tombstone','streakProtection':'StreakProtection','habitStreak':'HabitStreak','calendarAccount':'CalendarAccount'}
 S['Entity'] = {'oneOf':[obj({'kind':{'const':kind},'value':ref(schema)}) for kind,schema in KINDS.items()]}
 S['FieldError'] = obj({'path':text(200),'code':enum('required','invalid','too_long','out_of_range','not_unique')})
 BUSINESS = ('validation_failed','title_unavailable','resource_inaccessible','day_invalid','id_content_conflict','dependency_rejected','dependency_cycle','context_limit_reached','successor_in_use',
@@ -204,6 +208,7 @@ S['ChangeEnvelope'] = {'oneOf':[
     obj({'revision':ref('Revision'),'operationResults':arr(ref('Receipt'),50,1),'entities':arr(ref('Entity'),32)}),
     obj({'revision':ref('Revision'),'operationResults':arr(ref('Receipt'),0),'entities':arr(ref('StreakProtectionEntity'),32,1)}),
     obj({'revision':ref('Revision'),'operationResults':arr(ref('Receipt'),0),'entities':arr(ref('RewardEntity'),32,1)}),
+    obj({'revision':ref('Revision'),'operationResults':arr(ref('Receipt'),0),'entities':arr(ref('AgendaEntity'),32,1)}),
 ]}
 S['PullResponse'] = obj({'changes':arr(ref('ChangeEnvelope'),500),'nextCursor':ref('Opaque'),'hasMore':{'type':'boolean'},'highWaterRevision':ref('Revision'),'serverTime':ref('Instant'),'streakProtectionsThrough':ref('Day')},('streakProtectionsThrough',))
 S['SnapshotManifest'] = obj({'snapshotId':ref('Id'),'highWaterRevision':ref('Revision'),'expiresAt':ref('Instant'),'entityCount':integer(),'firstPageCursor':ref('Opaque')})
@@ -221,6 +226,9 @@ S['ResetConfirmRequest'] = obj({'resetToken':ref('Secret'),'newPassword':ref('Pa
 S['SessionResponse'] = obj({'accountId':ref('Id'),'sessionId':ref('Id'),'accessToken':text(4096,32),'accessExpiresAt':ref('Instant'),'refreshToken':text(4096,32),'refreshExpiresAt':ref('Instant'),'revokeToken':text(4096,32),'profile':ref('AccountProfile')})
 S['RefreshResponse'] = obj({k:v for k,v in S['SessionResponse']['properties'].items() if k != 'revokeToken'})
 S['EmptyRequest'] = obj({})
+# REQ-AGD-001a (Q140): the consent address, and the completion by the app with the session that started it.
+S['CalendarConnectionStart'] = obj({'authorizationUrl':{'type':'string','minLength':1,'maxLength':4096,'pattern':'^https?://'}})
+S['CalendarConnectionCompletion'] = obj({'code':{'type':'string','minLength':1,'maxLength':512,'pattern':'^[!-~]+$'},'state':{'type':'string','minLength':1,'maxLength':1024,'pattern':'^[A-Za-z0-9_.-]+$'}})
 
 def response(schema, description='Success'):
     return {'description':description, **({'content':{'application/json':{'schema':ref(schema)}}} if schema else {})}
@@ -244,8 +252,13 @@ add('/sync/pull','get','pull',None,'PullResponse',errors=(409,),parameters=(para
 add('/sync/snapshots','post','createSnapshot','EmptyRequest','SnapshotManifest','201')
 add('/sync/snapshots/{snapshotId}','get','snapshotPage',None,'SnapshotPage',errors=(404,410),parameters=(param('snapshotId','path',ref('Id')),param('cursor','query',ref('Opaque'))))
 add('/sync/receipts','post','receipts','ReceiptsRequest','ReceiptsResponse',errors=(404,410))
+add('/agenda/google/connect','post','startCalendarConnection','EmptyRequest','CalendarConnectionStart')
+add('/agenda/google/complete','post','completeCalendarConnection','CalendarConnectionCompletion',None,'204')
+add('/agenda/google','delete','disconnectCalendar',None,None,'204')
 for path,method in [('/sync/pull','get'),('/sync/snapshots','post'),('/sync/snapshots/{snapshotId}','get')]:
     paths[path][method]['parameters'].append(param('X-Ritmo-Streak-Protections','header',{'type':'string','const':'1'},False))
+    # Spec/12: the client stores the Agenda kinds; without it the Agenda stream is withheld.
+    paths[path][method]['parameters'].append(param('X-Ritmo-Agenda','header',{'type':'string','const':'1'},False))
 for path,method in (('/sync/push','post'),('/sync/pull','get'),('/sync/snapshots','post'),('/sync/snapshots/{snapshotId}','get')):
     paths[path][method]['parameters'].append(param('X-Ritmo-Achievement-Rewards','header',{'type':'string','const':'1'},False))
 for pathitem in paths.values():
@@ -253,6 +266,12 @@ for pathitem in paths.values():
         op['parameters'].append(param('X-Ritmo-Protocol','header',{'type':'string','const':'m1.1'}))
         op['parameters'].append(param('X-App-Version','header',{**text(64),'pattern':r'^(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})(?:-((?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*))?(?:\+([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$'}))
         op['responses'].setdefault('426',response('ApiError','Unsupported protocol/app version; preserve local data.'))
+# REQ-AGD-001a: Google returns through the browser, without protocol headers or credentials; the signed state is checked.
+paths['/agenda/google/callback']={'get':{'operationId':'calendarConsentCallback','security':[],'parameters':[
+    param('code','query',{'type':'string','maxLength':512},False),param('state','query',{'type':'string','maxLength':1024}),
+    param('error','query',{'type':'string','maxLength':200},False)],
+    'responses':{'302':{'description':'Redirects to ritmo://agenda/connected with code and state, or with error=denied|failed.'},
+    '400':response('ApiError','Invalid or expired state.'),'429':response('ApiError','Rate limited.'),'503':response('ApiError','Unavailable.')}}}
 API={'openapi':'3.1.1','info':{'title':'Ritmo — primeiro marco','version':'0.1.0','description':'Executable transport specification. No live server. Semantics and invariants: README.md.'},'servers':[{'url':'/api/v1'}],'paths':paths,'components':{'securitySchemes':{'bearerAuth':{'type':'http','scheme':'bearer','bearerFormat':'JWT'}},'schemas':S}}
 
 ID=lambda n: f'01996300-0000-7000-8000-{n:012d}'
@@ -538,6 +557,20 @@ bad={**RECEIPT,'operationHash':'Z'*64};example('reject-invalid-operation-hash','
 bad={**RECEIPT,'operationHash':'a'*63};example('reject-short-operation-hash','Receipt',bad,False)
 bad=copy.deepcopy(conflict);bad['error']['identityConflict']['kind']='entity';example('reject-unknown-identity-kind','RejectedReceipt',bad,False)
 bad=copy.deepcopy(conflict);del bad['error']['identityConflict']['originalOperationHash'];example('reject-incomplete-identity-proof','RejectedReceipt',bad,False)
+# Spec/12 (Q181): the Google connection travels in its own opt-in stream (X-Ritmo-Agenda), never with a secret.
+CALENDAR_ACCOUNT={'calendarAccountId':ID(70),'provider':'google','status':'active','email':'pessoa@example.test',
+    'scopes':['https://www.googleapis.com/auth/calendar.readonly'],'deletedAt':None,'revision':'8'}
+example('pull-calendar-account','PullResponse',{'changes':[{'revision':'8','operationResults':[],'entities':[{'kind':'calendarAccount','value':CALENDAR_ACCOUNT}]}],
+    'nextCursor':'fixture_cursor_after_8','hasMore':False,'highWaterRevision':'8','serverTime':TIME})
+example('pull-calendar-disconnected','PullResponse',{'changes':[{'revision':'9','operationResults':[],'entities':[{'kind':'calendarAccount','value':{**CALENDAR_ACCOUNT,'deletedAt':TIME,'revision':'9'}}]}],
+    'nextCursor':'fixture_cursor_after_9','hasMore':False,'highWaterRevision':'9','serverTime':TIME})
+example('snapshot-calendar-account','SnapshotPage',{'snapshotId':ID(20),'highWaterRevision':'8','entities':[{'kind':'calendarAccount','value':CALENDAR_ACCOUNT}],
+    'nextPageCursor':None,'complete':True,'pullCursor':'fixture_cursor_after_8'})
+example('reject-calendar-account-with-token','CalendarAccount',{**CALENDAR_ACCOUNT,'refreshToken':'fixture_not_a_credential'},False)
+example('reject-calendar-account-other-provider','CalendarAccount',{**CALENDAR_ACCOUNT,'provider':'outlook'},False)
+example('calendar-connection-start','CalendarConnectionStart',{'authorizationUrl':'https://accounts.google.com/o/oauth2/v2/auth?state=fixture'})
+example('calendar-connection-completion','CalendarConnectionCompletion',{'code':'4/fixture-code','state':'eyJmaXh0dXJlIjp0cnVlfQ.c2lnbmF0dXJl'})
+example('reject-calendar-completion-without-state','CalendarConnectionCompletion',{'code':'4/fixture-code'},False)
 for name,data in [('openapi.json',API),('examples.json',EX)]:
     (ROOT/name).write_text(json.dumps(data,ensure_ascii=False,indent=2)+'\n',encoding='utf-8', newline='\n')
 print(f'Generated {len(S)} schemas, {len(paths)} endpoints, {len(EX)} fixtures.')
