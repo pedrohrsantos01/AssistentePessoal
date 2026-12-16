@@ -43,11 +43,10 @@ Migration com `calendar_events` (spec/00 §13.4) e RLS. Sincronização incremen
   - 12: sem fim, estimado em 1 h;
   - 13: offline a partir do cache local.
 
-  Também têm teste: a perda do cache do servidor (refeito pela carga completa) e o isolamento entre contas, pela API e pela RLS.
+  Também têm teste: o convite recusado, que não aparece e sai dos aparelhos (decisão de Pedro, 16/12/2026), a perda do cache do servidor (refeito pela carga completa) e o isolamento entre contas, pela API e pela RLS.
 
 ### Limites
 
-- Convite recusado pelo próprio usuário (`declined`) aparece como confirmado. O spec não define esse caso; a pergunta foi levada a Pedro.
 - Token revogado ou falha do Google só pulam o ciclo, com registro no log; o estado `disconnected` e o aviso de reconexão são da issue 05.
 - Um evento que está em dois calendários selecionados (por exemplo, compartilhado) aparece duas vezes.
 - A carga completa depois de um 410 não traz cancelados, então um cancelamento recente deixa de aparecer riscado.

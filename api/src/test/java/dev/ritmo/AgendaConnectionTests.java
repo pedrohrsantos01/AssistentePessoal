@@ -557,6 +557,9 @@ class AgendaConnectionTests {
         var invite=timed("invite","Convite",now.plus(HOUR.multipliedBy(26)),now.plus(HOUR.multipliedBy(27)));
         invite.set("attendees",Json.array().add(Json.object().put("email",email).put("self",true).put("responseStatus","needsAction")));
         GOOGLE.put(email,invite);
+        var declined=timed("declined","Recusado",now.plus(HOUR.multipliedBy(30)),now.plus(HOUR.multipliedBy(31)));
+        declined.set("attendees",Json.array().add(Json.object().put("email",email).put("self",true).put("responseStatus","declined")));
+        GOOGLE.put(email,declined);
         // §8.1: instances of a recurring event, never the rule.
         for(int week=1;week<=3;week++) {
             var instance=timed("weekly_"+week,"Semanal",now.plus(days(7L*week)),now.plus(days(7L*week)).plus(HOUR));
@@ -594,9 +597,15 @@ class AgendaConnectionTests {
         GOOGLE.put(email,timed("daily","Daily das 10",now.plus(HOUR.multipliedBy(2)),now.plus(HOUR.multipliedBy(2)).plusSeconds(1800)));
         GOOGLE.cancel(email,"weekly_2");
         GOOGLE.put(email,timed("new","Novo",now.plus(HOUR.multipliedBy(3)),now.plus(HOUR.multipliedBy(4))));
+        // Declining the invitation removes it from devices, without content.
+        invite.set("attendees",Json.array().add(Json.object().put("email",email).put("self",true).put("responseStatus","declined")));
+        GOOGLE.put(email,invite);
         agenda.refresh(user);
         assertThat(GOOGLE.requestsOf(email).getLast()).contains("syncToken=v").doesNotContain("timeMin");
         var changed=pulled(token,cursor,"calendarEvent");
+        assertThat(changed.stream().filter(e->e.path("deletedAt").isString()).toList()).singleElement()
+            .satisfies(e->assertThat(e.path("title").isNull()).isTrue());
+        changed=changed.stream().filter(e->e.path("deletedAt").isNull()).toList();
         assertThat(titles(changed)).containsExactlyInAnyOrder("Daily das 10","Semanal","Novo");
         // §8.1/§8.3: only that instance is cancelled; it stays, struck, with the moment it was cancelled.
         var cancelled=changed.stream().filter(e->"Semanal".equals(e.path("title").asString(null))).findFirst().orElseThrow();

@@ -64,7 +64,7 @@ Aplicado na issue 03 da Agenda (16/12/2026): a aba mostra de hoje até +90 dias.
 
 **REQ-AGD-011 — Fuso (Q144).** Todo evento é exibido no fuso atual do dispositivo, e o "hoje" da agenda (card do Briefing, tela, `query_data` com `agenda_day`) também é calculado no fuso do dispositivo. Evento criado em outro fuso mostra o fuso de origem quando diferente. Tarefas e hábitos continuam no fuso e no dia lógico do perfil; não misturar os dois relógios.
 
-Aplicado na issue 03 da Agenda (16/12/2026): evento com horário que dura 24 horas ou mais também é faixa no topo, em cada dia que atravessa (§8.8). Um convite sem resposta (`needsAction` ou `tentative` do próprio usuário) chega como `tentative` (§8.4). O cancelamento fica riscado por 24 horas a partir de quando o servidor o viu (`cancelledAt`, §8.3). Um evento movido chega como cancelamento num calendário e criação no outro: o servidor remove a cópia cancelada assim que a viva existe (§8.2).
+Aplicado na issue 03 da Agenda (16/12/2026): evento com horário que dura 24 horas ou mais também é faixa no topo, em cada dia que atravessa (§8.8). Um convite sem resposta (`needsAction` ou `tentative` do próprio usuário) chega como `tentative` (§8.4). Convite recusado pelo próprio usuário (`declined`) não aparece: o servidor não o guarda, e se os aparelhos já o tinham, ele sai pelo feed como remoção (decisão de Pedro, 16/12/2026). O cancelamento fica riscado por 24 horas a partir de quando o servidor o viu (`cancelledAt`, §8.3). Um evento movido chega como cancelamento num calendário e criação no outro: o servidor remove a cópia cancelada assim que a viva existe (§8.2).
 
 ## 5. Criação de evento pelo assistente
 

@@ -146,7 +146,7 @@ class HttpGoogleCalendar implements GoogleCalendar {
         String id=item.path("id").asString("");
         if(id.isBlank()||id.length()>1024) return null;
         String status=item.path("status").asString("confirmed");
-        if(status.equals("cancelled")) return new EventEntry(id,true,false,null,null,null,null,null,false,null,null);
+        if(status.equals("cancelled")) return new EventEntry(id,true,false,false,null,null,null,null,null,false,null,null);
         var start=item.path("start");var end=item.path("end");
         boolean allDay=!start.has("dateTime");
         Instant starts,ends;
@@ -163,15 +163,16 @@ class HttpGoogleCalendar implements GoogleCalendar {
                 if(ends!=null&&!ends.isAfter(starts)) ends=null;
             }
         } catch(DateTimeParseException e) {return null;}
-        boolean tentative=status.equals("tentative");
+        boolean tentative=status.equals("tentative"),declined=false;
         for(var attendee:item.path("attendees")) if(attendee.path("self").asBoolean(false)) {
             String reply=attendee.path("responseStatus").asString("");
             if(reply.equals("needsAction")||reply.equals("tentative")) tentative=true;
+            if(reply.equals("declined")) declined=true;
         }
         String recurring=item.path("recurringEventId").asString(null);
         if(recurring!=null&&(recurring.isBlank()||recurring.length()>1024)) recurring=null;
         String eventZone=zone(start.path("timeZone").asString(null));
-        return new EventEntry(id,false,tentative,text(item.path("summary"),500),text(item.path("description"),8000),text(item.path("location"),1000),
+        return new EventEntry(id,false,declined,tentative,text(item.path("summary"),500),text(item.path("description"),8000),text(item.path("location"),1000),
             starts,ends,allDay,allDay?null:eventZone!=null?eventZone:calendarZone,recurring);
     }
     @Override public void revoke(String token) {

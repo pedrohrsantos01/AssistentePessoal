@@ -11,8 +11,9 @@ interface GoogleCalendar {
      * One event instance (singleEvents): recurring events arrive as their instances, never as the rule (spec/12 §8.1).
      * A cancelled entry may carry only its id. All-day events have UTC midnights as bounds, the end exclusive; a timed
      * event without an end has {@code endsAt} null (§8.12). {@code tentative}: tentative at Google, or an invitation the person has not accepted (§8.4).
+     * {@code declined}: an invitation the person declined, which the Ritmo does not show (Pedro, 16/12/2026).
      */
-    record EventEntry(String id,boolean cancelled,boolean tentative,String title,String description,String location,
+    record EventEntry(String id,boolean cancelled,boolean declined,boolean tentative,String title,String description,String location,
         Instant startsAt,Instant endsAt,boolean allDay,String timeZone,String recurringEventId) {}
     /** A full load ({@code syncToken} null in the request) or the changes since the token, with the token that follows. */
     record EventPage(List<EventEntry> events,String syncToken,boolean full) {}

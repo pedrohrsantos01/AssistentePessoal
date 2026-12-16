@@ -384,6 +384,8 @@ public class Agenda implements DisposableBean {
         for(var event:page.events()) {
             if(!seen.add(event.id())) continue;
             var row=known.get(event.id());
+            // Pedro (16/12/2026): an invitation the person declined is not shown; if devices had it, it leaves.
+            if(event.declined()) {if(row!=null) removal(user,row,steps);continue;}
             if(event.cancelled()) {
                 if(row==null||row.path("content").path("status").asString().equals("cancelled")) continue;
                 String id=row.path("id").asString();
