@@ -11,7 +11,7 @@ function compatible(value) {
 const ajv=new Ajv2020({strict:false,code:{source:true,esm:false}});
 addFormats(ajv);
 ajv.addSchema({$id:'ritmo',components:compatible(doc.components)},'ritmo');
-const names=['PushResponse','PullResponse','SnapshotManifest','SnapshotPage','ReceiptsResponse','SessionResponse','RefreshResponse'];
+const names=['PushResponse','PullResponse','SnapshotManifest','SnapshotPage','ReceiptsResponse','SessionResponse','RefreshResponse','CalendarConnectionStart'];
 const validators=Object.fromEntries(names.map(name=>[name,'ritmo#/components/schemas/'+name]));
 const target=new URL('../src/core/sync/generated/',import.meta.url);
 fs.mkdirSync(target,{recursive:true});

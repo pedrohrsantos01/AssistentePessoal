@@ -41,13 +41,16 @@ public class Security {
             }
         };
         return http.addFilterAfter(accountQuota,org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter.class).csrf(c->c.disable()).sessionManagement(s->s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-            .authorizeHttpRequests(a->a.requestMatchers("/api/v1/auth/**").permitAll().anyRequest().authenticated())
+            .authorizeHttpRequests(a->a.requestMatchers("/api/v1/auth/**").permitAll()
+                // The Google consent returns through the browser, without credentials; the signed state carries the account.
+                .requestMatchers(org.springframework.http.HttpMethod.GET,"/api/v1/agenda/google/callback").permitAll().anyRequest().authenticated())
             .oauth2ResourceServer(o->o.jwt(j->{}).authenticationEntryPoint((request,response,error)->{
                 response.setStatus(401);response.setContentType("application/json");response.getWriter().write(dev.ritmo.shared.HttpErrors.body("session_invalid").toString());
             })).build();
     }
-    public static String issue(JwtEncoder encoder,String user,String plan,String timezone,Instant now) {
-        var claims=JwtClaimsSet.builder().issuer("ritmo").subject(user).claim("plan",plan).claim("tz",timezone).issuedAt(now).expiresAt(now.plus(Duration.ofMinutes(15))).build();
+    /** The session id (sid) lets an online flow bind itself to the session that started it (REQ-AGD-001a). */
+    public static String issue(JwtEncoder encoder,String user,String session,String plan,String timezone,Instant now) {
+        var claims=JwtClaimsSet.builder().issuer("ritmo").subject(user).claim("sid",session).claim("plan",plan).claim("tz",timezone).issuedAt(now).expiresAt(now.plus(Duration.ofMinutes(15))).build();
         return encoder.encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(),claims)).getTokenValue();
     }
 }

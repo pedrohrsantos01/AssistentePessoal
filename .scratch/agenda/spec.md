@@ -8,13 +8,13 @@ Fora desta fatia: criação de evento pelo assistente (`event.create`, escopo de
 
 - Novo módulo Modulith `agenda`, com API pública pequena; o sync lê e grava só por ela.
 - O Google fica atrás de uma porta (`GoogleCalendarPort`): OAuth (troca de código, renovação, revogação) e Calendar API (lista de calendários, eventos com `singleEvents=true` e `syncToken`). O adaptador real usa `java.net.http` e Jackson, sem SDK do Google. Os testes e a jornada usam um Google simulado que fala o mesmo HTTP (Q332).
-- Migration `V26` com `calendar_accounts`, `calendars` e `calendar_events` conforme spec/00, RLS e filtro por `user_id`.
+- Migrations a partir da `V26`: `calendar_accounts` na issue 01, `calendars` na 02 e `calendar_events` na 03, conforme spec/00, com RLS e filtro por `user_id`.
 - Até haver HTTPS de produção, a atualização é por `@Scheduled` a cada 15 minutos (REQ-AGD-004a). O webhook fica na issue 08.
 - No app, cache SQLite somente leitura recebido por pull (`calendarAccount`, `calendar`, `calendarEvent`), janela −30/+90 dias; "hoje" da agenda no fuso do aparelho (Q144).
 
 ## Ordem
 
-1. [01 — Conectar e desconectar o Google](issues/01-conectar-e-desconectar.md)
+1. [01 — Conectar e desconectar o Google](issues/01-conectar-e-desconectar.md) — feita em 16/12/2026
 2. [02 — Calendários e seleção](issues/02-calendarios-e-selecao.md)
 3. [03 — Eventos e aba Agenda](issues/03-eventos-e-aba-agenda.md)
 4. [04 — Card da Agenda no Briefing](issues/04-card-no-briefing.md)

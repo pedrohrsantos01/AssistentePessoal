@@ -7,7 +7,7 @@ Origem: REQ-AGD-003, 004 (polling), 009, 009a, 010, 011, 017, 017a; Q143, Q144, 
 
 ## Escopo
 
-Sincronização incremental no servidor com `syncToken` (carga completa no 410), instâncias de recorrentes, `@Scheduled` a cada 15 minutos, uma vez por conta. Pull `calendarEvent` na janela −30/+90 dias, cache somente leitura no SQLite. Quinta aba "Agenda": lista por dia, 30 dias para trás e até +90, dia inteiro como faixa no topo, `tentative` marcado, cancelado riscado por 24h, evento sem fim estimado em 1 h, horários no fuso do aparelho com o fuso de origem quando diferente. Folha de detalhe só de leitura (Q336). Estado vazio com "Conectar Google Agenda" (Q334). Rótulos das abas legíveis com fonte em 200%.
+Migration com `calendar_events` (spec/00 §13.4) e RLS. Sincronização incremental no servidor com `syncToken` (carga completa no 410), instâncias de recorrentes, `@Scheduled` a cada 15 minutos, uma vez por conta. Pull `calendarEvent` na janela −30/+90 dias, cache somente leitura no SQLite. Quinta aba "Agenda": lista por dia, 30 dias para trás e até +90, dia inteiro como faixa no topo, `tentative` marcado, cancelado riscado por 24h, evento sem fim estimado em 1 h, horários no fuso do aparelho com o fuso de origem quando diferente. Folha de detalhe só de leitura (Q336). Estado vazio com "Conectar Google Agenda" (Q334). Rótulos das abas legíveis com fonte em 200%.
 
 ## Critérios de aceite
 

@@ -10,6 +10,8 @@ import type {NotificationRuntime,NotificationPermission,NotificationTarget} from
 import {applyHabitAction} from '../../core/notifications/response.ts';
 import {systemClock} from '../../core/sync/scheduler.ts';
 import {IdentityHttpError} from '../../core/identity/http-identity.ts';
+import {failureKind} from '../../core/sync/retry.ts';
+import type {ConnectionOutcome} from '../../core/agenda/consent.ts';
 import {getDayKey,nextLogicalDayAt} from '../gamification/domain/day-key.ts';
 import {shiftDayKey} from '../gamification/domain/streak.ts';
 import {levelProgress} from '../gamification/domain/level.ts';
@@ -37,7 +39,10 @@ export type HabitDraft={title:string;iconKey:string|null;colorToken:string|null;
 /** REQ-HAB-007 / Q323: the type chosen while editing a habit without records, with the fields that depend on it. */
 export type HabitTypeChange={habitType:'binary';schedule:HabitSchedule}|{habitType:'negative'}|{habitType:'quantitative';targetAmount:string;unit:string};
 type Notifications=Pick<NotificationRuntime,'state'|'subscribe'|'refreshPermission'|'offerPermission'|'resolvePrompt'|'dismissDeniedNotice'|'openSettings'|'update'|'subscribeTap'>;
-export type Runtime={readonly session:Session;readonly sync:SyncScheduler;readonly identity?:PasswordResetTransport;readonly notifications?:Notifications;readonly timezone?:DeviceTimezone;recovery:()=>DatabaseRecovery|null;retryDatabase:()=>Promise<void>;close:()=>void};
+/** Spec/12 (REQ-AGD-001a, 005a): the online Google connection, outside the local write path (tokens never reach the app). */
+export type GoogleAgenda={connect():Promise<ConnectionOutcome>;disconnect():Promise<void>};
+export type AgendaNotice='connected'|'denied'|'cancelled'|'failed'|'offline'|'unavailable'|'disconnected';
+export type Runtime={readonly session:Session;readonly sync:SyncScheduler;readonly identity?:PasswordResetTransport;readonly notifications?:Notifications;readonly timezone?:DeviceTimezone;readonly agenda?:GoogleAgenda;recovery:()=>DatabaseRecovery|null;retryDatabase:()=>Promise<void>;close:()=>void};
 export type JourneyState={gate:'entry'|'database'|'logout'|'initial'|'account';key:string|null;busy:boolean;error:string|null;
   local:ReturnType<AccountStore['presentation']>|null;day:string|null;instant:number;online:boolean;remote:string;writable:boolean;vaultUnavailable:boolean;authenticationRequired:boolean;recovery:DatabaseRecovery|null;operations:ReturnType<AccountStore['operationStates']>;recoveries:RecoveryItem[];sync:SyncState;snapshot:{staged:number}|null;canRetry:boolean;
   /** Q98 / Q238: a task deletion or a "pular esta" inside its 5 s local undo window; nothing is queued yet. */
@@ -50,6 +55,8 @@ export type JourneyState={gate:'entry'|'database'|'logout'|'initial'|'account';k
   timezoneChange?:{device:string;profile:string}|null;
   /** Q330: the zone of the profile was just updated from the banner. */
   timezoneUpdated?:boolean;
+  /** Spec/12 (Q334, Q335): the Google connection shown in Ajustes, and the answer of the last connect/disconnect. */
+  agenda?:{connection:{email:string;status:'active'|'disconnected'|'error'}|null;busy:boolean;notice:AgendaNotice|null};
   notificationPermission:NotificationPermission;notificationPrompt:boolean;notificationOfferPending:boolean;notificationDeniedNotice:boolean};
 type Celebration={id:string;message:string;dismissLabel:string;level?:number;milestone?:true};
 export type TaskDeletion={taskId:string;title:string;subtasks:number;kind:'delete'|'skip'};
@@ -86,6 +93,8 @@ export class Journey {
  private deviceZone:string|null=null;
  private keptZone:string|null=null;
  private timezoneUpdated=false;
+ private agendaBusy=false;
+ private agendaNotice:AgendaNotice|null=null;
  constructor(private runtime:Runtime,private nextId:()=>string,private clock:SyncClock=systemClock) {
   this.passwordRecovery=new PasswordRecovery(()=>runtime.identity,()=>this.snapshot?.online??false,clock);
   if(!runtime.recovery()||runtime.recovery()?.scope==='account') {
@@ -123,6 +132,7 @@ export class Journey {
     state.habitArchival=archival?{habitId:archival.habitId,title:archival.title}:null;
     state.relapse=this.relapse?{habitId:this.relapse.habitId,title:this.relapse.title,dayKey:this.relapse.dayKey}:null;
     state.gate=store.initialCopyRequired()?'initial':'account';
+    if(this.runtime.agenda) state.agenda={connection:store.calendarConnection(),busy:this.agendaBusy,notice:this.agendaNotice};
     performanceSpan('refresh.status',()=>{state.operations=store.operationStates();state.recoveries=store.recovery();state.snapshot=store.snapshotProgress();state.sync=scheduler.status().sync;});
     state.canRetry=state.online&&!state.busy&&['idle','failed'].includes(state.sync.phase)&&(state.sync.nextAttemptAt===null||state.sync.nextAttemptAt<=state.instant);
     const phase=state.sync.phase;state.authenticationRequired=phase==='authentication_required';
@@ -154,7 +164,8 @@ export class Journey {
   if(this.snapshot&&state.key!==this.snapshot.key) {this.error=null;state.error=null;this.passwordRecovery.close();this.dropDeletion();state.taskDeletion=null;
    // An action in its undo window belongs to the account it was made in; it never reaches the next one.
    this.archival?.cancel();this.archival=null;state.habitArchival=null;this.relapse?.cancel();this.relapse=null;state.relapse=null;
-   this.timezoneUpdated=false;state.timezoneUpdated=false;}
+   this.timezoneUpdated=false;state.timezoneUpdated=false;
+   if(state.agenda) {this.agendaNotice=null;state.agenda={...state.agenda,notice:null};}}
   this.updateCelebration(state);
   this.snapshot=state;performanceMark('refresh.published');for(const listener of this.listeners) listener();performanceMark('refresh.finished');
   this.reconcileNotifications();
@@ -236,6 +247,28 @@ export class Journey {
   this.timezoneUpdated=true;this.refresh();return true;
  }
  dismissTimezoneNotice() {this.timezoneUpdated=false;this.refresh();}
+ /** REQ-AGD-001a: consent in the browser, completed by this session; the connection then arrives by pull. */
+ connectGoogle() {return this.agendaAction(agenda=>agenda.connect());}
+ /** REQ-AGD-005a (Q334): revoke at Google and forget the connection; the removal arrives by pull. */
+ disconnectGoogle() {return this.agendaAction(async agenda=>{await agenda.disconnect();return 'disconnected';});}
+ dismissAgendaNotice() {this.agendaNotice=null;this.refresh();}
+ private async agendaAction(action:(agenda:GoogleAgenda)=>Promise<AgendaNotice>) {
+  const agenda=this.runtime.agenda,key=this.snapshot.key;
+  if(!agenda||this.agendaBusy||this.snapshot.gate!=='account') return false;
+  if(!this.snapshot.online) {this.agendaNotice='offline';this.refresh();return false;}
+  this.agendaBusy=true;this.agendaNotice=null;this.refresh();
+  let notice:AgendaNotice;
+  try {notice=await action(agenda);}
+  catch(error) {
+   const status=error instanceof Error&&'status' in error&&typeof error.status==='number'?error.status:null;
+   notice=failureKind(error)!=='retry'?'failed':status===null?'offline':'unavailable';
+  }
+  this.agendaBusy=false;
+  // The answer belongs to the account that asked; another account never sees it.
+  if(this.snapshot.key===key) {this.agendaNotice=notice;if(notice==='connected'||notice==='disconnected') this.runtime.sync.requestSync();}
+  this.refresh();
+  return notice==='connected'||notice==='disconnected';
+ }
  refreshNotificationPermission() {
   const notifications=this.runtime.notifications;
   if(notifications) void notifications.refreshPermission().then(()=>this.reconcileNotifications(true)).catch(()=>{});

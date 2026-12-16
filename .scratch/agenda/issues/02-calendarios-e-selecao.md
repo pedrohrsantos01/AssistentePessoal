@@ -7,7 +7,7 @@ Origem: REQ-AGD-006, 007; Q138, Q143, Q337.
 
 ## Escopo
 
-Importar a lista de calendários ao conectar e a cada ciclo; só o primário marcado; aniversários, feriados e assinaturas desmarcados. Pull `calendar`; comando `calendar.select` com LWW (spec/06). Em Ajustes, a lista com seleção, offline. Cor de cada calendário da paleta do app, na ordem (Q337).
+Migration com `calendars` (spec/00 §13.4) e RLS. Importar a lista de calendários ao conectar e a cada ciclo; só o primário marcado; aniversários, feriados e assinaturas desmarcados. Pull `calendar`; comando `calendar.select` com LWW (spec/06). Em Ajustes, a lista com seleção, offline. Cor de cada calendário da paleta do app, na ordem (Q337).
 
 ## Critérios de aceite
 

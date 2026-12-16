@@ -5951,5 +5951,157 @@
         }
       }
     }
+  },
+  {
+    "name": "pull-calendar-account",
+    "schema": "PullResponse",
+    "valid": true,
+    "value": {
+      "changes": [
+        {
+          "revision": "8",
+          "operationResults": [],
+          "entities": [
+            {
+              "kind": "calendarAccount",
+              "value": {
+                "calendarAccountId": "01996300-0000-7000-8000-000000000070",
+                "provider": "google",
+                "status": "active",
+                "email": "pessoa@example.test",
+                "scopes": [
+                  "https://www.googleapis.com/auth/calendar.readonly"
+                ],
+                "deletedAt": null,
+                "revision": "8"
+              }
+            }
+          ]
+        }
+      ],
+      "nextCursor": "fixture_cursor_after_8",
+      "hasMore": false,
+      "highWaterRevision": "8",
+      "serverTime": "2026-09-25T13:00:00Z"
+    }
+  },
+  {
+    "name": "pull-calendar-disconnected",
+    "schema": "PullResponse",
+    "valid": true,
+    "value": {
+      "changes": [
+        {
+          "revision": "9",
+          "operationResults": [],
+          "entities": [
+            {
+              "kind": "calendarAccount",
+              "value": {
+                "calendarAccountId": "01996300-0000-7000-8000-000000000070",
+                "provider": "google",
+                "status": "active",
+                "email": "pessoa@example.test",
+                "scopes": [
+                  "https://www.googleapis.com/auth/calendar.readonly"
+                ],
+                "deletedAt": "2026-09-25T13:00:00Z",
+                "revision": "9"
+              }
+            }
+          ]
+        }
+      ],
+      "nextCursor": "fixture_cursor_after_9",
+      "hasMore": false,
+      "highWaterRevision": "9",
+      "serverTime": "2026-09-25T13:00:00Z"
+    }
+  },
+  {
+    "name": "snapshot-calendar-account",
+    "schema": "SnapshotPage",
+    "valid": true,
+    "value": {
+      "snapshotId": "01996300-0000-7000-8000-000000000020",
+      "highWaterRevision": "8",
+      "entities": [
+        {
+          "kind": "calendarAccount",
+          "value": {
+            "calendarAccountId": "01996300-0000-7000-8000-000000000070",
+            "provider": "google",
+            "status": "active",
+            "email": "pessoa@example.test",
+            "scopes": [
+              "https://www.googleapis.com/auth/calendar.readonly"
+            ],
+            "deletedAt": null,
+            "revision": "8"
+          }
+        }
+      ],
+      "nextPageCursor": null,
+      "complete": true,
+      "pullCursor": "fixture_cursor_after_8"
+    }
+  },
+  {
+    "name": "reject-calendar-account-with-token",
+    "schema": "CalendarAccount",
+    "valid": false,
+    "value": {
+      "calendarAccountId": "01996300-0000-7000-8000-000000000070",
+      "provider": "google",
+      "status": "active",
+      "email": "pessoa@example.test",
+      "scopes": [
+        "https://www.googleapis.com/auth/calendar.readonly"
+      ],
+      "deletedAt": null,
+      "revision": "8",
+      "refreshToken": "fixture_not_a_credential"
+    }
+  },
+  {
+    "name": "reject-calendar-account-other-provider",
+    "schema": "CalendarAccount",
+    "valid": false,
+    "value": {
+      "calendarAccountId": "01996300-0000-7000-8000-000000000070",
+      "provider": "outlook",
+      "status": "active",
+      "email": "pessoa@example.test",
+      "scopes": [
+        "https://www.googleapis.com/auth/calendar.readonly"
+      ],
+      "deletedAt": null,
+      "revision": "8"
+    }
+  },
+  {
+    "name": "calendar-connection-start",
+    "schema": "CalendarConnectionStart",
+    "valid": true,
+    "value": {
+      "authorizationUrl": "https://accounts.google.com/o/oauth2/v2/auth?state=fixture"
+    }
+  },
+  {
+    "name": "calendar-connection-completion",
+    "schema": "CalendarConnectionCompletion",
+    "valid": true,
+    "value": {
+      "code": "4/fixture-code",
+      "state": "eyJmaXh0dXJlIjp0cnVlfQ.c2lnbmF0dXJl"
+    }
+  },
+  {
+    "name": "reject-calendar-completion-without-state",
+    "schema": "CalendarConnectionCompletion",
+    "valid": false,
+    "value": {
+      "code": "4/fixture-code"
+    }
   }
 ]

@@ -78,7 +78,7 @@ public class Identity {
             identity.execute("update identity_sessions set expires_at=?::timestamptz where user_id=?::uuid and id=?::uuid",expires.toString(),user,session);
             var accountProfile=profile(identity,user);
             var response=Json.object().put("accountId",user).put("sessionId",session)
-                .put("accessToken",Security.issue(encoder,user,accountProfile.path("plan").asString(),accountProfile.at("/timeContext/timezone").asString(),now)).put("accessExpiresAt",now.plusSeconds(900).toString())
+                .put("accessToken",Security.issue(encoder,user,session,accountProfile.path("plan").asString(),accountProfile.at("/timeContext/timezone").asString(),now)).put("accessExpiresAt",now.plusSeconds(900).toString())
                 .put("refreshToken",next).put("refreshExpiresAt",expires.toString());
             response.set("profile",accountProfile);return response;
         });
@@ -105,7 +105,7 @@ public class Identity {
             """,user,Json.id(),session,Json.digest(refresh),now.plus(Duration.ofDays(30)).toString());
         var accountProfile=profile(identity,user);
         ObjectNode response=Json.object().put("accountId",user).put("sessionId",session)
-            .put("accessToken",Security.issue(encoder,user,accountProfile.path("plan").asString(),accountProfile.at("/timeContext/timezone").asString(),now)).put("accessExpiresAt",now.plusSeconds(900).toString())
+            .put("accessToken",Security.issue(encoder,user,session,accountProfile.path("plan").asString(),accountProfile.at("/timeContext/timezone").asString(),now)).put("accessExpiresAt",now.plusSeconds(900).toString())
             .put("refreshToken",refresh).put("refreshExpiresAt",now.plus(Duration.ofDays(30)).toString()).put("revokeToken",revoke);
         response.set("profile",accountProfile);return response;
     }
@@ -138,6 +138,10 @@ public class Identity {
             updated_at=now(),revision=?::bigint where id=?::uuid and deleted_at is null
             """,patch.path("streaksEnabled").asString(null),Boolean.toString(patch.has("streakReminderTime")),
             patch.path("streakReminderTime").asString(null),revision,user);
+    }
+    /** REQ-AGD-001a: an online flow bound to a session is refused once the session is revoked or expired. */
+    public boolean sessionActive(String user,String session) {
+        return !identity.rows("select to_jsonb(id) from identity_sessions where user_id=?::uuid and id=?::uuid and revoked_at is null and expires_at>now()",user,session).isEmpty();
     }
     public List<Entity> projections(String user) { return List.of(new Entity("profile",profile(domain,user))); }
 }

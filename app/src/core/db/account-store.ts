@@ -20,7 +20,7 @@ import {searchQuery,searchRow,searchSource,searchText,type SearchHit} from '../.
 import {projectTags,type ProjectedTag} from '../../features/tasks/domain/tags.ts';
 import type {ProjectedSeries,ProjectedTask} from '../../features/tasks/domain/project.ts';
 import { entityKey } from '../sync/protocol.ts';
-import type { Command, Entity, Operation, PushResult, Receipt, Pull } from '../sync/protocol.ts';
+import type { CalendarAccount, Command, Entity, Operation, PushResult, Receipt, Pull } from '../sync/protocol.ts';
 
 const TITLE_ORDER=new Intl.Collator('pt-BR');
 export type LocalDatabase = BaseSQLiteDatabase<'sync', unknown>;
@@ -165,6 +165,15 @@ export class AccountStore {
   seedProfile(profile:Extract<Entity,{kind:'profile'}>['value']) {
     this.guard();if(profile.accountId!==this.accountId) throw new Error('account_store_mismatch');
     this.transaction(tx=>this.incorporate(tx,{kind:'profile',value:profile}));
+  }
+  /** Spec/12 (Q181, Q335): the live Google connection of the account, without secrets; null when there is none. */
+  calendarConnection():{email:string;status:CalendarAccount['status']}|null {
+    this.guard();
+    for(const row of this.db.all<Payload>(sql`select payload from canonical_entities where account_id=${this.accountId} and kind='calendarAccount'`)) {
+      const entity=JSON.parse(row.payload) as Entity;
+      if(entity.kind==='calendarAccount'&&entity.value.deletedAt===null) return {email:entity.value.email,status:entity.value.status};
+    }
+    return null;
   }
   profile() {
     this.guard();

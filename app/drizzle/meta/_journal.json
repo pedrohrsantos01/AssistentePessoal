@@ -64,6 +64,13 @@
       "when": 1795996800000,
       "tag": "0008_habit_streak_records",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1797465600000,
+      "tag": "0009_calendar_account",
+      "breakpoints": true
     }
   ]
 }
