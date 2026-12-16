@@ -14,6 +14,7 @@ import {timezoneCard} from '../briefing/timezone-card.tsx';
 import {CelebrationBanner,LevelSummary} from '../gamification/level-feedback.tsx';
 import {GlobalStreak,StreakProtectionNotice,StreakSettings} from '../gamification/streak-controls.tsx';
 import {AgendaSettings} from '../agenda/settings-section.tsx';
+import {AgendaScreen} from '../agenda/agenda-screen.tsx';
 import {useNavigation,type Surface} from './navigation.ts';
 import type {Journey,JourneyState,HabitDraft} from './journey.ts';
 import checkIcon from '../../../assets/icons/check.png';
@@ -185,7 +186,7 @@ function HabitsCard({state,journey}:{state:JourneyState;journey:Journey}) {
 function NoDue() {return <Card><CardTitle/><Type size="tile" semibold header>{pt.noDueTitle}</Type><Type size="context" tone="secondary">{pt.noDueBody}</Type></Card>;}
 function Empty({create}:{create:()=>void}) {const t=useTheme();return <Card style={{gap:t.space.none,paddingBottom:t.space.compact}}><CardTitle count={pt.ratio(0,0)}/><View style={{gap:t.space.controlGap,paddingTop:t.space.compact,paddingBottom:t.space.inputInset}}><Type size="context" tone="secondary" header>{pt.emptyTitle}</Type><Button secondary label={pt.firstHabitCreate} onPress={create} style={{minHeight:t.metrics.input}}/></View></Card>;}
 function Footer({surface,go}:{surface:Surface;go:(surface:Surface)=>void}) {
- const t=useTheme();return <View style={{backgroundColor:t.bg.tab,borderTopWidth:t.metrics.border,borderTopColor:t.border.decorative}}><View style={{flexDirection:'row',width:t.metrics.full,maxWidth:t.metrics.contentMaxWidth,alignSelf:'center',paddingHorizontal:t.space.medium,paddingTop:t.space.compact}}>{(['briefing','tasks','habits','settings'] as const).map(tab=><Touch accessibilityRole="tab" accessibilityLabel={pt[tab]} accessibilityState={{selected:tab===surface}} onPress={()=>go(tab)} key={tab} style={{flex:1,minHeight:t.metrics.touch,minWidth:t.metrics.touch,paddingHorizontal:t.space.micro,alignItems:'center',justifyContent:'center',gap:t.metrics.tabGap}}><Type size="lead" tone={tab===surface?'accent':'secondary'} style={{lineHeight:t.metrics.tabIcon}}>{pt.tabSymbols[tab]}</Type><Type size="tab" semibold tone={tab===surface?'accent':'secondary'}>{pt[tab]}</Type></Touch>)}</View></View>;
+ const t=useTheme();return <View style={{backgroundColor:t.bg.tab,borderTopWidth:t.metrics.border,borderTopColor:t.border.decorative}}><View style={{flexDirection:'row',width:t.metrics.full,maxWidth:t.metrics.contentMaxWidth,alignSelf:'center',paddingHorizontal:t.space.medium,paddingTop:t.space.compact}}>{(['briefing','agenda','tasks','habits','settings'] as const).map(tab=><Touch accessibilityRole="tab" accessibilityLabel={pt[tab]} accessibilityState={{selected:tab===surface}} onPress={()=>go(tab)} key={tab} style={{flex:1,minHeight:t.metrics.touch,minWidth:t.metrics.touch,paddingHorizontal:t.space.micro,alignItems:'center',justifyContent:'center',gap:t.metrics.tabGap}}><Type size="lead" tone={tab===surface?'accent':'secondary'} style={{lineHeight:t.metrics.tabIcon}}>{pt.tabSymbols[tab]}</Type><Type size="tab" semibold fit tone={tab===surface?'accent':'secondary'}>{pt[tab]}</Type></Touch>)}</View></View>;
 }
 function ProfileRow({label,value,index}:{label:string;value:string;index:number}) {const t=useTheme();return <View style={{minHeight:t.metrics.profileRow,flexDirection:'row',alignItems:'center',flexWrap:'wrap',gap:t.space.medium,paddingVertical:t.space.compact,borderTopWidth:index?t.metrics.border:t.space.none,borderTopColor:t.border.decorative}}><Type size="context" tone="secondary" style={{flexGrow:1,minWidth:t.metrics.profileLabel}}>{label}</Type><Type size="context" style={{flexShrink:1}}>{value}</Type></View>;}
 function Dashboard({state,journey,surface}:{state:JourneyState;journey:Journey;surface:Surface}) {
@@ -278,6 +279,8 @@ export function JourneyView({journey}:{journey:Journey}) {
   close={()=>{journey.clearError();nav.go(nav.taskFrom);}}/>;
  else if(state.local&&surface==='tags') content=<TagsScreen key={state.key} journey={journey} state={state} footer={<Footer surface="tasks" go={nav.go}/>}
   notice={<SessionNotice state={state} journey={journey}/>} back={()=>{journey.clearError();nav.go('tasks');}}/>;
+ else if(state.local&&surface==='agenda') content=<AgendaScreen key={state.key} state={state} footer={<Footer surface="agenda" go={nav.go}/>} notice={<SessionNotice state={state} journey={journey}/>}
+  actions={{connect:()=>{void journey.connectGoogle();},dismiss:()=>journey.dismissAgendaNotice(),openSettings:()=>{journey.clearError();nav.go('settings');}}}/>;
  else if(state.local) content=<Dashboard key={state.key} state={state} journey={journey} surface={surface}/>;
  else content=<Loading message={pt.loading}/>;
  const sheetsAllowed=!reset.view&&nav.key===state.key&&nav.gate===state.gate&&(state.gate==='entry'||state.gate==='account');

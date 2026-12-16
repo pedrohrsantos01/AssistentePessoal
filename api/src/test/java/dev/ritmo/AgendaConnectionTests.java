@@ -51,6 +51,7 @@ class AgendaConnectionTests {
     @DynamicPropertySource static void properties(DynamicPropertyRegistry properties) {
         properties.add("server.address",()->"127.0.0.1");
         properties.add("ritmo.sync-retention.enabled",()->false);
+        properties.add("ritmo.agenda.polling-enabled",()->false);
         for(String scope:List.of("api-ip","account","login","register","reset-request","reset-confirm","refresh","revoke"))
             properties.add("ritmo.rate-limits."+scope+".capacity",()->1000000);
         properties.add("spring.datasource.url",POSTGRES::getJdbcUrl);
@@ -92,6 +93,63 @@ class AgendaConnectionTests {
             list.addAll(extras.getOrDefault(email,List.of()));
             return list;
         }
+        /** The event list of one calendar with Google's change history: each write gets the next version. */
+        static final class Events {
+            final List<JsonNode> items=new ArrayList<>();final List<Integer> versions=new ArrayList<>();int version;boolean expired;
+        }
+        final Map<String,Events> events=new ConcurrentHashMap<>();
+        final Map<String,String> refreshEmails=new ConcurrentHashMap<>();
+        final Map<String,String> latestRefresh=new ConcurrentHashMap<>();
+        /** Every event list request, as {@code calendarId?query}. */
+        final List<String> eventRequests=new CopyOnWriteArrayList<>();
+        synchronized void put(String calendar,JsonNode event) {
+            var list=events.computeIfAbsent(calendar,k->new Events());
+            int at=-1;for(int i=0;i<list.items.size();i++) if(list.items.get(i).path("id").asString().equals(event.path("id").asString())) at=i;
+            if(at>=0) {list.items.remove(at);list.versions.remove(at);}
+            list.items.add(event);list.versions.add(++list.version);
+        }
+        void cancel(String calendar,String id) {put(calendar,Json.object().put("id",id).put("status","cancelled"));}
+        /** Google forgets an event without a change record, as only a full load can show. */
+        synchronized void forget(String calendar,String id) {
+            var list=events.get(calendar);
+            for(int i=list.items.size()-1;i>=0;i--) if(list.items.get(i).path("id").asString().equals(id)) {list.items.remove(i);list.versions.remove(i);}
+        }
+        synchronized void expire(String calendar) {events.get(calendar).expired=true;}
+        List<String> requestsOf(String calendar) {return eventRequests.stream().filter(r->r.startsWith(calendar+"?")).toList();}
+        private void events(HttpExchange exchange) throws IOException {
+            if(!accessEmails.containsKey(exchange.getRequestHeaders().getFirst("Authorization").substring(7))) {answer(exchange,401,"{}");return;}
+            String path=exchange.getRequestURI().getRawPath();
+            String calendar=URLDecoder.decode(path.substring("/calendar/v3/calendars/".length(),path.length()-"/events".length()),StandardCharsets.UTF_8);
+            var query=decode(exchange.getRequestURI().getRawQuery());
+            eventRequests.add(calendar+"?"+exchange.getRequestURI().getRawQuery());
+            var body=Json.object();var items=Json.array();
+            synchronized(this) {
+                var list=events.computeIfAbsent(calendar,k->new Events());
+                var result=new ArrayList<JsonNode>();
+                if(query.containsKey("syncToken")) {
+                    if(list.expired) {answer(exchange,410,"{\"error\":{\"code\":410}}");return;}
+                    int since=Integer.parseInt(query.get("syncToken").substring(1));
+                    for(int i=0;i<list.items.size();i++) if(list.versions.get(i)>since) result.add(list.items.get(i));
+                } else {
+                    list.expired=false;
+                    // The full load leaves out cancelled events and those that ended before timeMin.
+                    var since=java.time.Instant.parse(query.get("timeMin"));
+                    for(var item:list.items) if(!item.path("status").asString().equals("cancelled")&&end(item).isAfter(since)) result.add(item);
+                }
+                int offset=Integer.parseInt(query.getOrDefault("pageToken","0"));
+                result.subList(offset,Math.min(offset+50,result.size())).forEach(items::add);
+                if(offset+50<result.size()) body.put("nextPageToken",Integer.toString(offset+50));
+                else body.put("nextSyncToken","v"+list.version);
+            }
+            body.put("timeZone","America/Sao_Paulo");body.set("items",items);
+            answer(exchange,200,body.toString());
+        }
+        private static java.time.Instant end(JsonNode item) {
+            var end=item.path("end");
+            if(end.has("dateTime")) return java.time.OffsetDateTime.parse(end.path("dateTime").asString()).toInstant();
+            if(end.has("date")) return java.time.LocalDate.parse(end.path("date").asString()).atStartOfDay(java.time.ZoneOffset.UTC).toInstant();
+            return java.time.OffsetDateTime.parse(item.path("start").path("dateTime").asString()).toInstant().plusSeconds(3600);
+        }
         final List<String> revoked=new CopyOnWriteArrayList<>();
         final AtomicInteger sequence=new AtomicInteger();
         final HttpServer server;
@@ -112,6 +170,7 @@ class AgendaConnectionTests {
                 if(!second) body.put("nextPageToken","page-2");
                 answer(exchange,200,body.toString());
             });
+            server.createContext("/calendar/v3/calendars/",this::events);
             server.start();
         }
         String origin() {return "http://127.0.0.1:"+server.getAddress().getPort();}
@@ -122,9 +181,18 @@ class AgendaConnectionTests {
             return code;
         }
         private void token(HttpExchange exchange) throws IOException {
-            var form=form(exchange);var grant=codes.remove(form.get("code"));
+            var form=form(exchange);
+            if("refresh_token".equals(form.get("grant_type"))) {
+                String email=refreshEmails.get(form.get("refresh_token"));
+                if(email==null||!form.get("client_secret").equals("fixture-client-secret")) {answer(exchange,400,"{\"error\":\"invalid_grant\"}");return;}
+                String access="access-"+sequence.incrementAndGet();accessEmails.put(access,email);
+                answer(exchange,200,Json.object().put("access_token",access).put("expires_in",3599).put("token_type","Bearer").toString());
+                return;
+            }
+            var grant=codes.remove(form.get("code"));
             if(grant==null||!form.get("client_secret").equals("fixture-client-secret")||!challenge(form.get("code_verifier")).equals(grant.challenge())) {answer(exchange,400,"{\"error\":\"invalid_grant\"}");return;}
             int n=sequence.incrementAndGet();String access="access-"+n;accessEmails.put(access,grant.email());
+            refreshEmails.put("refresh-secret-"+n,grant.email());latestRefresh.put(grant.email(),"refresh-secret-"+n);
             answer(exchange,200,Json.object().put("access_token",access).put("refresh_token","refresh-secret-"+n).put("expires_in",3599)
                 .put("scope",String.join(" ",grant.scopes())).put("token_type","Bearer").toString());
         }
@@ -438,5 +506,224 @@ class AgendaConnectionTests {
             }
             connection.rollback();
         }
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired dev.ritmo.agenda.Agenda agenda;
+    private static final java.time.Duration HOUR=java.time.Duration.ofHours(1);
+    private static java.time.Duration days(long n) {return java.time.Duration.ofDays(n);}
+    private static tools.jackson.databind.node.ObjectNode timed(String id,String summary,java.time.Instant start,java.time.Instant end) {
+        var event=Json.object().put("id",id).put("status","confirmed").put("summary",summary);
+        event.set("start",Json.object().put("dateTime",start.toString()).put("timeZone","America/Sao_Paulo"));
+        if(end!=null) event.set("end",Json.object().put("dateTime",end.toString()));
+        return event;
+    }
+    private static JsonNode allDay(String id,String summary,java.time.LocalDate start,java.time.LocalDate end) {
+        var event=Json.object().put("id",id).put("status","confirmed").put("summary",summary);
+        event.set("start",Json.object().put("date",start.toString()));event.set("end",Json.object().put("date",end.toString()));
+        return event;
+    }
+    /** Every page of a fresh snapshot, filtered by kind. */
+    private List<JsonNode> snapshotAll(String token,String kind) throws Exception {
+        var headers=Map.of("X-Ritmo-Achievement-Rewards","1","X-Ritmo-Agenda","1");
+        var manifest=Json.read(send("POST","sync/snapshots",token,"{}",headers).body());
+        String cursor=manifest.path("firstPageCursor").asString();var found=new ArrayList<JsonNode>();
+        for(;;) {
+            var page=Json.read(send("GET","sync/snapshots/"+manifest.path("snapshotId").asString()+"?cursor="+cursor,token,null,headers).body());
+            page.path("entities").forEach(e->{if(e.path("kind").asString().equals(kind)) found.add(e.path("value"));});
+            if(page.path("nextPageCursor").isNull()||page.path("nextPageCursor").isMissingNode()) return found;
+            cursor=page.path("nextPageCursor").asString();
+        }
+    }
+    private static List<String> titles(List<JsonNode> events) {return events.stream().map(e->e.path("title").asString(null)).toList();}
+    private static JsonNode titled(List<JsonNode> events,String title) {
+        var found=events.stream().filter(e->title.equals(e.path("title").asString(null))).toList();
+        assertThat(found).as(title).hasSize(1);return found.getFirst();
+    }
+    private static void sql(String statement) throws SQLException {
+        try(var connection=DriverManager.getConnection(POSTGRES.getJdbcUrl(),POSTGRES.getUsername(),POSTGRES.getPassword());var run=connection.createStatement()) {run.execute(statement);}
+    }
+    private static String primary(List<JsonNode> calendars) {
+        return calendars.stream().filter(c->c.path("isPrimary").asBoolean()).findFirst().orElseThrow().path("calendarId").asString();
+    }
+
+    @Test void eventsOfTheSelectedCalendarsArriveInTheWindowAndFollowGoogleIncrementally() throws Exception {
+        var account=register("agenda-events");String token=account.path("accessToken").asString(),user=account.path("accountId").asString();
+        String email="eventos-"+Json.id()+"@example.test";
+        var now=java.time.Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS);var today=java.time.LocalDate.now(java.time.ZoneOffset.UTC);
+        GOOGLE.put(email,timed("daily","Daily",now.plus(HOUR.multipliedBy(2)),now.plus(HOUR.multipliedBy(2)).plusSeconds(1800)));
+        // §8.8: three days across today; §8.12: no end; §8.4: an invitation not answered yet.
+        GOOGLE.put(email,allDay("trip","Viagem",today.minusDays(1),today.plusDays(2)));
+        GOOGLE.put(email,timed("open","Sem fim",now.plus(HOUR.multipliedBy(5)),null));
+        var invite=timed("invite","Convite",now.plus(HOUR.multipliedBy(26)),now.plus(HOUR.multipliedBy(27)));
+        invite.set("attendees",Json.array().add(Json.object().put("email",email).put("self",true).put("responseStatus","needsAction")));
+        GOOGLE.put(email,invite);
+        var declined=timed("declined","Recusado",now.plus(HOUR.multipliedBy(30)),now.plus(HOUR.multipliedBy(31)));
+        declined.set("attendees",Json.array().add(Json.object().put("email",email).put("self",true).put("responseStatus","declined")));
+        GOOGLE.put(email,declined);
+        // §8.1: instances of a recurring event, never the rule.
+        for(int week=1;week<=3;week++) {
+            var instance=timed("weekly_"+week,"Semanal",now.plus(days(7L*week)),now.plus(days(7L*week)).plus(HOUR));
+            instance.put("recurringEventId","weekly");GOOGLE.put(email,instance);
+        }
+        // §8.9: beyond the 90-day window; and an event that ended before the 30 days back.
+        GOOGLE.put(email,timed("far","Longe",now.plus(days(120)),now.plus(days(120)).plus(HOUR)));
+        GOOGLE.put(email,timed("old","Antigo",now.minus(days(45)),now.minus(days(45)).plus(HOUR)));
+        String before=pullCursor(token);
+        connect(token,email);agenda.refresh(user);
+        String calendar=primary(snapshotCalendars(token));
+        var events=snapshotAll(token,"calendarEvent");
+        assertThat(titles(events)).containsExactlyInAnyOrder("Daily","Viagem","Sem fim","Convite","Semanal","Semanal","Semanal");
+        var daily=titled(events,"Daily");
+        assertThat(java.time.Instant.parse(daily.path("startsAt").asString())).isEqualTo(now.plus(HOUR.multipliedBy(2)));
+        assertThat(java.time.Instant.parse(daily.path("endsAt").asString())).isEqualTo(now.plus(HOUR.multipliedBy(2)).plusSeconds(1800));
+        assertThat(daily.path("allDay").asBoolean()).isFalse();
+        assertThat(daily.path("timeZone").asString()).isEqualTo("America/Sao_Paulo");
+        assertThat(daily.path("status").asString()).isEqualTo("confirmed");
+        assertThat(daily.path("calendarId").asString()).isEqualTo(calendar);
+        assertThat(daily.path("origin").asString()).isEqualTo("google");
+        assertThat(daily.toString()).doesNotContain("\"daily\"");
+        var trip=titled(events,"Viagem");
+        assertThat(trip.path("allDay").asBoolean()).isTrue();
+        assertThat(trip.path("startDate").asString()).isEqualTo(today.minusDays(1).toString());
+        assertThat(trip.path("endDate").asString()).isEqualTo(today.plusDays(2).toString());
+        assertThat(trip.path("startsAt").isNull()).isTrue();
+        assertThat(titled(events,"Sem fim").path("endsAt").isNull()).isTrue();
+        assertThat(titled(events,"Convite").path("status").asString()).isEqualTo("tentative");
+        assertThat(pulled(token,before,"calendarEvent")).hasSize(7);
+        // REQ-AGD-003: a full load bounded by timeMin first, then the sync token.
+        assertThat(GOOGLE.requestsOf(email).getFirst()).contains("singleEvents=true").contains("timeMin=").doesNotContain("syncToken");
+
+        String cursor=pullCursor(token);
+        GOOGLE.put(email,timed("daily","Daily das 10",now.plus(HOUR.multipliedBy(2)),now.plus(HOUR.multipliedBy(2)).plusSeconds(1800)));
+        GOOGLE.cancel(email,"weekly_2");
+        GOOGLE.put(email,timed("new","Novo",now.plus(HOUR.multipliedBy(3)),now.plus(HOUR.multipliedBy(4))));
+        // Declining the invitation removes it from devices, without content.
+        invite.set("attendees",Json.array().add(Json.object().put("email",email).put("self",true).put("responseStatus","declined")));
+        GOOGLE.put(email,invite);
+        agenda.refresh(user);
+        assertThat(GOOGLE.requestsOf(email).getLast()).contains("syncToken=v").doesNotContain("timeMin");
+        var changed=pulled(token,cursor,"calendarEvent");
+        assertThat(changed.stream().filter(e->e.path("deletedAt").isString()).toList()).singleElement()
+            .satisfies(e->assertThat(e.path("title").isNull()).isTrue());
+        changed=changed.stream().filter(e->e.path("deletedAt").isNull()).toList();
+        assertThat(titles(changed)).containsExactlyInAnyOrder("Daily das 10","Semanal","Novo");
+        // §8.1/§8.3: only that instance is cancelled; it stays, struck, with the moment it was cancelled.
+        var cancelled=changed.stream().filter(e->"Semanal".equals(e.path("title").asString(null))).findFirst().orElseThrow();
+        assertThat(cancelled.path("status").asString()).isEqualTo("cancelled");
+        assertThat(cancelled.path("cancelledAt").isString()).isTrue();
+        events=snapshotAll(token,"calendarEvent");
+        assertThat(events.stream().filter(e->"Semanal".equals(e.path("title").asString(null))).map(e->e.path("status").asString()).toList())
+            .containsExactlyInAnyOrder("confirmed","cancelled","confirmed");
+        // Nothing new at Google publishes nothing.
+        cursor=pullCursor(token);agenda.refresh(user);
+        assertThat(pullChanges(token,cursor)).isEmpty();
+    }
+
+    @Test void aMovedEventIsNotDuplicatedAndAnExpiredTokenOrALostCacheReloadsEverything() throws Exception {
+        var account=register("agenda-move");String token=account.path("accessToken").asString(),user=account.path("accountId").asString();
+        String email="mover-"+Json.id()+"@example.test",work="work-"+Json.id()+"@group.calendar.google.com";
+        GOOGLE.extras.put(email,List.of(Json.object().put("id",work).put("summary","Trabalho")));
+        var now=java.time.Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+        GOOGLE.put(email,timed("m1","Reunião",now.plus(HOUR.multipliedBy(4)),now.plus(HOUR.multipliedBy(5))));
+        GOOGLE.put(email,timed("keep","Fica",now.plus(days(2)),now.plus(days(2)).plus(HOUR)));
+        GOOGLE.put(email,timed("lost","Some",now.plus(days(3)),now.plus(days(3)).plus(HOUR)));
+        GOOGLE.put(work,timed("w1","Do trabalho",now.plus(days(1)),now.plus(days(1)).plus(HOUR)));
+        connect(token,email);agenda.refresh(user);
+        assertThat(titles(snapshotAll(token,"calendarEvent"))).containsExactlyInAnyOrder("Reunião","Fica","Some");
+        // Selecting a calendar brings its events without waiting for the next cycle.
+        String workId=named(snapshotCalendars(token),"Trabalho").path("calendarId").asString();
+        select(token,workId,true);
+        for(int attempt=0;attempt<100&&!titles(snapshotAll(token,"calendarEvent")).contains("Do trabalho");attempt++) Thread.sleep(100);
+        assertThat(titles(snapshotAll(token,"calendarEvent"))).contains("Do trabalho");
+
+        // §8.2: moved to another calendar, it arrives as a cancellation here and a creation there; never twice.
+        GOOGLE.cancel(email,"m1");GOOGLE.put(work,timed("m1","Reunião",now.plus(HOUR.multipliedBy(4)),now.plus(HOUR.multipliedBy(5))));
+        agenda.refresh(user);
+        var moved=titled(snapshotAll(token,"calendarEvent"),"Reunião");
+        assertThat(moved.path("calendarId").asString()).isEqualTo(workId);
+        assertThat(moved.path("status").asString()).isEqualTo("confirmed");
+
+        // §8.6: Google invalidates the token (410); a full load removes what is gone and keeps the rest unpublished.
+        String cursor=pullCursor(token);
+        GOOGLE.expire(email);GOOGLE.forget(email,"lost");
+        GOOGLE.put(email,timed("after","Depois do 410",now.plus(days(4)),now.plus(days(4)).plus(HOUR)));
+        agenda.refresh(user);
+        var requests=GOOGLE.requestsOf(email);
+        assertThat(requests.get(requests.size()-2)).contains("syncToken=");
+        assertThat(requests.getLast()).contains("timeMin=").doesNotContain("syncToken");
+        var changed=pulled(token,cursor,"calendarEvent");
+        assertThat(changed).hasSize(2);
+        assertThat(changed.stream().filter(e->e.path("deletedAt").isString()).toList()).singleElement()
+            .satisfies(e->assertThat(e.path("title").isNull()).isTrue());
+        assertThat(titles(changed)).contains("Depois do 410");
+        var kept=titles(snapshotAll(token,"calendarEvent"));
+        assertThat(kept).containsExactlyInAnyOrder("Reunião","Fica","Do trabalho","Depois do 410");
+
+        // REQ-AGD-017: the server cache is only a cache. Lost with its tokens, the next refresh rebuilds it.
+        sql("delete from calendar_events where user_id='"+user+"'");sql("update calendars set sync_token=null where user_id='"+user+"'");
+        agenda.refresh(user);
+        assertThat(titles(snapshotAll(token,"calendarEvent"))).containsExactlyInAnyOrderElementsOf(kept);
+    }
+
+    @Test void theWindowMovesWithTimeAndDisconnectionRemovesEveryEventInEnvelopesOfAtMost32() throws Exception {
+        var account=register("agenda-window");String token=account.path("accessToken").asString(),user=account.path("accountId").asString();
+        String email="janela-"+Json.id()+"@example.test";
+        var now=java.time.Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+        GOOGLE.put(email,timed("later","Daqui a 100 dias",now.plus(days(100)),now.plus(days(100)).plus(HOUR)));
+        for(int n=0;n<40;n++) GOOGLE.put(email,timed("e"+n,"Evento "+n,now.plus(days(1)).plus(HOUR.multipliedBy(n)),now.plus(days(1)).plus(HOUR.multipliedBy(n+1))));
+        connect(token,email);agenda.refresh(user);
+        assertThat(titles(snapshotAll(token,"calendarEvent"))).hasSize(40).doesNotContain("Daqui a 100 dias");
+        // Twenty days later, it is 80 days ahead: it enters the feed though Google changed nothing.
+        sql("update calendar_events set starts_at=starts_at-interval '20 days',ends_at=ends_at-interval '20 days' where user_id='"+user+"' and title='Daqui a 100 dias'");
+        String cursor=pullCursor(token);
+        agenda.refresh(user);
+        assertThat(titles(pulled(token,cursor,"calendarEvent"))).containsExactly("Daqui a 100 dias");
+
+        cursor=pullCursor(token);
+        call("DELETE","agenda/google",token,null,204);
+        var removed=pulled(token,cursor,"calendarEvent");
+        assertThat(removed).hasSize(41).allSatisfy(e->{
+            assertThat(e.path("deletedAt").isString()).isTrue();
+            assertThat(e.path("title").isNull()).isTrue();
+        });
+        assertThat(pullChanges(token,cursor).getLast().path("entities").get(0).path("kind").asString()).isEqualTo("calendarAccount");
+        assertThat(snapshotAll(token,"calendarEvent")).isEmpty();
+        // REQ-AGD-005a: the content does not stay on the server.
+        try(var connection=DriverManager.getConnection(POSTGRES.getJdbcUrl(),POSTGRES.getUsername(),POSTGRES.getPassword());var statement=connection.createStatement();
+            var rows=statement.executeQuery("select count(*) from calendar_events where user_id='"+user+"' and (deleted_at is null or title is not null or description is not null or location is not null)")) {
+            rows.next();assertThat(rows.getInt(1)).isZero();
+        }
+    }
+
+    @Test void anotherAccountNeverSeesTheEventsAndAnOldKeyIsReplacedOnUse() throws Exception {
+        JsonNode a=register("agenda-ev-a"),b=register("agenda-ev-b");
+        String tokenA=a.path("accessToken").asString(),tokenB=b.path("accessToken").asString(),userA=a.path("accountId").asString();
+        String email="ev-a-"+Json.id()+"@example.test";
+        var now=java.time.Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+        GOOGLE.put(email,timed("private","Consulta médica",now.plus(days(1)),now.plus(days(1)).plus(HOUR)));
+        connect(tokenA,email);
+        // REQ-AGD-001b (Q142): a token sealed by the previous key still opens and is resealed with the current one.
+        sql("update calendar_accounts set refresh_token_ciphertext=decode('"+sealedWithOldKey(userA,GOOGLE.latestRefresh.get(email))+"','hex') where user_id='"+userA+"' and deleted_at is null");
+        agenda.refresh(userA);
+        assertThat(stored(userA).get(0).path("tokenHex").asString()).startsWith("02"+java.util.HexFormat.of().formatHex("k2".getBytes(StandardCharsets.US_ASCII)));
+        assertThat(titles(snapshotAll(tokenA,"calendarEvent"))).containsExactly("Consulta médica");
+        assertThat(snapshotAll(tokenB,"calendarEvent")).isEmpty();
+        try(var connection=DriverManager.getConnection(POSTGRES.getJdbcUrl(),"ritmo_domain","test-domain")) {
+            connection.setAutoCommit(false);
+            try(var statement=connection.createStatement()) {
+                statement.execute("select set_config('app.user_id','"+b.path("accountId").asString()+"',true)");
+                try(var rows=statement.executeQuery("select count(*) from calendar_events where user_id='"+userA+"'")) {rows.next();assertThat(rows.getInt(1)).isZero();}
+                assertThat(statement.executeUpdate("update calendar_events set title='x' where user_id='"+userA+"'")).isZero();
+            }
+            connection.rollback();
+        }
+    }
+    private static String sealedWithOldKey(String user,String token) throws Exception {
+        byte[] iv=new byte[12];new java.security.SecureRandom().nextBytes(iv);
+        var cipher=javax.crypto.Cipher.getInstance("AES/GCM/NoPadding");
+        cipher.init(javax.crypto.Cipher.ENCRYPT_MODE,new javax.crypto.spec.SecretKeySpec(OLD_KEY,"AES"),new javax.crypto.spec.GCMParameterSpec(128,iv));
+        cipher.updateAAD(user.getBytes(StandardCharsets.US_ASCII));
+        byte[] body=cipher.doFinal(token.getBytes(StandardCharsets.UTF_8));
+        return java.util.HexFormat.of().formatHex(java.nio.ByteBuffer.allocate(3+iv.length+body.length).put((byte)2).put("k1".getBytes(StandardCharsets.US_ASCII)).put(iv).put(body).array());
     }
 }

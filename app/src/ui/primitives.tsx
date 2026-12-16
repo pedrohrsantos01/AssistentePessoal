@@ -9,11 +9,13 @@ import {DialogOwner,DialogViewport,useDialogControl,useDialogWindow} from './dia
 import {TestEnvironmentBanner} from './TestEnvironmentBanner.tsx';
 import scanline from '../../assets/scanline.png';
 import backIcon from '../../assets/icons/back.png';
-export function Type({children,size='body',tone='primary',mono=false,bold=false,semibold=false,medium=false,header=false,style,accessibilityLabel,focusRef}:{children:ReactNode;size?:keyof typeof typeSize;tone?:'primary'|'secondary'|'accent'|'error'|'warning';mono?:boolean;bold?:boolean;semibold?:boolean;medium?:boolean;header?:boolean;style?:TextStyle;accessibilityLabel?:string;focusRef?:Ref<Text>}) {
+export function Type({children,size='body',tone='primary',mono=false,bold=false,semibold=false,medium=false,header=false,fit=false,style,accessibilityLabel,focusRef}:{children:ReactNode;size?:keyof typeof typeSize;tone?:'primary'|'secondary'|'accent'|'error'|'warning';mono?:boolean;bold?:boolean;semibold?:boolean;medium?:boolean;header?:boolean;
+ /** One line that shrinks to fit its box: tab labels must fit with the system font at 200% (REQ-AGD-009a). */
+ fit?:boolean;style?:TextStyle;accessibilityLabel?:string;focusRef?:Ref<Text>}) {
  const t=useTheme(),font=mono?t.fonts.mono:t.fonts.body;
  const color=tone==='accent'?t.accent.text:tone==='error'?t.status.error:tone==='warning'?t.status.warning:t.text[tone];
  const family=bold?font.bold:semibold&&!mono?t.fonts.body.semibold:medium?font.medium:font.regular;
- return <Text ref={focusRef} accessible={header?true:undefined} accessibilityLabel={accessibilityLabel} accessibilityRole={header?'header':undefined} style={{includeFontPadding:false,fontFamily:family,fontSize:t.typeSize[size],lineHeight:t.typeSize[size]*(size==='brand'?t.line.brand:size==='title'?t.line.title:size==='number'||size==='hour'?t.line.number:t.line.body),color,...style}}>{children}</Text>;
+ return <Text ref={focusRef} numberOfLines={fit?1:undefined} adjustsFontSizeToFit={fit||undefined} minimumFontScale={fit?t.metrics.fitMinimumScale:undefined} accessible={header?true:undefined} accessibilityLabel={accessibilityLabel} accessibilityRole={header?'header':undefined} style={{includeFontPadding:false,fontFamily:family,fontSize:t.typeSize[size],lineHeight:t.typeSize[size]*(size==='brand'?t.line.brand:size==='title'?t.line.title:size==='number'||size==='hour'?t.line.number:t.line.body),color,...style}}>{children}</Text>;
 }
 export function Touch({style,onPressIn,onPressOut,dimWhenDisabled=true,dialogKey,...props}:Omit<PressableProps,'style'>&{style:ViewStyle;dimWhenDisabled?:boolean;dialogKey?:string}) {
  const t=useTheme(),[pressed,setPressed]=useState(false),focus=useDialogControl(dialogKey,!props.disabled);
