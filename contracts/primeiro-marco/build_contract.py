@@ -111,7 +111,9 @@ S['SplitSeriesCommand'] = obj({'type':{'const':'series.split'},'taskId':ref('Id'
 S['EndSeriesCommand'] = obj({'type':{'const':'series.end'},'seriesId':ref('Id')})
 TASK_COMMANDS = ('CreateTaskCommand','PatchTaskCommand','CompleteTaskCommand','UncompleteTaskCommand','DeleteTaskCommand','CreateTagCommand','PatchTagCommand','DeleteTagCommand',
     'SkipOccurrenceCommand','SplitSeriesCommand','EndSeriesCommand')
-S['Command'] = {'oneOf':[ref(x) for x in ('OnboardingCommand','PatchProfileCommand','CreateHabitCommand','PatchHabitCommand','MarkCommand','UnmarkCommand','DeleteHabitCommand','AddHabitContributionCommand','RevertHabitContributionCommand','ProposeHabitRuleCommand','RecordNegativeHabitCommand','CorrectHabitTypeCommand')+TASK_COMMANDS]}
+# REQ-AGD-006 (Q143): select or unselect one calendar; LWW by acceptance order.
+S['CalendarSelectCommand'] = obj({'type':{'const':'calendar.select'},'calendarId':ref('Id'),'selected':{'type':'boolean'}})
+S['Command'] = {'oneOf':[ref(x) for x in ('OnboardingCommand','PatchProfileCommand','CreateHabitCommand','PatchHabitCommand','MarkCommand','UnmarkCommand','DeleteHabitCommand','AddHabitContributionCommand','RevertHabitContributionCommand','ProposeHabitRuleCommand','RecordNegativeHabitCommand','CorrectHabitTypeCommand','CalendarSelectCommand')+TASK_COMMANDS]}
 S['Operation'] = obj({'operationId':ref('Id'),'deviceId':ref('Id'),'clientSequence':integer(1,9007199254740991),'occurredAt':ref('Instant'),'dependsOn':arr(ref('Id'),4096,unique=True),'supersedesOperationId':nullable(ref('Id')),'command':ref('Command')},('supersedesOperationId',))
 S['AccountProfile'] = obj({'accountId':ref('Id'),'displayName':text(80),'timeContext':ref('TimeContext'),'plan':{'const':'free'},'onboardedAt':nullable(ref('Instant')),'analyticsConsentAt':nullable(ref('Instant')),'revision':ref('Revision'),'streaksEnabled':{'type':'boolean'},'streakReminderTime':nullable(ref('LocalTime'))},('streaksEnabled','streakReminderTime'))
 HABIT_FIELDS = {'habitId':ref('Id'),'title':text(),'scheduleKind':{'const':'daily'},'startDayKey':ref('Day'),'creationTimeContext':ref('TimeContext'),'iconKey':nullable(text(64)),'colorToken':nullable(text(64)),'sortOrder':integer(0,1000000),'createdAt':ref('Instant'),'updatedAt':ref('Instant'),'deletedAt':nullable(ref('Instant')),'revision':ref('Revision'),'reminderTimes':ref('ReminderTimes')}
@@ -184,11 +186,14 @@ S['RewardEntity'] = {'oneOf':[obj({'kind':{'const':'achievement'},'value':ref('A
 # Spec/12 (Q181, Q335): the Google connection without secrets. A disconnection publishes the row with deletedAt.
 S['CalendarAccount'] = obj({'calendarAccountId':ref('Id'),'provider':enum('google'),'status':enum('active','disconnected','error'),
     'email':text(254),'scopes':arr(text(200),20,0,True),'deletedAt':nullable(ref('Instant')),'revision':ref('Revision')})
-S['AgendaEntity'] = obj({'kind':{'const':'calendarAccount'},'value':ref('CalendarAccount')})
+# REQ-AGD-006/007 (Q138, Q337): color is Google's and only informative; the app colors selected calendars from its palette.
+S['Calendar'] = obj({'calendarId':ref('Id'),'calendarAccountId':ref('Id'),'name':text(200),'color':nullable({'type':'string','pattern':'^#[0-9A-Fa-f]{6}$'}),
+    'isPrimary':{'type':'boolean'},'isSelected':{'type':'boolean'},'deletedAt':nullable(ref('Instant')),'revision':ref('Revision')})
+S['AgendaEntity'] = {'oneOf':[obj({'kind':{'const':'calendarAccount'},'value':ref('CalendarAccount')}),obj({'kind':{'const':'calendar'},'value':ref('Calendar')})]}
 KINDS = {'achievement':'Achievement','profile':'AccountProfile','habit':'Habit','habitDay':'HabitDay',
     'habitRule':'HabitRule','habitContribution':'HabitContribution','xpGrant':'XpGrant','xpDecision':'XpDecision',
     'xpTransition':'XpTransition','xpBudget':'XpBudget','task':'Task','taskSeries':'TaskSeries','tag':'Tag',
-    'tombstone':'Tombstone','streakProtection':'StreakProtection','habitStreak':'HabitStreak','calendarAccount':'CalendarAccount'}
+    'tombstone':'Tombstone','streakProtection':'StreakProtection','habitStreak':'HabitStreak','calendarAccount':'CalendarAccount','calendar':'Calendar'}
 S['Entity'] = {'oneOf':[obj({'kind':{'const':kind},'value':ref(schema)}) for kind,schema in KINDS.items()]}
 S['FieldError'] = obj({'path':text(200),'code':enum('required','invalid','too_long','out_of_range','not_unique')})
 BUSINESS = ('validation_failed','title_unavailable','resource_inaccessible','day_invalid','id_content_conflict','dependency_rejected','dependency_cycle','context_limit_reached','successor_in_use',
@@ -568,6 +573,16 @@ example('snapshot-calendar-account','SnapshotPage',{'snapshotId':ID(20),'highWat
     'nextPageCursor':None,'complete':True,'pullCursor':'fixture_cursor_after_8'})
 example('reject-calendar-account-with-token','CalendarAccount',{**CALENDAR_ACCOUNT,'refreshToken':'fixture_not_a_credential'},False)
 example('reject-calendar-account-other-provider','CalendarAccount',{**CALENDAR_ACCOUNT,'provider':'outlook'},False)
+CALENDAR={'calendarId':ID(71),'calendarAccountId':ID(70),'name':'pessoa@example.test','color':'#9FE1E7','isPrimary':True,'isSelected':True,'deletedAt':None,'revision':'8'}
+example('pull-calendars','PullResponse',{'changes':[{'revision':'8','operationResults':[],'entities':[{'kind':'calendar','value':CALENDAR},
+    {'kind':'calendar','value':{**CALENDAR,'calendarId':ID(72),'name':'Feriados no Brasil','color':None,'isPrimary':False,'isSelected':False}}]}],
+    'nextCursor':'fixture_cursor_after_8','hasMore':False,'highWaterRevision':'8','serverTime':TIME})
+SELECT_RECEIPT={'operationId':ID(10),'status':'accepted','acceptedRevision':'9'}
+example('push-calendar-select','PushResponse',{'results':[{'receipt':SELECT_RECEIPT,'replayed':False,'projections':[{'kind':'calendar','value':{**CALENDAR,'isSelected':False,'revision':'9'}}]}],'serverTime':TIME})
+example('calendar-select','Operation',{**OP,'command':{'type':'calendar.select','calendarId':ID(71),'selected':False}})
+example('reject-calendar-select-without-choice','Operation',{**OP,'command':{'type':'calendar.select','calendarId':ID(71)}},False)
+example('reject-calendar-select-with-color','Operation',{**OP,'command':{'type':'calendar.select','calendarId':ID(71),'selected':True,'color':'#000000'}},False)
+example('reject-calendar-bad-color','Calendar',{**CALENDAR,'color':'red'},False)
 example('calendar-connection-start','CalendarConnectionStart',{'authorizationUrl':'https://accounts.google.com/o/oauth2/v2/auth?state=fixture'})
 example('calendar-connection-completion','CalendarConnectionCompletion',{'code':'4/fixture-code','state':'eyJmaXh0dXJlIjp0cnVlfQ.c2lnbmF0dXJl'})
 example('reject-calendar-completion-without-state','CalendarConnectionCompletion',{'code':'4/fixture-code'},False)

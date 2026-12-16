@@ -6,7 +6,7 @@ import {JourneyView} from '../../src/features/journey/screens.tsx';
 import {useNavigation} from '../../src/features/journey/navigation.ts';
 import {pt} from '../../src/i18n/pt-BR.ts';
 import {SyncHttpError} from '../../src/core/sync/synchronize.ts';
-import type {CalendarAccount} from '../../src/core/sync/protocol.ts';
+import type {Calendar,CalendarAccount,Entity} from '../../src/core/sync/protocol.ts';
 import type {ConnectionOutcome} from '../../src/core/agenda/consent.ts';
 import {fixture} from './fixture.ts';
 
@@ -79,3 +79,28 @@ test('a refusal, an unavailable service and a failed answer each say what happen
   expect(f.journey.state().agenda?.connection).toBeNull();
  } finally {f.close();}
 });
+
+test('the calendars of the connection can be switched offline; the primary is on and the others start off (Q138)',async()=>{
+ const f=await open({connect:jest.fn(async():Promise<ConnectionOutcome>=>'connected'),disconnect:jest.fn(async()=>{})});
+ try {
+  const calendar=(n:number,name:string,extra:Partial<Calendar>={}):Entity=>({kind:'calendar',value:{calendarId:id(n),calendarAccountId:id(70),name,color:null,
+   isPrimary:false,isSelected:false,deletedAt:null,revision:'8',...extra}});
+  await act(()=>{f.session.account().applyPull({changes:[{revision:'8',operationResults:[],entities:[{kind:'calendarAccount',value:account},
+   calendar(71,'pessoa@example.test',{isPrimary:true,isSelected:true}),calendar(72,'Feriados no Brasil'),calendar(73,'Aniversários')]}],
+   nextCursor:'cursor-8',hasMore:false,highWaterRevision:'8',serverTime:'2026-12-16T12:00:00Z'});});
+  expect(screen.getByText(pt.agendaCalendars)).toBeOnTheScreen();
+  const primary=screen.getByRole('switch',{name:'pessoa@example.test'}),holidays=screen.getByRole('switch',{name:'Feriados no Brasil'});
+  expect(primary).toBeChecked();
+  expect(holidays).not.toBeChecked();
+  expect(screen.getByRole('switch',{name:'Aniversários'})).not.toBeChecked();
+  // Offline: the intent is queued and shown at once.
+  await fireEvent.press(holidays);
+  expect(screen.getByRole('switch',{name:'Feriados no Brasil'})).toBeChecked();
+  const queued=f.session.account().operations().map(operation=>operation.command);
+  expect(queued).toContainEqual({type:'calendar.select',calendarId:id(72),selected:true});
+  await fireEvent.press(screen.getByRole('switch',{name:'pessoa@example.test'}));
+  expect(screen.getByRole('switch',{name:'pessoa@example.test'})).not.toBeChecked();
+  expect(f.journey.state().agenda?.calendars.map(c=>[c.name,c.color])).toEqual([['pessoa@example.test',null],['Aniversários',null],['Feriados no Brasil','accent']]);
+ } finally {f.close();}
+});
+

@@ -67,15 +67,29 @@ class HttpGoogleCalendar implements GoogleCalendar {
         List<String> scopes=Arrays.stream(body.path("scope").asString("").split(" ")).filter(s->s.matches("[A-Za-z0-9:/._-]{1,200}")).distinct().limit(20).toList();
         return new Tokens(refresh,access,scopes);
     }
-    @Override public String primaryCalendarId(String accessToken) {
-        var response=send(HttpRequest.newBuilder(URI.create(calendarUrl+"/users/me/calendarList/primary")).timeout(Duration.ofSeconds(10))
-            .header("Authorization","Bearer "+accessToken).GET().build());
-        if(response.statusCode()==401||response.statusCode()==403) throw new Failure(true);
-        if(response.statusCode()!=200) throw new Failure(false);
-        String id;
-        try {id=Json.read(response.body()).path("id").asString("");} catch(RuntimeException e) {throw new Failure(false);}
-        if(id.isBlank()||id.length()>254) throw new Failure(false);
-        return id;
+    @Override public List<CalendarEntry> calendars(String accessToken) {
+        var entries=new java.util.ArrayList<CalendarEntry>();String page=null;
+        // 250 per page; ten pages bound a pathological list.
+        for(int count=0;count<10;count++) {
+            var response=send(HttpRequest.newBuilder(URI.create(calendarUrl+"/users/me/calendarList?maxResults=250"+(page==null?"":"&pageToken="+URLEncoder.encode(page,StandardCharsets.UTF_8))))
+                .timeout(Duration.ofSeconds(10)).header("Authorization","Bearer "+accessToken).GET().build());
+            if(response.statusCode()==401||response.statusCode()==403) throw new Failure(true);
+            if(response.statusCode()!=200) throw new Failure(false);
+            JsonNode body;
+            try {body=Json.read(response.body());} catch(RuntimeException e) {throw new Failure(false);}
+            for(var item:body.path("items")) {
+                String id=item.path("id").asString("");
+                if(id.isBlank()||id.length()>1024) continue;
+                String name=item.path("summaryOverride").asString(item.path("summary").asString("")).strip();
+                if(name.isEmpty()) name=id;
+                if(name.codePointCount(0,name.length())>200) name=name.substring(0,name.offsetByCodePoints(0,200));
+                String color=item.path("backgroundColor").asString("");
+                entries.add(new CalendarEntry(id,name,color.matches("#[0-9A-Fa-f]{6}")?color:null,item.path("primary").asBoolean(false)));
+            }
+            page=body.path("nextPageToken").asString(null);
+            if(page==null) break;
+        }
+        return entries;
     }
     @Override public void revoke(String token) {
         var values=new LinkedHashMap<String,String>();values.put("token",token);

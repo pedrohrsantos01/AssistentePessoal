@@ -12,6 +12,7 @@ import {systemClock} from '../../core/sync/scheduler.ts';
 import {IdentityHttpError} from '../../core/identity/http-identity.ts';
 import {failureKind} from '../../core/sync/retry.ts';
 import type {ConnectionOutcome} from '../../core/agenda/consent.ts';
+import type {CalendarChoice} from '../agenda/domain/calendars.ts';
 import {getDayKey,nextLogicalDayAt} from '../gamification/domain/day-key.ts';
 import {shiftDayKey} from '../gamification/domain/streak.ts';
 import {levelProgress} from '../gamification/domain/level.ts';
@@ -56,7 +57,7 @@ export type JourneyState={gate:'entry'|'database'|'logout'|'initial'|'account';k
   /** Q330: the zone of the profile was just updated from the banner. */
   timezoneUpdated?:boolean;
   /** Spec/12 (Q334, Q335): the Google connection shown in Ajustes, and the answer of the last connect/disconnect. */
-  agenda?:{connection:{email:string;status:'active'|'disconnected'|'error'}|null;busy:boolean;notice:AgendaNotice|null};
+  agenda?:{connection:{email:string;status:'active'|'disconnected'|'error'}|null;calendars:CalendarChoice[];busy:boolean;notice:AgendaNotice|null};
   notificationPermission:NotificationPermission;notificationPrompt:boolean;notificationOfferPending:boolean;notificationDeniedNotice:boolean};
 type Celebration={id:string;message:string;dismissLabel:string;level?:number;milestone?:true};
 export type TaskDeletion={taskId:string;title:string;subtasks:number;kind:'delete'|'skip'};
@@ -132,7 +133,7 @@ export class Journey {
     state.habitArchival=archival?{habitId:archival.habitId,title:archival.title}:null;
     state.relapse=this.relapse?{habitId:this.relapse.habitId,title:this.relapse.title,dayKey:this.relapse.dayKey}:null;
     state.gate=store.initialCopyRequired()?'initial':'account';
-    if(this.runtime.agenda) state.agenda={connection:store.calendarConnection(),busy:this.agendaBusy,notice:this.agendaNotice};
+    if(this.runtime.agenda) state.agenda={connection:store.calendarConnection(),calendars:store.calendarChoices(),busy:this.agendaBusy,notice:this.agendaNotice};
     performanceSpan('refresh.status',()=>{state.operations=store.operationStates();state.recoveries=store.recovery();state.snapshot=store.snapshotProgress();state.sync=scheduler.status().sync;});
     state.canRetry=state.online&&!state.busy&&['idle','failed'].includes(state.sync.phase)&&(state.sync.nextAttemptAt===null||state.sync.nextAttemptAt<=state.instant);
     const phase=state.sync.phase;state.authenticationRequired=phase==='authentication_required';
@@ -370,6 +371,14 @@ export class Journey {
  confirmTime(context:TimeContext) {
   try {getDayKey(new Date(this.clock.now()),context.timezone,context.dayStartHour);} catch {this.error=pt.invalidTimezone;this.refresh();return false;}
   return this.local(store=>store.saveTimeContext(context,this.nextId(),new Date(this.clock.now()).toISOString()));
+ }
+ /** REQ-AGD-006 (Q143): the selection is a local intent like any other; it works offline and syncs later. */
+ selectCalendar(calendarId:string,selected:boolean) {
+  return this.local(store=>{
+   const current=store.calendarChoices().find(calendar=>calendar.calendarId===calendarId);
+   if(!current||current.isSelected===selected) return;
+   store.enqueue({type:'calendar.select',calendarId,selected},this.nextId(),new Date(this.clock.now()).toISOString());
+  });
  }
  setStreaksEnabled(streaksEnabled:boolean) {
   return this.local(store=>{

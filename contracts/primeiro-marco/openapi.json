@@ -3492,6 +3492,26 @@
         ],
         "additionalProperties": false
       },
+      "CalendarSelectCommand": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "const": "calendar.select"
+          },
+          "calendarId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "selected": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "type",
+          "calendarId",
+          "selected"
+        ],
+        "additionalProperties": false
+      },
       "Command": {
         "oneOf": [
           {
@@ -3529,6 +3549,9 @@
           },
           {
             "$ref": "#/components/schemas/CorrectHabitTypeCommand"
+          },
+          {
+            "$ref": "#/components/schemas/CalendarSelectCommand"
           },
           {
             "$ref": "#/components/schemas/CreateTaskCommand"
@@ -5316,21 +5339,98 @@
         ],
         "additionalProperties": false
       },
-      "AgendaEntity": {
+      "Calendar": {
         "type": "object",
         "properties": {
-          "kind": {
-            "const": "calendarAccount"
+          "calendarId": {
+            "$ref": "#/components/schemas/Id"
           },
-          "value": {
-            "$ref": "#/components/schemas/CalendarAccount"
+          "calendarAccountId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "color": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^#[0-9A-Fa-f]{6}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "isPrimary": {
+            "type": "boolean"
+          },
+          "isSelected": {
+            "type": "boolean"
+          },
+          "deletedAt": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Instant"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "revision": {
+            "$ref": "#/components/schemas/Revision"
           }
         },
         "required": [
-          "kind",
-          "value"
+          "calendarId",
+          "calendarAccountId",
+          "name",
+          "color",
+          "isPrimary",
+          "isSelected",
+          "deletedAt",
+          "revision"
         ],
         "additionalProperties": false
+      },
+      "AgendaEntity": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "calendarAccount"
+              },
+              "value": {
+                "$ref": "#/components/schemas/CalendarAccount"
+              }
+            },
+            "required": [
+              "kind",
+              "value"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "calendar"
+              },
+              "value": {
+                "$ref": "#/components/schemas/Calendar"
+              }
+            },
+            "required": [
+              "kind",
+              "value"
+            ],
+            "additionalProperties": false
+          }
+        ]
       },
       "Entity": {
         "oneOf": [
@@ -5598,6 +5698,22 @@
               },
               "value": {
                 "$ref": "#/components/schemas/CalendarAccount"
+              }
+            },
+            "required": [
+              "kind",
+              "value"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "calendar"
+              },
+              "value": {
+                "$ref": "#/components/schemas/Calendar"
               }
             },
             "required": [
