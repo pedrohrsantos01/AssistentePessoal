@@ -60,7 +60,13 @@ class HttpGoogleCalendar implements GoogleCalendar {
         var response=send(HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(10))
             .header("Content-Type","application/x-www-form-urlencoded").POST(HttpRequest.BodyPublishers.ofString(form(values))).build());
         if(response.statusCode()>=500||response.statusCode()==429) throw new Failure(false);
-        if(response.statusCode()!=200) throw new Failure(true);
+        // REQ-AGD-005: only invalid_grant means the grant is gone (revoked, expired or a used code). Any other refusal,
+        // such as invalid_client, is this server's configuration and must never disconnect anyone.
+        if(response.statusCode()!=200) {
+            boolean grant;
+            try {grant="invalid_grant".equals(Json.read(response.body()).path("error").asString(""));} catch(RuntimeException e) {grant=false;}
+            throw new Failure(grant);
+        }
         try {return Json.read(response.body());} catch(RuntimeException e) {throw new Failure(false);}
     }
     @Override public Tokens exchange(String code,String verifier) {

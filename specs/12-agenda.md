@@ -40,6 +40,20 @@ Aplicado na issue 03 da Agenda (16/12/2026): o polling de 15 minutos percorre as
 
 **REQ-AGD-005 — Renovação e revogação.** Token expirado é renovado automaticamente. Se o usuário revogar o acesso na conta Google, o módulo entra em estado `disconnected`, o card some do Briefing e aparece um aviso não-bloqueante com botão de reconectar. **Nunca** falha silenciosa.
 
+Aplicado na issue 05 da Agenda (16/12/2026):
+
+- Cada ciclo pede um access token novo pelo refresh token; o access token não é guardado.
+- Só `invalid_grant` na renovação leva a `disconnected`. `invalid_client` é falha do servidor e nunca desconecta ninguém.
+- Erro transitório do Google (5xx, 429, rede, falha na lista de calendários ou num calendário) leva a `error`. O polling tenta de novo, e o próximo ciclo bem-sucedido volta a `active`.
+- Cada mudança de estado vai ao feed como `calendarAccount`. Conta `disconnected` sai do polling. Os calendários e os eventos guardados continuam no servidor e no aparelho até reconectar ou desconectar.
+- No app, com `disconnected`:
+  - o card "Agenda de hoje" sai do Briefing;
+  - o provider `agenda.reconnect` mostra o aviso com "Reconectar", sem fechar;
+  - a aba Agenda mantém o cache legível, com o mesmo aviso no topo;
+  - Ajustes oferece "Reconectar" e "Desconectar".
+- Com `error`, a aba Agenda e Ajustes dizem que o Ritmo tenta de novo sozinho, e o card continua.
+- Reconectar a mesma conta Google reativa a conexão existente e preserva a seleção e os eventos. Outra conta substitui a anterior, como em REQ-AGD-005a.
+
 **REQ-AGD-005a — Conectar e desconectar pelo app (Q334, Q335, 16/12/2026).** A conexão fica em Ajustes ("Agenda Google": conectar, escolher calendários, desconectar). Enquanto não houver conexão, a aba Agenda mostra um estado vazio com "Conectar Google Agenda"; o Briefing não convida. "Desconectar" revoga o token no Google e apaga os calendários e os eventos guardados da conta, no servidor e no aparelho; reconectar recomeça com só o primário marcado. Na Fase 1, uma conta Google por conta do Ritmo.
 
 **REQ-AGD-005b — Desenvolvimento e aceite (Q332, 16/12/2026).** A fatia é desenvolvida e testada contra um Google simulado (OAuth e Calendar API), nos testes automáticos e na jornada do emulador. O aceite com o Google real acontece quando Pedro criar o projeto do Google Cloud, com roteiro preparado pelo agente.
@@ -108,7 +122,7 @@ Esta seção é implementada na fatia do assistente (spec/05), não na fatia de 
 4. Convite ainda não respondido → aparece com marca de `tentative`; nunca some da visão só por não ter sido aceito
 5. Token revogado na conta Google → REQ-AGD-005
 6. 410 no `syncToken` → carga completa, sem perder eventos locais pendentes
-7. Canal de `watch` expirado sem renovação → cai para polling de 15 min, sem o usuário perceber
+7. Canal de `watch` expirado sem renovação → cai para polling de 15 min, sem o usuário perceber. Até a issue 08 da Agenda, o polling é o único caminho, e uma falha do Google nele vira `error` com nova tentativa (REQ-AGD-005)
 8. Evento de 3 dias atravessando o dia de hoje → aparece como faixa em todos os dias que atravessa
 9. Calendário com 5.000 eventos futuros → sincronização incremental e janela de leitura limitada a 90 dias à frente
 10. Dois dispositivos do usuário sincronizando ao mesmo tempo → a sincronização com o Google acontece **no backend**, uma vez por conta; os dispositivos só fazem pull do nosso banco

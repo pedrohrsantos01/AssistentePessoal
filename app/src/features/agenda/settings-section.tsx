@@ -3,10 +3,10 @@ import {pt} from '../../i18n/pt-BR.ts';
 import {useTheme} from '../../theme/theme.tsx';
 import {Button,Card,SwitchRow,Type} from '../../ui/primitives.tsx';
 import {habitPickerColors} from '../../theme/tokens.ts';
-import type {AgendaNotice,JourneyState} from '../journey/journey.ts';
+import type {JourneyState} from '../journey/journey.ts';
+import {AgendaHealth,AgendaNoticeLine} from './connection-notice.tsx';
 
 type AgendaActions={connect:()=>void;disconnect:()=>void;dismiss:()=>void;select:(calendarId:string,selected:boolean)=>void};
-const failures:readonly AgendaNotice[]=['failed','offline','unavailable'];
 
 /** REQ-AGD-005a (Q334, Q335): "Agenda Google" in Ajustes — connect, the connected account, and disconnect. */
 export function AgendaSettings({state,actions}:{state:JourneyState;actions:AgendaActions}) {
@@ -20,6 +20,7 @@ export function AgendaSettings({state,actions}:{state:JourneyState;actions:Agend
     <Type>{pt.agendaConnectedAs}</Type>
     <Type size="caption" mono tone="secondary">{connection.email}</Type>
    </View>:<Type tone="secondary">{pt.agendaDisconnectedBody}</Type>}
+   {connection&&<AgendaHealth agenda={agenda} reconnect={actions.connect} dismiss={actions.dismiss}/>}
    {connection&&agenda.calendars.length>0&&<View style={{gap:t.space.none}}>
     <Type size="label" semibold header>{pt.agendaCalendars}</Type>
     <Type size="caption" tone="secondary">{pt.agendaCalendarsHelp}</Type>
@@ -31,10 +32,8 @@ export function AgendaSettings({state,actions}:{state:JourneyState;actions:Agend
       disabled={!state.writable} divider={index>0} onPress={()=>actions.select(calendar.calendarId,!calendar.isSelected)}/></View>
     </View>)}
    </View>}
-   {notice&&<View accessibilityLiveRegion="polite" style={{gap:t.space.tiny}}>
-    <Type size="context" tone={failures.includes(notice)?'error':'primary'}>{pt.agendaNotice[notice]}</Type>
-    <Button compact secondary label={pt.dismissAgendaNotice} displayLabel={pt.close} onPress={actions.dismiss} style={{alignSelf:'flex-start'}}/>
-   </View>}
+   {/* When revoked, the notice is said next to "Reconectar". */}
+   {notice&&connection?.status!=='disconnected'&&<AgendaNoticeLine notice={notice} dismiss={actions.dismiss}/>}
    {connection?<Button secondary label={pt.agendaDisconnectLabel(connection.email)} displayLabel={pt.agendaDisconnect} busy={busy} disabled={busy} onPress={actions.disconnect}/>:
     <Button label={pt.agendaConnect} busy={busy} disabled={busy} onPress={actions.connect}/>}
   </Card>

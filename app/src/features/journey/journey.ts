@@ -145,12 +145,15 @@ export class Journey {
     state.relapse=this.relapse?{habitId:this.relapse.habitId,title:this.relapse.title,dayKey:this.relapse.dayKey}:null;
     state.gate=store.initialCopyRequired()?'initial':'account';
     if(this.runtime.agenda) {
-     const calendars=store.calendarChoices(),timezone=this.agendaZone(profile.timeContext.timezone);
+     const calendars=store.calendarChoices(),timezone=this.agendaZone(profile.timeContext.timezone),connection=store.calendarConnection();
+     // REQ-AGD-005: with the access revoked at Google the cache stops following it, so the card leaves the Briefing.
+     const revoked=connection?.status==='disconnected';
      const agenda=performanceSpan('refresh.agenda',()=>{
       const entries=agendaEntries(store.calendarEvents(),calendars,state.instant,timezone);
-      return {...agendaDays(entries,state.instant,timezone),card:agendaCard(entries,state.instant,timezone),changesAt:agendaCardChange(entries,state.instant,timezone)};
+      return {...agendaDays(entries,state.instant,timezone),card:revoked?null:agendaCard(entries,state.instant,timezone),
+       changesAt:revoked?Infinity:agendaCardChange(entries,state.instant,timezone)};
      });
-     state.agenda={connection:store.calendarConnection(),calendars,busy:this.agendaBusy,notice:this.agendaNotice,timezone,...agenda};
+     state.agenda={connection,calendars,busy:this.agendaBusy,notice:this.agendaNotice,timezone,...agenda};
     }
     performanceSpan('refresh.status',()=>{state.operations=store.operationStates();state.recoveries=store.recovery();state.snapshot=store.snapshotProgress();state.sync=scheduler.status().sync;});
     state.canRetry=state.online&&!state.busy&&['idle','failed'].includes(state.sync.phase)&&(state.sync.nextAttemptAt===null||state.sync.nextAttemptAt<=state.instant);

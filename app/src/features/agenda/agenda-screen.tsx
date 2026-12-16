@@ -4,13 +4,12 @@ import {pt} from '../../i18n/pt-BR.ts';
 import {useTheme} from '../../theme/theme.tsx';
 import {habitPickerColors} from '../../theme/tokens.ts';
 import {Button,Card,Page,Sheet,Touch,Type} from '../../ui/primitives.tsx';
-import type {AgendaNotice,JourneyState} from '../journey/journey.ts';
+import type {JourneyState} from '../journey/journey.ts';
+import {AgendaHealth,AgendaNoticeLine} from './connection-notice.tsx';
 import type {AgendaDay,AgendaEntry} from './domain/events.ts';
 import {dayLabel,eventStatus,eventWhen,plainText} from './format.ts';
 
 type Actions={connect:()=>void;dismiss:()=>void;openSettings:()=>void};
-const failures:readonly AgendaNotice[]=['failed','offline','unavailable'];
-
 /**
  * REQ-AGD-009/009a/010/011 (Q333, Q334, Q336): the Agenda tab. A read-only list by day in the device's time zone, from
  * today to 90 days ahead and, on request, the 30 days before; works offline from the local cache.
@@ -21,7 +20,7 @@ export function AgendaScreen({state,footer,notice,actions}:{state:JourneyState;f
  if(agenda&&!agenda.connection) body=<Card decorated={false} style={{gap:t.space.medium}}>
   <Type size="lead" semibold header>{pt.agendaEmptyTitle}</Type>
   <Type tone="secondary">{pt.agendaEmptyBody}</Type>
-  {agenda.notice&&<Notice notice={agenda.notice} dismiss={actions.dismiss}/>}
+  {agenda.notice&&<AgendaNoticeLine notice={agenda.notice} dismiss={actions.dismiss}/>}
   <Button label={pt.agendaConnect} busy={agenda.busy} disabled={agenda.busy} onPress={actions.connect}/>
  </Card>;
  else if(agenda&&!agenda.calendars.some(calendar=>calendar.isSelected)) body=<Card decorated={false} style={{gap:t.space.medium}}>
@@ -39,17 +38,11 @@ export function AgendaScreen({state,footer,notice,actions}:{state:JourneyState;f
  return <Page briefing footer={footer}>
   {notice}
   <Type size="title" semibold header style={{paddingTop:t.space.micro,paddingHorizontal:t.space.tiny}}>{pt.agenda}</Type>
+  {/* REQ-AGD-005: the cache stays readable; the state of the connection is said above it. */}
+  {agenda?.connection&&agenda.connection.status!=='active'&&<Card decorated={false}><AgendaHealth agenda={agenda} reconnect={actions.connect} dismiss={actions.dismiss}/></Card>}
   {body}
   {open&&agenda&&<EventSheet entry={open} timezone={agenda.timezone} close={()=>setOpen(null)}/>}
  </Page>;
-}
-
-function Notice({notice,dismiss}:{notice:AgendaNotice;dismiss:()=>void}) {
- const t=useTheme();
- return <View accessibilityLiveRegion="polite" style={{gap:t.space.tiny}}>
-  <Type size="context" tone={failures.includes(notice)?'error':'primary'}>{pt.agendaNotice[notice]}</Type>
-  <Button compact secondary label={pt.dismissAgendaNotice} displayLabel={pt.close} onPress={dismiss} style={{alignSelf:'flex-start'}}/>
- </View>;
 }
 
 function Day({day,today,timezone,open}:{day:AgendaDay;today:string;timezone:string;open:(entry:AgendaEntry)=>void}) {
