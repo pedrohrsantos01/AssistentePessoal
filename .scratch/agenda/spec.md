@@ -17,7 +17,7 @@ Fora desta fatia: criação de evento pelo assistente (`event.create`, escopo de
 1. [01 — Conectar e desconectar o Google](issues/01-conectar-e-desconectar.md) — feita em 16/12/2026
 2. [02 — Calendários e seleção](issues/02-calendarios-e-selecao.md) — feita em 16/12/2026
 3. [03 — Eventos e aba Agenda](issues/03-eventos-e-aba-agenda.md) — feita em 16/12/2026
-4. [04 — Card da Agenda no Briefing](issues/04-card-no-briefing.md)
+4. [04 — Card da Agenda no Briefing](issues/04-card-no-briefing.md) — feita em 16/12/2026
 5. [05 — Revogação e reconexão](issues/05-revogacao-e-reconexao.md)
 6. [06 — Jornada Android com Google simulado](issues/06-jornada-android.md)
 7. [07 — Projeto Google Cloud e aceite real](issues/07-aceite-com-google-real.md) (Pedro)

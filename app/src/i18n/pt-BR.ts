@@ -51,6 +51,13 @@ export const pt={
  agendaReadOnly:'Só leitura. Para mudar o compromisso, use o Google Agenda.',
  agendaOpenEvent:(title:string,when:string,status:string)=>`${title}, ${when}${status?`, ${status}`:''}. Abrir detalhes`,
  agendaCloseEvent:'Fechar o compromisso',
+ // REQ-AGD-008 (Q338): the Agenda card of the Briefing.
+ agendaTodayTitle:'Agenda de hoje',
+ agendaAllDayLine:(titles:readonly string[])=>`Dia inteiro: ${titles.join(', ')}`,
+ agendaStartsIn:(minutes:number)=>minutes===1?'Começa em 1 minuto':`Começa em ${minutes} minutos`,
+ agendaCardEvent:(title:string,time:string,location:string|null,status:string)=>[title,time,location,status].filter(Boolean).join(', '),
+ agendaCardNext:(countdown:string,title:string,time:string,location:string|null,status:string)=>[countdown,title,time,location,status].filter(Boolean).join(', '),
+ agendaSeeAll:'Ver agenda',
  agendaNotice:{connected:'Agenda Google conectada.',denied:'Você não permitiu o acesso. Nada foi conectado.',cancelled:'Conexão cancelada.',
   failed:'Não foi possível conectar. Tente de novo e permita o acesso à agenda.',offline:'Sem conexão com a internet. Tente de novo quando estiver online.',
   unavailable:'O serviço da Agenda está indisponível agora. Tente de novo mais tarde.',disconnected:'Agenda Google desconectada.'},
