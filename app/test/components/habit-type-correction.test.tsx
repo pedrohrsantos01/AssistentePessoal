@@ -48,6 +48,8 @@ test('a habit without records changes type, goal and unit, with the notice that 
   await fireEvent.press(button(pt.saveHabit));
   expect(last()).toMatchObject({type:'habit.correctType',targetAmount:'5.000',unit:'min'});
   await fireEvent.press(button(pt.editLabel('Fumar')));
+  // A long text beside the label wraps instead of leaving the screen.
+  expect(screen.getByText(pt.habitTargetHelp)).toHaveStyle({flexShrink:1});
   await fireEvent.changeText(screen.getByLabelText(pt.habitTarget),'6');
   await fireEvent.press(button(pt.saveHabit));
   expect(last()).toMatchObject({type:'habit.proposeRule',targetAmount:'6.000'});
