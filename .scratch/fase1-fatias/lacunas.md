@@ -473,3 +473,9 @@ Origem: item 1 da fatia de acabamento (Q307, REQ-HAB-011), depois de BLOQUEIO so
 - G250 (= Q330, opção a). Texto do banner e do aviso depois de "Atualizar", como em spec/02. Padrões aplicados: só depois do onboarding, "Atualizar" mantém a hora de início do dia, comparação pelo identificador IANA.
 
 Entrega: [banner de fuso](../habitos-ampliados/issues/15-banner-de-fuso.md).
+
+## Rodada 24 — ação rápida para quantitativo, respondida por Pedro em 16/12/2026
+
+Origem: item 2 da fatia de acabamento (Q307), depois de BLOQUEIO: Q117 já exclui a ação rápida do quantitativo, e nenhuma ação rápida está no produto até a prova no aparelho físico (Q109, issue 02 da fatia 8).
+
+- G251 (= Q331, opção a). O item fica encerrado sem código novo. Vale Q117: o toque no lembrete do quantitativo abre o registro do valor. Em seguida, a entrevista da Agenda.

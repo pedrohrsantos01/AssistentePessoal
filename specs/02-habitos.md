@@ -165,6 +165,7 @@ Na edição da meta quantitativa diária, Gestão mostra a meta que vale hoje e 
 - Q256 (21/11/2026): logout e troca de conta cancelam todas as notificações da conta; resposta a notificação antiga de outra conta é ignorada
 - Q260 (21/11/2026): sem processo em background (spec/07), um cumprimento feito em outro aparelho só cancela o lembrete local quando este app abrir ou sincronizar; até lá o lembrete pode disparar. Só instantes futuros são agendados
 - Q117 (15/11/2026): lembrete de hábito **quantitativo** não tem ação rápida; o toque abre o app direto no registro do valor (sheet de REQ-HAB-005)
+- Q331 (16/12/2026): Q117 continua valendo. O item "ação rápida para quantitativo" da fatia de acabamento (Q307) fica encerrado sem código novo; ações rápidas em geral seguem dependentes da prova no aparelho físico (Q109)
 - Hábito já cumprido no dia lógico **não** dispara lembrete (Q112)
 - Ao arquivar, excluir ou mudar horário, as notificações são reagendadas
 - Permissão negada: o app continua funcionando e mostra aviso não-bloqueante uma única vez. Q115 (15/11/2026): "uma vez" é **por instalação** (estado local, não sincronizado); além do aviso, Ajustes mantém um item permanente sobre a permissão. A permissão é pedida ao configurar o primeiro lembrete, não na abertura do app. Q255 (21/11/2026): o aviso aparece inline no formulário logo após a negação, com "Abrir ajustes"; o app não volta a pedir sozinho, só pelo item de Ajustes
