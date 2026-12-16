@@ -34,6 +34,10 @@
 
 **REQ-AGD-005 — Renovação e revogação.** Token expirado é renovado automaticamente. Se o usuário revogar o acesso na conta Google, o módulo entra em estado `disconnected`, o card some do Briefing e aparece um aviso não-bloqueante com botão de reconectar. **Nunca** falha silenciosa.
 
+**REQ-AGD-005a — Conectar e desconectar pelo app (Q334, Q335, 16/12/2026).** A conexão fica em Ajustes ("Agenda Google": conectar, escolher calendários, desconectar). Enquanto não houver conexão, a aba Agenda mostra um estado vazio com "Conectar Google Agenda"; o Briefing não convida. "Desconectar" revoga o token no Google e apaga os calendários e os eventos guardados da conta, no servidor e no aparelho; reconectar recomeça com só o primário marcado. Na Fase 1, uma conta Google por conta do Ritmo.
+
+**REQ-AGD-005b — Desenvolvimento e aceite (Q332, 16/12/2026).** A fatia é desenvolvida e testada contra um Google simulado (OAuth e Calendar API), nos testes automáticos e na jornada do emulador. O aceite com o Google real acontece quando Pedro criar o projeto do Google Cloud, com roteiro preparado pelo agente.
+
 ## 3. Seleção de calendários
 
 **REQ-AGD-006** — Após conectar, o app lista os calendários da conta e o usuário escolhe quais entram no app. Padrão: apenas o calendário primário marcado. Confirmado por Pedro em Q138 (15/11/2026), o que fecha a Q8 do PRD. A seleção é enviada pelo comando de sync `calendar.select` (Q143).
@@ -42,9 +46,11 @@
 
 ## 4. Exibição
 
-**REQ-AGD-008 — Card no Briefing.** Mostra os eventos de hoje ainda não encerrados, no máximo 4, com horário, título e local quando houver. Se o próximo evento começa em menos de 1 hora, ele aparece em destaque com contagem regressiva.
+**REQ-AGD-008 — Card no Briefing.** Mostra os eventos de hoje ainda não encerrados, no máximo 4, com horário, título e local quando houver. Se o próximo evento começa em menos de 1 hora, ele aparece em destaque com contagem regressiva. Q338 (16/12/2026): os eventos de dia inteiro aparecem numa linha compacta no topo ("Dia inteiro: Feriado, Aniversário da Ana") e não contam no limite de 4.
 
 **REQ-AGD-009 — Tela de agenda.** Lista contínua por dia, com rolagem para frente até o fim da janela local (+90 dias, REQ-AGD-017a) e 30 dias para trás. Sem visão de mês na Fase 1 — visão de mês em tela pequena mostra pouco e custa muito.
+
+**REQ-AGD-009a — Aba, detalhe e cor (Q333, Q336, Q337, 16/12/2026).** A Agenda é uma quinta aba, ao lado do Briefing; o rótulo das abas precisa caber com fonte em 200%. Tocar num evento abre uma folha só de leitura com título, horário, local, descrição e calendário. Cada calendário selecionado recebe uma cor da paleta de tokens do app, na ordem, ignorando a cor do Google. O Ritmo não cria notificações de evento: o Google já avisa.
 
 **REQ-AGD-010 — Evento de dia inteiro** aparece como faixa no topo do dia, nunca misturado na linha do tempo por horário.
 

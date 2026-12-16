@@ -479,3 +479,18 @@ Entrega: [banner de fuso](../habitos-ampliados/issues/15-banner-de-fuso.md).
 Origem: item 2 da fatia de acabamento (Q307), depois de BLOQUEIO: Q117 já exclui a ação rápida do quantitativo, e nenhuma ação rápida está no produto até a prova no aparelho físico (Q109, issue 02 da fatia 8).
 
 - G251 (= Q331, opção a). O item fica encerrado sem código novo. Vale Q117: o toque no lembrete do quantitativo abre o registro do valor. Em seguida, a entrevista da Agenda.
+
+## Rodada 25 — entrevista da Agenda, respondida por Pedro em 16/12/2026 (todas = recomendação)
+
+Origem: Q331 e o inventário "Agenda (spec/12)" acima. Q138–Q144, Q181 e Q192 já cobriam integração, dados, sync e fuso.
+
+- G252 (= Q332, opção a). Desenvolver e testar com um Google simulado; aceite com o Google real quando Pedro criar o projeto, com roteiro do agente.
+- G253 (= Q333, opção a). Quinta aba "Agenda", ao lado do Briefing; adaptar o rótulo das abas para a fonte em 200%.
+- G254 (= Q334, opção a). Conectar em Ajustes; aba Agenda com estado vazio e "Conectar Google Agenda"; o Briefing não convida.
+- G255 (= Q335, opção a). "Desconectar" em Ajustes revoga o token e apaga calendários e eventos, no servidor e no aparelho.
+- G256 (= Q336, opção a). Folha de detalhe só de leitura: título, horário, local, descrição e calendário.
+- G257 (= Q337, opção a). Cor do calendário vem da paleta do app, na ordem; a cor do Google é ignorada.
+- G258 (= Q338, opção a). Dia inteiro numa linha compacta no topo do card, fora do limite de 4 eventos com horário.
+- Padrões aplicados: uma conta Google por conta do Ritmo na Fase 1; sem notificações de evento.
+
+Entrega: [Agenda](../agenda/spec.md).
