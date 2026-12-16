@@ -82,6 +82,16 @@ class AgendaConnectionTests {
         record Grant(String challenge,String email,List<String> scopes) {}
         final Map<String,Grant> codes=new ConcurrentHashMap<>();
         final Map<String,String> accessEmails=new ConcurrentHashMap<>();
+        /** Extra calendars of each Google account, besides the primary one; tests change them to simulate Google. */
+        final Map<String,List<JsonNode>> extras=new ConcurrentHashMap<>();
+        List<JsonNode> calendarsOf(String email) {
+            var list=new ArrayList<JsonNode>();
+            list.add(Json.object().put("id",email).put("summary",email).put("backgroundColor","#9fe1e7").put("primary",true));
+            list.add(Json.object().put("id","pt-br.brazilian#holiday@group.v.calendar.google.com").put("summary","Feriados no Brasil").put("backgroundColor","#16a765"));
+            list.add(Json.object().put("id","addressbook#contacts@group.v.calendar.google.com").put("summary","Aniversários"));
+            list.addAll(extras.getOrDefault(email,List.of()));
+            return list;
+        }
         final List<String> revoked=new CopyOnWriteArrayList<>();
         final AtomicInteger sequence=new AtomicInteger();
         final HttpServer server;
@@ -89,10 +99,18 @@ class AgendaConnectionTests {
             try {server=HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);} catch(IOException e) {throw new ExceptionInInitializerError(e);}
             server.createContext("/token",this::token);
             server.createContext("/revoke",exchange->{revoked.add(form(exchange).get("token"));answer(exchange,200,"{}");});
-            server.createContext("/calendar/v3/users/me/calendarList/primary",exchange->{
+            // Two pages: the list of the Google account the person consented with (primary id = e-mail).
+            server.createContext("/calendar/v3/users/me/calendarList",exchange->{
                 String email=accessEmails.get(exchange.getRequestHeaders().getFirst("Authorization").substring(7));
-                if(email==null) answer(exchange,401,"{}");
-                else answer(exchange,200,Json.object().put("id",email).put("primary",true).toString());
+                if(email==null) {answer(exchange,401,"{}");return;}
+                var list=calendarsOf(email);
+                boolean second=exchange.getRequestURI().getRawQuery().contains("pageToken=page-2");
+                int split=list.size()/2;
+                var items=Json.array();
+                for(var calendar:second?list.subList(split,list.size()):list.subList(0,split)) items.add(calendar);
+                var body=Json.object();body.set("items",items);
+                if(!second) body.put("nextPageToken","page-2");
+                answer(exchange,200,body.toString());
             });
             server.start();
         }
@@ -167,18 +185,46 @@ class AgendaConnectionTests {
         var link=callback(GOOGLE.consent(url,email,List.of(READONLY)),SimulatedGoogle.query(url).get("state"));
         call("POST","agenda/google/complete",token,Json.object().put("code",link.get("code")).put("state",link.get("state")).toString(),204);
     }
-    private List<JsonNode> agendaEntities(String token,boolean agenda) throws Exception {
+    private List<JsonNode> agendaEntities(String token,boolean agenda) throws Exception {return snapshotOf(token,agenda,"calendarAccount");}
+    private List<JsonNode> snapshotCalendars(String token) throws Exception {return snapshotOf(token,true,"calendar");}
+    private List<JsonNode> snapshotOf(String token,boolean agenda,String kind) throws Exception {
         var headers=new HashMap<String,String>();headers.put("X-Ritmo-Achievement-Rewards","1");if(agenda) headers.put("X-Ritmo-Agenda","1");
         var manifest=Json.read(send("POST","sync/snapshots",token,"{}",headers).body());
         var page=Json.read(send("GET","sync/snapshots/"+manifest.path("snapshotId").asString()+"?cursor="+manifest.path("firstPageCursor").asString(),token,null,headers).body());
-        var found=new ArrayList<JsonNode>();page.path("entities").forEach(e->{if(e.path("kind").asString().startsWith("calendar")) found.add(e.path("value"));});
+        var found=new ArrayList<JsonNode>();page.path("entities").forEach(e->{if(e.path("kind").asString().equals(kind)) found.add(e.path("value"));});
         return found;
     }
-    private List<JsonNode> pulled(String token,String cursor) throws Exception {
-        var page=Json.read(send("GET","sync/pull?cursor="+cursor,token,null,Map.of("X-Ritmo-Achievement-Rewards","1","X-Ritmo-Agenda","1")).body());
+    private List<JsonNode> pulled(String token,String cursor) throws Exception {return pulled(token,cursor,"calendarAccount");}
+    private List<JsonNode> pulled(String token,String cursor,String kind) throws Exception {
         var found=new ArrayList<JsonNode>();
-        page.path("changes").forEach(change->change.path("entities").forEach(e->{if(e.path("kind").asString().equals("calendarAccount")) found.add(e.path("value"));}));
+        for(var change:pullChanges(token,cursor)) change.path("entities").forEach(e->{if(e.path("kind").asString().equals(kind)) found.add(e.path("value"));});
         return found;
+    }
+    /** Every envelope after the cursor, page by page; the feed never carries more than 32 entities per revision. */
+    private List<JsonNode> pullChanges(String token,String cursor) throws Exception {
+        var changes=new ArrayList<JsonNode>();
+        for(;;) {
+            var response=send("GET","sync/pull?cursor="+cursor,token,null,Map.of("X-Ritmo-Achievement-Rewards","1","X-Ritmo-Agenda","1"));
+            assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+            var page=Json.read(response.body());
+            page.path("changes").forEach(change->{assertThat(change.path("entities").size()).isLessThanOrEqualTo(32);changes.add(change);});
+            cursor=page.path("nextCursor").asString();
+            if(!page.path("hasMore").asBoolean()) return changes;
+        }
+    }
+    private final AtomicInteger sequence=new AtomicInteger();
+    private JsonNode select(String token,String calendar,boolean selected) throws Exception {
+        var operation=Json.object().put("operationId",Json.id()).put("deviceId","01996300-0000-7000-8000-000000000002").put("clientSequence",sequence.incrementAndGet())
+            .put("occurredAt","2026-12-16T12:00:00Z");
+        operation.set("dependsOn",Json.array());
+        operation.set("command",Json.object().put("type","calendar.select").put("calendarId",calendar).put("selected",selected));
+        var body=Json.object();body.set("operations",Json.array().add(operation));
+        var response=send("POST","sync/push",token,body.toString(),Map.of("Idempotency-Key",Json.id()));
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+        return Json.read(response.body()).path("results").get(0);
+    }
+    private static JsonNode named(List<JsonNode> calendars,String name) {
+        return calendars.stream().filter(c->c.path("name").asString().equals(name)).findFirst().orElseThrow();
     }
     private String pullCursor(String token) throws Exception {
         var headers=Map.of("X-Ritmo-Achievement-Rewards","1","X-Ritmo-Agenda","1");
@@ -304,6 +350,91 @@ class AgendaConnectionTests {
                 statement.execute("select set_config('app.user_id','"+b.path("accountId").asString()+"',true)");
                 try(var rows=statement.executeQuery("select count(*) from calendar_accounts where user_id='"+userA+"'")) {rows.next();assertThat(rows.getInt(1)).isZero();}
                 assertThat(statement.executeUpdate("update calendar_accounts set status='error' where user_id='"+userA+"'")).isZero();
+            }
+            connection.rollback();
+        }
+    }
+
+    @Test void connectionImportsTheCalendarsWithOnlyThePrimarySelectedAndTheSelectionFollowsTheLastIntent() throws Exception {
+        var account=register("agenda-calendars");String token=account.path("accessToken").asString();
+        String email="calendarios-"+Json.id()+"@example.test";
+        String before=pullCursor(token);
+        connect(token,email);
+        var calendars=snapshotCalendars(token);
+        assertThat(calendars).hasSize(3);
+        // Q138 / REQ-AGD-007: only the primary calendar starts selected; holidays and birthdays do not.
+        assertThat(named(calendars,email).path("isSelected").asBoolean()).isTrue();
+        assertThat(named(calendars,email).path("isPrimary").asBoolean()).isTrue();
+        assertThat(named(calendars,"Feriados no Brasil").path("isSelected").asBoolean()).isFalse();
+        assertThat(named(calendars,"Aniversários").path("isSelected").asBoolean()).isFalse();
+        assertThat(named(calendars,"Aniversários").path("color").isNull()).isTrue();
+        assertThat(pulled(token,before,"calendar")).hasSize(3);
+
+        String holiday=named(calendars,"Feriados no Brasil").path("calendarId").asString();
+        String cursor=pullCursor(token);
+        var accepted=select(token,holiday,true);
+        assertThat(accepted.at("/receipt/status").asString()).isEqualTo("accepted");
+        assertThat(accepted.path("projections").get(0).at("/value/isSelected").asBoolean()).isTrue();
+        // Q143: LWW by acceptance order.
+        select(token,holiday,false);select(token,holiday,true);
+        assertThat(named(snapshotCalendars(token),"Feriados no Brasil").path("isSelected").asBoolean()).isTrue();
+        assertThat(pulled(token,cursor,"calendar")).hasSize(3);
+        // A client without the Agenda never receives a selection made by another device.
+        var legacy=send("GET","sync/pull?cursor="+cursor,token,null,Map.of("X-Ritmo-Achievement-Rewards","1"));
+        assertThat(legacy.statusCode()).isEqualTo(200);
+        assertThat(legacy.body()).doesNotContain("\"calendar\"").doesNotContain(holiday);
+
+        // Google renamed, removed and added calendars; the next import keeps the selection of the ones that remain.
+        GOOGLE.extras.put(email,List.of(Json.object().put("id","work@group.calendar.google.com").put("summary","Trabalho")));
+        cursor=pullCursor(token);
+        connect(token,email);
+        calendars=snapshotCalendars(token);
+        assertThat(calendars).extracting(c->c.path("name").asString()).containsExactlyInAnyOrder(email,"Feriados no Brasil","Aniversários","Trabalho");
+        assertThat(named(calendars,"Feriados no Brasil").path("isSelected").asBoolean()).isTrue();
+        assertThat(named(calendars,"Trabalho").path("isSelected").asBoolean()).isFalse();
+        GOOGLE.extras.put(email,List.of());
+        connect(token,email);
+        assertThat(snapshotCalendars(token)).extracting(c->c.path("name").asString()).doesNotContain("Trabalho");
+        var removed=pulled(token,cursor,"calendar").stream().filter(c->c.path("name").asString().equals("Trabalho")).toList();
+        assertThat(removed.getLast().path("deletedAt").isString()).isTrue();
+    }
+
+    @Test void disconnectionRemovesEveryCalendarInEnvelopesOfAtMost32() throws Exception {
+        var account=register("agenda-many");String token=account.path("accessToken").asString();
+        String email="muitos-"+Json.id()+"@example.test";
+        var extra=new ArrayList<JsonNode>();
+        for(int n=0;n<40;n++) extra.add(Json.object().put("id","extra-"+n+"@group.calendar.google.com").put("summary","Agenda "+n));
+        GOOGLE.extras.put(email,extra);
+        String before=pullCursor(token);
+        connect(token,email);
+        assertThat(pulled(token,before,"calendar")).hasSize(43);
+        assertThat(snapshotCalendars(token)).hasSize(43);
+        String cursor=pullCursor(token);
+        call("DELETE","agenda/google",token,null,204);
+        var changes=pullChanges(token,cursor);
+        var removed=pulled(token,cursor,"calendar");
+        assertThat(removed).hasSize(43).allSatisfy(c->assertThat(c.path("deletedAt").isString()).isTrue());
+        // The connection goes last, after all of its calendars.
+        assertThat(changes.getLast().path("entities").get(0).path("kind").asString()).isEqualTo("calendarAccount");
+        assertThat(snapshotCalendars(token)).isEmpty();
+    }
+
+    @Test void anotherAccountCannotSelectOrSeeTheCalendars() throws Exception {
+        JsonNode a=register("agenda-cal-a"),b=register("agenda-cal-b");
+        String tokenA=a.path("accessToken").asString(),tokenB=b.path("accessToken").asString();
+        connect(tokenA,"cal-a-"+Json.id()+"@example.test");
+        String calendar=snapshotCalendars(tokenA).stream().filter(c->c.path("isPrimary").asBoolean()).findFirst().orElseThrow().path("calendarId").asString();
+        var refused=select(tokenB,calendar,false);
+        assertThat(refused.at("/receipt/status").asString()).isEqualTo("rejected");
+        assertThat(refused.at("/receipt/error/code").asString()).isEqualTo("resource_inaccessible");
+        assertThat(snapshotCalendars(tokenB)).isEmpty();
+        assertThat(snapshotCalendars(tokenA).stream().filter(c->c.path("calendarId").asString().equals(calendar)).findFirst().orElseThrow().path("isSelected").asBoolean()).isTrue();
+        try(var connection=DriverManager.getConnection(POSTGRES.getJdbcUrl(),"ritmo_domain","test-domain")) {
+            connection.setAutoCommit(false);
+            try(var statement=connection.createStatement()) {
+                statement.execute("select set_config('app.user_id','"+b.path("accountId").asString()+"',true)");
+                try(var rows=statement.executeQuery("select count(*) from calendars where user_id='"+a.path("accountId").asString()+"'")) {rows.next();assertThat(rows.getInt(1)).isZero();}
+                assertThat(statement.executeUpdate("update calendars set is_selected=false where user_id='"+a.path("accountId").asString()+"'")).isZero();
             }
             connection.rollback();
         }

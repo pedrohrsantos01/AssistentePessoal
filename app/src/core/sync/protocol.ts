@@ -49,6 +49,8 @@ export type Command = CreateHabit | TaskCommand
   | ({type:'habit.correctType';habitId:string;timeContext:TimeContext}&HabitTypeFields)
   | {type:'habit.patchMetadata';habitId:string;patch:{title?:string;iconKey?:string|null;colorToken?:string|null;sortOrder?:number;reminderTimes?:string[];archivedAt?:string|null}}
   | {type:'profile.setOnboarding';timeContext:TimeContext;completed:boolean;analyticsConsent:boolean}
+  /** REQ-AGD-006 (Q143): select or unselect a calendar; LWW by acceptance order. */
+  | {type:'calendar.select';calendarId:string;selected:boolean}
   | {type:'profile.patch';patch:({streaksEnabled:boolean;streakReminderTime?:string|null}|{streaksEnabled?:boolean;streakReminderTime:string|null})};
 
 export type Operation = {
@@ -96,6 +98,8 @@ export type XpGrant=
     module:'achievements';budgetCost:0;active:true;revision:string};
 export type XpDecision=(HabitSource|TaskSource) & {outcome:'granted'|'limit_reached';grantId:string|null;revision:string};
 /** Spec/12 (Q181): the Google connection without secrets; a disconnection arrives with deletedAt. */
+/** REQ-AGD-006 (Q138, Q337): a calendar of the connection; `color` is Google's and is not shown. */
+export type Calendar={calendarId:string;calendarAccountId:string;name:string;color:string|null;isPrimary:boolean;isSelected:boolean;deletedAt:string|null;revision:string};
 export type CalendarAccount={calendarAccountId:string;provider:'google';status:'active'|'disconnected'|'error';email:string;scopes:string[];deletedAt:string|null;revision:string};
 export type Entity =
   | {kind:'habit';value:Habit}
@@ -106,6 +110,7 @@ export type Entity =
   | {kind:'achievement';value:{achievementId:string;code:string;dayKey:string;unlockedAt:string;revision:string}}
   | {kind:'habitStreak';value:{habitId:string;longestStreak:number;revision:string}}
   | {kind:'calendarAccount';value:CalendarAccount}
+  | {kind:'calendar';value:Calendar}
   | {kind:'xpGrant';value:XpGrant}
   | {kind:'xpDecision';value:XpDecision}
   | {kind:'task';value:Task}
@@ -136,6 +141,7 @@ export function entityKey(entity:Entity):string {
     // One record per habit (Q135); prefixed so it never collides with the habit itself.
     case 'habitStreak': return 'record:'+value.habitId;
     case 'calendarAccount': return value.calendarAccountId;
+    case 'calendar': return value.calendarId;
     // Habit decisions keep their M1 key; task decisions are keyed by their source.
     case 'xpDecision': return value.habitDayId??value.sourceId;
     case 'xpGrant': return value.grantId;

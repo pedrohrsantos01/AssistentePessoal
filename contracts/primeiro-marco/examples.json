@@ -6080,6 +6080,150 @@
     }
   },
   {
+    "name": "pull-calendars",
+    "schema": "PullResponse",
+    "valid": true,
+    "value": {
+      "changes": [
+        {
+          "revision": "8",
+          "operationResults": [],
+          "entities": [
+            {
+              "kind": "calendar",
+              "value": {
+                "calendarId": "01996300-0000-7000-8000-000000000071",
+                "calendarAccountId": "01996300-0000-7000-8000-000000000070",
+                "name": "pessoa@example.test",
+                "color": "#9FE1E7",
+                "isPrimary": true,
+                "isSelected": true,
+                "deletedAt": null,
+                "revision": "8"
+              }
+            },
+            {
+              "kind": "calendar",
+              "value": {
+                "calendarId": "01996300-0000-7000-8000-000000000072",
+                "calendarAccountId": "01996300-0000-7000-8000-000000000070",
+                "name": "Feriados no Brasil",
+                "color": null,
+                "isPrimary": false,
+                "isSelected": false,
+                "deletedAt": null,
+                "revision": "8"
+              }
+            }
+          ]
+        }
+      ],
+      "nextCursor": "fixture_cursor_after_8",
+      "hasMore": false,
+      "highWaterRevision": "8",
+      "serverTime": "2026-09-25T13:00:00Z"
+    }
+  },
+  {
+    "name": "push-calendar-select",
+    "schema": "PushResponse",
+    "valid": true,
+    "value": {
+      "results": [
+        {
+          "receipt": {
+            "operationId": "01996300-0000-7000-8000-000000000010",
+            "status": "accepted",
+            "acceptedRevision": "9"
+          },
+          "replayed": false,
+          "projections": [
+            {
+              "kind": "calendar",
+              "value": {
+                "calendarId": "01996300-0000-7000-8000-000000000071",
+                "calendarAccountId": "01996300-0000-7000-8000-000000000070",
+                "name": "pessoa@example.test",
+                "color": "#9FE1E7",
+                "isPrimary": true,
+                "isSelected": false,
+                "deletedAt": null,
+                "revision": "9"
+              }
+            }
+          ]
+        }
+      ],
+      "serverTime": "2026-09-25T13:00:00Z"
+    }
+  },
+  {
+    "name": "calendar-select",
+    "schema": "Operation",
+    "valid": true,
+    "value": {
+      "operationId": "01996300-0000-7000-8000-000000000010",
+      "deviceId": "01996300-0000-7000-8000-000000000002",
+      "clientSequence": 3,
+      "occurredAt": "2026-09-25T13:00:00Z",
+      "dependsOn": [],
+      "command": {
+        "type": "calendar.select",
+        "calendarId": "01996300-0000-7000-8000-000000000071",
+        "selected": false
+      }
+    }
+  },
+  {
+    "name": "reject-calendar-select-without-choice",
+    "schema": "Operation",
+    "valid": false,
+    "value": {
+      "operationId": "01996300-0000-7000-8000-000000000010",
+      "deviceId": "01996300-0000-7000-8000-000000000002",
+      "clientSequence": 3,
+      "occurredAt": "2026-09-25T13:00:00Z",
+      "dependsOn": [],
+      "command": {
+        "type": "calendar.select",
+        "calendarId": "01996300-0000-7000-8000-000000000071"
+      }
+    }
+  },
+  {
+    "name": "reject-calendar-select-with-color",
+    "schema": "Operation",
+    "valid": false,
+    "value": {
+      "operationId": "01996300-0000-7000-8000-000000000010",
+      "deviceId": "01996300-0000-7000-8000-000000000002",
+      "clientSequence": 3,
+      "occurredAt": "2026-09-25T13:00:00Z",
+      "dependsOn": [],
+      "command": {
+        "type": "calendar.select",
+        "calendarId": "01996300-0000-7000-8000-000000000071",
+        "selected": true,
+        "color": "#000000"
+      }
+    }
+  },
+  {
+    "name": "reject-calendar-bad-color",
+    "schema": "Calendar",
+    "valid": false,
+    "value": {
+      "calendarId": "01996300-0000-7000-8000-000000000071",
+      "calendarAccountId": "01996300-0000-7000-8000-000000000070",
+      "name": "pessoa@example.test",
+      "color": "red",
+      "isPrimary": true,
+      "isSelected": true,
+      "deletedAt": null,
+      "revision": "8"
+    }
+  },
+  {
     "name": "calendar-connection-start",
     "schema": "CalendarConnectionStart",
     "valid": true,

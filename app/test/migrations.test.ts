@@ -199,7 +199,7 @@ test('migration 0001 keeps habits, XP and the queue, splits budgets by module an
     assert.equal(check.prepare("select count(*) from canonical_entities where kind in ('habit','habitDay','xpGrant','xpDecision')").pluck().get(),4);
     check.prepare("insert into projected_views values (?,?,?,?)").run(id(1),'task',id(40),'{}');
     check.prepare("insert into canonical_entities values (?,?,?,?,?)").run(id(1),'taskSeries',id(43),'5','{}');
-    assert.throws(()=>check.prepare("insert into canonical_entities values (?,?,?,?,?)").run(id(1),'calendar',id(43),'5','{}'),/CHECK/);
+    assert.throws(()=>check.prepare("insert into canonical_entities values (?,?,?,?,?)").run(id(1),'unknownKind',id(43),'5','{}'),/CHECK/);
     assert.throws(()=>check.prepare("insert into canonical_entities values (?,?,?,?,?)").run('other','task',id(44),'5','{}'),/FOREIGN KEY/);
     assert.equal(check.prepare("select count(*) from pragma_foreign_key_check").pluck().get(),0);
   } finally {check.close();rmSync(directory,{recursive:true,force:true});}

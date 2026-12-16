@@ -20,6 +20,7 @@ import {searchQuery,searchRow,searchSource,searchText,type SearchHit} from '../.
 import {projectTags,type ProjectedTag} from '../../features/tasks/domain/tags.ts';
 import type {ProjectedSeries,ProjectedTask} from '../../features/tasks/domain/project.ts';
 import { entityKey } from '../sync/protocol.ts';
+import {calendarChoices,type CalendarChoice} from '../../features/agenda/domain/calendars.ts';
 import type { CalendarAccount, Command, Entity, Operation, PushResult, Receipt, Pull } from '../sync/protocol.ts';
 
 const TITLE_ORDER=new Intl.Collator('pt-BR');
@@ -169,11 +170,25 @@ export class AccountStore {
   /** Spec/12 (Q181, Q335): the live Google connection of the account, without secrets; null when there is none. */
   calendarConnection():{email:string;status:CalendarAccount['status']}|null {
     this.guard();
+    const account=this.liveCalendarAccount();
+    return account?{email:account.email,status:account.status}:null;
+  }
+  private liveCalendarAccount():CalendarAccount|null {
     for(const row of this.db.all<Payload>(sql`select payload from canonical_entities where account_id=${this.accountId} and kind='calendarAccount'`)) {
       const entity=JSON.parse(row.payload) as Entity;
-      if(entity.kind==='calendarAccount'&&entity.value.deletedAt===null) return {email:entity.value.email,status:entity.value.status};
+      if(entity.kind==='calendarAccount'&&entity.value.deletedAt===null) return entity.value;
     }
     return null;
+  }
+  /** REQ-AGD-006 (Q143, Q337): the calendars of the live connection with this device's pending selections. */
+  calendarChoices():CalendarChoice[] {
+    this.guard();
+    const calendars=this.db.all<Payload>(sql`select payload from canonical_entities where account_id=${this.accountId} and kind='calendar'`)
+      .flatMap(row=>{const entity=JSON.parse(row.payload) as Entity;return entity.kind==='calendar'?[entity.value]:[];});
+    const pending=this.db.all<Payload>(sql`select envelope as payload from sync_mutations where account_id=${this.accountId}
+      and json_extract(envelope,'$.command.type')='calendar.select' and status in ('pending','in_flight','retry_wait','deferred') order by client_sequence`)
+      .map(row=>(JSON.parse(row.payload) as Operation).command);
+    return calendarChoices(calendars,this.liveCalendarAccount()?.calendarAccountId??null,pending);
   }
   profile() {
     this.guard();

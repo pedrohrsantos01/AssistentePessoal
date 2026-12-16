@@ -575,6 +575,8 @@ Estado da conexão Google (Q181 (15/11/2026)): kind de pull `calendarAccount`, s
 
 **Físico aplicado — Flyway V26 (Agenda issue 01, 16/12/2026).** `calendar_accounts` ganha `revision bigint` para entrar no feed. `external_account_id` é o id do calendário primário, que é o e-mail da conta Google e o "e-mail exibido" do pull, legível só com `calendar.readonly`. As unicidades valem para a conexão viva: índices únicos parciais `(user_id,provider,external_account_id)` e `(user_id)` (uma conta Google por conta, Q335), ambos `WHERE deleted_at IS NULL`. Desconectar preenche `deleted_at` e apaga, na mesma linha, `refresh_token_ciphertext`, `sync_token` e os dados do canal (CHECK); por isso o token é anulável, obrigatório só na conexão viva. Reconectar cria uma linha nova (Q334). O kind `calendarAccount` usa a chave `calendarAccountId`. `calendars` e `calendar_events` entram nas migrations das issues 02 e 03. SQLite `0009_calendar_account` aceita o kind no cache.
 
+**Físico aplicado — Flyway V27 (Agenda issue 02, 16/12/2026).** `calendars` ganha `deleted_at`, como as demais entidades mutáveis sincronizadas: calendário removido no Google ou pela desconexão chega aos aparelhos como a mesma projeção com `deletedAt`. A unicidade `(user_id,account_id,external_id)` vale para a linha viva (índice parcial); um calendário que volta ao Google é linha nova. `name` tem até 200 caracteres (`summaryOverride` ou `summary`, senão o id). `color` guarda a cor do Google (`#rrggbb` ou nula) só como informação: o app pinta os calendários selecionados com a paleta (Q337). Kind `calendar` com chave `calendarId`; comando `calendar.select` (`calendarId`, `selected`). SQLite `0010_calendars` aceita o kind.
+
 ### 13.5 Assistente
 
 | Tabela | Campos essenciais | Chave e garantia |

@@ -53,6 +53,7 @@ public class Sync {
         add.accept(identity.projections(user));add.accept(habits.projections(user,revision));
         if(Tasks.handles(type)) all.addAll(tasks.projections(user,revision));
         add.accept(xp.projections(user));
+        if(Agenda.handles(type)) add.accept(agenda.projections(user));
         return all;
     }
     private void lock(String user) {
@@ -160,6 +161,7 @@ public class Sync {
                 if(type.equals("profile.setOnboarding")) identity.onboard(user,operation.path("command"),revision);
                 else if(type.equals("profile.patch")) identity.patchPreferences(user,operation.path("command"),revision);
                 // Q194: a series command that met work of another device (position already generated) is reconciled.
+                else if(Agenda.handles(type)) agenda.execute(user,operation,revision);
                 else if(Tasks.handles(type)) reconciled=tasks.execute(user,operation,revision,identity.projections(user).getFirst().value().path("timeContext"));
                 else habits.execute(user,operation,revision,identity.projections(user).getFirst().value().path("timeContext"));
                 var affected=changed(user,revision,type);
@@ -325,12 +327,14 @@ public class Sync {
                  from jsonb_array_elements(c.envelope->'operationResults') with ordinality e(value,ordinality)
                  join sync_operation_receipts r on r.user_id=c.user_id and r.user_id=?::uuid and r.operation_id=(e.value->>'operationId')::uuid),'[]'::jsonb))
                 from sync_changes c where c.user_id=?::uuid and c.revision>?::bigint and c.revision<=?::bigint
-                 and (jsonb_array_length(c.envelope->'operationResults')>0
+                 and ((jsonb_array_length(c.envelope->'operationResults')>0
+                     -- A selection made by a device with the Agenda never reaches a client without it.
+                     and (?::boolean or coalesce(c.envelope->'entities'->0->>'kind','') not in ('calendarAccount','calendar')))
                    or (?::boolean and c.envelope->'entities'->0->>'kind'='streakProtection')
                    or (?::boolean and c.envelope->'entities'->0->>'kind' in ('achievement','xpGrant','habitStreak'))
-                   or (?::boolean and c.envelope->'entities'->0->>'kind'='calendarAccount'))
+                   or (?::boolean and c.envelope->'entities'->0->>'kind' in ('calendarAccount','calendar')))
                  order by c.revision limit ?::int
-                """,user,user,Long.toString(after),Long.toString(high),Boolean.toString(includeProtections),
+                """,user,user,Long.toString(after),Long.toString(high),Boolean.toString(includeAgenda),Boolean.toString(includeProtections),
                 Boolean.toString(includeRewards),Boolean.toString(includeAgenda),Integer.toString(limit));
             if(rows.stream().anyMatch(change->change.path("entities").size()>32)) throw new HttpFailure(409,"resync_required");
             long next=rows.size()<limit?high:Long.parseLong(rows.getLast().path("revision").asString());
