@@ -139,7 +139,9 @@ test('visible Android type correction: offline type and unit, restart, first rec
   await tap(running('0.000','min'),true);await fill(pt.habitRegisteredValue,'5');await tap(pt.saveHabitContribution,true);
   await find(running('5.000','min'),true);await find(pt.totalXp(10),true);
   await tap(pt.habits);await tap(pt.editLabel('Correr'),true);await find(pt.habitTypeFixed,true);
-  assert.ok(absent(pt.negativeHabit),'the other types leave the form');capture('04-tipo-fixo');report('offline_first_record_fixes_type');
+  assert.ok(absent(pt.negativeHabit),'the other types leave the form');
+  const help=box(await find(pt.habitTargetHelp,true)),goal=box(await find(pt.habitTarget,true));
+  assert.ok(help[2]!<=goal[2]!,'the text beside the goal label fits the width of the field');capture('04-tipo-fixo');report('offline_first_record_fixes_type');
 
   // 4. The server accepts the last correction with the record made after it, and another client converges.
   await online();await syncOther();

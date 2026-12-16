@@ -33,7 +33,7 @@ Implementação concluída em 13/12/2026. Jornada Android aprovada em 14/12/2026
 Limites:
 
 - A jornada usa um emulador e um segundo aparelho simulado pela API. Não houve teste em aparelho físico.
-- Defeito visual anterior a esta issue, não corrigido aqui: na edição de hábito quantitativo, o texto de vigência ao lado de "Meta diária" passa da borda direita e fica cortado (captura 04; o mesmo corte está em `2026-12-11/quantitativo-android/09-edicao-com-vigencia.png`).
+- Defeito visual anterior a esta issue, corrigido em 16/12/2026: na edição de hábito quantitativo, o texto de vigência ao lado de "Meta diária" passava da borda direita e ficava cortado (captura 04 de 14/12 e `2026-12-11/quantitativo-android/09-edicao-com-vigencia.png`). Agora o texto auxiliar de qualquer campo quebra a linha; a jornada confere a largura no emulador ([captura](../../../docs/design/evidencias/2026-12-16/legenda-android/04-tipo-fixo.png)).
 - Como os dias anteriores deixam de ser devidos, um dia passado em que só este hábito faltava pode virar Dia perfeito, como já ocorre ao excluir um hábito.
 - Em "Arquivar e criar outro", o que foi registrado offline no tipo recusado não passa para o hábito novo; fica nas pendências para revisão.
 - O recorde em dias não aparece enquanto o hábito está em "vezes por semana", que conta em semanas (Q295).
