@@ -43,7 +43,9 @@ public class Security {
         return http.addFilterAfter(accountQuota,org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter.class).csrf(c->c.disable()).sessionManagement(s->s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(a->a.requestMatchers("/api/v1/auth/**").permitAll()
                 // The Google consent returns through the browser, without credentials; the signed state carries the account.
-                .requestMatchers(org.springframework.http.HttpMethod.GET,"/api/v1/agenda/google/callback").permitAll().anyRequest().authenticated())
+                .requestMatchers(org.springframework.http.HttpMethod.GET,"/api/v1/agenda/google/callback").permitAll()
+                // REQ-AGD-004a: Google's notifications carry the channel token instead of credentials; the Agenda checks it.
+                .requestMatchers(org.springframework.http.HttpMethod.POST,"/api/v1/agenda/google/notifications").permitAll().anyRequest().authenticated())
             .oauth2ResourceServer(o->o.jwt(j->{}).authenticationEntryPoint((request,response,error)->{
                 response.setStatus(401);response.setContentType("application/json");response.getWriter().write(dev.ritmo.shared.HttpErrors.body("session_invalid").toString());
             })).build();

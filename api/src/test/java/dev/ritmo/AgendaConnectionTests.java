@@ -32,6 +32,7 @@ class AgendaConnectionTests {
     static final PostgreSQLContainer POSTGRES=new PostgreSQLContainer("postgres@sha256:5a5a84b19854a9ffaa54082c166ff4ec27473a361e496e5ea167f298f2da9722");
     static final SimulatedGoogle GOOGLE=new SimulatedGoogle();
     static final String READONLY="https://www.googleapis.com/auth/calendar.readonly";
+    static final String WEBHOOK="https://api.example.test/api/v1/agenda/google/notifications";
     static final byte[] OLD_KEY=new byte[32],CURRENT_KEY=new byte[32];
     static {
         java.util.Arrays.fill(OLD_KEY,(byte)7);java.util.Arrays.fill(CURRENT_KEY,(byte)9);
@@ -44,7 +45,7 @@ class AgendaConnectionTests {
         properties.add("server.address",()->"127.0.0.1");
         properties.add("ritmo.sync-retention.enabled",()->false);
         properties.add("ritmo.agenda.polling-enabled",()->false);
-        for(String scope:List.of("api-ip","account","login","register","reset-request","reset-confirm","refresh","revoke"))
+        for(String scope:List.of("api-ip","account","login","register","reset-request","reset-confirm","refresh","revoke","google-notifications"))
             properties.add("ritmo.rate-limits."+scope+".capacity",()->1000000);
         properties.add("spring.datasource.url",POSTGRES::getJdbcUrl);
         properties.add("spring.datasource.username",()->"ritmo_domain");
@@ -65,6 +66,8 @@ class AgendaConnectionTests {
         properties.add("ritmo.google.token-url",()->GOOGLE.origin()+"/token");
         properties.add("ritmo.google.revocation-url",()->GOOGLE.origin()+"/revoke");
         properties.add("ritmo.google.calendar-url",()->GOOGLE.origin()+"/calendar/v3");
+        // REQ-AGD-004a: channels on, as after production HTTPS; this Google never posts, the tests notify as it would.
+        properties.add("ritmo.agenda.webhook-url",()->WEBHOOK);
         // Q142: the current key seals; the previous one still opens.
         properties.add("ritmo.calendar.token-key",()->"k2:"+Base64.getEncoder().encodeToString(CURRENT_KEY)+",k1:"+Base64.getEncoder().encodeToString(OLD_KEY));
     }
@@ -657,5 +660,142 @@ class AgendaConnectionTests {
         agenda.awaitRefreshes();
         assertThat(agendaEntities(token,true)).singleElement().satisfies(a->{
             assertThat(a.path("email").asString()).isEqualTo(email);assertThat(a.path("status").asString()).isEqualTo("active");});
+    }
+
+    /** A Google notification as it arrives: no body, no protocol headers, no credentials. Waits for what it requested. */
+    private int notify(String channel,String secret,String resource,String state) throws Exception {
+        var request=HttpRequest.newBuilder(URI.create("http://127.0.0.1:"+port+"/api/v1/agenda/google/notifications")).POST(HttpRequest.BodyPublishers.noBody())
+            .header("X-Goog-Message-Number","2").header("X-Goog-Resource-URI","https://www.googleapis.com/calendar/v3/calendars/x/events");
+        if(channel!=null) request.header("X-Goog-Channel-ID",channel);
+        if(secret!=null) request.header("X-Goog-Channel-Token",secret);
+        if(resource!=null) request.header("X-Goog-Resource-ID",resource);
+        if(state!=null) request.header("X-Goog-Resource-State",state);
+        var response=HttpClient.newHttpClient().send(request.build(),HttpResponse.BodyHandlers.ofString());
+        agenda.awaitRefreshes();
+        return response.statusCode();
+    }
+    private int notify(SimulatedGoogle.Channel channel,String state) throws Exception {return notify(channel.id(),channel.token(),channel.resourceId(),state);}
+    private static SimulatedGoogle.Channel open(String calendar) {
+        var open=GOOGLE.channelsOf(calendar);assertThat(open).as("channels of "+calendar).hasSize(1);return open.getFirst();
+    }
+    /** What the server keeps of each live calendar's channel, read as the database owner. */
+    private static Map<String,JsonNode> watched(String user) throws SQLException {
+        try(var connection=DriverManager.getConnection(POSTGRES.getJdbcUrl(),POSTGRES.getUsername(),POSTGRES.getPassword());var statement=connection.createStatement();
+            var rows=statement.executeQuery("select coalesce(jsonb_object_agg(external_id,jsonb_build_object('channel',watch_channel_id,'resource',watch_resource_id,'hash',encode(watch_channel_token_hash,'hex'),'expires',watch_expires_at)),'{}') from calendars where user_id='"+user+"' and deleted_at is null")) {
+            rows.next();var all=new HashMap<String,JsonNode>();Json.read(rows.getString(1)).properties().forEach(e->all.put(e.getKey(),e.getValue()));return all;
+        }
+    }
+    private static String sha256(String value) throws Exception {
+        return java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)));
+    }
+
+    @Test void aGoogleNotificationRefreshesTheAccountAndOnlyItsOwnChannelWithItsTokenIsAccepted() throws Exception {
+        var account=register("agenda-push");String token=account.path("accessToken").asString(),user=account.path("accountId").asString();
+        var other=register("agenda-push-b");
+        String email="push-"+Json.id()+"@example.test";
+        var now=java.time.Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+        GOOGLE.put(email,timed("p1","Consulta",now.plus(days(1)),now.plus(days(1)).plus(HOUR)));
+        connect(token,email);
+        // REQ-AGD-004: the refresh after the connection opens a channel on the selected (primary) calendar, to the webhook.
+        var channel=open(email);
+        assertThat(channel.address()).isEqualTo(WEBHOOK);
+        assertThat(channel.id()).matches("[A-Za-z0-9_-]{43}");
+        assertThat(channel.token()).hasSizeGreaterThanOrEqualTo(43);
+        // Q141: the secret is stored only as its hash; the channel never reaches devices.
+        var stored=watched(user).get(email);
+        assertThat(stored.path("channel").asString()).isEqualTo(channel.id());
+        assertThat(stored.path("resource").asString()).isEqualTo(channel.resourceId());
+        assertThat(stored.path("hash").asString()).isEqualTo(sha256(channel.token())).doesNotContain(channel.token());
+        assertThat(java.time.OffsetDateTime.parse(stored.path("expires").asString()).toInstant()).isAfter(now.plus(days(6)));
+        assertThat(snapshotCalendars(token).toString()+agendaEntities(token,true)).doesNotContain(channel.id()).doesNotContain(channel.token());
+        // Holidays are not selected: no channel there.
+        assertThat(GOOGLE.channelsOf("pt-br.brazilian#holiday@group.v.calendar.google.com")).noneMatch(c->c.email().equals(email));
+
+        // The sync message that opens a channel is accepted and reads nothing.
+        int requests=GOOGLE.requestsOf(email).size();
+        assertThat(notify(channel,"sync")).isEqualTo(204);
+        assertThat(GOOGLE.requestsOf(email)).hasSize(requests);
+        // A change at Google arrives by the notification alone, without the 15-minute cycle (polling is off in these tests).
+        String cursor=pullCursor(token);
+        GOOGLE.put(email,timed("p2","Dentista",now.plus(days(2)),now.plus(days(2)).plus(HOUR)));
+        assertThat(notify(channel,"exists")).isEqualTo(204);
+        assertThat(titles(pulled(token,cursor,"calendarEvent"))).containsExactly("Dentista");
+        requests=GOOGLE.requestsOf(email).size();
+
+        // Q141: refused without effect, all with the same answer: a wrong token, another resource, an unknown channel,
+        // a malformed one, missing headers, and the channel of A presented as an account of B (isolation, §5).
+        assertThat(notify(channel.id(),channel.token()+"x","resource-x","exists")).isEqualTo(404);
+        assertThat(notify(channel.id(),"forged",channel.resourceId(),"exists")).isEqualTo(404);
+        assertThat(notify(channel.id(),channel.token(),"resource-x","exists")).isEqualTo(404);
+        var raw=Base64.getUrlDecoder().decode(channel.id());
+        var otherId=java.util.UUID.fromString(other.path("accountId").asString());
+        var forged=java.nio.ByteBuffer.wrap(raw.clone()).putLong(otherId.getMostSignificantBits()).putLong(otherId.getLeastSignificantBits()).array();
+        assertThat(notify(Base64.getUrlEncoder().withoutPadding().encodeToString(forged),channel.token(),channel.resourceId(),"exists")).isEqualTo(404);
+        raw[31]^=1;
+        assertThat(notify(Base64.getUrlEncoder().withoutPadding().encodeToString(raw),channel.token(),channel.resourceId(),"exists")).isEqualTo(404);
+        assertThat(notify("not-a-channel",channel.token(),channel.resourceId(),"exists")).isEqualTo(404);
+        assertThat(notify(channel.id(),null,channel.resourceId(),"exists")).isEqualTo(404);
+        assertThat(notify(null,null,null,null)).isEqualTo(404);
+        assertThat(GOOGLE.requestsOf(email)).hasSize(requests);
+    }
+
+    @Test void channelsFollowTheSelectionAreRenewedBeforeExpiringAndCloseWithTheConnection() throws Exception {
+        var account=register("agenda-channels");String token=account.path("accessToken").asString(),user=account.path("accountId").asString();
+        String email="canais-"+Json.id()+"@example.test",work="work-"+Json.id()+"@group.calendar.google.com",shared="shared-"+Json.id()+"@group.calendar.google.com";
+        GOOGLE.extras.put(email,List.of(Json.object().put("id",work).put("summary","Trabalho"),Json.object().put("id",shared).put("summary","Assinado")));
+        GOOGLE.unwatchable.add(shared);
+        var now=java.time.Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+        GOOGLE.put(shared,timed("s1","Jogo",now.plus(days(1)),now.plus(days(1)).plus(HOUR)));
+        connect(token,email);
+        var primary=open(email);
+        var calendars=snapshotCalendars(token);
+        select(token,named(calendars,"Trabalho").path("calendarId").asString(),true);
+        var workChannel=open(work);
+        // A calendar that takes no channel stays on polling: its events arrive and the connection is not in error.
+        select(token,named(calendars,"Assinado").path("calendarId").asString(),true);
+        assertThat(GOOGLE.channelsOf(shared)).isEmpty();
+        assertThat(watched(user).get(shared).path("channel").isNull()).isTrue();
+        assertThat(titles(snapshotAll(token,"calendarEvent"))).contains("Jogo");
+        assertThat(agendaEntities(token,true).getFirst().path("status").asString()).isEqualTo("active");
+
+        // A channel with more than 24 hours left is kept: a cycle opens nothing new.
+        int watches=GOOGLE.watches.get();
+        agenda.refresh(user);
+        assertThat(GOOGLE.watches.get()-watches).as("only the calendar without channel is tried again").isEqualTo(1);
+        assertThat(open(email).id()).isEqualTo(primary.id());
+        // REQ-AGD-004: less than 24 hours left, a new channel replaces the old one, which is closed and refused from then on.
+        sql("update calendars set watch_expires_at=now()+interval '23 hours' where user_id='"+user+"' and external_id='"+email+"'");
+        agenda.refresh(user);
+        var renewed=open(email);
+        assertThat(renewed.id()).isNotEqualTo(primary.id());
+        assertThat(GOOGLE.stopped).contains(primary.id());
+        assertThat(notify(primary,"exists")).isEqualTo(404);
+        assertThat(notify(renewed,"exists")).isEqualTo(204);
+        assertThat(open(work).id()).isEqualTo(workChannel.id());
+
+        // Unselecting a calendar closes its channel at the next refresh (a notification of it brings that refresh).
+        select(token,named(calendars,"Trabalho").path("calendarId").asString(),false);
+        assertThat(notify(workChannel,"exists")).isEqualTo(204);
+        assertThat(GOOGLE.channelsOf(work)).isEmpty();
+        assertThat(GOOGLE.stopped).contains(workChannel.id());
+        assertThat(watched(user).get(work).path("channel").isNull()).isTrue();
+        assertThat(notify(workChannel,"exists")).isEqualTo(404);
+
+        // Reconnecting the same Google account replaces the channels of the previous grant.
+        connect(token,email);
+        assertThat(GOOGLE.stopped).contains(renewed.id());
+        var reconnected=open(email);
+        assertThat(reconnected.id()).isNotEqualTo(renewed.id());
+
+        // Disconnecting closes every channel with the grant, before revoking it; nothing of them stays here.
+        call("DELETE","agenda/google",token,null,204);
+        assertThat(GOOGLE.channelsOf(email)).isEmpty();
+        assertThat(GOOGLE.stopped).contains(reconnected.id());
+        assertThat(GOOGLE.revoked.getLast()).startsWith("refresh-secret-");
+        assertThat(notify(reconnected,"exists")).isEqualTo(404);
+        try(var connection=DriverManager.getConnection(POSTGRES.getJdbcUrl(),POSTGRES.getUsername(),POSTGRES.getPassword());var statement=connection.createStatement();
+            var rows=statement.executeQuery("select count(*) from calendars where user_id='"+user+"' and watch_channel_id is not null")) {
+            rows.next();assertThat(rows.getInt(1)).isZero();
+        }
     }
 }

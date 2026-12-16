@@ -44,6 +44,15 @@ class AgendaController {
         var body=Json.read(raw);contract.validate("CalendarConnectionCompletion",body);
         agenda.complete(jwt.getSubject(),session(jwt),body.path("code").asString(),body.path("state").asString());
     }
+    /**
+     * REQ-AGD-004a (Q141): Google's notice that a watched calendar changed, without body or credentials. Only a channel
+     * of this server with its own token is accepted; anything else is refused without effect, with the same answer.
+     */
+    @PostMapping("/notifications") @ResponseStatus(HttpStatus.NO_CONTENT) void notification(
+        @RequestHeader(value="X-Goog-Channel-ID",required=false) String channel,@RequestHeader(value="X-Goog-Channel-Token",required=false) String token,
+        @RequestHeader(value="X-Goog-Resource-ID",required=false) String resource,@RequestHeader(value="X-Goog-Resource-State",required=false) String state) {
+        if(!agenda.notified(channel,token,resource,state)) throw new HttpFailure(404,"resource_inaccessible");
+    }
     @DeleteMapping @ResponseStatus(HttpStatus.NO_CONTENT) void disconnect(@AuthenticationPrincipal Jwt jwt) {
         agenda.disconnect(jwt.getSubject());
     }

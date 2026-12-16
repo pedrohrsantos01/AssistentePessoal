@@ -16,16 +16,17 @@ Cada prefixo recebe `_CAPACITY` e `_PERIOD_SECONDS`. O período é em segundos; 
 | `RITMO_RATE_RESET_CONFIRM` | 10 | 60 | Confirmação de recuperação por IP |
 | `RITMO_RATE_REFRESH` | 60 | 60 | Renovação por IP |
 | `RITMO_RATE_REVOKE` | 60 | 60 | Revogação por IP |
+| `RITMO_RATE_GOOGLE_NOTIFICATIONS` | 120 | 60 | Avisos do Google Agenda (`POST /api/v1/agenda/google/notifications`, REQ-AGD-004a) por IP |
 
 Exemplo: `RITMO_RATE_LOGIN_CAPACITY=10`, `RITMO_RATE_LOGIN_PERIOD_SECONDS=60`. Capacidades válidas: 1 a 1.000.000; períodos: 1 a 86.400. Zero não desliga a proteção; configuração inválida impede o start.
 
-`RITMO_RATE_MAX_BUCKETS` limita o armazenamento a 10.000 buckets por padrão; faixa válida: 1 a 100.000. As oito categorias compartilham esse limite. Buckets permanecem apenas em memória e são removidos sob pressão quando ficaram inativos por um período completo de reposição. A API não libera crédito eliminando um bucket com dívida. Se faltarem posições seguras para uma identidade nova, responde 503 com `Retry-After`; identidades existentes conservam seu orçamento.
+`RITMO_RATE_MAX_BUCKETS` limita o armazenamento a 10.000 buckets por padrão; faixa válida: 1 a 100.000. As nove categorias compartilham esse limite. Buckets permanecem apenas em memória e são removidos sob pressão quando ficaram inativos por um período completo de reposição. A API não libera crédito eliminando um bucket com dívida. Se faltarem posições seguras para uma identidade nova, responde 503 com `Retry-After`; identidades existentes conservam seu orçamento.
 
 ## Comportamento HTTP e do app
 
 Cada requisição consome um token em cada quota aplicável, inclusive respostas inválidas. Um push de 50 operações custa uma requisição. A origem é o caminho decodificado do servlet; codificar letras do URL não cria outra quota. Todos os aparelhos e rotas da mesma conta compartilham a quota autenticada; e-mail e deviceId do corpo não identificam a conta para esse limite.
 
-429 usa `rate_limited`; 503 por cardinalidade usa `temporarily_unavailable`. Ambos levam `Retry-After` inteiro, arredondado para cima. Não há espera de reposição na thread HTTP. Os filtros recusam antes do controller: não criam conta, não rotacionam/revogam credenciais e não produzem recibos de sync. Tokens das quotas anteriores já consumidos pela requisição não são reembolsados.
+429 usa `rate_limited`; 503 por cardinalidade usa `temporarily_unavailable`. Ambos levam `Retry-After` inteiro, arredondado para cima. Não há espera de reposição na thread HTTP. Os filtros recusam antes do controller: não criam conta, não pedem atualização da Agenda, não rotacionam/revogam credenciais e não produzem recibos de sync. Tokens das quotas anteriores já consumidos pela requisição não são reembolsados.
 
 O campo opcional `error.retryAfterSeconds` continua compatível com m1.1: inteiro de 1 a 300 ou null. Esperas maiores, possíveis em configurações próprias, são informadas integralmente no cabeçalho; não encurtar a espera para caber nesse campo. O app usa o cabeçalho e o backoff existente, conservando o envelope original no SQLite.
 

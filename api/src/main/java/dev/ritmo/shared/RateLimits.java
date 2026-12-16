@@ -49,6 +49,8 @@ public final class RateLimits {
             case "/api/v1/auth/password-reset/confirm" -> policy.resetConfirm();
             case "/api/v1/auth/refresh" -> policy.refresh();
             case "/api/v1/auth/revoke" -> policy.revoke();
+            // REQ-AGD-004a (Q141): the unauthenticated webhook of Google notifications.
+            case "/api/v1/agenda/google/notifications" -> policy.googleNotifications();
             default -> null;
         };
         if(endpoint!=null) consume(new Key(path,peer),endpoint);

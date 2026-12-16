@@ -5,6 +5,11 @@ import dev.ritmo.shared.BusinessFailure;
 import dev.ritmo.shared.Entity;
 import dev.ritmo.shared.HttpFailure;
 import dev.ritmo.shared.Sql;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -14,10 +19,12 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -39,10 +46,16 @@ public class Agenda implements DisposableBean {
     private static final Logger LOG=LoggerFactory.getLogger(Agenda.class);
     private final Sql db;private final TenantTransactions transactions;private final Identity identity;private final GoogleCalendar google;
     private final ApplicationEventPublisher events;private final Clock clock;private final TokenCipher cipher;private final OAuthState states;
+    /** REQ-AGD-004a: the public HTTPS address of the notifications route; empty (the default) keeps channels off. */
+    private final String webhook;
     Agenda(@Qualifier("domainSql") Sql db,TenantTransactions transactions,Identity identity,GoogleCalendar google,ApplicationEventPublisher events,Clock clock,
-        @Value("${ritmo.calendar.token-key:}") String tokenKey,@Value("${ritmo.signing-key}") String signingKey) {
+        @Value("${ritmo.calendar.token-key:}") String tokenKey,@Value("${ritmo.signing-key}") String signingKey,
+        @Value("${ritmo.agenda.webhook-url:}") String webhook) {
         this.db=db;this.transactions=transactions;this.identity=identity;this.google=google;this.events=events;this.clock=clock;
         this.cipher=new TokenCipher(tokenKey);this.states=new OAuthState(Base64.getDecoder().decode(signingKey),clock);
+        // Google posts only to HTTPS with a valid certificate; any other address would fail every channel.
+        this.webhook=webhook.strip();
+        if(!this.webhook.isEmpty()&&!this.webhook.startsWith("https://")) throw new IllegalStateException("ritmo.agenda.webhook-url must be an https address");
     }
     private static final String PROJECTION="""
         jsonb_build_object('calendarAccountId',id,'provider',provider,'status',status,'email',external_account_id,'scopes',to_jsonb(scopes),
@@ -141,7 +154,7 @@ public class Agenda implements DisposableBean {
         String email=calendars.stream().filter(GoogleCalendar.CalendarEntry::primary).map(GoogleCalendar.CalendarEntry::id).findFirst()
             .orElseThrow(()->new HttpFailure(503,"temporarily_unavailable"));
         if(email.length()>254) throw new HttpFailure(503,"temporarily_unavailable");
-        var replaced=new ArrayList<String>();
+        var replaced=new ArrayList<Release>();var stale=new ArrayList<Watch>();
         transactions.run(user,()->{
             lock(user);
             var live=live(user);
@@ -156,9 +169,15 @@ public class Agenda implements DisposableBean {
                         sealed,scopes,revision,user,accountId);
                     return List.of(projection(user,accountId));
                 });
+                // The channels of the previous grant may have died with it: they are closed and the refresh opens new ones.
+                stale.addAll(channels(user,accountId));
+                db.execute("""
+                    update calendars set watch_channel_id=null,watch_resource_id=null,watch_channel_token_hash=null,watch_expires_at=null
+                    where user_id=?::uuid and account_id=?::uuid and watch_channel_id is not null
+                    """,user,accountId);
             } else {
                 // Q335: one Google account per Ritmo account. Another Google account replaces the previous one.
-                live.ifPresent(previous->{replaced.addAll(token(user,previous).stream().toList());removeConnection(user,previous.path("id").asString());});
+                live.ifPresent(previous->{release(user,previous).ifPresent(replaced::add);removeConnection(user,previous.path("id").asString());});
                 accountId=dev.ritmo.shared.Json.id();
                 change(user,revision->{
                     db.execute("""
@@ -171,18 +190,22 @@ public class Agenda implements DisposableBean {
             reconcile(user,accountId,calendars);
             return null;
         });
-        replaced.forEach(this::revokeQuietly);
+        stale.forEach(channel->stopQuietly(tokens.accessToken(),channel));
+        replaced.forEach(this::releaseQuietly);
         requestRefresh(user);
     }
-    /** REQ-AGD-005a (Q334): forget the connection and its data here, then revoke the token at Google. Idempotent. */
+    /**
+     * REQ-AGD-005a (Q334): forget the connection and its data here, then close its channels and revoke the token at
+     * Google. Idempotent.
+     */
     public void disconnect(String user) {
-        var tokens=new ArrayList<String>();
+        var released=new ArrayList<Release>();
         transactions.run(user,()->{
             lock(user);
-            live(user).ifPresent(account->{tokens.addAll(token(user,account).stream().toList());removeConnection(user,account.path("id").asString());});
+            live(user).ifPresent(account->{release(user,account).ifPresent(released::add);removeConnection(user,account.path("id").asString());});
             return null;
         });
-        tokens.forEach(this::revokeQuietly);
+        released.forEach(this::releaseQuietly);
     }
     private void change(String user,Function<String,List<Entity>> apply) {events.publishEvent(new AgendaChange(user,apply));}
     /** Takes the account lock of the feed before reading what a change depends on; consumes no revision. */
@@ -247,7 +270,12 @@ public class Agenda implements DisposableBean {
         return new Entity("calendarEvent",db.one("select "+EVENT+" from calendar_events where user_id=?::uuid and id=?::uuid",user,id));
     }
     private Entity removeCalendar(String user,String id,String revision) {
-        db.execute("update calendars set deleted_at=now(),revision=?::bigint where user_id=?::uuid and id=?::uuid",revision,user,id);
+        // A removed calendar keeps no channel (V29). A disconnection read them before and closes them at Google after the
+        // commit, with the grant; a calendar gone from Google took its channel with it.
+        db.execute("""
+            update calendars set deleted_at=now(),revision=?::bigint,watch_channel_id=null,watch_resource_id=null,watch_channel_token_hash=null,watch_expires_at=null
+            where user_id=?::uuid and id=?::uuid
+            """,revision,user,id);
         return calendarProjection(user,id);
     }
     private Entity calendarProjection(String user,String id) {
@@ -263,8 +291,8 @@ public class Agenda implements DisposableBean {
     }
     private Entity remove(String user,String id,String revision) {
         db.execute("""
-            update calendar_accounts set refresh_token_ciphertext=null,sync_token=null,watch_channel_id=null,watch_channel_token_hash=null,watch_expires_at=null,
-            deleted_at=now(),updated_at=now(),revision=?::bigint where user_id=?::uuid and id=?::uuid
+            update calendar_accounts set refresh_token_ciphertext=null,sync_token=null,deleted_at=now(),updated_at=now(),revision=?::bigint
+            where user_id=?::uuid and id=?::uuid
             """,revision,user,id);
         return projection(user,id);
     }
@@ -274,6 +302,105 @@ public class Agenda implements DisposableBean {
     private void revokeQuietly(String token) {
         // The token is already gone from the database; a failed revocation leaves nothing this server can still use.
         try {google.revoke(token);} catch(GoogleCalendar.Failure failure) {LOG.warn("google token revocation failed: {}",failure.getMessage());}
+    }
+
+    /** A push channel stored on a calendar, with what Google asks to stop it. Never leaves the server. */
+    private record Watch(String channelId,String resourceId) {}
+    /** A connection on its way out: its token and the channels to close before the revocation. */
+    private record Release(String token,List<Watch> channels) {}
+    private List<Watch> channels(String user,String accountId) {
+        return db.rows("select jsonb_build_object('id',watch_channel_id,'resource',watch_resource_id) from calendars where user_id=?::uuid and account_id=?::uuid and watch_channel_id is not null order by id",
+            user,accountId).stream().map(row->new Watch(row.path("id").asString(),row.path("resource").asString())).toList();
+    }
+    private Optional<Release> release(String user,JsonNode account) {
+        var channels=channels(user,account.path("id").asString());
+        return token(user,account).map(token->new Release(token,channels));
+    }
+    /** The channels are closed while the grant still works, then the grant is revoked; both are best effort. */
+    private void releaseQuietly(Release release) {
+        if(!release.channels().isEmpty()) {
+            try {String access=google.accessToken(release.token());release.channels().forEach(channel->stopQuietly(access,channel));}
+            catch(GoogleCalendar.Failure failure) {LOG.warn("agenda channels of a removed connection not closed: {}",failure.getMessage());}
+        }
+        revokeQuietly(release.token());
+    }
+    private void stopQuietly(String access,Watch channel) {
+        // A channel left open expires by itself at Google; its notifications find no channel here and are refused.
+        try {google.stop(access,channel.channelId(),channel.resourceId());}
+        catch(GoogleCalendar.Failure failure) {LOG.warn("agenda channel not closed: {}",failure.getMessage());}
+    }
+    private static final SecureRandom RANDOM=new SecureRandom();
+    private static final Pattern CHANNEL=Pattern.compile("[A-Za-z0-9_-]{43}");
+    /** REQ-AGD-004: a channel is replaced when less than 24 hours remain. */
+    private static final Duration RENEW=Duration.ofHours(24);
+    /** The account id and 16 random bytes, base64url: a notification finds its account (and RLS) from the channel id alone. */
+    private static String channelId(String user) {
+        var id=UUID.fromString(user);byte[] nonce=new byte[16];RANDOM.nextBytes(nonce);
+        var bytes=ByteBuffer.allocate(32).putLong(id.getMostSignificantBits()).putLong(id.getLeastSignificantBits()).put(nonce);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes.array());
+    }
+    private static String secret() {
+        byte[] bytes=new byte[32];RANDOM.nextBytes(bytes);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+    }
+    private static byte[] digest(String value) {
+        try {return MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8));}
+        catch(NoSuchAlgorithmException e) {throw new IllegalStateException(e);}
+    }
+    /**
+     * REQ-AGD-004a (Q141): a notification from Google. The channel id names the account; the token must match the hash kept
+     * for that channel and the resource its calendar, otherwise nothing happens and the answer is false. A change asks for
+     * a refresh of the account, coalesced with one already waiting; the {@code sync} message that opens a channel changes nothing.
+     */
+    public boolean notified(String channelId,String secret,String resourceId,String state) {
+        if(channelId==null||secret==null||resourceId==null||state==null||!CHANNEL.matcher(channelId).matches()
+            ||secret.length()>256||resourceId.isEmpty()||resourceId.length()>1024) return false;
+        var bytes=ByteBuffer.wrap(Base64.getUrlDecoder().decode(channelId));
+        String user=new UUID(bytes.getLong(),bytes.getLong()).toString();
+        var rows=transactions.run(user,()->db.rows("""
+            select jsonb_build_object('hash',encode(watch_channel_token_hash,'hex'),'resource',watch_resource_id) from calendars
+            where user_id=?::uuid and watch_channel_id=? and deleted_at is null
+            """,user,channelId));
+        if(rows.isEmpty()) return false;
+        var channel=rows.getFirst();
+        boolean secretMatches=MessageDigest.isEqual(digest(secret),HexFormat.of().parseHex(channel.path("hash").asString()));
+        boolean resourceMatches=MessageDigest.isEqual(digest(resourceId),digest(channel.path("resource").asString()));
+        if(!secretMatches||!resourceMatches) return false;
+        if(!state.equals("sync")) requestRefresh(user);
+        return true;
+    }
+    /**
+     * REQ-AGD-004: each selected calendar keeps a channel, replaced by a new one when less than 24 hours remain; the
+     * channel of an unselected calendar, and every channel while the webhook is off, is closed. Opening one is best effort:
+     * without it the calendar stays on the 15-minute cycle, which also covers the notifications Google drops (spec/12 §8.7).
+     */
+    private void watch(String user,String accountId,String access) {
+        var calendars=transactions.run(user,()->db.rows("""
+            select jsonb_build_object('id',id,'external',external_id,'selected',is_selected,'channel',watch_channel_id,'resource',watch_resource_id,
+             'due',watch_expires_at is null or watch_expires_at<?::timestamptz) from calendars
+            where user_id=?::uuid and account_id=?::uuid and deleted_at is null and (is_selected or watch_channel_id is not null) order by id
+            """,clock.instant().plus(RENEW).toString(),user,accountId));
+        for(var calendar:calendars) {
+            String id=calendar.path("id").asString(),previous=calendar.path("channel").asString(null);
+            boolean wanted=!webhook.isEmpty()&&calendar.path("selected").asBoolean();
+            if(wanted?!calendar.path("due").asBoolean():previous==null) continue;
+            Watch opened=null;String hash=null,until=null;
+            if(wanted) {
+                String channelId=channelId(user),secret=secret();
+                try {
+                    var channel=google.watch(access,calendar.path("external").asString(),channelId,secret,webhook);
+                    opened=new Watch(channelId,channel.resourceId());hash=HexFormat.of().formatHex(digest(secret));until=channel.expiresAt().toString();
+                } catch(GoogleCalendar.Failure failure) {LOG.info("agenda channel not opened, the calendar stays on polling: {}",failure.getMessage());continue;}
+            }
+            Watch next=opened;String nextHash=hash,nextUntil=until;
+            // Written only over the channel this cycle read: a refresh that got there first keeps its own.
+            boolean stored=transactions.run(user,()->!db.rows("""
+                update calendars set watch_channel_id=?,watch_resource_id=?,watch_channel_token_hash=decode(?,'hex'),watch_expires_at=?::timestamptz
+                where user_id=?::uuid and id=?::uuid and deleted_at is null and watch_channel_id is not distinct from ? returning to_jsonb(id)
+                """,next==null?null:next.channelId(),next==null?null:next.resourceId(),nextHash,nextUntil,user,id,previous).isEmpty());
+            if(!stored) {if(next!=null) stopQuietly(access,next);continue;}
+            if(previous!=null) stopQuietly(access,new Watch(previous,calendar.path("resource").asString()));
+        }
     }
 
     private final ExecutorService background=Executors.newSingleThreadExecutor(Thread.ofVirtual().name("ritmo-agenda-refresh").factory());
@@ -361,6 +488,7 @@ public class Agenda implements DisposableBean {
             });
         }
         transactions.run(user,()->{lock(user);advance(user);return null;});
+        watch(user,accountId,access);
         status(user,accountId,failed?"error":"active");
     }
     /**

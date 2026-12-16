@@ -9,7 +9,7 @@ Fora desta fatia: criação de evento pelo assistente (`event.create`, escopo de
 - Novo módulo Modulith `agenda`, com API pública pequena; o sync lê e grava só por ela.
 - O Google fica atrás de uma porta (`GoogleCalendarPort`): OAuth (troca de código, renovação, revogação) e Calendar API (lista de calendários, eventos com `singleEvents=true` e `syncToken`). O adaptador real usa `java.net.http` e Jackson, sem SDK do Google. Os testes e a jornada usam um Google simulado que fala o mesmo HTTP (Q332).
 - Migrations a partir da `V26`: `calendar_accounts` na issue 01, `calendars` na 02 e `calendar_events` na 03, conforme spec/00, com RLS e filtro por `user_id`.
-- Até haver HTTPS de produção, a atualização é por `@Scheduled` a cada 15 minutos (REQ-AGD-004a). O webhook fica na issue 08.
+- Até haver HTTPS de produção, a atualização é por `@Scheduled` a cada 15 minutos (REQ-AGD-004a). O webhook da issue 08 está pronto e desligado (`RITMO_AGENDA_WEBHOOK_URL` vazio).
 - No app, cache SQLite somente leitura recebido por pull (`calendarAccount`, `calendar`, `calendarEvent`), janela −30/+90 dias; "hoje" da agenda no fuso do aparelho (Q144).
 
 ## Ordem
@@ -21,4 +21,4 @@ Fora desta fatia: criação de evento pelo assistente (`event.create`, escopo de
 5. [05 — Revogação e reconexão](issues/05-revogacao-e-reconexao.md) — feita em 16/12/2026
 6. [06 — Jornada Android com Google simulado](issues/06-jornada-android.md)
 7. [07 — Projeto Google Cloud e aceite real](issues/07-aceite-com-google-real.md) (Pedro)
-8. [08 — Webhook do Google](issues/08-webhook.md) (depois do HTTPS de produção)
+8. [08 — Webhook do Google](issues/08-webhook.md) — feita em 16/12/2026, desligada até o HTTPS de produção

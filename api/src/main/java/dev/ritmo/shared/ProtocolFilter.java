@@ -51,6 +51,8 @@ class ProtocolFilter extends OncePerRequestFilter {
         catch(HttpFailure failure) {HttpErrors.write(response,failure);return;}
         // REQ-AGD-001a: Google returns the consent through the browser, which sends no protocol or app version.
         if(request.getMethod().equals("GET")&&request.getServletPath().equals("/api/v1/agenda/google/callback")) {chain.doFilter(request,response);return;}
+        // REQ-AGD-004a: Google's notifications have no body and no protocol headers; the rate limit above already applied.
+        if(request.getMethod().equals("POST")&&request.getServletPath().equals("/api/v1/agenda/google/notifications")) {chain.doFilter(request,response);return;}
         var version=Version.parse(request.getHeader("X-App-Version"));
         if(!"m1.1".equals(request.getHeader("X-Ritmo-Protocol"))||version==null) {
             fail(response,426,"unsupported_version");return;

@@ -72,8 +72,17 @@ Menu **Google Auth Platform → Branding**:
 | `RITMO_GOOGLE_CLIENT_SECRET` | secret da etapa 5 | cofre e segredo no Coolify |
 | `RITMO_GOOGLE_REDIRECT_URI` | `https://ritmo.phsdev.com/api/v1/agenda/google/callback` | variável no Coolify (não é segredo) |
 | `RITMO_CALENDAR_TOKEN_KEY` | `k1:` seguido de 32 bytes aleatórios em Base64, por exemplo gerado com `echo "k1:$(openssl rand -base64 32)"` direto no campo do segredo | cofre e segredo no Coolify |
+| `RITMO_AGENDA_WEBHOOK_URL` | `https://ritmo.phsdev.com/api/v1/agenda/google/notifications`, só depois dos passos 1 a 6 do aceite passarem pelo polling | variável no Coolify (não é segredo) |
 
 Reimplante a API. Sem essas variáveis, a conexão responde 503 e o resto da API segue igual ([ambiente de teste interno](ambiente-teste-interno.md)).
+
+O webhook (REQ-AGD-004a, issue 08 da Agenda) fica desligado enquanto `RITMO_AGENDA_WEBHOOK_URL` estiver vazia. Antes de ligar:
+
+- confirme o limite de avisos (`RITMO_RATE_GOOGLE_NOTIFICATIONS`, 120 por minuto por endereço, [rate limits](rate-limits.md));
+- confira que o Cloudflare não desafia nem bloqueia `POST` sem navegador nessa rota (o Google envia com o agente `APIs-Google`);
+- confira que um `robots.txt` em `ritmo.phsdev.com`, se houver, não proíbe `/api/`, porque o Google respeita o arquivo ao enviar os avisos.
+
+Para desligar, esvazie a variável e reimplante: o ciclo seguinte fecha os canais abertos, e o polling continua.
 
 Para trocar a chave de cifra depois, acrescente a nova na frente, por exemplo `k2:<nova>,k1:<antiga>`. Os tokens são recifrados com a chave nova na próxima atualização de cada conta (REQ-AGD-001b). Nunca remova a chave antiga antes disso.
 
@@ -83,10 +92,11 @@ No aparelho ou no emulador, com o APK de teste interno ou `preview` apontado par
 
 1. **Ajustes → Agenda Google → Conectar Google Agenda.** Entre com a conta de Pedro, passe pela tela de app não verificado e permita só a leitura da agenda. O app volta com "Agenda Google conectada".
 2. Os calendários da conta aparecem, só o principal ligado. Ligue mais um.
-3. Em até 15 minutos (o polling, até a issue 08), os eventos dos calendários escolhidos aparecem na aba Agenda, e os de hoje no card do Briefing.
+3. Em até 15 minutos (o polling), os eventos dos calendários escolhidos aparecem na aba Agenda, e os de hoje no card do Briefing.
 4. Crie, mude e cancele um evento no Google Agenda. A mudança chega ao app no ciclo seguinte.
 5. Em <https://myaccount.google.com/permissions>, remova o acesso do Ritmo. No ciclo seguinte, o card sai do Briefing e aparece "Reconectar". Reconecte e confira que a seleção foi mantida.
 6. Desconecte em Ajustes. O Ritmo some da página de permissões da conta Google, e os eventos somem do app.
+7. Depois de ligar o webhook: conecte de novo, crie um evento no Google Agenda e espere um minuto, traga o app para a frente e confira que o evento já está lá, sem esperar o ciclo de 15 minutos. Nos logs da API não deve aparecer `agenda channel not opened` para o calendário principal.
 
 Pedro devolve só o resultado de cada passo, sem e-mail, IDs, tokens ou prints com dados da conta.
 
@@ -95,3 +105,4 @@ Pedro devolve só o resultado de cada passo, sem e-mail, IDs, tokens ou prints c
 - [Configurar a tela de consentimento](https://developers.google.com/workspace/guides/configure-oauth-consent) e [criar credenciais](https://developers.google.com/workspace/guides/create-credentials)
 - Ajuda do Google Auth Platform: [Branding](https://support.google.com/cloud/answer/15549049), [Audience](https://support.google.com/cloud/answer/15549945), [Data Access](https://support.google.com/cloud/answer/15549135), [Clients](https://support.google.com/cloud/answer/15549257) e [verificação](https://support.google.com/cloud/answer/9110914)
 - [OAuth 2.0 para aplicativos de servidor web](https://developers.google.com/identity/protocols/oauth2/web-server)
+- [Notificações push da Calendar API](https://developers.google.com/workspace/calendar/api/guides/push), [events.watch](https://developers.google.com/workspace/calendar/api/v3/reference/events/watch) e [channels.stop](https://developers.google.com/workspace/calendar/api/v3/reference/channels/stop)
