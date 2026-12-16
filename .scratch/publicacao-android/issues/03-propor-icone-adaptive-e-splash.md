@@ -11,7 +11,7 @@ Origem: Q91; tokens de [spec/11](../../../specs/11-design-system.md) e `docs/des
 - Artefatos: ícone 1024², adaptive foreground/background (zona segura 66%), monochrome (ícone temático Android 13+), splash com fundo do token e versão clara/escura.
 - Prancha de aprovação PNG com: launcher em máscaras círculo/squircle, tema claro/escuro, splash, ícone da Play 512².
 - Até 2 variações. Se Pedro fornecer arte, aplicar a arte dele.
-- Após aprovação: ligar em `app.config.ts` (`icon`, `android.adaptiveIcon`, splash via plugin compatível com SDK 57) só no produto.
+- Após aprovação: ligar em `app.config.ts` (`icon`, `android.adaptiveIcon`, splash via plugin compatível com SDK 58) só no produto.
 
 ## Critérios de aceite
 

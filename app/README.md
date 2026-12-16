@@ -1,6 +1,6 @@
 # App Ritmo — primeira jornada e núcleo local
 
-Expo 57.0.25, React Native 0.86.3, React 19.2.3, TypeScript 6.0.3, expo-sqlite 57.0.3 e Drizzle 0.45.3.
+Expo 58.1.3 (SDK 58), React Native 0.88.2, React 19.3.0, TypeScript 6.0.3, expo-sqlite 58.0.19 e Drizzle 0.45.3. Migração do SDK 57: [análise de 16/12/2026](../docs/analises/2026-12-16-migracao-expo-sdk-58.md).
 
 ## Verificar
 

@@ -129,7 +129,7 @@ async function handle(url:string|null) {
 function Spike() {
   useEffect(()=>{
     const run=(url:string|null)=>{void handle(url).catch(error=>log('failed',{error:String(error)}));};
-    void Linking.getInitialURL().then(run);
+    void Linking.getInitialURL().then(url=>run(url??null));
     const subscription=Linking.addEventListener('url',event=>run(event.url));
     return ()=>subscription.remove();
   },[]);

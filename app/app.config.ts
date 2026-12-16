@@ -46,7 +46,7 @@ export function resolveAppConfig(config:ExpoConfig,env:Env):ExpoConfig {
    blockedPermissions:[...inexactAlarmBlockedPermissions,...(release?productBlockedPermissions:[])],
    ...(release&&!preview&&origin?{intentFilters:[passwordResetIntentFilter(origin)]}:{})},
   ...(release&&projectId?{extra:{...config.extra,eas:{projectId}}}:{}),
-  plugins:[...(config.plugins??[]),'expo-router','expo-font','expo-system-ui','expo-notifications',['./harness/with-performance-probe.cjs',{enabled:performance,detailed:performanceMode==='detailed'}],'./plugins/with-font-licenses.cjs',['./harness/with-http-harness.cjs',{enabled:http||journey}]],
+  plugins:[...(config.plugins??[]),'expo-router','expo-font','expo-system-ui','expo-notifications','expo-status-bar','expo-web-browser',['./harness/with-performance-probe.cjs',{enabled:performance,detailed:performanceMode==='detailed'}],'./plugins/with-font-licenses.cjs',['./harness/with-http-harness.cjs',{enabled:http||journey}]],
  };
 }
 export default ({config}:ConfigContext):ExpoConfig=>resolveAppConfig(config as ExpoConfig,process.env);

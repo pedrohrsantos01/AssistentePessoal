@@ -55,7 +55,7 @@ function Harness() {
     if(process.env.EXPO_PUBLIC_RITMO_HTTP_HARNESS==='1') {
       const link=await Linking.getInitialURL();
       if(link?.startsWith('ritmo-http://acceptance/')) await exerciseExceptions(link);
-      else await exerciseHttp(link);
+      else await exerciseHttp(link??null);
     }
     else await exercise();
   })().catch(error=>console.error('RITMO_HARNESS:'+JSON.stringify({passed:false,error:String(error)})));},[]);

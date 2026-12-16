@@ -1,6 +1,7 @@
 import SQLite from 'better-sqlite3';
 import {act,fireEvent,render,screen} from '@testing-library/react-native';
 import {SafeAreaProvider} from 'react-native-safe-area-context';
+import {GestureHandlerRootView} from 'react-native-gesture-handler';
 import {StyleSheet,Vibration} from 'react-native';
 import {State} from 'react-native-gesture-handler';
 import {fireGestureHandler,getByGestureTestId} from 'react-native-gesture-handler/jest-utils';
@@ -16,7 +17,7 @@ import type {Entity,Task} from '../../src/core/sync/protocol.ts';
 // Issue 05 (slice 6): search, expression, manual order and batch reschedule on the task list.
 const frame={frame:{x:0,y:0,width:390,height:844},insets:{top:0,left:0,right:0,bottom:0}};
 const theme=tokens('dark'),touch=theme.metrics.touch,row=theme.metrics.habitRow;
-const mount=(f:{journey:Journey})=>render(<SafeAreaProvider initialMetrics={frame}><ThemeProvider value={theme}><JourneyView journey={f.journey}/></ThemeProvider></SafeAreaProvider>);
+const mount=(f:{journey:Journey})=>render(<GestureHandlerRootView style={{flex:1}}><SafeAreaProvider initialMetrics={frame}><ThemeProvider value={theme}><JourneyView journey={f.journey}/></ThemeProvider></SafeAreaProvider></GestureHandlerRootView>);
 const id=(n:number)=>'01996300-0000-7000-8000-'+String(n).padStart(12,'0');
 beforeEach(()=>{jest.useFakeTimers();useNavigation.setState({key:null,gate:null,surface:'welcome',privacy:false,logout:false,draft:'',editingId:null,formFrom:'briefing'});});
 afterEach(()=>{jest.useRealTimers();jest.restoreAllMocks();});
@@ -54,8 +55,8 @@ test('search finds accents in any status; a result outside the list and the 30-d
 });
 
 test('a failing search shows an error instead of an empty result',async()=>{
- await render(<SafeAreaProvider initialMetrics={frame}><ThemeProvider value={theme}><TasksScreen tasks={{groups:[],done:[],briefing:[],dueCount:0,doneToday:0,state:'empty'}} writable
-  status={()=>''} error={null} create={()=>true} toggle={()=>{}} footer={null} showDone={()=>{}} search={()=>null}/></ThemeProvider></SafeAreaProvider>);
+ await render(<GestureHandlerRootView style={{flex:1}}><SafeAreaProvider initialMetrics={frame}><ThemeProvider value={theme}><TasksScreen tasks={{groups:[],done:[],briefing:[],dueCount:0,doneToday:0,state:'empty'}} writable
+  status={()=>''} error={null} create={()=>true} toggle={()=>{}} footer={null} showDone={()=>{}} search={()=>null}/></ThemeProvider></SafeAreaProvider></GestureHandlerRootView>);
  await fireEvent.changeText(screen.getByLabelText(pt.taskSearch),'conta');
  expect(screen.getByText(pt.taskSearchError)).toBeOnTheScreen();
  expect(screen.queryByText(pt.taskSearchEmpty)).toBeNull();

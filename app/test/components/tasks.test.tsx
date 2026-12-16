@@ -1,5 +1,6 @@
 import {fireEvent,render,screen} from '@testing-library/react-native';
 import {SafeAreaProvider} from 'react-native-safe-area-context';
+import {GestureHandlerRootView} from 'react-native-gesture-handler';
 import {StyleSheet} from 'react-native';
 import {ThemeProvider} from '../../src/theme/theme.tsx';
 import {tokens} from '../../src/theme/tokens.ts';
@@ -12,8 +13,8 @@ import {fixture} from './fixture.ts';
 import type {Journey} from '../../src/features/journey/journey.ts';
 import type {Entity} from '../../src/core/sync/protocol.ts';
 const frame={frame:{x:0,y:0,width:390,height:844},insets:{top:0,left:0,right:0,bottom:0}};
-const mount=(f:{journey:Journey})=>render(<SafeAreaProvider initialMetrics={frame}><ThemeProvider value={tokens('dark')}><JourneyView journey={f.journey}/></ThemeProvider></SafeAreaProvider>);
-const themed=(node:React.ReactNode)=>render(<SafeAreaProvider initialMetrics={frame}><ThemeProvider value={tokens('dark')}>{node}</ThemeProvider></SafeAreaProvider>);
+const mount=(f:{journey:Journey})=>render(<GestureHandlerRootView style={{flex:1}}><SafeAreaProvider initialMetrics={frame}><ThemeProvider value={tokens('dark')}><JourneyView journey={f.journey}/></ThemeProvider></SafeAreaProvider></GestureHandlerRootView>);
+const themed=(node:React.ReactNode)=>render(<GestureHandlerRootView style={{flex:1}}><SafeAreaProvider initialMetrics={frame}><ThemeProvider value={tokens('dark')}>{node}</ThemeProvider></SafeAreaProvider></GestureHandlerRootView>);
 const id=(n:number)=>'01996300-0000-7000-8000-'+String(n).padStart(12,'0');
 const touch=tokens('dark').metrics.touch;
 beforeEach(()=>{jest.useFakeTimers();useNavigation.setState({key:null,gate:null,surface:'welcome',privacy:false,logout:false,draft:'',editingId:null,formFrom:'briefing'});});
