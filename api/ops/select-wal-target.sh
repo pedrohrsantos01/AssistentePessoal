@@ -20,6 +20,8 @@ timeline=$(sed -n 's/.*"Timeline"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*/\1/p
 control=$(pg_controldata "$base")
 system=$(printf '%s\n' "$control" | sed -n 's/^Database system identifier:[[:space:]]*//p')
 [ "$(printf '%s\n' "$control" | sed -n 's/^Bytes per WAL segment:[[:space:]]*//p')" = 16777216 ] || { echo unsupported_segment_size >&2; exit 1; }
+block=$(printf '%s\n' "$control" | sed -n 's/^WAL block size:[[:space:]]*//p')
+case "$block" in ''|*[!0-9]*) echo unsupported_block_size >&2; exit 1;; esac
 work=$(mktemp -d "$wal/.inspect.XXXXXX")
 trap 'rm -rf -- "$work"' EXIT HUP INT TERM
 mkdir "$work/wal"
@@ -87,6 +89,10 @@ while read -r branch from to; do
         [ "$(cat "$work/exit")" -eq 1 ] || { echo unexpected_wal_end >&2; exit 1; }
         [ "$(wc -l < "$work/error")" -eq 1 ] || { echo wal_inspection_failed >&2; exit 1; }
         zero=$(sed -n 's/.*invalid record length at \([0-9A-F/]\{3,17\}\): expected at least 24, got 0$/\1/p' "$work/error")
+        # A last record ending exactly at a page boundary leaves the next page header zeroed: the same zero-padded end,
+        # reported at the page start. The checks below still require the tip segment and only zeros from there on.
+        page=$(sed -n 's/.*: invalid magic number 0000 in WAL segment [0-9A-F]\{24\}, LSN \([0-9A-F/]\{3,17\}\), offset [0-9]\{1,8\}$/\1/p' "$work/error")
+        if [ -z "$zero" ] && [ -n "$page" ] && [ $((0x${page#*/}%block)) -eq 0 ]; then zero=$page; fi
         [ -n "$zero" ] && [ -s "$work/last" ] && [ -n "$(cat "$work/last")" ] || { echo nonempty_or_corrupt_tail >&2; cat "$work/error" >&2; exit 1; }
         high=$((0x${zero%/*})); low=$((0x${zero#*/}))
         expected=$(printf '%08X%08X%08X' "$branch" "$high" $((low/16777216)))
