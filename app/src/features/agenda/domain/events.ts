@@ -60,7 +60,7 @@ export function agendaEntries(events:readonly CalendarEvent[],calendars:readonly
 
 const byTitle=(a:AgendaEntry,b:AgendaEntry)=>(a.title??'').localeCompare(b.title??'','pt-BR')||a.eventId.localeCompare(b.eventId);
 /** All-day events and those of a day or more are bands on top of each day they cross (REQ-AGD-010, §8.8). */
-const isBand=(entry:AgendaEntry)=>entry.allDay||entry.end-entry.start>=DAY;
+export const isBand=(entry:AgendaEntry)=>entry.allDay||entry.end-entry.start>=DAY;
 
 /**
  * REQ-AGD-009/011: the days of the window in the device's time zone that have events, and always today. Bands come

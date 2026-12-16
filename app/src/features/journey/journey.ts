@@ -14,6 +14,7 @@ import {failureKind} from '../../core/sync/retry.ts';
 import type {ConnectionOutcome} from '../../core/agenda/consent.ts';
 import type {CalendarChoice} from '../agenda/domain/calendars.ts';
 import {agendaDays,agendaEntries,type AgendaDay} from '../agenda/domain/events.ts';
+import {agendaCard,agendaCardChange,type AgendaCard} from '../agenda/domain/briefing.ts';
 import {getDayKey,nextLogicalDayAt} from '../gamification/domain/day-key.ts';
 import {shiftDayKey} from '../gamification/domain/streak.ts';
 import {levelProgress} from '../gamification/domain/level.ts';
@@ -60,7 +61,9 @@ export type JourneyState={gate:'entry'|'database'|'logout'|'initial'|'account';k
   /** Spec/12 (Q334, Q335): the Google connection shown in Ajustes, and the answer of the last connect/disconnect. */
   /** Spec/12: `days` and `today` are in the device's time zone (`timezone`), not the profile's (Q144). */
   agenda?:{connection:{email:string;status:'active'|'disconnected'|'error'}|null;calendars:CalendarChoice[];busy:boolean;notice:AgendaNotice|null;
-   today:string;days:AgendaDay[];timezone:string};
+   today:string;days:AgendaDay[];timezone:string;
+   /** REQ-AGD-008: the Briefing card, null when there is nothing today; `changesAt` is when it must be redrawn. */
+   card:AgendaCard|null;changesAt:number};
   notificationPermission:NotificationPermission;notificationPrompt:boolean;notificationOfferPending:boolean;notificationDeniedNotice:boolean};
 type Celebration={id:string;message:string;dismissLabel:string;level?:number;milestone?:true};
 export type TaskDeletion={taskId:string;title:string;subtasks:number;kind:'delete'|'skip'};
@@ -143,8 +146,11 @@ export class Journey {
     state.gate=store.initialCopyRequired()?'initial':'account';
     if(this.runtime.agenda) {
      const calendars=store.calendarChoices(),timezone=this.agendaZone(profile.timeContext.timezone);
-     const {today,days}=performanceSpan('refresh.agenda',()=>agendaDays(agendaEntries(store.calendarEvents(),calendars,state.instant,timezone),state.instant,timezone));
-     state.agenda={connection:store.calendarConnection(),calendars,busy:this.agendaBusy,notice:this.agendaNotice,today,days,timezone};
+     const agenda=performanceSpan('refresh.agenda',()=>{
+      const entries=agendaEntries(store.calendarEvents(),calendars,state.instant,timezone);
+      return {...agendaDays(entries,state.instant,timezone),card:agendaCard(entries,state.instant,timezone),changesAt:agendaCardChange(entries,state.instant,timezone)};
+     });
+     state.agenda={connection:store.calendarConnection(),calendars,busy:this.agendaBusy,notice:this.agendaNotice,timezone,...agenda};
     }
     performanceSpan('refresh.status',()=>{state.operations=store.operationStates();state.recoveries=store.recovery();state.snapshot=store.snapshotProgress();state.sync=scheduler.status().sync;});
     state.canRetry=state.online&&!state.busy&&['idle','failed'].includes(state.sync.phase)&&(state.sync.nextAttemptAt===null||state.sync.nextAttemptAt<=state.instant);
@@ -168,7 +174,8 @@ export class Journey {
    // Task groups turn at civil midnight, independently of the logical day of habits (REQ-BRF-005a, R4-Q18).
    const civilBoundary=nextGroupBoundaryAt(state.instant,timezone);
    // REQ-AGD-011 (Q144): the Agenda's today turns at the device's midnight.
-   const agendaBoundary=state.agenda?nextGroupBoundaryAt(state.instant,state.agenda.timezone):Infinity;
+   // REQ-AGD-008: and the Briefing card changes when an event nears, starts or ends, or the countdown loses a minute.
+   const agendaBoundary=state.agenda?Math.min(nextGroupBoundaryAt(state.instant,state.agenda.timezone),state.agenda.changesAt):Infinity;
    const retryBoundary=state.sync.nextAttemptAt!==null&&state.sync.nextAttemptAt>state.instant?state.sync.nextAttemptAt:Infinity;
    this.cancelClock=this.clock.schedule(Math.min(dayBoundary,civilBoundary,agendaBoundary,retryBoundary)-state.instant,()=>{
     const previous=this.snapshot.day;
