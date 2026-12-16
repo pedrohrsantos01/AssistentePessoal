@@ -29,13 +29,15 @@ import {titleKey,validHabitTitle} from '../habits/domain/title.ts';
 import {validReminderTimes} from '../habits/domain/reminder-times.ts';
 import {DAILY_HABIT,scheduleFields,validHabitSchedule} from '../habits/domain/schedule.ts';
 import {parseHabitAmount} from '../habits/domain/quantitative.ts';
+import {asksTimezoneChange,keepsTimezoneMark} from '../habits/domain/timezone-change.ts';
+import type {DeviceTimezone} from '../../core/preferences/timezone.ts';
 import {habitIcons} from '../habits/catalog.ts';
 import {habitPickerColors,motion} from '../../theme/tokens.ts';
 export type HabitDraft={title:string;iconKey:string|null;colorToken:string|null;reminderTimes?:string[]};
 /** REQ-HAB-007 / Q323: the type chosen while editing a habit without records, with the fields that depend on it. */
 export type HabitTypeChange={habitType:'binary';schedule:HabitSchedule}|{habitType:'negative'}|{habitType:'quantitative';targetAmount:string;unit:string};
 type Notifications=Pick<NotificationRuntime,'state'|'subscribe'|'refreshPermission'|'offerPermission'|'resolvePrompt'|'dismissDeniedNotice'|'openSettings'|'update'|'subscribeTap'>;
-export type Runtime={readonly session:Session;readonly sync:SyncScheduler;readonly identity?:PasswordResetTransport;readonly notifications?:Notifications;recovery:()=>DatabaseRecovery|null;retryDatabase:()=>Promise<void>;close:()=>void};
+export type Runtime={readonly session:Session;readonly sync:SyncScheduler;readonly identity?:PasswordResetTransport;readonly notifications?:Notifications;readonly timezone?:DeviceTimezone;recovery:()=>DatabaseRecovery|null;retryDatabase:()=>Promise<void>;close:()=>void};
 export type JourneyState={gate:'entry'|'database'|'logout'|'initial'|'account';key:string|null;busy:boolean;error:string|null;
   local:ReturnType<AccountStore['presentation']>|null;day:string|null;instant:number;online:boolean;remote:string;writable:boolean;vaultUnavailable:boolean;authenticationRequired:boolean;recovery:DatabaseRecovery|null;operations:ReturnType<AccountStore['operationStates']>;recoveries:RecoveryItem[];sync:SyncState;snapshot:{staged:number}|null;canRetry:boolean;
   /** Q98 / Q238: a task deletion or a "pular esta" inside its 5 s local undo window; nothing is queued yet. */
@@ -44,6 +46,10 @@ export type JourneyState={gate:'entry'|'database'|'logout'|'initial'|'account';k
   habitArchival?:{habitId:string;title:string}|null;
   /** Q312: a relapse inside its 5 s local undo window; it is already shown, but nothing is queued yet. */
   relapse?:{habitId:string;title:string;dayKey:string}|null;
+  /** REQ-HAB-011 (Q137): the device is in another zone than the profile, and the zone was not kept with "Manter". */
+  timezoneChange?:{device:string;profile:string}|null;
+  /** Q330: the zone of the profile was just updated from the banner. */
+  timezoneUpdated?:boolean;
   notificationPermission:NotificationPermission;notificationPrompt:boolean;notificationOfferPending:boolean;notificationDeniedNotice:boolean};
 type Celebration={id:string;message:string;dismissLabel:string;level?:number;milestone?:true};
 export type TaskDeletion={taskId:string;title:string;subtasks:number;kind:'delete'|'skip'};
@@ -77,12 +83,16 @@ export class Journey {
  private deletion:(TaskDeletion&{hidden:ReadonlySet<string>;at:string;cancel:()=>void;seriesId:string|null})|null=null;
  private archival:{habitId:string;title:string;at:string;cancel:()=>void}|null=null;
  private relapse:{habitId:string;title:string;dayKey:string;at:string;store:AccountStore;cancel:()=>void}|null=null;
+ private deviceZone:string|null=null;
+ private keptZone:string|null=null;
+ private timezoneUpdated=false;
  constructor(private runtime:Runtime,private nextId:()=>string,private clock:SyncClock=systemClock) {
   this.passwordRecovery=new PasswordRecovery(()=>runtime.identity,()=>this.snapshot?.online??false,clock);
   if(!runtime.recovery()||runtime.recovery()?.scope==='account') {
    this.detach.push(runtime.session.subscribe(()=>this.refresh()),runtime.sync.subscribe(()=>this.refresh()));
   }
   this.detachNotifications=runtime.notifications?.subscribe(this.refresh);
+  this.readDeviceTimezone();
   this.refresh();
   this.refreshNotificationPermission();
  }
@@ -121,6 +131,12 @@ export class Journey {
      !state.online?pt.offline:phase==='running'?pt.syncing:['retry_wait','failed','paused','blocked'].includes(phase)?pt.serviceUnavailable:state.local.pendingCount?pt.saved:pt.synced;
    }
   }
+  if(state.gate==='account'&&state.local?.step==='complete'&&this.deviceZone) {
+   const device=this.deviceZone,profile=state.local.profile.timeContext.timezone;
+   if(this.keptZone!==null&&!keepsTimezoneMark(device,profile)) this.forgetKeptTimezone();
+   state.timezoneChange=state.writable&&asksTimezoneChange(device,profile,this.keptZone)?{device,profile}:null;
+   state.timezoneUpdated=this.timezoneUpdated;
+  }
   if(state.gate!=='account'&&state.gate!=='initial') {this.detachStore?.();this.detachStore=null;this.store=null;}
   this.cancelClock?.();this.cancelClock=null;
   if(state.local) {
@@ -137,7 +153,8 @@ export class Journey {
   }
   if(this.snapshot&&state.key!==this.snapshot.key) {this.error=null;state.error=null;this.passwordRecovery.close();this.dropDeletion();state.taskDeletion=null;
    // An action in its undo window belongs to the account it was made in; it never reaches the next one.
-   this.archival?.cancel();this.archival=null;state.habitArchival=null;this.relapse?.cancel();this.relapse=null;state.relapse=null;}
+   this.archival?.cancel();this.archival=null;state.habitArchival=null;this.relapse?.cancel();this.relapse=null;state.relapse=null;
+   this.timezoneUpdated=false;state.timezoneUpdated=false;}
   this.updateCelebration(state);
   this.snapshot=state;performanceMark('refresh.published');for(const listener of this.listeners) listener();performanceMark('refresh.finished');
   this.reconcileNotifications();
@@ -195,6 +212,30 @@ export class Journey {
    this.notificationView=undefined;
   }
  }
+ /** REQ-HAB-011: the zone of the device is read when the app opens and when it returns to the foreground, not continuously. */
+ sampleDeviceTimezone() {this.readDeviceTimezone();this.timezoneUpdated=false;this.refresh();}
+ private readDeviceTimezone() {
+  const zone=this.runtime.timezone;if(!zone) return;
+  try {this.deviceZone=zone.device();this.keptZone=zone.kept();} catch {this.deviceZone=null;}
+ }
+ private forgetKeptTimezone() {
+  try {this.runtime.timezone?.keep(null);this.keptZone=null;} catch {/* The mark stays; the banner keeps following it. */}
+ }
+ /** Q137/Q179: "Manter" keeps the zone of the profile and stores, on this installation only, the zone refused. */
+ keepTimezone() {
+  const zone=this.runtime.timezone,device=this.snapshot.timezoneChange?.device;
+  if(!zone||!device) return false;
+  try {zone.keep(device);} catch(error) {this.error=this.message(error,true);this.refresh();return false;}
+  this.keptZone=device;this.refresh();return true;
+ }
+ /** "Atualizar" changes only the zone; the start of the day stays (Q330). Records already made keep their day (REQ-HAB-011). */
+ updateTimezone() {
+  const change=this.snapshot.timezoneChange,current=this.snapshot.local?.profile.timeContext;
+  if(!change||!current) return false;
+  if(!this.confirmTime({timezone:change.device,dayStartHour:current.dayStartHour})) return false;
+  this.timezoneUpdated=true;this.refresh();return true;
+ }
+ dismissTimezoneNotice() {this.timezoneUpdated=false;this.refresh();}
  refreshNotificationPermission() {
   const notifications=this.runtime.notifications;
   if(notifications) void notifications.refreshPermission().then(()=>this.reconcileNotifications(true)).catch(()=>{});

@@ -12,6 +12,12 @@ const fieldLabels:Record<string,string>={
 };
 export const pt={
  welcomeBackTitle:'Bom te ver de volta',
+ timezoneChangeTitle:'Seu aparelho mudou de fuso',
+ timezoneChangeBody:(device:string,profile:string)=>`O aparelho está em ${device}, e seu perfil usa ${profile}. Atualizar muda os próximos registros; os já feitos não mudam.`,
+ timezoneUpdate:'Atualizar',timezoneUpdateLabel:(device:string)=>`Atualizar o fuso do perfil para ${device}`,
+ timezoneKeep:'Manter',timezoneKeepLabel:(profile:string)=>`Manter o fuso do perfil em ${profile}`,
+ timezoneUpdated:'Fuso atualizado. Se o dia anterior ficou sem registro, você pode marcá-lo no histórico do hábito.',
+ dismissTimezoneNotice:'Fechar o aviso de fuso atualizado',
  welcomeBackBody:'Seu progresso está aqui. Retome no seu ritmo.',
  gamification:'Gamificação',
  streaksSetting:'Séries e ofensivas',

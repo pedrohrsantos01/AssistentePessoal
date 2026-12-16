@@ -6,6 +6,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {Session} from '../../src/core/identity/session.ts';
 import {InstallationStore} from '../../src/core/identity/installation-store.ts';
+import {createDeviceTimezone} from '../../src/core/preferences/timezone.ts';
 import {AccountStore} from '../../src/core/db/account-store.ts';
 import {SyncScheduler,type SyncClock} from '../../src/core/sync/scheduler.ts';
 import {Journey,type Runtime} from '../../src/features/journey/journey.ts';
@@ -13,7 +14,8 @@ import {openLocalSession} from '../../src/core/identity/session-opening.ts';
 import type {LocalStorage,DatabaseKind} from '../../src/core/db/local-opening.ts';
 import type {Credentials,IdentityTransport,PasswordResetTransport} from '../../src/core/identity/types.ts';
 const id=(n:number)=>'01996300-0000-7000-8000-'+String(n).padStart(12,'0');
-export function fixture(options?:SyncClock|Runtime['notifications']) {
+/** `device`, when given, is the zone of the device read by the journey; tests change `zone` to simulate a trip. */
+export function fixture(options?:SyncClock|Runtime['notifications'],device?:{zone:string}) {
  const testClock=options&&'now' in options?options:undefined;
  const notifications=options&&'offerPermission' in options?options:undefined;
  const directory=mkdtempSync(join(tmpdir(),'ritmo-component-')),control=new SQLite(join(directory,'control.db'));
@@ -24,14 +26,16 @@ export function fixture(options?:SyncClock|Runtime['notifications']) {
  const identity:IdentityTransport&PasswordResetTransport={async login(email){return credentials(email.startsWith('a')?id(1):id(2));},async register(){return credentials(id(1));},async refresh(){throw new Error('authentication_required');},async revoke(){},async requestPasswordReset(){},async confirmPasswordReset(){}};
  let requireUpdate=()=>{};
  const vault:import('../../src/core/identity/types.ts').SecureVault={async get(k){return storage.get(k)??null;},async set(k,v){storage.set(k,v);},async remove(k){storage.delete(k);}};
- const session=new Session(new InstallationStore(db,id(40)),vault,compatibility=>{requireUpdate=()=>compatibility.requireUpdate();return identity;},async(account,guard)=>{
+ const installation=new InstallationStore(db,id(40));
+ const session=new Session(installation,vault,compatibility=>{requireUpdate=()=>compatibility.requireUpdate();return identity;},async(account,guard)=>{
   const sqlite=new SQLite(join(directory,account+'.db')),database=drizzle(sqlite);migrate(database,{migrationsFolder:join(process.cwd(),'drizzle')});
   return new AccountStore(database,account,id(40),()=>sqlite.close(),guard);
  },()=>id(++sequence));
  // Component tests keep remote I/O separate; commands and databases remain real.
  jest.spyOn(session,'synchronize').mockResolvedValue(undefined);
  const scheduler=new SyncScheduler(session,'http://fixture.invalid',clock);
- const journey=new Journey({session,identity,sync:scheduler,...(notifications?{notifications}:{}),recovery:()=>session.databaseRecovery(),retryDatabase:()=>session.retryDatabase(),close:()=>{}},()=>id(++sequence),clock);
+ const journey=new Journey({session,identity,sync:scheduler,...(notifications?{notifications}:{}),
+  ...(device?{timezone:createDeviceTimezone(()=>installation.timezonePreferences,()=>device.zone)}:{}),recovery:()=>session.databaseRecovery(),retryDatabase:()=>session.retryDatabase(),close:()=>{}},()=>id(++sequence),clock);
  return {journey,session,scheduler,vault,identity,requireUpdate:()=>requireUpdate(),path:()=>join(directory,id(1)+'.db'),close(){journey.dispose();scheduler.dispose();session.close();control.close();rmSync(directory,{recursive:true,force:true});}};
 }
 

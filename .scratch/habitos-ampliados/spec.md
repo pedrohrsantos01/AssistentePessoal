@@ -21,3 +21,5 @@ A rodada 21 (Q303–Q319) acrescenta a [unificação da regra de dia devido](iss
 A [issue 13](issues/13-corrigir-achados-da-segunda-revisao.md) corrige os achados da revisão independente das issues 09 a 12 (Q308).
 
 A [issue 14](issues/14-corrigir-tipo-antes-do-registro.md) abre a fatia de acabamento com a correção de tipo e unidade antes do primeiro registro (Q321, Q323–Q326).
+
+A [issue 15](issues/15-banner-de-fuso.md) entrega o banner de troca de fuso no Briefing (REQ-HAB-011, Q137, Q179, Q327–Q330).

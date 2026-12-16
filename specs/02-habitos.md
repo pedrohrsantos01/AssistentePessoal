@@ -202,6 +202,10 @@ Registrar 3L numa meta de 2L conta como `done`, nunca como 150% de XP.
 - A troca do fuso do perfil afeta só registros futuros; `effective_day_key` de regras já aceitas é preservado (Q137)
 - Dias já registrados **nunca** são reinterpretados: `day_key` é imutável depois de gravado
 - A troca não pode quebrar nem inflar ofensiva
+- Q327 (16/12/2026): "Atualizar" vale na hora. Se a troca para um fuso à frente encerra o dia lógico em curso antes do registro, esse dia continua registrável pelo histórico, na janela retroativa de 7 dias (REQ-HAB-006), que restaura a ofensiva. Não há folga automática nem histórico de trocas de fuso
+- Q328 (16/12/2026): quando o aparelho volta ao fuso do perfil, a marca de "Manter" é apagada; uma nova viagem ao mesmo fuso volta a perguntar
+- Q329 (16/12/2026): o fuso do aparelho é lido ao abrir o app e ao voltar do segundo plano
+- Q330 (16/12/2026): o banner diz "Seu aparelho mudou de fuso", mostra o fuso do aparelho e o do perfil e explica que os registros já feitos não mudam. Depois de "Atualizar", um aviso lembra que o dia anterior sem registro pode ser marcado no histórico do hábito. O banner só aparece depois do onboarding, "Atualizar" mantém a hora de início do dia, e a comparação usa o identificador IANA do fuso, não o deslocamento
 
 ### REQ-HAB-012 — Hábito negativo
 **Critérios de aceite**

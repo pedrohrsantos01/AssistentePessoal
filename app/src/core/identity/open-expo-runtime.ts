@@ -4,6 +4,7 @@ import {openExpoSession} from './open-expo-session.ts';
 import {startExpoSync} from '../sync/start-expo-sync.ts';
 import {createExpoNotificationRuntime} from '../notifications/expo-scheduler.ts';
 import {CLIENT} from '../sync/client-version.ts';
+import {createDeviceTimezone} from '../preferences/timezone.ts';
 
 // Keep the owner even when installation opening fails; recovery must not need a new UI/runtime.
 export async function openExpoRuntime(origin:string) {
@@ -16,6 +17,7 @@ export async function openExpoRuntime(origin:string) {
   try {start();} catch(error) {notifications.close();owner.close();throw error;}
   return {
     notifications,
+    timezone:createDeviceTimezone(()=>owner.timezonePreferences),
     get session(){return owner.session;},
     get identity(){if(!identity) throw new Error('installation_locked');return identity;},
     get sync(){if(!sync) throw new Error('installation_locked');return sync.scheduler;},
