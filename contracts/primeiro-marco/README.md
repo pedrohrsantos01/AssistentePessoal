@@ -158,4 +158,6 @@ A entidade `habitStreak` (`habitId`, `longestStreak` de 0 a 100000, `revision`) 
 
 Issue 02: a entidade `calendar` (`calendarId`, `calendarAccountId`, `name`, `color` `#rrggbb` ou nula, `isPrimary`, `isSelected`, `deletedAt`, `revision`) segue pelo mesmo canal. O comando `calendar.select` (`calendarId`, `selected`) é LWW pela ordem de aceitação; calendário removido aceita a intenção sem efeito, e calendário de outra conta é recusado com `resource_inaccessible`.
 
-`validation-result.json` não foi regenerado nesta alteração: o ambiente não tinha `pip` para instalar as ferramentas de `requirements.txt`. Os 230 exemplos foram verificados com Ajv 2020 no app, sem divergência.
+Issue 03: a entidade `calendarEvent` segue pelo mesmo canal. Evento com horário traz `startsAt` e `endsAt` (nulo quando o Google não tem fim; o app estima 1 h); evento de dia inteiro traz `startDate` e `endDate`, fim exclusivo, com `startsAt`, `endsAt` e `timeZone` nulos. O schema confere essa forma com `if/then/else`. Status `confirmed`, `tentative` ou `cancelled` (com `cancelledAt`); a remoção chega com `deletedAt` e sem conteúdo. Ids do Google, tokens e a regra de recorrência não entram.
+
+`validation-result.json` não foi regenerado nesta alteração: o ambiente não tinha `pip` para instalar as ferramentas de `requirements.txt`. Os 235 exemplos foram verificados com Ajv 2020 no app, sem divergência.

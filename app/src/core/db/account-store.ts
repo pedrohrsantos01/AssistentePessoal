@@ -21,7 +21,7 @@ import {projectTags,type ProjectedTag} from '../../features/tasks/domain/tags.ts
 import type {ProjectedSeries,ProjectedTask} from '../../features/tasks/domain/project.ts';
 import { entityKey } from '../sync/protocol.ts';
 import {calendarChoices,type CalendarChoice} from '../../features/agenda/domain/calendars.ts';
-import type { CalendarAccount, Command, Entity, Operation, PushResult, Receipt, Pull } from '../sync/protocol.ts';
+import type { CalendarAccount, CalendarEvent, Command, Entity, Operation, PushResult, Receipt, Pull } from '../sync/protocol.ts';
 
 const TITLE_ORDER=new Intl.Collator('pt-BR');
 export type LocalDatabase = BaseSQLiteDatabase<'sync', unknown>;
@@ -179,6 +179,13 @@ export class AccountStore {
       if(entity.kind==='calendarAccount'&&entity.value.deletedAt===null) return entity.value;
     }
     return null;
+  }
+  /** REQ-AGD-017a (Q143): the read-only event cache, without removals; the Agenda filters it by calendar and window. */
+  calendarEvents():CalendarEvent[] {
+    this.guard();
+    return this.db.all<Payload>(sql`select payload from canonical_entities where account_id=${this.accountId} and kind='calendarEvent'
+      and json_extract(payload,'$.value.deletedAt') is null`)
+      .flatMap(row=>{const entity=JSON.parse(row.payload) as Entity;return entity.kind==='calendarEvent'?[entity.value]:[];});
   }
   /** REQ-AGD-006 (Q143, Q337): the calendars of the live connection with this device's pending selections. */
   calendarChoices():CalendarChoice[] {

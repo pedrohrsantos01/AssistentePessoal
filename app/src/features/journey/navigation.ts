@@ -1,7 +1,7 @@
 import {create} from 'zustand';
 import type {JourneyState} from './journey.ts';
 // Navigation/drafts only. Domain data always comes from Journey/SQLite.
-export type Surface='welcome'|'register'|'login'|'briefing'|'tasks'|'tasksDone'|'habits'|'settings'|'create'|'reauth'|'edit'|'sync'|'time'
+export type Surface='welcome'|'register'|'login'|'briefing'|'agenda'|'tasks'|'tasksDone'|'habits'|'settings'|'create'|'reauth'|'edit'|'sync'|'time'
  // Issue 04: dedicated task edition and tag management.
  |'taskEdit'|'tags'
  // Issue 06 of habitos-ampliados: detail of one habit, opened from management.

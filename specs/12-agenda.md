@@ -30,9 +30,13 @@ Aplicado na issue 01 da Agenda (16/12/2026): como o navegador não leva a creden
 
 **REQ-AGD-003 — Sincronização incremental.** Usar `syncToken` da API do Google. Nunca varrer o calendário inteiro a cada ciclo. Quando o Google invalida o token (erro 410), fazer uma carga completa e obter token novo.
 
+Aplicado na issue 03 da Agenda (16/12/2026): só os calendários selecionados são lidos, cada um com o seu `syncToken`. A carga completa usa `singleEvents=true` e `timeMin` de 30 dias atrás; as seguintes usam só o token, também com `singleEvents=true`. O Google é lido fora de transação, e a página só é aplicada se o calendário ainda tiver o token com que foi lida. Assim, duas atualizações da mesma conta nunca aplicam a mesma mudança duas vezes. No 410, a carga completa remove o que o Google não tem mais.
+
 **REQ-AGD-004 — Push do Google.** Registrar canal de notificação (`watch`) para receber aviso de mudança. O canal expira e precisa ser renovado — agendar renovação com folga de 24h antes do vencimento. Sem canal ativo, cai para `@Scheduled` a cada 15 minutos.
 
 **REQ-AGD-004a — Webhook (Q141).** Rota `POST /api/v1/agenda/google/notifications`. Cada canal tem segredo próprio enviado ao Google como token do canal e guardado no banco **só como hash**; a requisição sem `X-Goog-Channel-Token` válido para o canal é recusada sem efeito. A rota tem rate limit por Bucket4j. Até a API ter HTTPS de produção, o módulo usa apenas o polling de 15 minutos.
+
+Aplicado na issue 03 da Agenda (16/12/2026): o polling de 15 minutos percorre as contas e só as enfileira; um trabalhador da Agenda faz uma atualização por conta de cada vez. Conectar e selecionar um calendário pedem uma atualização imediata, fora da requisição. Cada ciclo também reimporta a lista de calendários e recifra o token aberto por chave antiga (REQ-AGD-001b).
 
 **REQ-AGD-005 — Renovação e revogação.** Token expirado é renovado automaticamente. Se o usuário revogar o acesso na conta Google, o módulo entra em estado `disconnected`, o card some do Briefing e aparece um aviso não-bloqueante com botão de reconectar. **Nunca** falha silenciosa.
 
@@ -54,9 +58,13 @@ Aplicado na issue 01 da Agenda (16/12/2026): como o navegador não leva a creden
 
 **REQ-AGD-009a — Aba, detalhe e cor (Q333, Q336, Q337, 16/12/2026).** A Agenda é uma quinta aba, ao lado do Briefing; o rótulo das abas precisa caber com fonte em 200%. Tocar num evento abre uma folha só de leitura com título, horário, local, descrição e calendário. Cada calendário selecionado recebe uma cor da paleta de tokens do app, na ordem, ignorando a cor do Google. O Ritmo não cria notificações de evento: o Google já avisa.
 
+Aplicado na issue 03 da Agenda (16/12/2026): a aba mostra de hoje até +90 dias. Os 30 dias anteriores aparecem pelo botão "Mostrar os 30 dias anteriores". Só aparecem os dias com eventos, e hoje sempre aparece, mesmo vazio. Tocar num evento abre a folha só de leitura; a descrição do Google é mostrada como texto, sem HTML. Os rótulos das cinco abas ficam numa linha e diminuem para caber com fonte grande.
+
 **REQ-AGD-010 — Evento de dia inteiro** aparece como faixa no topo do dia, nunca misturado na linha do tempo por horário.
 
 **REQ-AGD-011 — Fuso (Q144).** Todo evento é exibido no fuso atual do dispositivo, e o "hoje" da agenda (card do Briefing, tela, `query_data` com `agenda_day`) também é calculado no fuso do dispositivo. Evento criado em outro fuso mostra o fuso de origem quando diferente. Tarefas e hábitos continuam no fuso e no dia lógico do perfil; não misturar os dois relógios.
+
+Aplicado na issue 03 da Agenda (16/12/2026): evento com horário que dura 24 horas ou mais também é faixa no topo, em cada dia que atravessa (§8.8). Um convite sem resposta (`needsAction` ou `tentative` do próprio usuário) chega como `tentative` (§8.4). O cancelamento fica riscado por 24 horas a partir de quando o servidor o viu (`cancelledAt`, §8.3). Um evento movido chega como cancelamento num calendário e criação no outro: o servidor remove a cópia cancelada assim que a viva existe (§8.2).
 
 ## 5. Criação de evento pelo assistente
 

@@ -53,7 +53,7 @@ public class Sync {
         add.accept(identity.projections(user));add.accept(habits.projections(user,revision));
         if(Tasks.handles(type)) all.addAll(tasks.projections(user,revision));
         add.accept(xp.projections(user));
-        if(Agenda.handles(type)) add.accept(agenda.projections(user));
+        if(Agenda.handles(type)) add.accept(agenda.selection(user));
         return all;
     }
     private void lock(String user) {
@@ -329,10 +329,10 @@ public class Sync {
                 from sync_changes c where c.user_id=?::uuid and c.revision>?::bigint and c.revision<=?::bigint
                  and ((jsonb_array_length(c.envelope->'operationResults')>0
                      -- A selection made by a device with the Agenda never reaches a client without it.
-                     and (?::boolean or coalesce(c.envelope->'entities'->0->>'kind','') not in ('calendarAccount','calendar')))
+                     and (?::boolean or coalesce(c.envelope->'entities'->0->>'kind','') not in ('calendarAccount','calendar','calendarEvent')))
                    or (?::boolean and c.envelope->'entities'->0->>'kind'='streakProtection')
                    or (?::boolean and c.envelope->'entities'->0->>'kind' in ('achievement','xpGrant','habitStreak'))
-                   or (?::boolean and c.envelope->'entities'->0->>'kind' in ('calendarAccount','calendar')))
+                   or (?::boolean and c.envelope->'entities'->0->>'kind' in ('calendarAccount','calendar','calendarEvent')))
                  order by c.revision limit ?::int
                 """,user,user,Long.toString(after),Long.toString(high),Boolean.toString(includeAgenda),Boolean.toString(includeProtections),
                 Boolean.toString(includeRewards),Boolean.toString(includeAgenda),Integer.toString(limit));

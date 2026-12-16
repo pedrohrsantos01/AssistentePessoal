@@ -189,11 +189,23 @@ S['CalendarAccount'] = obj({'calendarAccountId':ref('Id'),'provider':enum('googl
 # REQ-AGD-006/007 (Q138, Q337): color is Google's and only informative; the app colors selected calendars from its palette.
 S['Calendar'] = obj({'calendarId':ref('Id'),'calendarAccountId':ref('Id'),'name':text(200),'color':nullable({'type':'string','pattern':'^#[0-9A-Fa-f]{6}$'}),
     'isPrimary':{'type':'boolean'},'isSelected':{'type':'boolean'},'deletedAt':nullable(ref('Instant')),'revision':ref('Revision')})
-S['AgendaEntity'] = {'oneOf':[obj({'kind':{'const':'calendarAccount'},'value':ref('CalendarAccount')}),obj({'kind':{'const':'calendar'},'value':ref('Calendar')})]}
+# REQ-AGD-009/010/011/017a (Q143, Q144, Q192): an event of the window -30/+90 days, a read-only cache in the app. Timed
+# events carry instants (endsAt null: no end, estimated as one hour); all-day events carry civil dates, end exclusive.
+# Google ids, tokens and the recurrence rule stay on the server. A removal keeps no content.
+S['CalendarEvent'] = {**obj({'calendarEventId':ref('Id'),'calendarId':ref('Id'),'title':nullable(text(500)),'description':nullable(text(8000)),
+    'location':nullable(text(1000)),'allDay':{'type':'boolean'},'startsAt':nullable(ref('Instant')),'endsAt':nullable(ref('Instant')),
+    'startDate':nullable(ref('Day')),'endDate':nullable(ref('Day')),'timeZone':nullable(text(64)),'status':enum('confirmed','tentative','cancelled'),
+    'cancelledAt':nullable(ref('Instant')),'origin':enum('google','local'),'syncStatus':nullable(enum('pending','failed')),
+    'deletedAt':nullable(ref('Instant')),'revision':ref('Revision')}),
+    'if':{'properties':{'allDay':{'const':True}}},
+    'then':{'properties':{'startDate':ref('Day'),'endDate':ref('Day'),'startsAt':{'type':'null'},'endsAt':{'type':'null'},'timeZone':{'type':'null'}}},
+    'else':{'properties':{'startsAt':ref('Instant'),'startDate':{'type':'null'},'endDate':{'type':'null'}}}}
+S['AgendaEntity'] = {'oneOf':[obj({'kind':{'const':'calendarAccount'},'value':ref('CalendarAccount')}),obj({'kind':{'const':'calendar'},'value':ref('Calendar')}),
+    obj({'kind':{'const':'calendarEvent'},'value':ref('CalendarEvent')})]}
 KINDS = {'achievement':'Achievement','profile':'AccountProfile','habit':'Habit','habitDay':'HabitDay',
     'habitRule':'HabitRule','habitContribution':'HabitContribution','xpGrant':'XpGrant','xpDecision':'XpDecision',
     'xpTransition':'XpTransition','xpBudget':'XpBudget','task':'Task','taskSeries':'TaskSeries','tag':'Tag',
-    'tombstone':'Tombstone','streakProtection':'StreakProtection','habitStreak':'HabitStreak','calendarAccount':'CalendarAccount','calendar':'Calendar'}
+    'tombstone':'Tombstone','streakProtection':'StreakProtection','habitStreak':'HabitStreak','calendarAccount':'CalendarAccount','calendar':'Calendar','calendarEvent':'CalendarEvent'}
 S['Entity'] = {'oneOf':[obj({'kind':{'const':kind},'value':ref(schema)}) for kind,schema in KINDS.items()]}
 S['FieldError'] = obj({'path':text(200),'code':enum('required','invalid','too_long','out_of_range','not_unique')})
 BUSINESS = ('validation_failed','title_unavailable','resource_inaccessible','day_invalid','id_content_conflict','dependency_rejected','dependency_cycle','context_limit_reached','successor_in_use',
@@ -583,6 +595,21 @@ example('calendar-select','Operation',{**OP,'command':{'type':'calendar.select',
 example('reject-calendar-select-without-choice','Operation',{**OP,'command':{'type':'calendar.select','calendarId':ID(71)}},False)
 example('reject-calendar-select-with-color','Operation',{**OP,'command':{'type':'calendar.select','calendarId':ID(71),'selected':True,'color':'#000000'}},False)
 example('reject-calendar-bad-color','Calendar',{**CALENDAR,'color':'red'},False)
+EVENT={'calendarEventId':ID(73),'calendarId':ID(71),'title':'Daily','description':None,'location':'Sala 2','allDay':False,
+    'startsAt':'2026-12-16T13:00:00.000Z','endsAt':'2026-12-16T13:30:00.000Z','startDate':None,'endDate':None,'timeZone':'America/Sao_Paulo',
+    'status':'confirmed','cancelledAt':None,'origin':'google','syncStatus':None,'deletedAt':None,'revision':'10'}
+ALL_DAY={**EVENT,'calendarEventId':ID(74),'title':'Viagem','location':None,'allDay':True,'startsAt':None,'endsAt':None,
+    'startDate':'2026-12-15','endDate':'2026-12-18','timeZone':None}
+example('pull-calendar-events','PullResponse',{'changes':[{'revision':'10','operationResults':[],'entities':[{'kind':'calendarEvent','value':EVENT},
+    {'kind':'calendarEvent','value':ALL_DAY},
+    {'kind':'calendarEvent','value':{**EVENT,'calendarEventId':ID(75),'title':'Sem fim','endsAt':None,'status':'tentative'}},
+    {'kind':'calendarEvent','value':{**EVENT,'calendarEventId':ID(76),'title':'Semanal','status':'cancelled','cancelledAt':TIME}},
+    {'kind':'calendarEvent','value':{**EVENT,'calendarEventId':ID(77),'title':None,'location':None,'deletedAt':TIME}}]}],
+    'nextCursor':'fixture_cursor_after_10','hasMore':False,'highWaterRevision':'10','serverTime':TIME})
+example('reject-calendar-event-with-google-id','CalendarEvent',{**EVENT,'externalId':'abc_20261216T130000Z'},False)
+example('reject-calendar-event-all-day-with-instant','CalendarEvent',{**ALL_DAY,'startsAt':'2026-12-15T00:00:00.000Z'},False)
+example('reject-calendar-event-timed-without-start','CalendarEvent',{**EVENT,'startsAt':None},False)
+example('reject-calendar-event-unknown-status','CalendarEvent',{**EVENT,'status':'declined'},False)
 example('calendar-connection-start','CalendarConnectionStart',{'authorizationUrl':'https://accounts.google.com/o/oauth2/v2/auth?state=fixture'})
 example('calendar-connection-completion','CalendarConnectionCompletion',{'code':'4/fixture-code','state':'eyJmaXh0dXJlIjp0cnVlfQ.c2lnbmF0dXJl'})
 example('reject-calendar-completion-without-state','CalendarConnectionCompletion',{'code':'4/fixture-code'},False)

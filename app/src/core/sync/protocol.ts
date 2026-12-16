@@ -100,6 +100,13 @@ export type XpDecision=(HabitSource|TaskSource) & {outcome:'granted'|'limit_reac
 /** Spec/12 (Q181): the Google connection without secrets; a disconnection arrives with deletedAt. */
 /** REQ-AGD-006 (Q138, Q337): a calendar of the connection; `color` is Google's and is not shown. */
 export type Calendar={calendarId:string;calendarAccountId:string;name:string;color:string|null;isPrimary:boolean;isSelected:boolean;deletedAt:string|null;revision:string};
+/**
+ * REQ-AGD-009/010/011/017a (Q143, Q144): an event of the window −30/+90 days, a read-only cache. Timed events carry
+ * instants (`endsAt` null: no end, estimated as one hour); all-day events carry civil dates, the end exclusive.
+ */
+export type CalendarEvent={calendarEventId:string;calendarId:string;title:string|null;description:string|null;location:string|null;allDay:boolean;
+  startsAt:string|null;endsAt:string|null;startDate:string|null;endDate:string|null;timeZone:string|null;status:'confirmed'|'tentative'|'cancelled';
+  cancelledAt:string|null;origin:'google'|'local';syncStatus:'pending'|'failed'|null;deletedAt:string|null;revision:string};
 export type CalendarAccount={calendarAccountId:string;provider:'google';status:'active'|'disconnected'|'error';email:string;scopes:string[];deletedAt:string|null;revision:string};
 export type Entity =
   | {kind:'habit';value:Habit}
@@ -111,6 +118,7 @@ export type Entity =
   | {kind:'habitStreak';value:{habitId:string;longestStreak:number;revision:string}}
   | {kind:'calendarAccount';value:CalendarAccount}
   | {kind:'calendar';value:Calendar}
+  | {kind:'calendarEvent';value:CalendarEvent}
   | {kind:'xpGrant';value:XpGrant}
   | {kind:'xpDecision';value:XpDecision}
   | {kind:'task';value:Task}
@@ -142,6 +150,7 @@ export function entityKey(entity:Entity):string {
     case 'habitStreak': return 'record:'+value.habitId;
     case 'calendarAccount': return value.calendarAccountId;
     case 'calendar': return value.calendarId;
+    case 'calendarEvent': return value.calendarEventId;
     // Habit decisions keep their M1 key; task decisions are keyed by their source.
     case 'xpDecision': return value.habitDayId??value.sourceId;
     case 'xpGrant': return value.grantId;

@@ -6224,6 +6224,232 @@
     }
   },
   {
+    "name": "pull-calendar-events",
+    "schema": "PullResponse",
+    "valid": true,
+    "value": {
+      "changes": [
+        {
+          "revision": "10",
+          "operationResults": [],
+          "entities": [
+            {
+              "kind": "calendarEvent",
+              "value": {
+                "calendarEventId": "01996300-0000-7000-8000-000000000073",
+                "calendarId": "01996300-0000-7000-8000-000000000071",
+                "title": "Daily",
+                "description": null,
+                "location": "Sala 2",
+                "allDay": false,
+                "startsAt": "2026-12-16T13:00:00.000Z",
+                "endsAt": "2026-12-16T13:30:00.000Z",
+                "startDate": null,
+                "endDate": null,
+                "timeZone": "America/Sao_Paulo",
+                "status": "confirmed",
+                "cancelledAt": null,
+                "origin": "google",
+                "syncStatus": null,
+                "deletedAt": null,
+                "revision": "10"
+              }
+            },
+            {
+              "kind": "calendarEvent",
+              "value": {
+                "calendarEventId": "01996300-0000-7000-8000-000000000074",
+                "calendarId": "01996300-0000-7000-8000-000000000071",
+                "title": "Viagem",
+                "description": null,
+                "location": null,
+                "allDay": true,
+                "startsAt": null,
+                "endsAt": null,
+                "startDate": "2026-12-15",
+                "endDate": "2026-12-18",
+                "timeZone": null,
+                "status": "confirmed",
+                "cancelledAt": null,
+                "origin": "google",
+                "syncStatus": null,
+                "deletedAt": null,
+                "revision": "10"
+              }
+            },
+            {
+              "kind": "calendarEvent",
+              "value": {
+                "calendarEventId": "01996300-0000-7000-8000-000000000075",
+                "calendarId": "01996300-0000-7000-8000-000000000071",
+                "title": "Sem fim",
+                "description": null,
+                "location": "Sala 2",
+                "allDay": false,
+                "startsAt": "2026-12-16T13:00:00.000Z",
+                "endsAt": null,
+                "startDate": null,
+                "endDate": null,
+                "timeZone": "America/Sao_Paulo",
+                "status": "tentative",
+                "cancelledAt": null,
+                "origin": "google",
+                "syncStatus": null,
+                "deletedAt": null,
+                "revision": "10"
+              }
+            },
+            {
+              "kind": "calendarEvent",
+              "value": {
+                "calendarEventId": "01996300-0000-7000-8000-000000000076",
+                "calendarId": "01996300-0000-7000-8000-000000000071",
+                "title": "Semanal",
+                "description": null,
+                "location": "Sala 2",
+                "allDay": false,
+                "startsAt": "2026-12-16T13:00:00.000Z",
+                "endsAt": "2026-12-16T13:30:00.000Z",
+                "startDate": null,
+                "endDate": null,
+                "timeZone": "America/Sao_Paulo",
+                "status": "cancelled",
+                "cancelledAt": "2026-09-25T13:00:00Z",
+                "origin": "google",
+                "syncStatus": null,
+                "deletedAt": null,
+                "revision": "10"
+              }
+            },
+            {
+              "kind": "calendarEvent",
+              "value": {
+                "calendarEventId": "01996300-0000-7000-8000-000000000077",
+                "calendarId": "01996300-0000-7000-8000-000000000071",
+                "title": null,
+                "description": null,
+                "location": null,
+                "allDay": false,
+                "startsAt": "2026-12-16T13:00:00.000Z",
+                "endsAt": "2026-12-16T13:30:00.000Z",
+                "startDate": null,
+                "endDate": null,
+                "timeZone": "America/Sao_Paulo",
+                "status": "confirmed",
+                "cancelledAt": null,
+                "origin": "google",
+                "syncStatus": null,
+                "deletedAt": "2026-09-25T13:00:00Z",
+                "revision": "10"
+              }
+            }
+          ]
+        }
+      ],
+      "nextCursor": "fixture_cursor_after_10",
+      "hasMore": false,
+      "highWaterRevision": "10",
+      "serverTime": "2026-09-25T13:00:00Z"
+    }
+  },
+  {
+    "name": "reject-calendar-event-with-google-id",
+    "schema": "CalendarEvent",
+    "valid": false,
+    "value": {
+      "calendarEventId": "01996300-0000-7000-8000-000000000073",
+      "calendarId": "01996300-0000-7000-8000-000000000071",
+      "title": "Daily",
+      "description": null,
+      "location": "Sala 2",
+      "allDay": false,
+      "startsAt": "2026-12-16T13:00:00.000Z",
+      "endsAt": "2026-12-16T13:30:00.000Z",
+      "startDate": null,
+      "endDate": null,
+      "timeZone": "America/Sao_Paulo",
+      "status": "confirmed",
+      "cancelledAt": null,
+      "origin": "google",
+      "syncStatus": null,
+      "deletedAt": null,
+      "revision": "10",
+      "externalId": "abc_20261216T130000Z"
+    }
+  },
+  {
+    "name": "reject-calendar-event-all-day-with-instant",
+    "schema": "CalendarEvent",
+    "valid": false,
+    "value": {
+      "calendarEventId": "01996300-0000-7000-8000-000000000074",
+      "calendarId": "01996300-0000-7000-8000-000000000071",
+      "title": "Viagem",
+      "description": null,
+      "location": null,
+      "allDay": true,
+      "startsAt": "2026-12-15T00:00:00.000Z",
+      "endsAt": null,
+      "startDate": "2026-12-15",
+      "endDate": "2026-12-18",
+      "timeZone": null,
+      "status": "confirmed",
+      "cancelledAt": null,
+      "origin": "google",
+      "syncStatus": null,
+      "deletedAt": null,
+      "revision": "10"
+    }
+  },
+  {
+    "name": "reject-calendar-event-timed-without-start",
+    "schema": "CalendarEvent",
+    "valid": false,
+    "value": {
+      "calendarEventId": "01996300-0000-7000-8000-000000000073",
+      "calendarId": "01996300-0000-7000-8000-000000000071",
+      "title": "Daily",
+      "description": null,
+      "location": "Sala 2",
+      "allDay": false,
+      "startsAt": null,
+      "endsAt": "2026-12-16T13:30:00.000Z",
+      "startDate": null,
+      "endDate": null,
+      "timeZone": "America/Sao_Paulo",
+      "status": "confirmed",
+      "cancelledAt": null,
+      "origin": "google",
+      "syncStatus": null,
+      "deletedAt": null,
+      "revision": "10"
+    }
+  },
+  {
+    "name": "reject-calendar-event-unknown-status",
+    "schema": "CalendarEvent",
+    "valid": false,
+    "value": {
+      "calendarEventId": "01996300-0000-7000-8000-000000000073",
+      "calendarId": "01996300-0000-7000-8000-000000000071",
+      "title": "Daily",
+      "description": null,
+      "location": "Sala 2",
+      "allDay": false,
+      "startsAt": "2026-12-16T13:00:00.000Z",
+      "endsAt": "2026-12-16T13:30:00.000Z",
+      "startDate": null,
+      "endDate": null,
+      "timeZone": "America/Sao_Paulo",
+      "status": "declined",
+      "cancelledAt": null,
+      "origin": "google",
+      "syncStatus": null,
+      "deletedAt": null,
+      "revision": "10"
+    }
+  },
+  {
     "name": "calendar-connection-start",
     "schema": "CalendarConnectionStart",
     "valid": true,

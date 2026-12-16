@@ -13,6 +13,7 @@ import {IdentityHttpError} from '../../core/identity/http-identity.ts';
 import {failureKind} from '../../core/sync/retry.ts';
 import type {ConnectionOutcome} from '../../core/agenda/consent.ts';
 import type {CalendarChoice} from '../agenda/domain/calendars.ts';
+import {agendaDays,agendaEntries,type AgendaDay} from '../agenda/domain/events.ts';
 import {getDayKey,nextLogicalDayAt} from '../gamification/domain/day-key.ts';
 import {shiftDayKey} from '../gamification/domain/streak.ts';
 import {levelProgress} from '../gamification/domain/level.ts';
@@ -57,7 +58,9 @@ export type JourneyState={gate:'entry'|'database'|'logout'|'initial'|'account';k
   /** Q330: the zone of the profile was just updated from the banner. */
   timezoneUpdated?:boolean;
   /** Spec/12 (Q334, Q335): the Google connection shown in Ajustes, and the answer of the last connect/disconnect. */
-  agenda?:{connection:{email:string;status:'active'|'disconnected'|'error'}|null;calendars:CalendarChoice[];busy:boolean;notice:AgendaNotice|null};
+  /** Spec/12: `days` and `today` are in the device's time zone (`timezone`), not the profile's (Q144). */
+  agenda?:{connection:{email:string;status:'active'|'disconnected'|'error'}|null;calendars:CalendarChoice[];busy:boolean;notice:AgendaNotice|null;
+   today:string;days:AgendaDay[];timezone:string};
   notificationPermission:NotificationPermission;notificationPrompt:boolean;notificationOfferPending:boolean;notificationDeniedNotice:boolean};
 type Celebration={id:string;message:string;dismissLabel:string;level?:number;milestone?:true};
 export type TaskDeletion={taskId:string;title:string;subtasks:number;kind:'delete'|'skip'};
@@ -96,6 +99,11 @@ export class Journey {
  private timezoneUpdated=false;
  private agendaBusy=false;
  private agendaNotice:AgendaNotice|null=null;
+ /** REQ-AGD-011 (Q144): the device's time zone; the profile's only when the device cannot tell. */
+ private agendaZone(profile:string) {
+  if(this.deviceZone) return this.deviceZone;
+  try {return this.runtime.timezone?.device()??profile;} catch {return profile;}
+ }
  constructor(private runtime:Runtime,private nextId:()=>string,private clock:SyncClock=systemClock) {
   this.passwordRecovery=new PasswordRecovery(()=>runtime.identity,()=>this.snapshot?.online??false,clock);
   if(!runtime.recovery()||runtime.recovery()?.scope==='account') {
@@ -133,7 +141,11 @@ export class Journey {
     state.habitArchival=archival?{habitId:archival.habitId,title:archival.title}:null;
     state.relapse=this.relapse?{habitId:this.relapse.habitId,title:this.relapse.title,dayKey:this.relapse.dayKey}:null;
     state.gate=store.initialCopyRequired()?'initial':'account';
-    if(this.runtime.agenda) state.agenda={connection:store.calendarConnection(),calendars:store.calendarChoices(),busy:this.agendaBusy,notice:this.agendaNotice};
+    if(this.runtime.agenda) {
+     const calendars=store.calendarChoices(),timezone=this.agendaZone(profile.timeContext.timezone);
+     const {today,days}=performanceSpan('refresh.agenda',()=>agendaDays(agendaEntries(store.calendarEvents(),calendars,state.instant,timezone),state.instant,timezone));
+     state.agenda={connection:store.calendarConnection(),calendars,busy:this.agendaBusy,notice:this.agendaNotice,today,days,timezone};
+    }
     performanceSpan('refresh.status',()=>{state.operations=store.operationStates();state.recoveries=store.recovery();state.snapshot=store.snapshotProgress();state.sync=scheduler.status().sync;});
     state.canRetry=state.online&&!state.busy&&['idle','failed'].includes(state.sync.phase)&&(state.sync.nextAttemptAt===null||state.sync.nextAttemptAt<=state.instant);
     const phase=state.sync.phase;state.authenticationRequired=phase==='authentication_required';
@@ -155,8 +167,10 @@ export class Journey {
    const dayBoundary=performanceSpan('refresh.nextDay',()=>nextLogicalDayAt(new Date(state.instant),timezone,dayStartHour));
    // Task groups turn at civil midnight, independently of the logical day of habits (REQ-BRF-005a, R4-Q18).
    const civilBoundary=nextGroupBoundaryAt(state.instant,timezone);
+   // REQ-AGD-011 (Q144): the Agenda's today turns at the device's midnight.
+   const agendaBoundary=state.agenda?nextGroupBoundaryAt(state.instant,state.agenda.timezone):Infinity;
    const retryBoundary=state.sync.nextAttemptAt!==null&&state.sync.nextAttemptAt>state.instant?state.sync.nextAttemptAt:Infinity;
-   this.cancelClock=this.clock.schedule(Math.min(dayBoundary,civilBoundary,retryBoundary)-state.instant,()=>{
+   this.cancelClock=this.clock.schedule(Math.min(dayBoundary,civilBoundary,agendaBoundary,retryBoundary)-state.instant,()=>{
     const previous=this.snapshot.day;
     this.refresh();
     if(previous&&this.snapshot.day!==previous&&this.snapshot.gate==='account') this.runtime.sync.requestSync();

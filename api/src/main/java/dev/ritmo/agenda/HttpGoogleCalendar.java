@@ -8,6 +8,13 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeParseException;
+import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -90,6 +97,82 @@ class HttpGoogleCalendar implements GoogleCalendar {
             if(page==null) break;
         }
         return entries;
+    }
+    @Override public String accessToken(String refreshToken) {
+        var values=new LinkedHashMap<String,String>();
+        values.put("client_id",clientId);values.put("client_secret",clientSecret);
+        values.put("refresh_token",refreshToken);values.put("grant_type","refresh_token");
+        String access=post(tokenUrl,values).path("access_token").asString(null);
+        if(access==null||access.isBlank()) throw new Failure(false);
+        return access;
+    }
+    private static String encode(String value) {return URLEncoder.encode(value,StandardCharsets.UTF_8).replace("+","%20");}
+    @Override public EventPage events(String accessToken,String calendarId,String syncToken,Instant since) {
+        // singleEvents must be the same in the full load and in every incremental request. timeMin only in the full load.
+        String base=calendarUrl+"/calendars/"+encode(calendarId)+"/events?singleEvents=true&maxResults=2500"+
+            (syncToken==null?"&timeMin="+encode(since.truncatedTo(ChronoUnit.SECONDS).toString()):"&syncToken="+encode(syncToken));
+        var events=new java.util.ArrayList<EventEntry>();String page=null;
+        // 2500 per page; forty pages bound a pathological calendar (spec/12 §8.9) without storing a partial load.
+        for(int count=0;count<40;count++) {
+            var response=send(HttpRequest.newBuilder(URI.create(base+(page==null?"":"&pageToken="+encode(page))))
+                .timeout(Duration.ofSeconds(20)).header("Authorization","Bearer "+accessToken).GET().build());
+            if(response.statusCode()==410) throw new Expired();
+            if(response.statusCode()==401) throw new Failure(true);
+            if(response.statusCode()!=200) throw new Failure(false);
+            JsonNode body;
+            try {body=Json.read(response.body());} catch(RuntimeException e) {throw new Failure(false);}
+            String zone=zone(body.path("timeZone").asString(null));
+            for(var item:body.path("items")) {var entry=event(item,zone);if(entry!=null) events.add(entry);}
+            page=body.path("nextPageToken").asString(null);
+            if(page==null) {
+                String next=body.path("nextSyncToken").asString(null);
+                if(next==null||next.isBlank()||next.length()>2048) throw new Failure(false);
+                return new EventPage(events,next,syncToken==null);
+            }
+        }
+        throw new Failure(false);
+    }
+    private static String zone(String value) {
+        if(value==null||value.isBlank()||value.length()>64) return null;
+        try {return ZoneId.of(value).getId();} catch(java.time.DateTimeException e) {return null;}
+    }
+    /** Text of Google bounded to the column: without NUL, stripped, cut at {@code max} code points; empty is absent. */
+    private static String text(JsonNode value,int max) {
+        String text=value.asString("").replace("\0","").strip();
+        if(text.isEmpty()) return null;
+        return text.codePointCount(0,text.length())>max?text.substring(0,text.offsetByCodePoints(0,max)):text;
+    }
+    private static EventEntry event(JsonNode item,String calendarZone) {
+        String id=item.path("id").asString("");
+        if(id.isBlank()||id.length()>1024) return null;
+        String status=item.path("status").asString("confirmed");
+        if(status.equals("cancelled")) return new EventEntry(id,true,false,null,null,null,null,null,false,null,null);
+        var start=item.path("start");var end=item.path("end");
+        boolean allDay=!start.has("dateTime");
+        Instant starts,ends;
+        try {
+            if(allDay) {
+                if(!start.has("date")) return null;
+                starts=LocalDate.parse(start.path("date").asString()).atStartOfDay(ZoneOffset.UTC).toInstant();
+                ends=end.has("date")?LocalDate.parse(end.path("date").asString()).atStartOfDay(ZoneOffset.UTC).toInstant():null;
+                if(ends==null||!ends.isAfter(starts)) ends=starts.plus(1,ChronoUnit.DAYS);
+            } else {
+                starts=OffsetDateTime.parse(start.path("dateTime").asString()).toInstant();
+                ends=end.has("dateTime")&&!item.path("endTimeUnspecified").asBoolean(false)?OffsetDateTime.parse(end.path("dateTime").asString()).toInstant():null;
+                // Spec/12 §8.12: no end (or an end that is not after the start) is estimated as one hour by the app.
+                if(ends!=null&&!ends.isAfter(starts)) ends=null;
+            }
+        } catch(DateTimeParseException e) {return null;}
+        boolean tentative=status.equals("tentative");
+        for(var attendee:item.path("attendees")) if(attendee.path("self").asBoolean(false)) {
+            String reply=attendee.path("responseStatus").asString("");
+            if(reply.equals("needsAction")||reply.equals("tentative")) tentative=true;
+        }
+        String recurring=item.path("recurringEventId").asString(null);
+        if(recurring!=null&&(recurring.isBlank()||recurring.length()>1024)) recurring=null;
+        String eventZone=zone(start.path("timeZone").asString(null));
+        return new EventEntry(id,false,tentative,text(item.path("summary"),500),text(item.path("description"),8000),text(item.path("location"),1000),
+            starts,ends,allDay,allDay?null:eventZone!=null?eventZone:calendarZone,recurring);
     }
     @Override public void revoke(String token) {
         var values=new LinkedHashMap<String,String>();values.put("token",token);

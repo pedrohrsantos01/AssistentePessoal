@@ -68,7 +68,7 @@ Usar papéis tipográficos do Ritmo-App (base16), sem inferir tamanho a partir d
 
 Comuns: alvo44×44; input48; botão52; check28; marca68; gutter formulário24/Briefing18; borda card1/controle1,5. Formulários gap16; onboarding topo20/gap18; PASSO acima de segmentos4/gap6; horas48 em quatro colunas e acesso a0–23. Primeiro hábito usa sugestões e nome, com ações inferiores; catálogo fica na criação/edição posterior. Briefing usa pílula de XP, linhas60 e emoji17 sem tile. Gestão usa linhas64, padding2×10 e emoji20, sem scanline/colchetes. Alturas são mínimas e crescem com texto ampliado.
 
-390 × 844, raio 50, status bar 47, relógio 08:12 e barra inferior são moldura demonstrativa. Usar safe areas/dimensões reais, sem segundo status bar. As três abas M1 ficaram legíveis no ensaio web. As cinco abas Fase 1 cortam “Ajustes” a 200%; adaptar e validar em seu incremento.
+390 × 844, raio 50, status bar 47, relógio 08:12 e barra inferior são moldura demonstrativa. Usar safe areas/dimensões reais, sem segundo status bar. As três abas M1 ficaram legíveis no ensaio web. As cinco abas Fase 1 cortam “Ajustes” a 200%; adaptar e validar em seu incremento. Agenda issue 03 (16/12/2026): cada rótulo fica numa linha e encolhe até metade do tamanho para caber (`metrics.fitMinimumScale`); a validação visual a 200% fica para a jornada Android da Agenda (issue 06).
 
 ## 5. Catálogo de hábitos
 
