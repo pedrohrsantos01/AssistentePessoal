@@ -10,6 +10,7 @@ import {Back,Banner,Button,Card,Decoration,Input,Link,Loading,Page,Sheet,Touch,T
 import {habitGlyph,habitIcons,habitPickerIcons,type HabitIcon} from '../habits/catalog.ts';
 import {BriefingCards,type BriefingCardProvider} from '../briefing/providers.tsx';
 import {welcomeBackCard} from '../briefing/welcome-back-card.tsx';
+import {timezoneCard} from '../briefing/timezone-card.tsx';
 import {CelebrationBanner,LevelSummary} from '../gamification/level-feedback.tsx';
 import {GlobalStreak,StreakProtectionNotice,StreakSettings} from '../gamification/streak-controls.tsx';
 import {useNavigation,type Surface} from './navigation.ts';
@@ -206,7 +207,8 @@ function Dashboard({state,journey,surface}:{state:JourneyState;journey:Journey;s
   <><View testID={performanceTest?'ritmo.perf.briefing':undefined} style={{paddingTop:t.space.micro,paddingHorizontal:t.space.tiny,gap:t.space.compact}}><Type size="caption" mono tone="secondary" style={{letterSpacing:t.metrics.stepLetter}}>{date}</Type><Type size="title" semibold header style={{lineHeight:t.typeSize.title*t.line.briefing}}>{greeting}</Type><LevelSummary totalXp={local.totalXp} status={<>{local.profile.streaksEnabled!==false&&<GlobalStreak count={local.streaks.global}/>}<SyncPill compact state={state}/></>}/>{local.pendingCount>0&&<Type size="caption" mono tone="secondary">{pt.xpProvisional}</Type>}</View>
    {local.profile.streaksEnabled!==false&&local.streaks.recent&&<StreakProtectionNotice {...local.streaks.recent}/>}
    <RelapseUndo state={state} journey={journey}/>
-   <BriefingCards providers={[welcomeBackCard,provider,tasksProvider]} context={{state,create,toggle:(id,done)=>journey.toggle(id,done)}}/>
+   <BriefingCards providers={[timezoneCard,welcomeBackCard,provider,tasksProvider]} context={{state,create,toggle:(id,done)=>journey.toggle(id,done),
+    timezone:{update:()=>journey.updateTimezone(),keep:()=>journey.keepTimezone(),dismiss:()=>journey.dismissTimezoneNotice()}}}/>
   </>}
   {state.error&&<Banner message={state.error} error/>}
  </Page>;

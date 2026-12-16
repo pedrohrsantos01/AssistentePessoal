@@ -9,6 +9,7 @@ import {nativeId} from '../src/core/identity/open-expo-session.ts';
 import {HttpIdentity} from '../src/core/identity/http-identity.ts';
 import {startExpoSync} from '../src/core/sync/start-expo-sync.ts';
 import {createExpoNotificationRuntime} from '../src/core/notifications/expo-scheduler.ts';
+import {createDeviceTimezone} from '../src/core/preferences/timezone.ts';
 
 // Only the disposable product-test build can inject faults at external ports.
 // All recovery, isolation, persistence and UI remain the product implementation.
@@ -78,6 +79,7 @@ export async function openJourneyTestRuntime(origin:string) {
  try {start();} catch(error) {notifications?.close();owner.close();throw error;}
  return {
   ...(notifications?{notifications}:{}),
+  timezone:createDeviceTimezone(()=>owner.timezonePreferences),
   get session(){return owner.session;},
   get identity(){if(!identity) throw new Error('installation_locked');return identity;},
   get sync(){if(!sync) throw new Error('installation_locked');return sync.scheduler;},

@@ -462,3 +462,14 @@ Origem: item 3 da fatia de acabamento (Q321), depois de BLOQUEIO sobre Q130.
 - G246 (= Q326, opção a). Um registro no tipo anterior que chega depois da correção é recusado e aparece nas pendências com a explicação de que o tipo mudou.
 
 Entrega: [corrigir tipo antes do primeiro registro](../habitos-ampliados/issues/14-corrigir-tipo-antes-do-registro.md).
+
+## Rodada 23 — banner de fuso, respondida por Pedro em 16/12/2026 (todas = recomendação)
+
+Origem: item 1 da fatia de acabamento (Q307, REQ-HAB-011), depois de BLOQUEIO sobre "a troca não pode quebrar a ofensiva".
+
+- G247 (= Q327, opção a). "Atualizar" vale na hora. O dia lógico encerrado antes do registro por uma troca para um fuso à frente continua registrável pelo histórico, na janela retroativa de 7 dias. Sem folga automática nem histórico de trocas de fuso.
+- G248 (= Q328, opção a). Quando o aparelho volta ao fuso do perfil, a marca de "Manter" é apagada. Uma nova viagem ao mesmo fuso volta a perguntar.
+- G249 (= Q329, opção a). O fuso do aparelho é lido ao abrir o app e ao voltar do segundo plano.
+- G250 (= Q330, opção a). Texto do banner e do aviso depois de "Atualizar", como em spec/02. Padrões aplicados: só depois do onboarding, "Atualizar" mantém a hora de início do dia, comparação pelo identificador IANA.
+
+Entrega: [banner de fuso](../habitos-ampliados/issues/15-banner-de-fuso.md).

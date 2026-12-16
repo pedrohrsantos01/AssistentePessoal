@@ -533,6 +533,7 @@ A V25 (REQ-HAB-007, Q323–Q326) acrescenta `type_corrected_at`, `type_revision`
 Origem do registro binário (Q259 (21/11/2026), fatia 8): `habit_binary_facts` (§12.2) ganha `source text not null default 'manual'` com `check (source in ('manual','notification'))` em Flyway V11. O comando `habit.mark` aceita `source` opcional (ausente = `manual`). Os valores `assistant_text`/`assistant_voice` de §3 entram na fatia do assistente, ampliando o CHECK. A ação rápida marca o dia lógico lembrado, dentro da janela retroativa de 7 dias (Q257).
 
 Marca "Manter fuso" (Q179 (15/11/2026)): fica por instalação, no armazenamento local do aparelho, e guarda o fuso recusado. Não é sincronizada nem cria coluna no servidor. O banner volta quando o aparelho mudar para outro fuso diferente do recusado.
+Físico (REQ-HAB-011, 16/12/2026): a migration da instalação `0003_timezone_prompt.sql` cria `timezone_prompt` (`singleton = 1`, `kept_timezone text null`). Guarda só o último fuso recusado. A marca é apagada quando o aparelho volta ao fuso do perfil (Q328).
 
 ### 13.3 Gamificação
 

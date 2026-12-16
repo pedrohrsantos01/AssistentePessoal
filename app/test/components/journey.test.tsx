@@ -287,7 +287,7 @@ test('a committed local projection updates controls without a loading swap or lo
    return <Touch style={{minHeight:tokens('dark').metrics.touch}} accessibilityRole="checkbox" accessibilityLabel={pt.habitName} accessibilityState={{disabled:!writable,checked:false}} disabled={!writable}><Type>{pt.habitName}</Type></Touch>;
   }
   const provider:BriefingCardProvider={id:'local',module:'habits',priority:()=>100,render:ctx=><Control writable={ctx.state.writable}/>};
-  const context={state:{...f.journey.state(),writable:true},create:()=>{},toggle:()=>{}};
+  const context={state:{...f.journey.state(),writable:true},create:()=>{},toggle:()=>{},timezone:{update:()=>{},keep:()=>{},dismiss:()=>{}}};
   const view=(state:typeof context.state)=><ThemeProvider value={tokens('dark')}><BriefingCards providers={[provider]} context={{...context,state}}/></ThemeProvider>;
   const result=await render(view(context.state));
   expect(screen.getByRole('checkbox')).not.toBeDisabled();
@@ -303,7 +303,7 @@ test('failing local rendering and async loading stay inside their own Briefing c
    {id:'broken-local',module:'habits',priority:()=>75,render:()=>{throw new Error('fixture_render_failure');}},
    {id:'xp',module:'gamification',priority:()=>50,render:()=> <Type>{pt.xp}</Type>},
   ];
-  await render(<ThemeProvider value={tokens('dark')}><BriefingCards providers={providers} context={{state:f.journey.state(),create:()=>{},toggle:()=>{}}}/></ThemeProvider>);
+  await render(<ThemeProvider value={tokens('dark')}><BriefingCards providers={providers} context={{state:f.journey.state(),create:()=>{},toggle:()=>{},timezone:{update:()=>{},keep:()=>{},dismiss:()=>{}}}}/></ThemeProvider>);
   expect(await screen.findByText(pt.xp)).toBeOnTheScreen();expect(screen.getAllByText(pt.genericError)).toHaveLength(2);
  } finally {expectedError.mockRestore();f.close();}
 });

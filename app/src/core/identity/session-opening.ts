@@ -24,6 +24,7 @@ export class SessionOpening {
   constructor(private storage:LocalStorage,private vault:SecureVault,private identity:IdentitySource,private nextId:()=>string,private client:ClientVersion=CLIENT) {}
   get session():Session {if(!this.current) throw new Error('installation_locked');return this.current;}
   get notificationPreferences() {if(!this.control) throw new Error('installation_locked');return this.control.notificationPreferences;}
+  get timezonePreferences() {if(!this.control) throw new Error('installation_locked');return this.control.timezonePreferences;}
   recovery():DatabaseRecovery|null {return this.failure?.diagnostic('installation')??this.current?.databaseRecovery()??null;}
   async retryDatabase():Promise<void> {
     if(this.closed) throw new Error('session_locked');
