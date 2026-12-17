@@ -109,6 +109,17 @@ class RateLimitTests {
         }
         assertThat(request("auth/refresh",null,"{}",null).statusCode()).isEqualTo(429);
     }
+    /** REQ-AGD-004a (Q141): Google's notifications have their own budget per address; refusals spend it too. */
+    @Test void googleNotificationsHaveTheirOwnBudgetPerAddress() throws Exception {
+        var request=HttpRequest.newBuilder(URI.create("http://127.0.0.1:"+port+"/api/v1/agenda/google/notifications"))
+            .header("X-Goog-Channel-ID","AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA").header("X-Goog-Channel-Token","forged")
+            .header("X-Goog-Resource-ID","resource").header("X-Goog-Resource-State","exists").POST(HttpRequest.BodyPublishers.noBody()).build();
+        for(int i=0;i<120;i++) assertThat(client.send(request,HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(404);
+        var blocked=client.send(request,HttpResponse.BodyHandlers.ofString());
+        assertThat(blocked.statusCode()).isEqualTo(429);
+        assertThat(blocked.headers().firstValue("Retry-After")).isPresent();
+        assertThat(Json.read(blocked.body()).at("/error/code").asString()).isEqualTo("rate_limited");
+    }
     @Test void loginBudgetCannotBeResetByChangingEmailDeviceOrForwardedIp() throws Exception {
         for(int i=0;i<10;i++) assertThat(request("auth/login",null,login("unknown"+i+"@example.test"),"192.0.2."+i).statusCode()).isEqualTo(401);
         var blocked=request("auth/login",null,login("another@example.test"),"198.51.100.1");

@@ -29,6 +29,7 @@ Modelo sem segredos: [`.env.teste-interno.example`](../deploy/.env.teste-interno
 | `RITMO_WEB_ORIGIN`, `RITMO_WEB_PREPARATION_KEY` | vazios | PWA pausada (Q80); a fronteira web fica desligada |
 | `RITMO_DB_*`, `RITMO_MIGRATION_*`, `RITMO_IDENTITY_*`, `RITMO_SIGNING_KEY` | cofre | Logins separados; chave aleatória ≥ 32 bytes em Base64 |
 | `RITMO_GOOGLE_CLIENT_ID`, `RITMO_GOOGLE_CLIENT_SECRET`, `RITMO_GOOGLE_REDIRECT_URI`, `RITMO_CALENDAR_TOKEN_KEY` | vazios até a [issue 07 da Agenda](../../.scratch/agenda/issues/07-aceite-com-google-real.md); roteiro em [google-agenda](google-agenda.md) | Sem eles a conexão Google responde 503; o resto da API não muda |
+| `RITMO_AGENDA_WEBHOOK_URL` | vazio até o passo 7 do [roteiro](google-agenda.md) | Vazio: sem avisos do Google, a Agenda atualiza pelo polling de 15 minutos |
 
 Os demais parâmetros (rate limits, retenção do feed) ficam nos padrões do `application.properties`.
 

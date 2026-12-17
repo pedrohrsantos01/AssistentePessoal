@@ -181,6 +181,32 @@ class HttpGoogleCalendar implements GoogleCalendar {
         return new EventEntry(id,false,declined,tentative,text(item.path("summary"),500),text(item.path("description"),8000),text(item.path("location"),1000),
             starts,ends,allDay,allDay?null:eventZone!=null?eventZone:calendarZone,recurring);
     }
+    private HttpResponse<String> postJson(String url,String accessToken,JsonNode body) {
+        return send(HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(10)).header("Authorization","Bearer "+accessToken)
+            .header("Content-Type","application/json").POST(HttpRequest.BodyPublishers.ofString(body.toString())).build());
+    }
+    @Override public Channel watch(String accessToken,String calendarId,String channelId,String secret,String address) {
+        // No ttl: Google's default (7 days) or its own limit, whichever is shorter; the expiration it answers is what counts.
+        var response=postJson(calendarUrl+"/calendars/"+encode(calendarId)+"/events/watch",accessToken,
+            Json.object().put("id",channelId).put("type","web_hook").put("address",address).put("token",secret));
+        if(response.statusCode()>=500||response.statusCode()==429) throw new Failure(false);
+        // Refused: a calendar that does not take channels, or an address Google does not accept.
+        if(response.statusCode()!=200) throw new Failure(true);
+        try {
+            var body=Json.read(response.body());
+            String resource=body.path("resourceId").asString("");
+            long expiration=Long.parseLong(body.path("expiration").asString(""));
+            if(resource.isBlank()||resource.length()>1024) throw new Failure(false);
+            return new Channel(resource,Instant.ofEpochMilli(expiration));
+        } catch(NumberFormatException e) {throw new Failure(false);}
+        catch(Failure e) {throw e;}
+        catch(RuntimeException e) {throw new Failure(false);}
+    }
+    @Override public void stop(String accessToken,String channelId,String resourceId) {
+        var response=postJson(calendarUrl+"/channels/stop",accessToken,Json.object().put("id",channelId).put("resourceId",resourceId));
+        if(response.statusCode()==404||response.statusCode()/100==2) return;
+        throw new Failure(response.statusCode()<500&&response.statusCode()!=429);
+    }
     @Override public void revoke(String token) {
         var values=new LinkedHashMap<String,String>();values.put("token",token);
         var response=send(HttpRequest.newBuilder(URI.create(revocationUrl)).timeout(Duration.ofSeconds(10))

@@ -36,6 +36,16 @@ Aplicado na issue 03 da Agenda (16/12/2026): só os calendários selecionados s�
 
 **REQ-AGD-004a — Webhook (Q141).** Rota `POST /api/v1/agenda/google/notifications`. Cada canal tem segredo próprio enviado ao Google como token do canal e guardado no banco **só como hash**; a requisição sem `X-Goog-Channel-Token` válido para o canal é recusada sem efeito. A rota tem rate limit por Bucket4j. Até a API ter HTTPS de produção, o módulo usa apenas o polling de 15 minutos.
 
+Aplicado na issue 08 da Agenda (16/12/2026), desligado até o HTTPS de produção:
+
+- O canal é por calendário, porque o Google observa os eventos de um calendário por vez (`events.watch`). Cada calendário selecionado tem o seu canal, guardado em `calendars` (Flyway V29, spec/00 §13.4).
+- O ciclo de atualização abre o canal que falta e troca por um canal novo o que vence em menos de 24 h; o Google não renova canais. O canal de um calendário desmarcado é fechado no ciclo seguinte. Desconectar fecha os canais antes de revogar o token, e reconectar a mesma conta troca os canais da autorização anterior.
+- O id do canal leva o id da conta do Ritmo e 16 bytes aleatórios, então o aviso encontra a conta, e a RLS, sem tabela extra. O segredo do canal tem 32 bytes aleatórios e fica guardado só como SHA-256.
+- A rota não exige sessão nem os cabeçalhos do protocolo. Ela aceita só um canal guardado com o token e o recurso certos e responde 204. Um aviso de mudança pede uma atualização da conta, juntada a outra que já esteja na fila; a mensagem `sync` de abertura não lê nada. O resto recebe 404 sem efeito.
+- O rate limit é por endereço: 120 avisos por minuto (`RITMO_RATE_GOOGLE_NOTIFICATIONS`).
+- `RITMO_AGENDA_WEBHOOK_URL` vazio, que é o padrão até o HTTPS, mantém os canais desligados e fecha os que tiverem ficado abertos. Um calendário que recusa canal continua só no polling, sem erro para a pessoa.
+- O polling de 15 minutos continua para todas as contas, com ou sem canal. O próprio Google avisa que parte das notificações se perde e que o app deve sincronizar mesmo sem elas. Com canal, a mudança só chega antes.
+
 Aplicado na issue 03 da Agenda (16/12/2026): o polling de 15 minutos percorre as contas e só as enfileira; um trabalhador da Agenda faz uma atualização por conta de cada vez. Conectar e selecionar um calendário pedem uma atualização imediata, fora da requisição. Cada ciclo também reimporta a lista de calendários e recifra o token aberto por chave antiga (REQ-AGD-001b).
 
 **REQ-AGD-005 — Renovação e revogação.** Token expirado é renovado automaticamente. Se o usuário revogar o acesso na conta Google, o módulo entra em estado `disconnected`, o card some do Briefing e aparece um aviso não-bloqueante com botão de reconectar. **Nunca** falha silenciosa.
@@ -106,7 +116,7 @@ Esta seção é implementada na fatia do assistente (spec/05), não na fatia de 
 
 | Tabela | Colunas principais |
 |---|---|
-| `calendar_accounts` | `user_id`, `provider` (`google`), `external_account_id`, `refresh_token_encrypted`, `scopes`, `status` (`active`\|`disconnected`\|`error`), `sync_token`, `watch_channel_id`, `watch_expires_at` |
+| `calendar_accounts` | `user_id`, `provider` (`google`), `external_account_id`, `refresh_token_encrypted`, `scopes`, `status` (`active`\|`disconnected`\|`error`), `sync_token` (o canal `watch` fica em `calendars`, por calendário: spec/00 §13.4, V29) |
 | `calendars` | `account_id`, `external_id`, `name`, `color`, `is_primary`, `is_selected` |
 | `calendar_events` | `calendar_id`, `external_id`, `title`, `description`, `location`, `starts_at`, `ends_at`, `is_all_day`, `timezone`, `status` (`confirmed`\|`tentative`\|`cancelled`), `recurring_event_id`, `origin` (`google`\|`local`), `sync_status` |
 
@@ -122,7 +132,7 @@ Esta seção é implementada na fatia do assistente (spec/05), não na fatia de 
 4. Convite ainda não respondido → aparece com marca de `tentative`; nunca some da visão só por não ter sido aceito
 5. Token revogado na conta Google → REQ-AGD-005
 6. 410 no `syncToken` → carga completa, sem perder eventos locais pendentes
-7. Canal de `watch` expirado sem renovação → cai para polling de 15 min, sem o usuário perceber. Até a issue 08 da Agenda, o polling é o único caminho, e uma falha do Google nele vira `error` com nova tentativa (REQ-AGD-005)
+7. Canal de `watch` expirado sem renovação → cai para polling de 15 min, sem o usuário perceber. O polling continua com ou sem canal, e um canal que não abre não muda o estado da conta. Uma falha do Google no polling vira `error` com nova tentativa (REQ-AGD-005)
 8. Evento de 3 dias atravessando o dia de hoje → aparece como faixa em todos os dias que atravessa
 9. Calendário com 5.000 eventos futuros → sincronização incremental e janela de leitura limitada a 90 dias à frente
 10. Dois dispositivos do usuário sincronizando ao mesmo tempo → a sincronização com o Google acontece **no backend**, uma vez por conta; os dispositivos só fazem pull do nosso banco

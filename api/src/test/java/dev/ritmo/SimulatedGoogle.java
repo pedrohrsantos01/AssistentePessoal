@@ -21,7 +21,7 @@ import tools.jackson.databind.JsonNode;
 
 /**
  * Google simulated for the Agenda slice (REQ-AGD-005b, Q332): OAuth with PKCE, the token endpoint, revocation and the
- * Calendar API pieces the server reads. The automatic tests consent through {@link #consent}; the Android journey uses
+ * Calendar API pieces the server reads, push channels included. The automatic tests consent through {@link #consent}; the Android journey uses
  * the HTML consent page in the emulator's browser and the {@code /__control} endpoints, so its driver changes what this
  * Google holds while the journey runs. Test fixture only: never deployed.
  */
@@ -67,10 +67,50 @@ final class SimulatedGoogle {
     }
     synchronized void expire(String calendar) {events.get(calendar).expired=true;}
     List<String> requestsOf(String calendar) {return eventRequests.stream().filter(r->r.startsWith(calendar+"?")).toList();}
+    /** An open push channel (REQ-AGD-004): what the server asked for and what this Google answered. */
+    record Channel(String calendar,String email,String id,String token,String address,String resourceId,long expiration) {}
+    /** Channels open now, by id; {@link #stopped} keeps the ids the server closed. */
+    final Map<String,Channel> channels=new ConcurrentHashMap<>();
+    final List<String> stopped=new CopyOnWriteArrayList<>();
+    final AtomicInteger watches=new AtomicInteger();
+    /** Calendars that take no channel (Google answers 400, as for some subscribed calendars). */
+    final java.util.Set<String> unwatchable=ConcurrentHashMap.newKeySet();
+    volatile java.time.Duration channelTtl=java.time.Duration.ofDays(7);
+    List<Channel> channelsOf(String calendar) {return channels.values().stream().filter(c->c.calendar().equals(calendar)).toList();}
+    static String resourceOf(String calendar) {return "resource-"+Base64.getUrlEncoder().withoutPadding().encodeToString(calendar.getBytes(StandardCharsets.UTF_8));}
+    private void watch(HttpExchange exchange,String calendar,String email) throws IOException {
+        watches.incrementAndGet();
+        var body=Json.read(new String(exchange.getRequestBody().readAllBytes(),StandardCharsets.UTF_8));
+        if(unwatchable.contains(calendar)) {answer(exchange,400,"{\"error\":{\"errors\":[{\"reason\":\"pushNotSupportedForRequestedResource\"}],\"code\":400}}");return;}
+        String id=body.path("id").asString();
+        if(!body.path("type").asString().equals("web_hook")||id.isEmpty()||id.length()>64||channels.containsKey(id)) {answer(exchange,400,"{}");return;}
+        long expiration=java.time.Instant.now().plus(channelTtl).toEpochMilli();
+        var channel=new Channel(calendar,email,id,body.path("token").asString(),body.path("address").asString(),resourceOf(calendar),expiration);
+        channels.put(id,channel);
+        // Google answers the expiration as a string of milliseconds.
+        answer(exchange,200,Json.object().put("kind","api#channel").put("id",id).put("resourceId",channel.resourceId())
+            .put("resourceUri","https://www.googleapis.com/calendar/v3/calendars/x/events").put("token",channel.token()).put("expiration",Long.toString(expiration)).toString());
+    }
+    /** Only the Google account that opened a channel stops it (the same user from the same client). */
+    private void stop(HttpExchange exchange) throws IOException {
+        String email=accessEmails.get(exchange.getRequestHeaders().getFirst("Authorization").substring(7));
+        if(email==null) {answer(exchange,401,"{}");return;}
+        var body=Json.read(new String(exchange.getRequestBody().readAllBytes(),StandardCharsets.UTF_8));
+        var channel=channels.get(body.path("id").asString());
+        if(channel==null||!channel.resourceId().equals(body.path("resourceId").asString())) {answer(exchange,404,"{}");return;}
+        if(!channel.email().equals(email)) {answer(exchange,403,"{}");return;}
+        channels.remove(channel.id());stopped.add(channel.id());
+        exchange.sendResponseHeaders(204,-1);exchange.close();
+    }
     private void events(HttpExchange exchange) throws IOException {
         if(unavailable) {answer(exchange,503,"{}");return;}
-        if(!accessEmails.containsKey(exchange.getRequestHeaders().getFirst("Authorization").substring(7))) {answer(exchange,401,"{}");return;}
+        String caller=accessEmails.get(exchange.getRequestHeaders().getFirst("Authorization").substring(7));
+        if(caller==null) {answer(exchange,401,"{}");return;}
         String path=exchange.getRequestURI().getRawPath();
+        if(path.endsWith("/events/watch")) {
+            watch(exchange,URLDecoder.decode(path.substring("/calendar/v3/calendars/".length(),path.length()-"/events/watch".length()),StandardCharsets.UTF_8),caller);
+            return;
+        }
         String calendar=URLDecoder.decode(path.substring("/calendar/v3/calendars/".length(),path.length()-"/events".length()),StandardCharsets.UTF_8);
         var query=decode(exchange.getRequestURI().getRawQuery());
         eventRequests.add(calendar+"?"+exchange.getRequestURI().getRawQuery());
@@ -124,6 +164,7 @@ final class SimulatedGoogle {
             answer(exchange,200,body.toString());
         });
         server.createContext("/calendar/v3/calendars/",this::events);
+        server.createContext("/calendar/v3/channels/stop",this::stop);
         server.createContext("/o/oauth2/v2/auth",this::consentPage);
         server.createContext("/__control/",this::control);
         server.start();

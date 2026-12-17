@@ -33,5 +33,14 @@ interface GoogleCalendar {
     String accessToken(String refreshToken);
     /** REQ-AGD-003: incremental with {@code syncToken}; without it, a full load of the events that end after {@code since}. */
     EventPage events(String accessToken,String calendarId,String syncToken,Instant since);
+    /** REQ-AGD-004: a push channel opened on the events of one calendar, as Google identifies it and until when it lives. */
+    record Channel(String resourceId,Instant expiresAt) {}
+    /**
+     * REQ-AGD-004/004a: opens a channel that posts to {@code address}, with {@code secret} as the channel token. Google has
+     * no renewal: a new channel, with a new id, replaces the old one before it expires.
+     */
+    Channel watch(String accessToken,String calendarId,String channelId,String secret,String address);
+    /** Closes a channel; one Google no longer knows counts as closed. */
+    void stop(String accessToken,String channelId,String resourceId);
     void revoke(String token);
 }

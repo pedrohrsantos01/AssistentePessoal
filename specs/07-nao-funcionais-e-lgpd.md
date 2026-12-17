@@ -115,6 +115,7 @@ Valores iniciais aprovados, configuráveis por ambiente:
 | Solicitar recuperação | 3/15 minutos | IP, sem distinguir existência do e-mail |
 | Confirmar recuperação | 10/minuto | IP |
 | Refresh / revoke | 60/minuto cada | IP, buckets independentes |
+| Avisos do Google Agenda (`POST /api/v1/agenda/google/notifications`, REQ-AGD-004a/Q141) | 120/minuto | IP. Valor inicial da issue 08 da Agenda (16/12/2026), a confirmar por Pedro antes de ligar o webhook |
 
 Bucket4j usa capacidade inicial cheia e reposição contínua (greedy). Cada requisição custa um token; um push com até 50 operações continua sendo uma requisição. Requisições recusadas não alteram dados de domínio, credenciais ou recibos nem descartam fila. Cotas da API e do endpoint são cumulativas; trocar endereço/e-mail/dispositivo no corpo não cria orçamento novo. Rotas anônimas não inferem conta de campos enviados.
 

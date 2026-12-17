@@ -8,8 +8,9 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
- * REQ-AGD-004/004a: until the Google webhook exists (after production HTTPS), every account is refreshed every 15
- * minutes. The tick only queues the accounts: Google is read by the Agenda's own worker, never by the shared scheduler.
+ * REQ-AGD-004/004a: every account is refreshed every 15 minutes. With the webhook on, Google's notifications bring changes
+ * sooner and this cycle renews their channels; it stays because Google drops a few notifications and a calendar may take
+ * no channel. The tick only queues the accounts: Google is read by the Agenda's own worker, never by the shared scheduler.
  */
 @Component
 @ConditionalOnProperty(name="ritmo.agenda.polling-enabled",havingValue="true",matchIfMissing=true)

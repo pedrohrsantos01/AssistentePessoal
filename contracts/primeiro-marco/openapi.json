@@ -1749,6 +1749,86 @@
           }
         }
       }
+    },
+    "/agenda/google/notifications": {
+      "post": {
+        "operationId": "calendarChangeNotification",
+        "security": [],
+        "description": "REQ-AGD-004a (Q141): Google push notification for a watched calendar, without body. Accepted only for a channel of this server whose X-Goog-Channel-Token matches the stored hash and whose resource matches; otherwise refused without effect.",
+        "parameters": [
+          {
+            "name": "X-Goog-Channel-ID",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            }
+          },
+          {
+            "name": "X-Goog-Channel-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 256
+            }
+          },
+          {
+            "name": "X-Goog-Resource-ID",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 1024
+            }
+          },
+          {
+            "name": "X-Goog-Resource-State",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 32
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Accepted; a change requests a refresh of the account."
+          },
+          "404": {
+            "description": "Unknown channel, wrong token or resource.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
