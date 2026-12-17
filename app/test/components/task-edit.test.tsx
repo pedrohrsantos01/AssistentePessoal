@@ -1,5 +1,6 @@
 import {act,fireEvent,render,screen,within} from '@testing-library/react-native';
 import {SafeAreaProvider} from 'react-native-safe-area-context';
+import {GestureHandlerRootView} from 'react-native-gesture-handler';
 import {StyleSheet} from 'react-native';
 import {ThemeProvider} from '../../src/theme/theme.tsx';
 import {tokens} from '../../src/theme/tokens.ts';
@@ -11,7 +12,7 @@ import {fixture} from './fixture.ts';
 import type {Journey} from '../../src/features/journey/journey.ts';
 // Issue 04 of slice 6: edit screen, exit and deletion confirmations, local undo, parent question, tags and filter.
 const frame={frame:{x:0,y:0,width:390,height:844},insets:{top:0,left:0,right:0,bottom:0}};
-const mount=(f:{journey:Journey})=>render(<SafeAreaProvider initialMetrics={frame}><ThemeProvider value={tokens('dark')}><JourneyView journey={f.journey}/></ThemeProvider></SafeAreaProvider>);
+const mount=(f:{journey:Journey})=>render(<GestureHandlerRootView style={{flex:1}}><SafeAreaProvider initialMetrics={frame}><ThemeProvider value={tokens('dark')}><JourneyView journey={f.journey}/></ThemeProvider></SafeAreaProvider></GestureHandlerRootView>);
 const touch=tokens('dark').metrics.touch;
 beforeEach(()=>{jest.useFakeTimers();useParentCompletion.setState({parentId:null});
  useNavigation.setState({key:null,gate:null,surface:'welcome',privacy:false,logout:false,draft:'',editingId:null,formFrom:'briefing',editingTaskId:null,taskFrom:'tasks'});});

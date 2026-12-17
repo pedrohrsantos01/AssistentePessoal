@@ -25,7 +25,7 @@
 
 ### App (`/app`)
 - Expo (managed) + React Native + TypeScript strict
-- Expo Router, NativeWind v4, Reanimated 4 e Gesture Handler nas versões compatíveis com SDK 57
+- Expo Router, NativeWind v4, Reanimated 4 e Gesture Handler nas versões compatíveis com SDK 58
 - Zustand (estado de UI) + TanStack Query (só para dado remoto não-local)
 - `expo-sqlite` + **Drizzle ORM** para persistência local
 - `expo-notifications` (locais) e Expo Push (remotas, a partir da Fase 2A)
@@ -59,7 +59,7 @@ M1 fecha só com Android; nada novo em `/web` sem nova decisão de Pedro. Distri
 
 **Escopo operacional confirmado por Pedro em24/10/2026:** o agente consulta o inventário em modo de leitura e ajuda a preparar os roteiros. Pedro executa manualmente a configuração da infraestrutura externa, DNS, Coolify, segredos e deploy. A escolha de domínio ou o pedido de inspeção não delega essas alterações ao agente.
 
-Baseline completa, fontes e comandos futuros: [stack e build do primeiro marco](docs/analises/2026-09-25-stack-e-build-primeiro-marco.md). Expo 57.0.25 / React Native 0.86.3 / React 19.2.3 / TypeScript 6.0.3 / Drizzle 0.45.3 são versões selecionadas para resolver e testar no scaffold; resolvidas nos lockfiles da aplicação em 25–26/09/2026. SDKs de IA e módulos futuros não entram como dependências vazias antes de sua fatia.
+Baseline completa, fontes e comandos futuros: [stack e build do primeiro marco](docs/analises/2026-09-25-stack-e-build-primeiro-marco.md). Expo 57.0.25 / React Native 0.86.3 / React 19.2.3 / TypeScript 6.0.3 / Drizzle 0.45.3 são versões selecionadas para resolver e testar no scaffold; resolvidas nos lockfiles da aplicação em 25–26/09/2026. SDKs de IA e módulos futuros não entram como dependências vazias antes de sua fatia. Em 16/12/2026 o app migrou para o Expo SDK 58 (Expo 58.1.3 / React Native 0.88.2 / React 19.3.0; TypeScript e Drizzle sem mudança), a pedido de Pedro: [migração para o SDK 58](docs/analises/2026-12-16-migracao-expo-sdk-58.md).
 
 ## 3. Estrutura de pastas
 

@@ -1,5 +1,5 @@
 import {useEffect,useState,type ReactNode,type Ref} from 'react';
-import {Dimensions,Image,Keyboard,KeyboardAvoidingView,Modal,PixelRatio,Platform,Pressable,ScrollView,Text,TextInput,View,type KeyboardMetrics,type PressableProps,type TextInputProps,type TextStyle,type ViewStyle} from 'react-native';
+import {Dimensions,Image,Keyboard,KeyboardAvoidingView,Modal,PixelRatio,Platform,Pressable,ScrollView,Text,TextInput,View,type KeyboardMetrics,type PressableProps,type ScaledSize,type TextInstance,type TextInputProps,type TextStyle,type ViewStyle} from 'react-native';
 import {SafeAreaView,useSafeAreaInsets} from 'react-native-safe-area-context';
 import Animated,{ReduceMotion,useAnimatedStyle,useSharedValue,withTiming} from 'react-native-reanimated';
 import {useTheme} from '../theme/theme.tsx';
@@ -11,7 +11,7 @@ import scanline from '../../assets/scanline.png';
 import backIcon from '../../assets/icons/back.png';
 export function Type({children,size='body',tone='primary',mono=false,bold=false,semibold=false,medium=false,header=false,fit=false,style,accessibilityLabel,focusRef}:{children:ReactNode;size?:keyof typeof typeSize;tone?:'primary'|'secondary'|'accent'|'error'|'warning';mono?:boolean;bold?:boolean;semibold?:boolean;medium?:boolean;header?:boolean;
  /** One line that shrinks to fit its box: tab labels must fit with the system font at 200% (REQ-AGD-009a). */
- fit?:boolean;style?:TextStyle;accessibilityLabel?:string;focusRef?:Ref<Text>}) {
+ fit?:boolean;style?:TextStyle;accessibilityLabel?:string;focusRef?:Ref<TextInstance>}) {
  const t=useTheme(),font=mono?t.fonts.mono:t.fonts.body;
  const color=tone==='accent'?t.accent.text:tone==='error'?t.status.error:tone==='warning'?t.status.warning:t.text[tone];
  const family=bold?font.bold:semibold&&!mono?t.fonts.body.semibold:medium?font.medium:font.regular;
@@ -61,10 +61,10 @@ export function Banner({message,error=false}:{message:string;error?:boolean}) {
  const t=useTheme();return <View accessibilityRole={error?'alert':'text'} accessibilityLiveRegion="polite" style={{backgroundColor:error?t.bg.error:t.bg.warning,padding:t.space.inputInset,borderColor:error?t.status.error:t.status.warning,borderWidth:t.metrics.border,borderRadius:t.radius.inner}}><Type>{message}</Type></View>;
 }
 function KeyboardViewport({children,style,insideSafeArea=true}:{children:ReactNode;style?:ViewStyle;insideSafeArea?:boolean}) {
- const insets=useSafeAreaInsets(),[keyboard,setKeyboard]=useState<KeyboardMetrics|undefined>(()=>Platform.OS==='android'?Keyboard.metrics():undefined),[screenHeight,setScreenHeight]=useState(()=>Dimensions.get('screen').height);
+ const insets=useSafeAreaInsets(),[keyboard,setKeyboard]=useState<KeyboardMetrics|undefined>(()=>Platform.OS==='android'?Keyboard.metrics()??undefined:undefined),[screenHeight,setScreenHeight]=useState(()=>Dimensions.get('screen').height);
  useEffect(()=>{
   if(Platform.OS!=='android')return;
-  const show=Keyboard.addListener('keyboardDidShow',event=>setKeyboard(event.endCoordinates)),hide=Keyboard.addListener('keyboardDidHide',()=>setKeyboard(undefined)),dimensions=Dimensions.addEventListener('change',event=>setScreenHeight(event.screen.height));
+  const show=Keyboard.addListener('keyboardDidShow',event=>setKeyboard(event.endCoordinates)),hide=Keyboard.addListener('keyboardDidHide',()=>setKeyboard(undefined)),dimensions=Dimensions.addEventListener('change',(event:{screen:ScaledSize;window:ScaledSize})=>setScreenHeight(event.screen.height));
   return ()=>{show.remove();hide.remove();dimensions.remove();};
  },[]);
  const viewportTop=insideSafeArea?insets.top:0;

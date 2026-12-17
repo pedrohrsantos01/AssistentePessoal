@@ -12,7 +12,7 @@ test.each([{fontScale:1,sheet:false},{fontScale:2,sheet:false},{fontScale:1,shee
  const metrics=jest.spyOn(Keyboard,'metrics').mockReturnValue(undefined);
  const dimensions=jest.spyOn(Dimensions,'get').mockImplementation(kind=>({...originalDimensions(kind),width:390,height:844,fontScale}));
  let changeDimensions:((event:{screen:ScaledSize;window:ScaledSize})=>void)|undefined;
- const dimensionSubscription=jest.spyOn(Dimensions,'addEventListener').mockImplementation((event,callback)=>{changeDimensions=callback;return listenDimensions(event,callback);});
+ const dimensionSubscription=jest.spyOn(Dimensions,'addEventListener').mockImplementation((event,callback)=>{changeDimensions=callback as (event:{screen:ScaledSize;window:ScaledSize})=>void;return listenDimensions(event,callback);});
  const show=async(screenY:number,height:number)=>{await act(async()=>{listeners.get('keyboardDidShow')!({duration:0,easing:'keyboard',endCoordinates:{screenX:0,screenY,width:390,height}});});};
  const viewportTop=sheet?0:40;
  const viewportHeight=()=>StyleSheet.flatten(screen.getByTestId('page-keyboard-viewport').props.style).maxHeight;

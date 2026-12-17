@@ -1,6 +1,7 @@
 import {act,fireEvent,render,screen,waitFor} from '@testing-library/react-native';
 import {StyleSheet} from 'react-native';
 import {SafeAreaProvider} from 'react-native-safe-area-context';
+import {GestureHandlerRootView} from 'react-native-gesture-handler';
 import {ThemeProvider} from '../../src/theme/theme.tsx';
 import {tokens} from '../../src/theme/tokens.ts';
 import {JourneyView} from '../../src/features/journey/screens.tsx';
@@ -13,9 +14,9 @@ import {fixture} from './fixture.ts';
 
 const frame={frame:{x:0,y:0,width:390,height:844},insets:{top:0,left:0,right:0,bottom:0}};
 const theme=tokens('dark');
-const mount=(f:ReturnType<typeof fixture>)=>render(<SafeAreaProvider initialMetrics={frame}>
+const mount=(f:ReturnType<typeof fixture>)=>render(<GestureHandlerRootView style={{flex:1}}><SafeAreaProvider initialMetrics={frame}>
  <ThemeProvider value={theme}><JourneyView journey={f.journey}/></ThemeProvider>
-</SafeAreaProvider>);
+</SafeAreaProvider></GestureHandlerRootView>);
 beforeEach(()=>{
  jest.useFakeTimers();
  useNavigation.setState({key:null,gate:null,surface:'welcome',privacy:false,logout:false,draft:'',editingId:null,formFrom:'briefing',editingTaskId:null,taskFrom:'tasks'});

@@ -1,9 +1,9 @@
 import {createContext, useCallback, useContext, useLayoutEffect, useMemo, type ReactNode} from 'react';
-import {AccessibilityInfo, PixelRatio, Platform, type View, type ScrollView} from 'react-native';
+import {AccessibilityInfo, PixelRatio, Platform, type HostInstance, type ScrollViewInstance, type ScrollViewImperativeMethods} from 'react-native';
 import {DialogFocusViewport} from './dialog-focus-viewport.ts';
 import {DialogFocusController, type DialogControl, type DialogFocusDriver, type DialogWindow} from './dialog-focus-controller.ts';
 
-type NativeHost = Parameters<typeof AccessibilityInfo.sendAccessibilityEvent>[0];
+type NativeHost = HostInstance;
 type Host = {node:NativeHost;viewport:DialogFocusViewport|null};
 const nativeDriver: DialogFocusDriver<Host> = {
   afterCommit: work => {requestAnimationFrame(work);},
@@ -35,7 +35,7 @@ export function useDialogControl(key: string | undefined, enabled: boolean) {
   const controller = useContext(Scope), owner = useContext(DialogOwner),viewport=useContext(DialogViewport);
   const control = useMemo<DialogControl<Host>>(() => ({key: key ?? '', owner, host: null, enabled}), [key, owner, controller, viewport]);
   useLayoutEffect(() => {control.enabled = enabled; return () => {control.enabled = false;};}, [control, enabled]);
-  const ref = useCallback((host: View | null) => {control.host = host?{node:host,viewport}:null; if (key) controller?.register(control);}, [controller, control, key, viewport]);
+  const ref = useCallback((host: HostInstance | null) => {control.host = host?{node:host,viewport}:null; if (key) controller?.register(control);}, [controller, control, key, viewport]);
   return {ref: key ? ref : null, activate: () => {if (key) controller?.activate(control);}};
 }
 export function useDialogWindow(id: string, visible: boolean) {
@@ -47,5 +47,5 @@ export function useDialogWindow(id: string, visible: boolean) {
     controller?.begin(window);
     return () => controller?.end(window);
   }, [controller, window, visible]);
-  return {viewport, scrollRef:useCallback((scroll:ScrollView|null)=>{const host=scroll?.getNativeScrollRef();viewport.attach(scroll&&host?{measureInWindow:callback=>host.measureInWindow(callback),scrollTo:options=>scroll.scrollTo(options)}:null);},[viewport]), titleRef: useCallback((host: NativeHost | null) => {window.title = host?{node:host,viewport}:null;}, [window,viewport]), shown: () => controller?.present(window), owner: id};
+  return {viewport, scrollRef:useCallback((scroll:(ScrollViewInstance&ScrollViewImperativeMethods)|null)=>{const host=scroll?.getNativeScrollRef();viewport.attach(scroll&&host?{measureInWindow:callback=>host.measureInWindow(callback),scrollTo:options=>scroll.scrollTo(options)}:null);},[viewport]), titleRef: useCallback((host: NativeHost | null) => {window.title = host?{node:host,viewport}:null;}, [window,viewport]), shown: () => controller?.present(window), owner: id};
 }

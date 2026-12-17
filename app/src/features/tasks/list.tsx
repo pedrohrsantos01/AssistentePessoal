@@ -81,7 +81,7 @@ export function TasksScreen({tasks:all,writable,status,error,create,toggle,foote
  };
  return <SafeAreaView style={{flex:1,backgroundColor:t.bg.base}}>
   <TaskBoundary>
-   <SectionList<ListItem,{key:string;group:TaskGroupKey|null}> sections={sections} keyExtractor={item=>item.kind==='task'?item.task.taskId:item.hit.taskId}
+   <SectionList<ListItem,{key:string;group:TaskGroupKey|null;data:readonly ListItem[]}> sections={sections} keyExtractor={item=>item.kind==='task'?item.task.taskId:item.hit.taskId}
     keyboardShouldPersistTaps="handled" stickySectionHeadersEnabled={false} initialNumToRender={20} windowSize={7}
     style={{flex:1}} contentContainerStyle={{flexGrow:1,width:t.metrics.full,maxWidth:t.metrics.contentMaxWidth,alignSelf:'center',paddingHorizontal:t.space.briefing,paddingTop:t.space.controlGap,paddingBottom:t.space.form}}
     ListHeaderComponent={header}
@@ -90,7 +90,7 @@ export function TasksScreen({tasks:all,writable,status,error,create,toggle,foote
      style={{letterSpacing:t.metrics.sectionLetter,marginHorizontal:t.space.micro,marginBottom:t.space.small}}>{pt.taskGroups[section.group].toLocaleUpperCase('pt-BR')}</Type>:null}
     renderSectionFooter={()=><View style={{height:t.space.inputInset}}/>}
     renderItem={renderItem}
-    ListFooterComponent={tasks&&!searching?<View style={{gap:t.space.inputInset}}><Link label={pt.showDoneTasks} onPress={showDone}/>{manageTags&&<Link label={pt.manageTags} onPress={manageTags}/>}</View>:null}/>
+    ListFooterComponent={tasks&&!searching?<View style={{gap:t.space.inputInset}}><Link label={pt.showDoneTasks} onPress={showDone}/>{manageTags&&<Link label={pt.manageTags} onPress={manageTags}/>}</View>:undefined}/>
   </TaskBoundary>
   {footer}
  </SafeAreaView>;
