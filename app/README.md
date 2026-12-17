@@ -113,6 +113,25 @@ $RITMO_ADB kill-server
 .\scripts\verify-android-journey.ps1 -Suite tasks -FreshTestInstall
 ```
 
+## Jornada visível da Agenda — issue 06 da Agenda
+
+`test/integration/android-agenda.test.ts` percorre a Agenda no emulador:
+- conectar pelo navegador;
+- escolher um calendário;
+- ver o card e a aba;
+- abrir o detalhe;
+- usar offline;
+- trocar o fuso do aparelho;
+- passar pelo Google fora do ar;
+- revogar, reconectar e desconectar.
+
+A API descartável e o Google simulado vêm de `AgendaAndroidJourneyTests`. A API fica na porta 18766 do aparelho e a página de consentimento do Google simulado na 18767, as duas por `adb reverse`. Os eventos são relativos ao relógio do emulador em São Paulo, e a jornada precisa começar antes das 21h desse fuso. É opt-in, com uma instalação nova de `dev.ritmo.journeytest`.
+
+```bash
+# Na VPS, em api/, com o túnel aberto e o APK de jornada instalado (ver "Jornadas com a API na VPS e o emulador no Windows").
+RITMO_JOURNEY_EVIDENCE=$PWD/../docs/design/evidencias/<data>/agenda-android ./gradlew test --no-daemon --tests 'dev.ritmo.AgendaAndroidJourneyTests'
+```
+
 ## Spike da ação rápida de notificação — REQ-HAB-008b
 
 `EXPO_PUBLIC_RITMO_NOTIFICATION_SPIKE=1` seleciona `harness/notification-spike.ts` e o pacote `dev.ritmo.notificationspike`. A flag não combina com nenhuma outra variante. A variante usa uma conta sintética offline, sem servidor, e não entra no build de produto. A task headless de `expo-notifications`/`expo-task-manager` grava `habit.mark` por `src/core/notifications/response.ts`. Protocolo Q246/Q247, resultados e limites: [relatório](../docs/analises/2026-11-22-spike-acao-rapida-android.md).
