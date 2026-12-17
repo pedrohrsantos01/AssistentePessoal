@@ -83,7 +83,7 @@ Logo abaixo estão três blocos:
 - **Tarefas de hoje**: as tarefas com prazo para hoje e as atrasadas. Toque no quadrado para concluir.
 - **Agenda**: os próximos compromissos, se você conectou a Agenda Google.
 
-Quando você termina todos os hábitos do dia, o Briefing mostra **Tudo feito por hoje. O resto do dia é seu.**
+Conforme você marca os hábitos, o contador sobe até completar o dia (6/6, por exemplo) e a barra no topo avança. Quando você conclui todas as tarefas do dia, o bloco de tarefas mostra **Tudo concluído hoje.** e quantas você terminou, com a frase "O resto do dia é seu."
 
 <img src="telas/11-briefing-dia-completo.png" width="240" alt="Dia completo">
 
