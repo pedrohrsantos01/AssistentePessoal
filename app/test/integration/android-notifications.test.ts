@@ -34,11 +34,11 @@ function tapNode(node:ReaderNode) {
   const b=bounds(node);assert.ok(b&&visible(node),'target has no visible bounds');
   adb('shell','input','tap',String(Math.floor((b[0]!+b[2]!)/2)),String(Math.floor((b[1]!+b[3]!)/2)));
 }
-async function waitForNode(predicate:(node:ReaderNode)=>boolean,name:string,scroll=false,timeout=45000) {
+async function waitForNode(predicate:(node:ReaderNode)=>boolean,name:string,scroll=false,timeout=45000,prefer?:(node:ReaderNode)=>boolean) {
   const deadline=Date.now()+timeout;
   let swipes=0;
   while(Date.now()<deadline) {
-    const all=nodes(),node=all.find(item=>visible(item)&&predicate(item));
+    const all=nodes(),node=(prefer&&all.find(item=>visible(item)&&prefer(item)))||all.find(item=>visible(item)&&predicate(item));
     if(node) return node;
     const pane=all.find(item=>item.package===pkg&&item.scrollable==='true'&&visible(item));
     if(scroll&&pane&&swipes++<8) {
@@ -49,7 +49,9 @@ async function waitForNode(predicate:(node:ReaderNode)=>boolean,name:string,scro
   }
   throw new Error('native_ui_missing_'+name);
 }
-const find=(label:string,scroll=false)=>waitForNode(node=>node.package===pkg&&hasLabel(node,label),label,scroll);
+// Accessible names first: a visible caption may share the text of the control it labels ("E-mail", "Senha").
+const find=(label:string,scroll=false)=>waitForNode(node=>node.package===pkg&&hasLabel(node,label),label,scroll,45000,
+  node=>node.package===pkg&&(node['content-desc']===label||node['content-desc']===pt.syncPillLabel(label)));
 async function tap(label:string,scroll=false) {tapNode(await find(label,scroll));await pause(250);}
 async function fill(label:string,contents:string,clear=false) {
   const input=await find(label,true);
