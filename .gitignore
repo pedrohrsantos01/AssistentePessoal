@@ -53,3 +53,6 @@ Thumbs.db
 # Capturas e estado transitório da revisão de navegador
 .playwright-cli/
 output/playwright/
+
+# Peças de marketing (imagens e vídeos gerados): ficam só na máquina
+docs/marketing/
