@@ -55,4 +55,7 @@ O APK de jornada (`dev.ritmo.journeytest`, x86_64) compilou em 26 min 36 s com 3
 ## Verificação
 
 - `pnpm typecheck`, `pnpm lint` e `pnpm test` passam sem warning. São 503 testes de domínio (502 passam, 1 pulado, como antes) e 20 suítes de componentes com 131 testes.
-- A validação no emulador, inclusive com o R8 ligado, acontece com o APK do SDK 58 na jornada da Agenda (issue 06). Os resultados ficam registrados nela.
+- Validação no emulador, com o R8 ligado, em 16/12/2026:
+  - a jornada da Agenda passou (issue 06, `.scratch/agenda/issues/06-jornada-android.md`);
+  - a jornada de Tarefas (`RuntimeTests.androidProductTasksJourneyWorksOfflineAndConverges`) passou em 13 min 40 s. Ela usa o arrastar do Gesture Handler 3. As 36 capturas estão em `docs/design/evidencias/2026-12-16/tarefas-android/`;
+  - uma navegação manual completa serviu de base ao [manual do usuário](../manual/README.md). Os achados visuais estão na [rodada visual](../manual/rodada-visual-2026-12-16.md).
