@@ -8,7 +8,9 @@ const HOUR=3_600_000,DAY=24*HOUR;
 
 /** One event as the Agenda shows it, already in the color of its calendar (Q337). */
 export type AgendaEntry={
-  eventId:string;calendarName:string;color:CalendarChoice['color'];title:string|null;description:string|null;location:string|null;
+  eventId:string;calendarName:string;
+  /** Q340: the primary calendar is shown as "Principal", not by the name Google gives it (the account e-mail). */
+  primaryCalendar:boolean;color:CalendarChoice['color'];title:string|null;description:string|null;location:string|null;
   allDay:boolean;
   /** Instants of a timed event; for an all-day event, the UTC midnights of its civil dates (used only to sort). */
   start:number;end:number;
@@ -44,7 +46,7 @@ export function agendaEntries(events:readonly CalendarEvent[],calendars:readonly
     const calendar=selected.get(event.calendarId);
     if(!calendar||event.deletedAt!==null) return [];
     if(event.status==='cancelled'&&(event.cancelledAt===null||now-Date.parse(event.cancelledAt)>=DAY)) return [];
-    const common={eventId:event.calendarEventId,calendarName:calendar.name,color:calendar.color,title:event.title,description:event.description,
+    const common={eventId:event.calendarEventId,calendarName:calendar.name,primaryCalendar:calendar.isPrimary,color:calendar.color,title:event.title,description:event.description,
       location:event.location,tentative:event.status==='tentative',cancelled:event.status==='cancelled'};
     if(event.allDay) {
       if(event.startDate===null||event.endDate===null) return [];

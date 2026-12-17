@@ -82,7 +82,7 @@ Aplicado na issue 04 da Agenda (16/12/2026): o card entra no Briefing com priori
 
 **REQ-AGD-009 — Tela de agenda.** Lista contínua por dia, com rolagem para frente até o fim da janela local (+90 dias, REQ-AGD-017a) e 30 dias para trás. Sem visão de mês na Fase 1 — visão de mês em tela pequena mostra pouco e custa muito.
 
-**REQ-AGD-009a — Aba, detalhe e cor (Q333, Q336, Q337, 16/12/2026).** A Agenda é uma quinta aba, ao lado do Briefing; o rótulo das abas precisa caber com fonte em 200%. Tocar num evento abre uma folha só de leitura com título, horário, local, descrição e calendário. Cada calendário selecionado recebe uma cor da paleta de tokens do app, na ordem, ignorando a cor do Google. O Ritmo não cria notificações de evento: o Google já avisa.
+**REQ-AGD-009a — Aba, detalhe e cor (Q333, Q336, Q337, 16/12/2026).** A Agenda é uma quinta aba, ao lado do Briefing; o rótulo das abas precisa caber com fonte em 200%. Tocar num evento abre uma folha só de leitura com título, horário, local, descrição e calendário. Q340 (17/12/2026): o calendário principal aparece na folha como "Principal", e não pelo nome que o Google devolve (o e-mail da conta). Cada calendário selecionado recebe uma cor da paleta de tokens do app, na ordem, ignorando a cor do Google. O Ritmo não cria notificações de evento: o Google já avisa.
 
 Aplicado na issue 03 da Agenda (16/12/2026): a aba mostra de hoje até +90 dias. Os 30 dias anteriores aparecem pelo botão "Mostrar os 30 dias anteriores". Só aparecem os dias com eventos, e hoje sempre aparece, mesmo vazio. Tocar num evento abre a folha só de leitura; a descrição do Google é mostrada como texto, sem HTML. Os rótulos das cinco abas ficam numa linha e diminuem para caber com fonte grande.
 

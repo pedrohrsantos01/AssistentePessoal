@@ -23,7 +23,7 @@ export const pt={
  agendaConnectedAs:'Conectada',
  agendaCalendars:'Calendários',
  agendaCalendarsHelp:'Só os calendários ligados aparecem no Ritmo.',
- agendaPrimaryCalendar:'Calendário principal',
+ agendaPrimaryCalendar:'Calendário principal',agendaPrimaryName:'Principal',
  agendaOtherCalendar:'Outro calendário da conta',
  agendaDisconnect:'Desconectar',
  agendaDisconnectLabel:(email:string)=>`Desconectar a conta Google ${email}`,
@@ -238,7 +238,7 @@ export const pt={
  // Issue 04 of slice 6: task edition, deletion with undo, subtasks and tags.
  editTask:'Editar tarefa',editTaskLabel:(title:string)=>`Editar tarefa ${title}`,taskNotes:'Notas',notesCount:(count:number,limit:number)=>`${count}/${limit}`,
  invalidNotes:'As notas aceitam até 5.000 caracteres.',taskStatusLabel:'Status',taskPriorityLabel:'Prioridade',
- taskStatuses:{todo:'Aberta',doing:'Em andamento',done:'Concluída',canceled:'Cancelada'},taskPriorities:{none:'Nenhuma',low:'Baixa',medium:'Média',high:'Alta'},
+ taskStatuses:{todo:'Aberta',doing:'Em andamento',done:'Concluída',canceled:'Cancelada'},taskPriorities:{none:'Nenhuma',low:'Baixa',medium:'Média',high:'Alta'},taskPriorityDetail:{low:'Prioridade baixa',medium:'Prioridade média',high:'Prioridade alta'},
  taskDeadline:'Prazo',deadlineDate:'Data (DD/MM/AAAA)',deadlineTime:'Hora (HH:MM, opcional)',deadlineToday:'Hoje',deadlineTomorrow:'Amanhã',deadlineNone:'Sem data',
  deadlinePlaceholder:'DD/MM/AAAA',timePlaceholder:'HH:MM',invalidDate:'Informe uma data válida no formato DD/MM/AAAA.',invalidTime:'Informe a hora no formato HH:MM, ou deixe em branco.',
  subtaskNoDeadline:'Subtarefas não têm prazo próprio nem XP.',taskTags:'Etiquetas',tagLimit:'Uma tarefa aceita até 20 etiquetas.',noTags:'Nenhuma etiqueta criada.',
