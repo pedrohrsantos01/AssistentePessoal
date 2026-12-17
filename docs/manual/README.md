@@ -98,7 +98,7 @@ Os hábitos do tipo "Evitar" aparecem com dois botões, **Resisti hoje** e **Tiv
 A aba Hábitos mostra todos os seus hábitos ativos. Em cada linha você vê o nome, o emoji, a cor e quando ele se repete. Os botões ao lado servem para:
 
 - **↑** e **↓**: mudar a ordem. A ordem daqui é a mesma do Briefing.
-- **Calendário**: abrir o histórico do hábito.
+- **◷** (relógio): abrir o histórico do hábito. Na imagem acima ele ainda aparece como um calendário, o desenho antigo.
 - **›**: abrir os detalhes para editar.
 
 ### Criar um hábito
