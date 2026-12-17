@@ -38,6 +38,7 @@ Campos: título, notas, status, prioridade, prazo (data + hora opcional), lembre
 - Concluídas saem da lista principal e ficam em aba própria dos últimos 30 dias
 - Q202 (15/11/2026): tarefa `canceled` sai da lista principal e aparece na aba Concluídas com o rótulo "Cancelada" pelos mesmos 30 dias
 - Ordenação dentro do grupo: prioridade, depois horário, depois `sort_order` manual. Q224 (16/11/2026): na mesma prioridade, tarefas com hora vêm primeiro, pelo instante; as sem hora vêm depois, por `sort_order`
+- Q339 (17/12/2026): abaixo do status, a linha mostra numa linha discreta o prazo, a prioridade e as etiquetas. Nos grupos Hoje e Amanhã o prazo mostra só a hora, porque o grupo já diz o dia; nos demais, DD/MM e a hora, se houver. Prioridade "Nenhuma" e a falta de etiqueta não aparecem
 - Reordenação por arrastar persiste em `sort_order`. Q207 (15/11/2026): arrastar só entre tarefas do mesmo grupo, mesma prioridade e mesmo horário; fora disso o arrasto é recusado com háptico leve. Q234 (16/11/2026): com filtro por etiqueta ativo, o arrastar fica desligado. Q236 (16/11/2026): tarefa na janela de desfazer de 5 s fica fora da busca, do arrastar e do lote
 
 ### REQ-TAR-004 — Conclusão

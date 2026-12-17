@@ -44,7 +44,7 @@ test('the edit screen saves only changed fields and asks before leaving with cha
   await fireEvent.press(screen.getByRole('button',{name:pt.saveTaskChanges}));
   const patch=f.session.account().operationStates().at(-1)!.operation.command;
   expect(patch).toEqual({type:'task.patch',taskId:expect.any(String),patch:{title:'Pagar luz',status:'doing',priority:'high'}});
-  expect(screen.getByRole('checkbox',{name:pt.taskLabel('Pagar luz',false)})).toBeOnTheScreen();
+  expect(screen.getByRole('checkbox',{name:pt.taskLabel('Pagar luz',false)+pt.symbols.separator+pt.taskPriorityDetail.high})).toBeOnTheScreen();
   expect(f.journey.state().local!.tasks.groups[0]?.tasks[0]?.doing).toBe(true);
  } finally {f.close();}
 });
@@ -104,7 +104,8 @@ test('tags are created, filter the list by one tag and are deleted with confirma
   await fireEvent.press(screen.getByRole('button',{name:pt.tagChoice('Casa',false)}));
   await fireEvent.press(screen.getByRole('button',{name:pt.saveTaskChanges}));
   await fireEvent.press(screen.getByRole('button',{name:pt.filterLabel('Casa',false)}));
-  expect(screen.getByRole('checkbox',{name:pt.taskLabel('Pagar conta',false)})).toBeOnTheScreen();
+  // Q339: the row also says its tags.
+  expect(screen.getByRole('checkbox',{name:pt.taskLabel('Pagar conta',false)+pt.symbols.separator+'Casa'})).toBeOnTheScreen();
   expect(screen.queryByRole('checkbox',{name:pt.taskLabel('Ler livro',false)})).toBeNull();
   await fireEvent.press(screen.getByRole('button',{name:pt.filterLabel(pt.filterAll,false)}));
   expect(screen.getByRole('checkbox',{name:pt.taskLabel('Ler livro',false)})).toBeOnTheScreen();

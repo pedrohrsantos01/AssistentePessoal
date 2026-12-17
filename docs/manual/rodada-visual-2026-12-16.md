@@ -39,5 +39,5 @@ A jornada Android da Agenda (`app/test/integration/android-agenda.test.ts`) falh
 | 3 | Corrigido no campo de texto comum: quando a ajuda não cabe ao lado do rótulo, ela desce para a linha de baixo em vez de espremer as duas colunas. Ajudas curtas continuam ao lado. Falta conferir no emulador. |
 | 4 | Corrigido: o botão de histórico usa o símbolo "◷", sem emoji. |
 | 5 | Corrigido: "Tentar novamente" só aparece em Ajustes quando há algo a sincronizar, e fica cinza e desabilitado durante a espera do servidor. |
-| 6 | Aguarda decisão de Pedro: o spec/03 não define o que a linha da lista mostra. |
-| 7 | Aguarda decisão de Pedro: o spec/12 (REQ-AGD-009a) não define o nome exibido para o calendário principal. |
+| 6 | Corrigido (Q339, opção b, 17/12): abaixo do status, uma linha discreta com prazo, prioridade e etiquetas; em Hoje e Amanhã, só a hora. O leitor de tela também lê essa linha. Falta conferir no emulador. |
+| 7 | Corrigido (Q340, opção b, 17/12): no detalhe do compromisso, o calendário principal aparece como "Principal". |

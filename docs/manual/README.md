@@ -155,7 +155,7 @@ Na tela de detalhes você muda nome, emoji, cor, meta e lembrete. No fim dela h�
 
 Para criar uma tarefa, escreva o título no campo do topo e toque em **Salvar**. Ela entra na lista na hora.
 
-A lista se organiza sozinha pelo prazo: **Atrasadas**, **Hoje**, **Amanhã**, **Próximos 7 dias**, **Mais tarde** e **Sem data**. Para concluir, toque no quadrado. Para mudar a ordem dentro de um grupo, segure e arraste pelos pontinhos à direita.
+A lista se organiza sozinha pelo prazo: **Atrasadas**, **Hoje**, **Amanhã**, **Próximos 7 dias**, **Mais tarde** e **Sem data**. Para concluir, toque no quadrado. Embaixo do nome de cada tarefa aparecem, em letra menor, o prazo, a prioridade e as etiquetas. Em **Hoje** e **Amanhã** aparece só a hora, porque o grupo já diz o dia. As imagens acima são de antes dessa mudança. Para mudar a ordem dentro de um grupo, segure e arraste pelos pontinhos à direita.
 
 ### Buscar e filtrar
 
@@ -215,7 +215,7 @@ Se você tiver mais de um calendário, como pessoal, trabalho e aniversários, e
 
 <img src="telas/43-agenda-no-briefing.png" width="240" alt="Agenda no Briefing"> <img src="telas/44-agenda-aba.png" width="240" alt="Aba Agenda"> <img src="telas/45-agenda-detalhe.png" width="240" alt="Detalhe do compromisso">
 
-Os próximos compromissos aparecem no Briefing. Toque em **Ver agenda** para abrir a lista completa, que vai de hoje até três meses à frente. Para olhar para trás, toque em **Mostrar os 30 dias anteriores**. Ao tocar num compromisso, você vê horário, local, descrição e de qual calendário ele veio.
+Os próximos compromissos aparecem no Briefing. Toque em **Ver agenda** para abrir a lista completa, que vai de hoje até três meses à frente. Para olhar para trás, toque em **Mostrar os 30 dias anteriores**. Ao tocar num compromisso, você vê horário, local, descrição e de qual calendário ele veio. O seu calendário principal aparece como **Principal**.
 
 Mudanças feitas na Agenda Google chegam ao Ritmo sozinhas. Sem internet, você continua vendo os compromissos que já estavam no aparelho.
 

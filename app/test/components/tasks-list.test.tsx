@@ -10,6 +10,7 @@ import {tokens} from '../../src/theme/tokens.ts';
 import {JourneyView} from '../../src/features/journey/screens.tsx';
 import {useNavigation} from '../../src/features/journey/navigation.ts';
 import {TasksScreen} from '../../src/features/tasks/list.tsx';
+import {presentTasks,TASK_LIST_POLICY} from '../../src/features/tasks/domain/present.ts';
 import {pt} from '../../src/i18n/pt-BR.ts';
 import {fixture} from './fixture.ts';
 import type {Journey} from '../../src/features/journey/journey.ts';
@@ -88,13 +89,13 @@ test('dragging persists sort_order inside the slot; across priority it is refuse
   expect(handle.props.accessibilityActions.map((action:{label:string})=>action.label)).toEqual([pt.taskMoveUp,pt.taskMoveDown]);
   await act(()=>fireGestureHandler(getByGestureTestId('reorder-'+id(4)),[{state:State.BEGAN,translationY:0},{state:State.ACTIVE,translationY:-row/2},{state:State.END,translationY:-row}]));
   expect(patches(f)).toEqual([[id(4),{sortOrder:1}],[id(3),{sortOrder:2}]]);
-  expect(screen.getAllByRole('checkbox').map(node=>node.props.accessibilityLabel)).toEqual(['Alta','Primeira','Terceira','Segunda'].map(title=>pt.taskLabel(title,false)));
+  expect(screen.getAllByRole('checkbox').map(node=>node.props.accessibilityLabel)).toEqual(['Alta','Primeira','Terceira','Segunda'].map(title=>pt.taskLabel(title,false)+(title==='Alta'?pt.symbols.separator+pt.taskPriorityDetail.high:'')));
   // Into the high-priority task's place: refused, nothing enqueued.
   await act(()=>fireGestureHandler(getByGestureTestId('reorder-'+id(2)),[{state:State.BEGAN,translationY:0},{state:State.ACTIVE,translationY:-row},{state:State.END,translationY:-row}]));
   expect(vibrate).toHaveBeenCalledTimes(1);expect(patches(f)).toHaveLength(2);
   // Accessible alternative without the gesture.
   await fireEvent(screen.getByLabelText(pt.taskReorder('Segunda')),'accessibilityAction',{nativeEvent:{actionName:'moveUp'}});
-  expect(screen.getAllByRole('checkbox').map(node=>node.props.accessibilityLabel)).toEqual(['Alta','Primeira','Segunda','Terceira'].map(title=>pt.taskLabel(title,false)));
+  expect(screen.getAllByRole('checkbox').map(node=>node.props.accessibilityLabel)).toEqual(['Alta','Primeira','Segunda','Terceira'].map(title=>pt.taskLabel(title,false)+(title==='Alta'?pt.symbols.separator+pt.taskPriorityDetail.high:'')));
   expect(vibrate).toHaveBeenCalledTimes(1);
  } finally {f.close();}
 });
@@ -148,7 +149,7 @@ test('the tag filter is hidden while searching (Q233) and dragging is off while 
  try {
   expect(screen.getAllByLabelText(/^Reordenar /)).toHaveLength(2);
   await fireEvent.press(screen.getByLabelText(pt.filterLabel('Casa',false)));
-  expect(screen.getByRole('checkbox',{name:pt.taskLabel('Lavar louça',false)})).toBeOnTheScreen();
+  expect(screen.getByRole('checkbox',{name:pt.taskLabel('Lavar louça',false)+pt.symbols.separator+'Casa'})).toBeOnTheScreen();
   expect(screen.queryByText('Pagar conta')).toBeNull();
   expect(screen.queryAllByLabelText(/^Reordenar /)).toHaveLength(0);
   // Search covers every task, tags included, and hides the filter while a query is typed.
@@ -190,4 +191,19 @@ test('a task inside the 5 s undo window is out of search, dragging and the batch
   const changed=patches(f).map(([taskId])=>taskId);
   expect(changed).toHaveLength(21);expect(changed).not.toContain(id(5000));
  } finally {f.close();}
+});
+
+test('Q339: under the status, a quiet line with deadline, priority and tags; nothing extra for a bare task',async()=>{
+ const projected=(n:number,patch:Partial<Task>)=>({...(task(n,patch).value as Task),local:false,limitReached:false});
+ const tasks=presentTasks([projected(1,{title:'Dentista',dueAt:'2026-11-16T17:30:00.000Z',priority:'high',tagIds:[id(90),id(91)]}),
+  projected(2,{title:'Relatório',dueDate:'2026-11-20',priority:'low'}),projected(3,{title:'Ideias'})],'2026-11-16','America/Sao_Paulo',TASK_LIST_POLICY);
+ const tag=(n:number,name:string)=>({tagId:id(n),name,colorToken:null,createdAt:'2026-10-01T12:00:00.000Z',updatedAt:'2026-10-01T12:00:00.000Z',deletedAt:null,revision:'1',local:false});
+ await render(<GestureHandlerRootView style={{flex:1}}><SafeAreaProvider initialMetrics={frame}><ThemeProvider value={theme}><TasksScreen tasks={tasks} writable
+  status={()=>pt.operationStates.acknowledged} error={null} create={()=>true} toggle={()=>{}} footer={null} showDone={()=>{}} tags={[tag(90,'saúde'),tag(91,'casa')]}/></ThemeProvider></SafeAreaProvider></GestureHandlerRootView>);
+ const sep=pt.symbols.separator;
+ // Hoje: only the time, since the group already says the day.
+ expect(screen.getByText(['14:30',pt.taskPriorityDetail.high,'saúde, casa'].join(sep))).toBeOnTheScreen();
+ expect(screen.getByRole('checkbox',{name:pt.taskLabel('Dentista',false)+sep+['14:30',pt.taskPriorityDetail.high,'saúde, casa'].join(sep)})).toBeOnTheScreen();
+ expect(screen.getByText(['20/11',pt.taskPriorityDetail.low].join(sep))).toBeOnTheScreen();
+ expect(screen.getByRole('checkbox',{name:pt.taskLabel('Ideias',false)})).toBeOnTheScreen();
 });

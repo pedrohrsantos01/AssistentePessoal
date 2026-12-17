@@ -494,3 +494,12 @@ Origem: Q331 e o inventário "Agenda (spec/12)" acima. Q138–Q144, Q181 e Q192 
 - Padrões aplicados: uma conta Google por conta do Ritmo na Fase 1; sem notificações de evento.
 
 Entrega: [Agenda](../agenda/spec.md).
+
+## Rodada 26 — achados 6 e 7 da rodada visual Android, respondida por Pedro em 17/12/2026 (todas = recomendação)
+
+Origem: [rodada visual de 16/12/2026](../../docs/manual/rodada-visual-2026-12-16.md), achados 6 e 7, levados como BLOQUEIO.
+
+- G259 (= Q339, opção b). A linha da lista de tarefas ganha uma segunda linha discreta com prazo, prioridade e etiquetas. O prazo omite a data já dita pelo grupo (Hoje, Amanhã) e mostra só a hora; nos outros grupos mostra DD/MM e a hora, se houver. Prioridade "Nenhuma" e tarefa sem etiqueta não ocupam espaço.
+- G260 (= Q340, opção b). No detalhe do compromisso, o calendário principal aparece como "Principal", e não pelo nome que o Google devolve (o e-mail da conta).
+
+Entrega: branch `fix/rodada-visual`.
