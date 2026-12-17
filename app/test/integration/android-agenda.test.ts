@@ -29,10 +29,10 @@ const described=(n:UiNode,label:string)=>mine(n)&&(n['content-desc']===label||n[
 const matches=(n:UiNode,label:string)=>described(n,label)||(mine(n)&&n.text===label);
 const box=(n:UiNode)=>n.bounds!.match(/-?\d+/g)!.map(Number);
 const visible=(n:UiNode)=>{const b=box(n);return b[2]!>b[0]!&&b[3]!>b[1]!;};
-async function findWhere(test:(n:UiNode)=>boolean,what:string,scroll=false,timeout=60000) {
+async function findWhere(test:(n:UiNode)=>boolean,what:string,scroll=false,timeout=60000,prefer?:(n:UiNode)=>boolean) {
  const deadline=Date.now()+timeout;let swipes=0;
  while(Date.now()<deadline) {
-  const list=nodes(),node=list.find(n=>test(n)&&visible(n));
+  const list=nodes(),node=(prefer&&list.find(n=>prefer(n)&&visible(n)))||list.find(n=>test(n)&&visible(n));
   if(node) return node;
   if(scroll) swipe(list,swipes++%10<5);
   await pause(300);
@@ -40,7 +40,7 @@ async function findWhere(test:(n:UiNode)=>boolean,what:string,scroll=false,timeo
  throw new Error('native_ui_missing_'+what);
 }
 // Accessible names first: a visible caption may share the text of the control it labels.
-const find=(label:string,scroll=false,timeout=60000)=>findWhere(n=>described(n,label)||matches(n,label),label,scroll,timeout);
+const find=(label:string,scroll=false,timeout=60000)=>findWhere(n=>matches(n,label),label,scroll,timeout,n=>described(n,label));
 function swipe(list:UiNode[],down:boolean) {
  const viewport=(list.find(n=>mine(n)&&n.scrollable==='true'&&n.bounds)??list.find(n=>mine(n)&&n.bounds))?.bounds?.match(/\d+/g)?.map(Number);
  if(!viewport) return;
