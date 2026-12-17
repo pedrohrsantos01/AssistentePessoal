@@ -130,7 +130,7 @@ test('denying Android permission preserves the saved task and leaves an inline s
   expect(screen.queryByText(pt.notificationPermissionDenied)).toBeNull();
   expect(native.request).toHaveBeenCalledTimes(1);
   await fireEvent.press(screen.getByRole('tab',{name:pt.settings}));
-  expect(screen.getByRole('header',{name:pt.notifications})).toBeOnTheScreen();
+  expect(screen.getByRole('header',{name:pt.notificationsSection})).toBeOnTheScreen();
   expect(screen.getByText(pt.notificationPermissionStates.denied)).toBeOnTheScreen();
  } finally {f.close();native.runtime.close();}
 });

@@ -14,7 +14,7 @@ export function AgendaSettings({state,actions}:{state:JourneyState;actions:Agend
  if(!agenda) return null;
  const {connection,busy,notice}=agenda;
  return <View style={{gap:t.space.small}}>
-  <Type size="caption" mono medium header tone="secondary" style={{letterSpacing:t.metrics.sectionLetter,marginHorizontal:t.space.micro}}>{pt.agendaGoogle}</Type>
+  <Type size="caption" mono medium header tone="secondary" style={{letterSpacing:t.metrics.sectionLetter,marginHorizontal:t.space.micro}}>{pt.agendaGoogleSection}</Type>
   <Card decorated={false} style={{gap:t.space.small}}>
    {connection?<View style={{gap:t.space.tiny}}>
     <Type>{pt.agendaConnectedAs}</Type>

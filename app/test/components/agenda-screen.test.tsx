@@ -52,7 +52,7 @@ test('connected without any selected calendar, the Agenda points to Ajustes with
  try {
   expect(screen.getByText(pt.agendaNoCalendars)).toBeOnTheScreen();
   await fireEvent.press(screen.getByRole('button',{name:pt.agendaOpenSettings}));
-  expect(screen.getByText(pt.agendaGoogle)).toBeOnTheScreen();
+  expect(screen.getByText(pt.agendaGoogleSection)).toBeOnTheScreen();
  } finally {f.close();}
 });
 

@@ -28,6 +28,8 @@ async function seeded(f:ReturnType<typeof fixture>,quantitative:boolean) {
   {...base,habitType:'binary',scheduleKind:'daily'},'01996300-0000-7000-8000-000000000778',start+'T12:00:00Z');});
  await mount(f);
  await fireEvent.press(screen.getByRole('tab',{name:pt.habits}));
+ // Android draws emoji glyphs with their own text (📅 shows "July 17"), so the button uses a plain symbol.
+ expect(screen.getByText(pt.historyShort)).toBeOnTheScreen();expect(pt.historyShort).not.toMatch(/\p{Extended_Pictographic}/u);
  await fireEvent.press(screen.getByRole('button',{name:pt.historyLabel('Ler')}));
  return {today,start,store};
 }
