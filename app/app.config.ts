@@ -33,20 +33,22 @@ export function resolveAppConfig(config:ExpoConfig,env:Env):ExpoConfig {
  if(performance&&(performanceMode!=='lightweight'&&performanceMode!=='detailed')||!performance&&performanceMode)throw new Error('explicit_performance_mode_required');
  if(performance&&!readOnly)throw new Error('isolated_performance_variant_required');
  if(readOnly&&(!journey||http||technical)||updated&&!readOnly) throw new Error('isolated_readonly_variant_required');
- if(variant!==undefined&&variant!=='preview') throw new Error('unknown_app_variant');
+ if(variant!==undefined&&variant!=='preview'&&variant!=='development') throw new Error('unknown_app_variant');
  const harness=http||technical||journey||readOnly||notificationSpike;
  if(variant&&harness) throw new Error('isolated_preview_variant_required');
  // Product and preview share the release configuration; only the product declares verified App Links (Q216).
- const release=!harness,preview=variant==='preview';
+ // Development is the product served by Metro through a development client: same origin rules, own package, debug tooling kept.
+ const release=!harness,preview=variant==='preview',development=variant==='development';
  const origin=release?productOrigin(env.EXPO_PUBLIC_RITMO_API_ORIGIN):undefined;
  const projectId=env.RITMO_EAS_PROJECT_ID;
- const androidPackage=notificationSpike?'dev.ritmo.notificationspike':notificationJourney?'dev.ritmo.notificationsjourney':http?'dev.ritmo.httpharness':technical?'dev.ritmo.foundationharness':readOnly?'dev.ritmo.readonlytest':journey?'dev.ritmo.journeytest':preview?'dev.ritmo.preview':'dev.ritmo.app';
- return {...config,...(readOnly?{version:updated?'0.1.1':'0.1.0'}:{}),name:notificationSpike?'Ritmo — spike de notificação':notificationJourney?'Ritmo — ensaio de notificações':readOnly?'Ritmo — ensaio de leitura':http?'Ritmo HTTP harness':technical?'Ritmo — harness técnico':'Ritmo',slug:'ritmo',scheme:'ritmo',userInterfaceStyle:'automatic',
+ const androidPackage=notificationSpike?'dev.ritmo.notificationspike':notificationJourney?'dev.ritmo.notificationsjourney':http?'dev.ritmo.httpharness':technical?'dev.ritmo.foundationharness':readOnly?'dev.ritmo.readonlytest':journey?'dev.ritmo.journeytest':preview?'dev.ritmo.preview':development?'dev.ritmo.development':'dev.ritmo.app';
+ return {...config,...(readOnly?{version:updated?'0.1.1':'0.1.0'}:{}),name:notificationSpike?'Ritmo — spike de notificação':notificationJourney?'Ritmo — ensaio de notificações':readOnly?'Ritmo — ensaio de leitura':http?'Ritmo HTTP harness':technical?'Ritmo — harness técnico':development?'Ritmo — desenvolvimento':'Ritmo',slug:'ritmo',scheme:'ritmo',userInterfaceStyle:'automatic',
   android:{...config.android,package:androidPackage,
-   blockedPermissions:[...inexactAlarmBlockedPermissions,...(release?productBlockedPermissions:[])],
-   ...(release&&!preview&&origin?{intentFilters:[passwordResetIntentFilter(origin)]}:{})},
+   blockedPermissions:[...inexactAlarmBlockedPermissions,...(release&&!development?productBlockedPermissions:[])],
+   ...(release&&!preview&&!development&&origin?{intentFilters:[passwordResetIntentFilter(origin)]}:{})},
   ...(release&&projectId?{extra:{...config.extra,eas:{projectId}}}:{}),
-  plugins:[...(config.plugins??[]),'expo-router','expo-font','expo-system-ui','expo-notifications','expo-status-bar','expo-web-browser',['./harness/with-performance-probe.cjs',{enabled:performance,detailed:performanceMode==='detailed'}],'./plugins/with-font-licenses.cjs',['./harness/with-http-harness.cjs',{enabled:http||journey}]],
+  // Listed explicitly so Expo does not auto-apply it: only the development variant gets the exp+ritmo launcher scheme.
+  plugins:[...(config.plugins??[]),['expo-dev-client',{addGeneratedScheme:development}],'expo-router','expo-font','expo-system-ui','expo-notifications','expo-status-bar','expo-web-browser',['./harness/with-performance-probe.cjs',{enabled:performance,detailed:performanceMode==='detailed'}],'./plugins/with-font-licenses.cjs',['./harness/with-http-harness.cjs',{enabled:http||journey}]],
  };
 }
 export default ({config}:ConfigContext):ExpoConfig=>resolveAppConfig(config as ExpoConfig,process.env);

@@ -4,6 +4,18 @@
     "appVersionSource": "remote"
   },
   "build": {
+    "development": {
+      "developmentClient": true,
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "RITMO_APP_VARIANT": "development",
+        "EXPO_PUBLIC_RITMO_API_ORIGIN": "https://ritmo.phsdev.com",
+        "EXPO_PUBLIC_RITMO_TEST_ENVIRONMENT": "1"
+      }
+    },
     "production": {
       "android": {
         "buildType": "app-bundle"
