@@ -52,7 +52,7 @@ test('connected without any selected calendar, the Agenda points to Ajustes with
  try {
   expect(screen.getByText(pt.agendaNoCalendars)).toBeOnTheScreen();
   await fireEvent.press(screen.getByRole('button',{name:pt.agendaOpenSettings}));
-  expect(screen.getByText(pt.agendaGoogle)).toBeOnTheScreen();
+  expect(screen.getByText(pt.agendaGoogleSection)).toBeOnTheScreen();
  } finally {f.close();}
 });
 
@@ -84,7 +84,9 @@ test('the list by day in the device time zone: bands on top, cancelled struck, t
   await fireEvent.press(screen.getByRole('button',{name:pt.agendaOpenEvent('Daily','10:00–10:30','')}));
   const sheet=within(screen.getByText(pt.agendaReadOnly).parent!.parent!);
   expect(sheet.getByText('Sala 2')).toBeOnTheScreen();
-  expect(sheet.getByText('pessoa@example.test')).toBeOnTheScreen();
+  // Q340: the primary calendar is "Principal", not the account e-mail Google gives as its name.
+  expect(sheet.getByText(pt.agendaPrimaryName)).toBeOnTheScreen();
+  expect(sheet.queryByText('pessoa@example.test')).toBeNull();
   expect(sheet.getByText('Pauta: metas\nTraga o relatório & os números')).toBeOnTheScreen();
   await fireEvent.press(screen.getByRole('button',{name:pt.agendaCloseEvent}));
   expect(screen.queryByText(pt.agendaReadOnly)).toBeNull();

@@ -133,3 +133,15 @@ test('Q269: canceled (and skipped) subtasks leave the progress total, 2 done of 
   const progress=subtaskProgress([task(1),child(2,'done'),child(3,'done'),child(4,'todo'),child(5,'doing'),child(6,'canceled')]);
   assert.deepEqual(progress.get(parent),{done:2,total:4});
 });
+
+test('Q339: the row says the deadline without repeating the day of Hoje/Amanhã; another year shows the year',()=>{
+  const view=presentTasks([task(1,{dueAt:'2026-11-16T17:30:00.000Z'}),task(2,{dueDate:'2026-11-17'}),task(3,{dueDate:'2026-11-20'}),
+    task(4,{dueAt:'2026-11-20T12:00:00.000Z'}),task(5,{dueDate:'2025-12-30'}),task(6)],'2026-11-16','America/Sao_Paulo',policy);
+  const when=new Map(view.groups.flatMap(group=>group.tasks).map(row=>[row.taskId,row.when]));
+  assert.deepEqual(when.get(id(1)),{date:'2026-11-16',time:'14:30',show:'none'});
+  assert.deepEqual(when.get(id(2)),{date:'2026-11-17',time:null,show:'none'});
+  assert.deepEqual(when.get(id(3)),{date:'2026-11-20',time:null,show:'dayMonth'});
+  assert.deepEqual(when.get(id(4)),{date:'2026-11-20',time:'09:00',show:'dayMonth'});
+  assert.deepEqual(when.get(id(5)),{date:'2025-12-30',time:null,show:'full'});
+  assert.equal(when.get(id(6)),null);
+});

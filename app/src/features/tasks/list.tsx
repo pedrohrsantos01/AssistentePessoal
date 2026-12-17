@@ -9,7 +9,7 @@ import type {SearchHit} from './domain/search-index.ts';
 import {OverdueBatch} from './batch.tsx';
 import {ReorderableRow} from './reorder.tsx';
 import {TaskSearchField,TaskSearchHit,TaskSearchSummary} from './search.tsx';
-import {QuickCreate,TaskRow,TaskSkeleton} from './rows.tsx';
+import {QuickCreate,TaskRow,TaskSkeleton,taskDetail} from './rows.tsx';
 import {TagFilter} from './tags.tsx';
 import {filterByTag,type ProjectedTag} from './domain/tags.ts';
 // Task list (REQ-TAR-003, spec/03 §2): civil groups in their fixed order, "Atrasadas" first with the attention
@@ -47,6 +47,7 @@ export function TasksScreen({tasks:all,writable,status,error,create,toggle,foote
  const filter=tags.some(tag=>tag.tagId===tagId)?tagId:null,tasks=all&&filterByTag(all,filter);
  const searching=Boolean(search&&query.trim());
  const hits=useMemo(()=>searching&&search?search(query):null,[searching,search,query,all]);
+ const tagNames=useMemo(()=>new Map(tags.map(tag=>[tag.tagId,tag.name])),[tags]);
  const available=useMemo(()=>new Set(all?[...all.groups.flatMap(group=>group.tasks),...all.done].map(task=>task.taskId):[]),[all]);
  // Q235: the batch acts on the overdue tasks the list shows (all of them without a filter).
  const overdue=tasks?.groups.find(group=>group.key==='overdue')?.tasks??[];
@@ -76,7 +77,7 @@ export function TasksScreen({tasks:all,writable,status,error,create,toggle,foote
    paddingHorizontal:t.space.inputInset,paddingTop:index===0?t.space.tiny:t.space.none,paddingBottom:index===item.count-1?t.space.tiny:t.space.none};
   if(item.kind==='hit') return <View style={segment}><TaskSearchHit hit={item.hit} index={index} writable={writable} available={available.has(item.hit.taskId)}
    status={status(item.hit.taskId)} toggle={toggle}/></View>;
-  const row=<TaskRow index={index} task={item.task} writable={writable} status={status(item.task.taskId)} toggle={toggle} edit={edit}/>;
+  const row=<TaskRow index={index} task={item.task} detail={taskDetail(item.task,tagNames)} writable={writable} status={status(item.task.taskId)} toggle={toggle} edit={edit}/>;
   return <View style={segment}>{reorder?<ReorderableRow taskId={item.task.taskId} title={item.task.title} index={index} writable={writable} move={reorder}>{row}</ReorderableRow>:row}</View>;
  };
  return <SafeAreaView style={{flex:1,backgroundColor:t.bg.base}}>

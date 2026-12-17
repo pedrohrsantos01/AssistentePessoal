@@ -33,7 +33,7 @@ const pull=(f:ReturnType<typeof fixture>,value:CalendarAccount)=>act(()=>{f.sess
 test('without a connection Ajustes offers to connect; offline it says so without opening the browser',async()=>{
  const connect=jest.fn(async():Promise<ConnectionOutcome>=>'connected'),f=await open({connect,disconnect:jest.fn(async()=>{})});
  try {
-  expect(screen.getByText(pt.agendaGoogle)).toBeOnTheScreen();
+  expect(screen.getByText(pt.agendaGoogleSection)).toBeOnTheScreen();
   expect(screen.getByText(pt.agendaDisconnectedBody)).toBeOnTheScreen();
   await fireEvent.press(screen.getByRole('button',{name:pt.agendaConnect}));
   expect(connect).not.toHaveBeenCalled();

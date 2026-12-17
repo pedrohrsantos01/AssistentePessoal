@@ -41,6 +41,7 @@ test('only live events of selected calendars; a cancellation stays struck for 24
   assert.equal(by('Daily').originZone,null);
   assert.equal(by('Daily').color,'accent');
   assert.equal(by('Daily').calendarName,'pessoa@example.test');
+  assert.equal(by('Daily').primaryCalendar,true);
 });
 
 test('days in the device time zone: bands on top of every day they cross, timed events by start, today always (§8.8, REQ-AGD-010/011)',()=>{

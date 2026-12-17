@@ -32,7 +32,7 @@ export function StreakSettings({enabled,writable,remaining,achievements,reminder
   const time=(draft??reminderTime??'').trim();
   const save=(value:string|null)=>{if(onReminderChange(value)) setDraft(null);};
   return <View style={{gap:t.space.small}}>
-    <Type size="caption" mono medium header tone="secondary" style={{letterSpacing:t.metrics.sectionLetter,marginHorizontal:t.space.micro}}>{pt.gamification}</Type>
+    <Type size="caption" mono medium header tone="secondary" style={{letterSpacing:t.metrics.sectionLetter,marginHorizontal:t.space.micro}}>{pt.gamificationSection}</Type>
     <Card decorated={false} style={{paddingHorizontal:t.space.inputInset,paddingVertical:t.space.tiny}}>
       <SwitchRow label={pt.streaksSetting} description={pt.streaksHelp} checked={enabled} disabled={!writable} onPress={()=>onChange(!enabled)}/>
       {enabled&&<>

@@ -76,14 +76,14 @@ function Row({entry,timezone,band,divider,open}:{entry:AgendaEntry;timezone:stri
  </Touch>;
 }
 
-/** Q336: a read-only sheet with title, time, place, description and calendar. */
+/** Q336: a read-only sheet with title, time, place, description and calendar (Q340: the primary one as "Principal"). */
 function EventSheet({entry,timezone,close}:{entry:AgendaEntry;timezone:string;close:()=>void}) {
  const t=useTheme(),status=eventStatus(entry),when=eventWhen(entry,timezone);
  return <Sheet label={entry.title??pt.agendaUntitled} onClose={close}>
   <Detail label={pt.agendaWhen} value={status?`${when} · ${status}`:when}/>
   {entry.originZone&&<Type size="caption" tone="secondary">{pt.agendaOriginZone(entry.originZone)}</Type>}
   {entry.location&&<Detail label={pt.agendaWhere} value={entry.location}/>}
-  <Detail label={pt.agendaCalendar} value={entry.calendarName}/>
+  <Detail label={pt.agendaCalendar} value={entry.primaryCalendar?pt.agendaPrimaryName:entry.calendarName}/>
   {entry.description&&<Detail label={pt.agendaDescription} value={plainText(entry.description)}/>}
   <Type size="caption" tone="secondary">{pt.agendaReadOnly}</Type>
   <Button secondary label={pt.agendaCloseEvent} displayLabel={pt.close} onPress={close} style={{marginTop:t.space.small}}/>

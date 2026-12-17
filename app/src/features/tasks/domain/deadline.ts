@@ -34,6 +34,13 @@ export function zonedInstant(date:string,time:string,timezone:string):number {
   return exact??target-before;
 }
 
+/** The civil date (YYYY-MM-DD) and, for a timed deadline, the local time (HH:MM) in `timezone`; null without a deadline. */
+export function wallDeadline(deadline:Deadline,timezone:string):{date:string;time:string|null}|null {
+  if(deadline.dueDate) return {date:deadline.dueDate,time:null};
+  if(deadline.dueAt) {const wall=wallAt(Date.parse(deadline.dueAt),wallFormatter(timezone));return {date:wall.date,time:wall.time};}
+  return null;
+}
+
 export function draftOf(deadline:Deadline,timezone:string):DeadlineDraft {
   if(deadline.dueDate) return {date:formatCivilDate(deadline.dueDate),time:''};
   if(deadline.dueAt) {const wall=wallAt(Date.parse(deadline.dueAt),wallFormatter(timezone));return {date:formatCivilDate(wall.date),time:wall.time};}

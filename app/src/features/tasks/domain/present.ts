@@ -2,6 +2,7 @@ import {civilDueDate,civilDistance} from './groups.ts';
 import {compareTasks,type UntimedPlacement} from './order.ts';
 import {getDayKey} from '../../gamification/domain/day-key.ts';
 import type {ProjectedTask} from './project.ts';
+import {wallDeadline} from './deadline.ts';
 // Task list presentation (REQ-TAR-003, spec/03 §2, Q202, Q209, REQ-BRF-005/005a): civil groups of the profile
 // timezone, independent of the logical XP day.
 
@@ -24,7 +25,12 @@ export const BRIEFING_TASK_LIMIT=5;
 
 /** `progress` counts the subtasks of a root task ("2/5", REQ-TAR-007); null without subtasks. */
 export type SubtaskProgress={done:number;total:number};
-export type TaskRow=ProjectedTask&{group:TaskGroupKey;doing:boolean;progress:SubtaskProgress|null};
+/**
+ * Q339 (17/12/2026): the deadline under the title. `date` says how much of the date to show: none in Hoje/Amanhã (the group
+ * already says the day), day and month in the other groups, and the year too when it is not the current one.
+ */
+export type TaskWhen={date:string;time:string|null;show:'none'|'dayMonth'|'full'};
+export type TaskRow=ProjectedTask&{group:TaskGroupKey;doing:boolean;progress:SubtaskProgress|null;when:TaskWhen|null};
 export type TaskListState='empty'|'allDoneToday'|'list';
 export type TaskPresentation={
   groups:{key:TaskGroupKey;tasks:TaskRow[]}[];
@@ -58,7 +64,9 @@ export function presentTasks(tasks:readonly ProjectedTask[],today:string,timezon
       continue;
     }
     const due=civilDueDate({dueDate:task.dueDate,dueAt:task.dueAt===null?null:Date.parse(task.dueAt)},timezone);
-    open.push({...task,group:groupOf(due===null?null:civilDistance(due,today),policy),doing:task.status==='doing',progress:progress.get(task.taskId)??null});
+    const group=groupOf(due===null?null:civilDistance(due,today),policy),wall=wallDeadline(task,timezone);
+    const when:TaskWhen|null=wall&&{...wall,show:group==='today'||group==='tomorrow'?'none':wall.date.slice(0,4)===today.slice(0,4)?'dayMonth':'full'};
+    open.push({...task,group,doing:task.status==='doing',progress:progress.get(task.taskId)??null,when});
   }
   const order=(a:TaskRow,b:TaskRow)=>compareTasks({id:a.taskId,priority:a.priority,dueAt:a.dueAt===null?null:Date.parse(a.dueAt),sortOrder:a.sortOrder},
     {id:b.taskId,priority:b.priority,dueAt:b.dueAt===null?null:Date.parse(b.dueAt),sortOrder:b.sortOrder},policy.untimed);

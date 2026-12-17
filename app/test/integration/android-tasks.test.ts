@@ -27,7 +27,8 @@ function nodes():UiNode[] {
  // Values containing a double quote (e.g. the deletion notice) are serialized between single quotes.
  return [...adb('shell','cat','/sdcard/ritmo-journey.xml').matchAll(/<node\s+([^>]+)>?/g)].map(match=>Object.fromEntries([...match[1]!.matchAll(/([\w-]+)=(?:"([^"]*)"|'([^']*)')/g)].map(pair=>[pair[1]!,decode(pair[2]??pair[3]!)])));
 }
-const matches=(n:UiNode,label:string)=>n.package===pkg&&(n['content-desc']===label||n['content-desc']===pt.syncPillLabel(label));
+// Q339: a task row appends its deadline, priority and tags after the separator, so a row label also matches as a prefix.
+const matches=(n:UiNode,label:string)=>n.package===pkg&&(n['content-desc']===label||n['content-desc']===pt.syncPillLabel(label)||Boolean(n['content-desc']?.startsWith(label+pt.symbols.separator)));
 const box=(n:UiNode)=>n.bounds!.match(/-?\d+/g)!.map(Number);
 async function find(label:string,scroll=false,minPixels=0,timeout=45000) {
  const deadline=Date.now()+timeout;let swipes=0;
@@ -70,6 +71,11 @@ async function scan(keep:(label:string)=>boolean) {
   swipeUp(list);await pause(400);
  }
  top();return seen;
+}
+/** Rows of `order` in visual order; Q339's detail after the separator is ignored. */
+async function scanRows(order:readonly string[]) {
+ const owner=(label:string)=>order.find(name=>label===name||label.startsWith(name+pt.symbols.separator));
+ return (await scan(label=>Boolean(owner(label)))).map(label=>owner(label)!);
 }
 function launch() {adb('shell','am','force-stop',pkg);adb('shell','am','start','-W','-n',pkg+'/.MainActivity');}
 function report(phase:string) {console.log(JSON.stringify({phase,passed:true}));}
@@ -168,7 +174,7 @@ test('visible Android tasks journey: Briefing in two taps offline, groups, searc
   assert.deepEqual(await scan(label=>groupLabels.some(group=>label.startsWith(group+', '))),[
    pt.groupCount(pt.taskGroups.overdue,1),pt.groupCount(pt.taskGroups.today,todayBase),pt.groupCount(pt.taskGroups.tomorrow,1),
    pt.groupCount(pt.taskGroups.nextDays,1),pt.groupCount(pt.taskGroups.later,1),pt.groupCount(pt.taskGroups.noDate,3)]);
-  assert.deepEqual(await scan(label=>todayOrder.includes(label)),todayOrder);
+  assert.deepEqual(await scanRows(todayOrder),todayOrder);
   await find(pt.groupCount(pt.taskGroups.later,1),true);capture('08-lista-grupos-mais-tarde');top();report('groups_and_order');
 
   // 4. REQ-TAR-009: search ignores accents and covers notes.
@@ -186,10 +192,10 @@ test('visible Android tasks journey: Briefing in two taps offline, groups, searc
   const x=String(Math.floor((handleB[0]!+handleB[2]!)/2));
   adb('shell','input','swipe',x,String(Math.floor((handleB[1]!+handleB[3]!)/2)),x,String(Math.floor((handleA[1]!+handleA[3]!)/2)),'1200');await pause(800);
   const dragged=[row('Ligar banco'),row('Comprar pao')];
-  assert.deepEqual(await scan(label=>dragged.includes(label)),dragged);capture('12-arrastar');
+  assert.deepEqual(await scanRows(dragged),dragged);capture('12-arrastar');
   // Wait for the rows: while the list is still empty, scan's top() swipes start on the search field, which takes focus,
   // and the following swipes over the IME type into it ("to to to...").
-  launch();await tap(pt.tasks);await find(row('Ligar banco'),true);assert.deepEqual(await scan(label=>dragged.includes(label)),dragged);
+  launch();await tap(pt.tasks);await find(row('Ligar banco'),true);assert.deepEqual(await scanRows(dragged),dragged);
   await synced();await syncOther();assert.ok(titles('noDate').indexOf('Ligar banco')<titles('noDate').indexOf('Comprar pao'));await tap(pt.tasks);report('drag_persisted_and_synced');
 
   // 7. REQ-TAR-008: create a tag with colour.

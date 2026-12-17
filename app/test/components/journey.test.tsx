@@ -604,3 +604,16 @@ test.each(['initial','existing'] as const)('nonempty staging keeps the %s accoun
   if(mode==='existing')expect(f.journey.state().local?.totalXp).toBe(10);
  } finally {f.close();}
 });
+test('settings offers the manual retry only while something is left to synchronize',async()=>{
+ const f=fixture();try{
+  await f.session.login('a@example.test','password');f.journey.skip();
+  await act(()=>f.scheduler.update({active:true,online:true}));
+  await mount(f);await fireEvent.press(screen.getByRole('tab',{name:pt.settings}));
+  expect(screen.getByRole('button',{name:pt.retry})).toBeEnabled();
+  const account=f.session.account(),operation=account.operations()[0]!;
+  await act(()=>account.applyPull({changes:[{revision:'1',operationResults:[{operationId:operation.operationId,operationHash:operationHash(operation),status:'accepted',acceptedRevision:'1'}],entities:[]}],
+   nextCursor:'settled',hasMore:false,highWaterRevision:'1',serverTime:'2026-10-09T13:00:00.000Z'}));
+  expect(screen.getAllByText(pt.synced).length).toBeGreaterThan(0);
+  expect(screen.queryByRole('button',{name:pt.retry})).toBeNull();
+ }finally{f.close();}
+});

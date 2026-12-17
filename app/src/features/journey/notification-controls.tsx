@@ -45,7 +45,7 @@ export function NotificationDeniedNotice({journey,state}:NotificationProps) {
 export function NotificationSettings({journey,state}:NotificationProps) {
  const t=useTheme(),permission=state.notificationPermission;
  return <View style={{gap:t.space.small}}>
-  <Type size="caption" mono medium header tone="secondary" style={{letterSpacing:t.metrics.sectionLetter,marginHorizontal:t.space.micro}}>{pt.notifications}</Type>
+  <Type size="caption" mono medium header tone="secondary" style={{letterSpacing:t.metrics.sectionLetter,marginHorizontal:t.space.micro}}>{pt.notificationsSection}</Type>
   <Card decorated={false} style={{paddingHorizontal:t.space.inputInset,paddingVertical:t.space.small,gap:t.space.small}}>
    <Type size="context">{pt.notificationPermissionStates[permission]}</Type>
    <Button compact secondary label={pt.openNotificationSettings} disabled={permission==='unknown'||permission==='unavailable'} onPress={()=>{void journey.openNotificationSettings();}}/>
