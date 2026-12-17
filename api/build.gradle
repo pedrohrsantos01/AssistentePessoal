@@ -1,13 +1,15 @@
 plugins {
     id 'java'
-    id 'org.springframework.boot' version '4.1.3'
+    id 'org.springframework.boot' version '4.1.4'
 }
 group = 'dev.ritmo'
 version = '0.1.0'
 java { toolchain { languageVersion = JavaLanguageVersion.of(21) } }
 repositories { mavenCentral() }
 dependencies {
-    implementation platform('org.springframework.boot:spring-boot-dependencies:4.1.3')
+    implementation platform('org.springframework.boot:spring-boot-dependencies:4.1.4')
+    // CVE scan 17/12/2026: Boot 4.1.4 still manages Jackson 3.1.9; 3.1.10 fixes CVE-2026-142546/-142547/-150521.
+    implementation platform('tools.jackson:jackson-bom:3.1.10')
     implementation platform('org.springframework.modulith:spring-modulith-bom:2.1.1')
     implementation 'org.springframework.boot:spring-boot-starter-webmvc'
     implementation 'org.springframework.boot:spring-boot-starter-jdbc'
@@ -29,6 +31,10 @@ dependencies {
     testImplementation 'org.springframework.modulith:spring-modulith-starter-test'
     testImplementation 'org.testcontainers:testcontainers-postgresql'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+    constraints {
+        testImplementation('commons-codec:commons-codec:1.23.0') { because 'CVE-2026-119078 (scan 17/12/2026)' }
+        testImplementation('org.objenesis:objenesis:3.6') { because 'CVE-2026-116486 (scan 17/12/2026)' }
+    }
 }
 dependencyLocking { lockAllConfigurations() }
 tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8'; options.compilerArgs += ['-Xlint:deprecation'] }
