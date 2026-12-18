@@ -5,6 +5,7 @@
   },
   "build": {
     "development": {
+      "node": "24.22.1",
       "developmentClient": true,
       "distribution": "internal",
       "android": {
@@ -17,6 +18,7 @@
       }
     },
     "production": {
+      "node": "24.22.1",
       "android": {
         "buildType": "app-bundle"
       },
@@ -27,6 +29,7 @@
       }
     },
     "preview": {
+      "node": "24.22.1",
       "distribution": "internal",
       "android": {
         "buildType": "apk"
