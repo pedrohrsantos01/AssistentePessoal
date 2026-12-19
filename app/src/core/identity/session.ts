@@ -7,7 +7,15 @@ import {HttpSync,synchronize} from '../sync/synchronize.ts';
 import * as validate from '../sync/generated/validate.cjs';
 import type {AccountStore} from '../db/account-store.ts';
 import {InstallationStore} from './installation-store.ts';
-import type {Credentials,IdentityTransport,SecureVault} from './types.ts';
+import type {Credentials,IdentityTransport,RenewedCredentials,SecureVault} from './types.ts';
+
+/** Q342/G263: 401 or another 4xx refusal is final; 408, 426, 429, 5xx, timeouts and unreadable answers keep the refresh. */
+function refusedRefresh(error:unknown):boolean {
+  if(!(error instanceof Error)) return false;
+  if(error.message==='session_mismatch'||error.message==='authentication_required') return true;
+  if(!('status' in error)||typeof error.status!=='number') return false;
+  return error.status>=400&&error.status<500&&![408,426,429].includes(error.status);
+}
 
 type OpenAccount=(accountId:string,guard:(write?:boolean)=>void)=>Promise<AccountStore>;
 export type IdentitySource=IdentityTransport|((compatibility:Compatibility)=>IdentityTransport);
@@ -168,22 +176,28 @@ export class Session {
     const current=this.credentials;
     if(!current) throw new Error('authentication_required');
     if(!force&&Date.parse(current.accessExpiresAt)>Date.now()+30000) return current.accessToken;
-    const generation=this.control.state().session_generation;
-    // Detach the old refresh durably before sending: an ambiguous outcome must never replay it after restart.
-    this.control.useCredentials(null);this.credentials=null;
-    const renewal=this.rotate(current,generation);
+    const {session_generation:generation,credentials_key:key}=this.control.state();
+    // Q342: the current refresh stays stored while the request travels. A refusal that did not rotate (429, 503) or a lost
+    // answer is retried with the same token, which the server accepts again for a short window; only a definitive refusal drops it.
+    const renewal=this.rotate(current,generation,key);
     this.renewal=renewal;
     try {return await renewal;} finally {if(this.renewal===renewal) this.renewal=null;}
   }
-  private async rotate(previous:Credentials,generation:number):Promise<string> {
-    const renewed=await this.identityRequest(async()=>{
-      const result=await this.identity.refresh(previous.refreshToken);
-      if(!validate.RefreshResponse(result)||result.profile.accountId!==previous.accountId) throw new Error('invalid_response');
-      return result;
-    });
+  private async rotate(previous:Credentials,generation:number,previousKey:string|null):Promise<string> {
+    let renewed:RenewedCredentials;
+    try {
+      renewed=await this.identityRequest(async()=>{
+        const result=await this.identity.refresh(previous.refreshToken);
+        if(!validate.RefreshResponse(result)||result.profile.accountId!==previous.accountId) throw new Error('invalid_response');
+        return result;
+      });
+      if(renewed.accountId!==previous.accountId||renewed.sessionId!==previous.sessionId) throw new Error('session_mismatch');
+    } catch(error) {
+      if(refusedRefresh(error)) await this.dropCredentials(generation,previousKey);
+      throw error;
+    }
     return this.exclusive(async()=>{
       this.assertGeneration(generation);
-      if(renewed.accountId!==previous.accountId||renewed.sessionId!==previous.sessionId) throw new Error('session_mismatch');
       this.compatibility.accept();
       const session={...renewed,revokeToken:previous.revokeToken};
       const key='ritmo.credentials.'+this.nextId();
@@ -193,6 +207,15 @@ export class Session {
       this.control.useCredentials(key);this.credentials=session;
       await this.tryCleanCredentials();
       this.assertVault();return session.accessToken;
+    });
+  }
+  /** A definitive refusal ends this refresh for good: online login is required, local data stays. */
+  private dropCredentials(generation:number,key:string|null):Promise<void> {
+    return this.exclusive(async()=>{
+      const state=this.control.state();
+      if(state.session_generation!==generation||state.session_state!=='active'||state.credentials_key!==key) return;
+      this.control.useCredentials(null);this.credentials=null;
+      await this.tryCleanCredentials();
     });
   }
   private async cleanCredentials() {
