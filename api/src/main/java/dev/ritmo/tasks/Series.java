@@ -130,7 +130,10 @@ final class Series {
         String task=successorId.isString()?successorId.asString():Json.id();
         var subtasks=new ArrayList<String>();
         for(int index=0;index<row.path("subtasks").size();index++) subtasks.add(index<subtaskIds.size()?subtaskIds.get(index).asString():Json.id());
-        for(String id:concat(task,subtasks)) unused(user,id);
+        var successors=concat(task,subtasks);
+        // The successor task and its subtasks need distinct IDs; a repeat would fail the whole push on the primary key.
+        if(new java.util.HashSet<>(successors).size()!=successors.size()) throw new BusinessFailure("validation_failed");
+        for(String id:successors) unused(user,id);
         var date=next.get().date();String dueDate=null,dueAt=null;
         if(row.path("time").isString()) dueAt=Recurrence.dueAt(date,LocalTime.parse(row.path("time").asString()),zone).toString();
         else dueDate=date.toString();

@@ -34,10 +34,11 @@ public class Identity {
         validatePassword(password);
         return transactions.execute(status->{
             String user=Json.id();
-            identity.execute("""
+            try {identity.execute("""
                 insert into users(id,email,email_key,password_hash,display_name,timezone,created_at,updated_at)
                 values(?::uuid,?,?,?,?, 'UTC',now(),now())
                 """,user,key,key,passwords.encode(password),name);
+            } catch(org.springframework.dao.DuplicateKeyException e) {throw new HttpFailure(409,"email_unavailable");}
             return session(user,device);
         });
     }
@@ -126,7 +127,8 @@ public class Identity {
         domain.one("select to_jsonb(id) from users where id=?::uuid and deleted_at is null for update",user);
     }
     public void onboard(String user,JsonNode command,String revision) {
-        java.time.ZoneId.of(command.at("/timeContext/timezone").asString());
+        // Only region IDs: LogicalDay refuses offsets like "+05:00", which would then fail every later command.
+        if(!java.time.ZoneId.getAvailableZoneIds().contains(command.at("/timeContext/timezone").asString())) throw new BusinessFailure("validation_failed");
         domain.execute("update users set timezone=?,day_start_hour=?::int,onboarded_at=case when ?::boolean then coalesce(onboarded_at,now()) else onboarded_at end,analytics_consent_at=case when ?::boolean then coalesce(analytics_consent_at,now()) else null end,updated_at=now(),revision=?::bigint where id=?::uuid and deleted_at is null",
             command.at("/timeContext/timezone").asString(),command.at("/timeContext/dayStartHour").asString(),command.path("completed").asString(),command.path("analyticsConsent").asString(),revision,user);
     }

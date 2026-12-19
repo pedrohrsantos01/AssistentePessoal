@@ -15,7 +15,9 @@ class AuthController {
     AuthController(Identity identity,dev.ritmo.shared.Contract contract,PasswordRecovery recovery) {this.identity=identity;this.contract=contract;this.recovery=recovery;}
     record Register(@NotBlank @Email @Size(max=254) String email,@NotNull String password,
         @NotBlank String displayName,@Pattern(regexp="^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$") @NotNull String deviceId) {}
-    record Login(@NotBlank @Email String email,@NotNull String password,@NotNull String deviceId) {}
+    // Same bounds as the contract LoginRequest; @Size counts UTF-16 units, so 256 admits 128 code points.
+    record Login(@NotBlank @Email @Size(max=254) String email,@NotNull @Size(max=256) String password,
+        @Pattern(regexp="^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$") @NotNull String deviceId) {}
     @PostMapping("/register") @ResponseStatus(HttpStatus.CREATED)
     JsonNode register(@Valid @RequestBody Register body) {
         if(!body.email().chars().allMatch(c->c<128)) throw new BusinessFailure("validation_failed");

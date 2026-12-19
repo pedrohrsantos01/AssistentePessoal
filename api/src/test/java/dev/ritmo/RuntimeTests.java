@@ -1422,6 +1422,20 @@ class RuntimeTests {
             assertThat(match.find()).as("reset link received through SMTP").isTrue();return match.group();
         }
     }
+    // Auditoria de 18/12/2026: the e-mail clash keeps its own answer; a malformed login is refused before any hashing.
+    @Test void aTakenEmailAnswersEmailUnavailableAndAMalformedLoginIsInvalid() throws Exception {
+        String email="taken-"+dev.ritmo.shared.Json.id()+"@example.test";
+        var registration=dev.ritmo.shared.Json.object().put("email",email).put("password","fixture-password").put("displayName","Pessoa")
+            .put("deviceId","01996300-0000-7000-8000-000000000002");
+        post("auth/register",null,registration.toString(),201);
+        assertThat(post("auth/register",null,registration.put("email",email.toUpperCase(java.util.Locale.ROOT)).toString(),409)
+            .at("/error/code").asString()).isEqualTo("email_unavailable");
+        var login=dev.ritmo.shared.Json.object().put("email",email).put("password","fixture-password");
+        assertThat(post("auth/login",null,login.deepCopy().put("deviceId","not-a-device").toString(),400).at("/error/code").asString()).isEqualTo("invalid_request");
+        assertThat(post("auth/login",null,login.deepCopy().put("password","x".repeat(300)).put("deviceId","01996300-0000-7000-8000-000000000002").toString(),400)
+            .at("/error/code").asString()).isEqualTo("invalid_request");
+        post("auth/login",null,login.put("deviceId","01996300-0000-7000-8000-000000000002").toString(),200);
+    }
     @Test void aResetLinkChangesThePasswordOnceAndRevokesOnlyThatAccountsSessions() throws Exception {
         String email="confirm-"+dev.ritmo.shared.Json.id()+"@example.test";
         var login=dev.ritmo.shared.Json.object().put("email",email).put("password","fixture-password")

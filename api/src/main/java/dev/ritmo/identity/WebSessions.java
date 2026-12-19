@@ -169,10 +169,11 @@ public class WebSessions {
                 String name=Normalizer.normalize(body.path("displayName").asString().strip(),Normalizer.Form.NFC),email=body.path("email").asString().strip().toLowerCase(Locale.ROOT);
                 if(name.isBlank()||name.codePointCount(0,name.length())>80) throw new HttpFailure(400,"invalid_request");
                 user=Json.id();
-                db.execute("""
+                try {db.execute("""
                     insert into users(id,email,email_key,password_hash,display_name,timezone,created_at,updated_at)
                     values(?::uuid,?,?,?,?,'UTC',now(),now())
                     """,user,email,email,passwords.encode(body.path("password").asString()),name);
+                } catch(org.springframework.dao.DuplicateKeyException e) {throw new HttpFailure(409,"email_unavailable");}
             } else {
                 // Existing account is locked before context; reset cannot split verification/binding.
                 user=passwordAccount(body.path("email").asString(),body.path("password").asString()).path("id").asString();
