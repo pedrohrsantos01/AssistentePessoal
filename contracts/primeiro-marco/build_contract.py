@@ -232,7 +232,7 @@ S['SnapshotManifest'] = obj({'snapshotId':ref('Id'),'highWaterRevision':ref('Rev
 S['SnapshotPage'] = obj({'snapshotId':ref('Id'),'highWaterRevision':ref('Revision'),'entities':arr(ref('Entity'),500),'nextPageCursor':nullable(ref('Opaque')),'complete':{'type':'boolean'},'pullCursor':nullable(ref('Opaque'))})
 S['ReceiptsRequest'] = obj({'snapshotId':ref('Id'),'operationIds':arr(ref('Id'),50,1,True)})
 S['ReceiptsResponse'] = obj({'snapshotId':ref('Id'),'highWaterRevision':ref('Revision'),'results':arr({'oneOf':[ref('Receipt'),ref('RejectedReceipt'),obj({'operationId':ref('Id'),'status':{'const':'notProcessedAtH'}})]},50,1)})
-HTTP_CODES = ('invalid_request','invalid_credentials','email_unavailable','session_invalid','reset_invalid','rate_limited','unsupported_version','idempotency_key_conflict','payload_too_large','resync_required','snapshot_expired','temporarily_unavailable','resource_inaccessible')
+HTTP_CODES = ('invalid_request','invalid_credentials','email_unavailable','session_invalid','reset_invalid','rate_limited','unsupported_version','idempotency_key_conflict','payload_too_large','resync_required','snapshot_expired','temporarily_unavailable','resource_inaccessible','account_deleted')
 S['ApiError'] = obj({'error':obj({'code':enum(*HTTP_CODES),'requestId':ref('Id'),'fields':arr(ref('FieldError'),50),'retryAfterSeconds':nullable(integer(1,300))})})
 S['RegisterRequest'] = obj({'email':ref('Email'),'password':ref('Password'),'displayName':text(80),'deviceId':ref('Id')})
 S['LoginRequest'] = obj({'email':ref('Email'),'password':ref('Password'),'deviceId':ref('Id')})
@@ -243,6 +243,10 @@ S['ResetConfirmRequest'] = obj({'resetToken':ref('Secret'),'newPassword':ref('Pa
 S['SessionResponse'] = obj({'accountId':ref('Id'),'sessionId':ref('Id'),'accessToken':text(4096,32),'accessExpiresAt':ref('Instant'),'refreshToken':text(4096,32),'refreshExpiresAt':ref('Instant'),'revokeToken':text(4096,32),'profile':ref('AccountProfile')})
 S['RefreshResponse'] = obj({k:v for k,v in S['SessionResponse']['properties'].items() if k != 'revokeToken'})
 S['EmptyRequest'] = obj({})
+# REQ-CTA-011 (Q169, G269): deletion needs the current password and the typed word; wrong password answers 403, never 401.
+S['AccountDeletionRequest'] = obj({'password':ref('Password'),'confirmation':{'type':'string','const':'EXCLUIR'}})
+# REQ-CTA-012 (Q168, G272): ritmo-export-v1, the account's entities without Agenda events, tombstones or sync records.
+S['AccountExport'] = obj({'format':{'type':'string','const':'ritmo-export-v1'},'exportedAt':ref('Instant'),'accountId':ref('Id'),'email':ref('Email'),'profile':ref('AccountProfile'),'entities':arr(ref('Entity'),1000000)})
 # REQ-AGD-001a (Q140): the consent address, and the completion by the app with the session that started it.
 S['CalendarConnectionStart'] = obj({'authorizationUrl':{'type':'string','minLength':1,'maxLength':4096,'pattern':'^https?://'}})
 S['CalendarConnectionCompletion'] = obj({'code':{'type':'string','minLength':1,'maxLength':512,'pattern':'^[!-~]+$'},'state':{'type':'string','minLength':1,'maxLength':1024,'pattern':'^[A-Za-z0-9_.-]+$'}})
@@ -272,6 +276,8 @@ add('/sync/receipts','post','receipts','ReceiptsRequest','ReceiptsResponse',erro
 add('/agenda/google/connect','post','startCalendarConnection','EmptyRequest','CalendarConnectionStart')
 add('/agenda/google/complete','post','completeCalendarConnection','CalendarConnectionCompletion',None,'204')
 add('/agenda/google','delete','disconnectCalendar',None,None,'204')
+add('/account/export','get','exportAccount',None,'AccountExport')
+add('/account/delete','post','deleteAccount','AccountDeletionRequest',None,'204',errors=(403,))
 for path,method in [('/sync/pull','get'),('/sync/snapshots','post'),('/sync/snapshots/{snapshotId}','get')]:
     paths[path][method]['parameters'].append(param('X-Ritmo-Streak-Protections','header',{'type':'string','const':'1'},False))
     # Spec/12: the client stores the Agenda kinds; without it the Agenda stream is withheld.
@@ -289,6 +295,8 @@ paths['/agenda/google/callback']={'get':{'operationId':'calendarConsentCallback'
     param('error','query',{'type':'string','maxLength':200},False)],
     'responses':{'302':{'description':'Redirects to ritmo://agenda/connected with code and state, or with error=denied|failed.'},
     '400':response('ApiError','Invalid or expired state.'),'429':response('ApiError','Rate limited.'),'503':response('ApiError','Unavailable.')}}}
+# REQ-AGD-004a (Q141): Google's push notification, without body or protocol headers; checked by channel token.
+paths['/agenda/google/notifications']={'post': {'operationId': 'calendarChangeNotification', 'security': [], 'description': 'REQ-AGD-004a (Q141): Google push notification for a watched calendar, without body. Accepted only for a channel of this server whose X-Goog-Channel-Token matches the stored hash and whose resource matches; otherwise refused without effect.', 'parameters': [{'name': 'X-Goog-Channel-ID', 'in': 'header', 'required': False, 'schema': {'type': 'string', 'maxLength': 64}}, {'name': 'X-Goog-Channel-Token', 'in': 'header', 'required': False, 'schema': {'type': 'string', 'maxLength': 256}}, {'name': 'X-Goog-Resource-ID', 'in': 'header', 'required': False, 'schema': {'type': 'string', 'maxLength': 1024}}, {'name': 'X-Goog-Resource-State', 'in': 'header', 'required': False, 'schema': {'type': 'string', 'maxLength': 32}}], 'responses': {'204': {'description': 'Accepted; a change requests a refresh of the account.'}, '404': {'description': 'Unknown channel, wrong token or resource.', 'content': {'application/json': {'schema': {'$ref': '#/components/schemas/ApiError'}}}}, '429': {'description': 'Rate limited.', 'content': {'application/json': {'schema': {'$ref': '#/components/schemas/ApiError'}}}}, '503': {'description': 'Unavailable.', 'content': {'application/json': {'schema': {'$ref': '#/components/schemas/ApiError'}}}}}}}
 API={'openapi':'3.1.1','info':{'title':'Ritmo — primeiro marco','version':'0.1.0','description':'Executable transport specification. No live server. Semantics and invariants: README.md.'},'servers':[{'url':'/api/v1'}],'paths':paths,'components':{'securitySchemes':{'bearerAuth':{'type':'http','scheme':'bearer','bearerFormat':'JWT'}},'schemas':S}}
 
 ID=lambda n: f'01996300-0000-7000-8000-{n:012d}'

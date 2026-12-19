@@ -1096,6 +1096,19 @@
     }
   },
   {
+    "name": "account_deleted",
+    "schema": "ApiError",
+    "valid": true,
+    "value": {
+      "error": {
+        "code": "account_deleted",
+        "requestId": "01996300-0000-7000-8000-000000000030",
+        "fields": [],
+        "retryAfterSeconds": null
+      }
+    }
+  },
+  {
     "name": "delete",
     "schema": "Operation",
     "valid": true,
