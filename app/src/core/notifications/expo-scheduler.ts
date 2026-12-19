@@ -3,9 +3,16 @@ import {Linking,Platform} from 'react-native';
 import {draftOf} from '../../features/tasks/domain/deadline.ts';
 import {pt} from '../../i18n/pt-BR.ts';
 import {NotificationRuntime,type NotificationDevice,type NotificationPreferences} from './runtime.ts';
-import type {DesiredNotification} from './types.ts';
+import type {DesiredNotification,NotificationChannel} from './types.ts';
 
 const MARKER='ritmo-reminder-v1';
+/**
+ * G264/Q344: Android fixes a channel's lock screen visibility when it is created, so the private habit and task channels
+ * have new ids. The legacy public channels are deleted, and the reminders still scheduled on them are scheduled again.
+ * expo-notifications has no public version of a notification: with PRIVATE, Android follows the person's lock screen setting.
+ */
+export const ANDROID_CHANNELS:Readonly<Record<NotificationChannel,string>>={habits:'habits-private',tasks:'tasks-private',gamification:'gamification'};
+export const LEGACY_CHANNELS:readonly string[]=['habits','tasks'];
 type NativeRequest=Notifications.NotificationRequest;
 type DeviceEntry=Awaited<ReturnType<NotificationDevice['pending']>>[number];
 
@@ -20,6 +27,16 @@ function asEntry(request:NativeRequest):DeviceEntry|null {
     return {...entry,subject:{kind:'habit',habitId:data.habitId,dayKey:data.dayKey,...(data.quantitative===true?{quantitative:true as const}:{})}};
   }
   return data.kind==='habitGroup'?entry:{...entry,accountId:null};
+}
+
+function channelOf(request:NativeRequest):string|null {
+  const trigger:unknown=request.trigger;
+  return trigger&&typeof trigger==='object'&&'channelId' in trigger&&typeof trigger.channelId==='string'?trigger.channelId:null;
+}
+/** A reminder scheduled on a legacy public channel is not kept: the reconciliation cancels it and schedules it again. */
+function scheduledEntry(request:NativeRequest):DeviceEntry|null {
+  const entry=asEntry(request),channel=channelOf(request);
+  return entry&&channel!==null&&LEGACY_CHANNELS.includes(channel)?{...entry,accountId:null}:entry;
 }
 
 function permissionOf(value:Notifications.NotificationPermissionsStatus) {
@@ -39,19 +56,20 @@ function contentFor(accountId:string,item:DesiredNotification,timezone:string):N
     data:{...data,taskId:item.taskId}};
 }
 
-function androidNotifications():NotificationDevice {
+export function androidNotifications():NotificationDevice {
   const supported=Platform.OS==='android';
   let activeAccount:string|null=null;
   let channels:Promise<void>|null=null;
   const ensureChannels=()=>channels??=Promise.all([
-    Notifications.setNotificationChannelAsync('habits',{name:pt.notificationHabitsChannel,
-      importance:Notifications.AndroidImportance.DEFAULT,lockscreenVisibility:Notifications.AndroidNotificationVisibility.PUBLIC}),
-    Notifications.setNotificationChannelAsync('tasks',{name:pt.notificationTasksChannel,
-      importance:Notifications.AndroidImportance.DEFAULT,lockscreenVisibility:Notifications.AndroidNotificationVisibility.PUBLIC}),
-    Notifications.setNotificationChannelAsync('gamification',{name:pt.gamification,
+    Notifications.setNotificationChannelAsync(ANDROID_CHANNELS.habits,{name:pt.notificationHabitsChannel,
       importance:Notifications.AndroidImportance.DEFAULT,lockscreenVisibility:Notifications.AndroidNotificationVisibility.PRIVATE}),
-  ]).then(()=>undefined).catch(error=>{channels=null;throw error;});
-  const entries=(requests:NativeRequest[])=>requests.map(asEntry).filter(entry=>entry!==null);
+    Notifications.setNotificationChannelAsync(ANDROID_CHANNELS.tasks,{name:pt.notificationTasksChannel,
+      importance:Notifications.AndroidImportance.DEFAULT,lockscreenVisibility:Notifications.AndroidNotificationVisibility.PRIVATE}),
+    Notifications.setNotificationChannelAsync(ANDROID_CHANNELS.gamification,{name:pt.gamification,
+      importance:Notifications.AndroidImportance.DEFAULT,lockscreenVisibility:Notifications.AndroidNotificationVisibility.PRIVATE}),
+  ]).then(()=>Promise.all(LEGACY_CHANNELS.map(channel=>Notifications.deleteNotificationChannelAsync(channel))))
+    .then(()=>undefined).catch(error=>{channels=null;throw error;});
+  const entries=(requests:NativeRequest[],read:(request:NativeRequest)=>DeviceEntry|null=asEntry)=>requests.map(read).filter(entry=>entry!==null);
 
   return {
     supported,
@@ -59,12 +77,12 @@ function androidNotifications():NotificationDevice {
     async permission(){return permissionOf(await Notifications.getPermissionsAsync());},
     async requestPermission(){await ensureChannels();return permissionOf(await Notifications.requestPermissionsAsync());},
     openSettings:()=>Linking.openSettings(),
-    async pending(){return entries(await Notifications.getAllScheduledNotificationsAsync());},
+    async pending(){return entries(await Notifications.getAllScheduledNotificationsAsync(),scheduledEntry);},
     async presented(){return entries((await Notifications.getPresentedNotificationsAsync()).map(notification=>notification.request));},
     async schedule(accountId,item,timezone) {
       await ensureChannels();
       return Notifications.scheduleNotificationAsync({content:contentFor(accountId,item,timezone),trigger:{
-        type:Notifications.SchedulableTriggerInputTypes.DATE,date:new Date(item.at),channelId:item.channel,
+        type:Notifications.SchedulableTriggerInputTypes.DATE,date:new Date(item.at),channelId:ANDROID_CHANNELS[item.channel],
       }});
     },
     cancel:Notifications.cancelScheduledNotificationAsync,
