@@ -26,16 +26,26 @@ public class Security {
         return decoder;
     }
     @Bean JwtEncoder encoder(SecretKeySpec key) { return new NimbusJwtEncoder(new ImmutableSecret<>(key)); }
-    @Bean SecurityFilterChain filterChain(HttpSecurity http,dev.ritmo.shared.RateLimits limits) throws Exception {
+    @Bean SecurityFilterChain filterChain(HttpSecurity http,dev.ritmo.shared.RateLimits limits,AccountDeletion deletion) throws Exception {
         // Constructed only here: registering it as a servlet bean would charge requests twice.
         var accountQuota=new org.springframework.web.filter.OncePerRequestFilter() {
             @Override protected void doFilterInternal(jakarta.servlet.http.HttpServletRequest request,
                 jakarta.servlet.http.HttpServletResponse response,jakarta.servlet.FilterChain chain)
                 throws java.io.IOException,jakarta.servlet.ServletException {
                 var auth=org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
-                if(request.getServletPath().startsWith("/api/v1/")&&auth instanceof org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken jwt) {
-                    try {limits.checkAccount(jwt.getToken().getSubject());}
+                String path=request.getServletPath();
+                if(path.startsWith("/api/v1/")&&auth instanceof org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken jwt) {
+                    try {
+                        String user=jwt.getToken().getSubject();
+                        limits.checkAccount(user);
+                        // Q352: an access token outlives the deletion by up to 15 minutes and never reaches the account again.
+                        // The auth routes answer for themselves (refresh says account_deleted, revoke stays 204).
+                        if(!path.startsWith("/api/v1/auth/")&&deletion.deleted(user)) throw new dev.ritmo.shared.HttpFailure(401,"account_deleted");
+                    }
                     catch(dev.ritmo.shared.HttpFailure failure) {dev.ritmo.shared.HttpErrors.write(response,failure);return;}
+                    catch(org.springframework.dao.DataAccessException|dev.ritmo.shared.BusinessFailure unavailable) {
+                        dev.ritmo.shared.HttpErrors.write(response,new dev.ritmo.shared.HttpFailure(503,"temporarily_unavailable"));return;
+                    }
                 }
                 chain.doFilter(request,response);
             }

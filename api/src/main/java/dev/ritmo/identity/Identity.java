@@ -56,13 +56,15 @@ public class Identity {
         JsonNode result=transactions.execute(status->{
             // Refresh and revoke serialize on the family, including parallel use of the same token.
             var families=identity.rows("""
-                select jsonb_build_object('user',s.user_id,'id',s.id) from identity_sessions s
+                select jsonb_build_object('user',s.user_id,'id',s.id,'deleted',u.deleted_at is not null) from identity_sessions s
                 join identity_refresh_tokens t on t.user_id=s.user_id and t.session_id=s.id
-                join users u on u.id=s.user_id and u.deleted_at is null
+                join users u on u.id=s.user_id
                 where t.token_hash=decode(?,'hex') for update of s
                 """,Json.digest(token));
             if(families.isEmpty()) throw new HttpFailure(401,"session_invalid");
             var family=families.getFirst();String user=family.path("user").asString(),session=family.path("id").asString();
+            // Q352: the sessions of a deleted account survive, revoked, only to tell another device the account is gone.
+            if(family.path("deleted").asBoolean()) throw new HttpFailure(401,"account_deleted");
             var state=identity.one("""
                 select jsonb_build_object('id',t.id,'replacement',t.replacement_id,
                 'sessionActive',s.revoked_at is null and s.expires_at>clock_timestamp(),
@@ -181,4 +183,8 @@ public class Identity {
         return !identity.rows("select to_jsonb(id) from identity_sessions where user_id=?::uuid and id=?::uuid and revoked_at is null and expires_at>now()",user,session).isEmpty();
     }
     public List<Entity> projections(String user) { return List.of(new Entity("profile",profile(domain,user))); }
+    /** REQ-CTA-012: the account's e-mail, which only Identity reads, for the export. */
+    public String email(String user) {
+        return identity.one("select to_jsonb(email) from users where id=?::uuid and deleted_at is null",user).asString();
+    }
 }

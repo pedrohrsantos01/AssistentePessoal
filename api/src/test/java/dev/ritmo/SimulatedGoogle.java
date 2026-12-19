@@ -143,12 +143,19 @@ final class SimulatedGoogle {
         return java.time.OffsetDateTime.parse(item.path("start").path("dateTime").asString()).toInstant().plusSeconds(3600);
     }
     final List<String> revoked=new CopyOnWriteArrayList<>();
+    /** Google's revocation endpoint out of service (503); those attempts are kept apart from {@link #revoked}. */
+    volatile boolean revocationUnavailable;
+    final List<String> failedRevocations=new CopyOnWriteArrayList<>();
     final AtomicInteger sequence=new AtomicInteger();
     final HttpServer server;
     SimulatedGoogle() {
         try {server=HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);} catch(IOException e) {throw new ExceptionInInitializerError(e);}
         server.createContext("/token",this::token);
-        server.createContext("/revoke",exchange->{revoked.add(form(exchange).get("token"));answer(exchange,200,"{}");});
+        server.createContext("/revoke",exchange->{
+            String token=form(exchange).get("token");
+            if(revocationUnavailable) {failedRevocations.add(token);answer(exchange,503,"{}");return;}
+            revoked.add(token);answer(exchange,200,"{}");
+        });
         // Two pages: the list of the Google account the person consented with (primary id = e-mail).
         server.createContext("/calendar/v3/users/me/calendarList",exchange->{
             if(unavailable) {answer(exchange,503,"{}");return;}

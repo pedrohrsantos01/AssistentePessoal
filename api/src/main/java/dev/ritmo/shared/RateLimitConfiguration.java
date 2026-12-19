@@ -20,6 +20,7 @@ record RateLimitProperties(@Min(1) @Max(100000) int maxBuckets,
     @NotNull @Valid Limit apiIp,@NotNull @Valid Limit account,
     @NotNull @Valid Limit login,@NotNull @Valid Limit register,
     @NotNull @Valid Limit resetRequest,@NotNull @Valid Limit resetConfirm,
-    @NotNull @Valid Limit refresh,@NotNull @Valid Limit revoke,@NotNull @Valid Limit googleNotifications) {
+    @NotNull @Valid Limit refresh,@NotNull @Valid Limit revoke,@NotNull @Valid Limit googleNotifications,
+    @NotNull @Valid Limit accountDeletion,@NotNull @Valid Limit accountExport) {
     record Limit(@Min(1) @Max(1000000) long capacity,@Min(1) @Max(86400) long periodSeconds) {}
 }
