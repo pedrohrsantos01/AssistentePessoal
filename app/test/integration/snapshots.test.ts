@@ -83,7 +83,8 @@ test('501 changes and 502 snapshot entities keep a stable cut; interrupted copy 
     a.close();a=openTestStore(path,session.accountId,deviceA);
     assert.deepEqual(a.operations(),pending);assert.deepEqual(a.view(day),previous);assert.equal(a.cursor(),null);assert.equal(a.snapshotProgress()?.staged,500);
     await synchronize(a,api);
-    assert.equal(snapshotIds.length,2);assert.notEqual(snapshotIds[0],snapshotIds[1]);assert.equal(a.snapshotProgress(),null);
+    // G265/Q345: nothing was accepted in between, so the restarted copy gets the same valid snapshot back.
+    assert.equal(snapshotIds.length,2);assert.equal(snapshotIds[0],snapshotIds[1]);assert.equal(a.snapshotProgress(),null);
     assert.deepEqual(receiptSizes,[50,4]);assert.equal(a.view(day).pendingCount,0);
     assert.equal(a.view(day).habits.length,502);assert.equal(a.view(day).habits.find(h=>h.habitId===habits[0])?.title,'B posterior');
     // Stop fault interception before syncing the second real client.

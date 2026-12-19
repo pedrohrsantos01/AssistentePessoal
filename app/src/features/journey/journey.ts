@@ -156,7 +156,7 @@ export class Journey {
      state.agenda={connection,calendars,busy:this.agendaBusy,notice:this.agendaNotice,timezone,...agenda};
     }
     performanceSpan('refresh.status',()=>{state.operations=store.operationStates();state.recoveries=store.recovery();state.snapshot=store.snapshotProgress();state.sync=scheduler.status().sync;});
-    state.canRetry=state.online&&!state.busy&&['idle','failed'].includes(state.sync.phase)&&(state.sync.nextAttemptAt===null||state.sync.nextAttemptAt<=state.instant);
+    state.canRetry=state.online&&!state.busy&&['idle','failed','blocked'].includes(state.sync.phase)&&(state.sync.nextAttemptAt===null||state.sync.nextAttemptAt<=state.instant);
     const phase=state.sync.phase;state.authenticationRequired=phase==='authentication_required';
     state.remote=!state.writable?pt.update:network.vaultUnavailable?pt.vault:
      phase==='authentication_required'?pt.remoteLogin:state.local.blockedCount?pt.attention:
@@ -286,7 +286,8 @@ export class Journey {
   try {notice=await action(agenda);}
   catch(error) {
    const status=error instanceof Error&&'status' in error&&typeof error.status==='number'?error.status:null;
-   notice=failureKind(error)!=='retry'?'failed':status===null?'offline':'unavailable';
+   const unreadable=error instanceof Error&&error.message==='invalid_response';
+   notice=failureKind(error)!=='retry'?'failed':status===null&&!unreadable?'offline':'unavailable';
   }
   this.agendaBusy=false;
   // The answer belongs to the account that asked; another account never sees it.
@@ -340,7 +341,8 @@ export class Journey {
    if(error.code==='invalid_credentials'||error.status===401) return pt.credentialsError;
    if(error.code==='email_already_exists'||error.status===409) return pt.emailConflict;
   }
-  if(error instanceof Error&&['update_required','unsupported_protocol'].includes(error.message)) return pt.update;
+  if(error instanceof Error&&error.message==='update_required') return pt.update;
+  if(error instanceof Error&&error.message==='invalid_response') return pt.serviceUnavailable;
   if(error instanceof Error&&error.message==='logout_required') return pt.sameAccountRequired;
   if(error instanceof Error&&error.message==='duplicate_habit') return pt.duplicateHabit;
   if(error instanceof Error&&error.message==='habit_unavailable') return pt.habitUnavailable;

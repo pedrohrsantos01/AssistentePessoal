@@ -19,18 +19,46 @@ export function operationLabel(operation:Operation,state:JourneyState) {
 /** Refusals that the same intent, corrected here, would only meet again. */
 const UNREPEATABLE:ReadonlySet<string>=new Set(['context_limit_reached','successor_in_use','habit_type_locked','habit_type_changed']);
 const uncertain=(item:RecoveryItem)=>!!item.error.identity||item.error.code==='identity_dependency_unresolved';
-export function itemStatus(state:JourneyState,habitId:string,day?:string) {
- const rows=state.operations.filter(row=>!row.resolution&&'habitId' in row.operation.command&&row.operation.command.habitId===habitId&&(!day||!('dayKey' in row.operation.command)||row.operation.command.dayKey===day));
- if(state.recoveries.some(item=>!item.resolution&&'habitId' in item.operation.command&&item.operation.command.habitId===habitId&&uncertain(item))) return pt.uncertainTitle;
+type StateRow=JourneyState['operations'][number];
+type StatusIndex={habits:Map<string,StateRow[]>;tasks:Map<string,StateRow[]>;uncertainHabits:Set<string>;uncertainTasks:Set<string>};
+const statusIndexes=new WeakMap<JourneyState['operations'],WeakMap<RecoveryItem[],StatusIndex>>();
+/** Intents grouped by habit and task once per refresh, instead of a scan of every intent for each rendered row (audit item 9). */
+function statusIndex(state:JourneyState):StatusIndex {
+ let byRecoveries=statusIndexes.get(state.operations);
+ if(!byRecoveries) {byRecoveries=new WeakMap();statusIndexes.set(state.operations,byRecoveries);}
+ const known=byRecoveries.get(state.recoveries);
+ if(known) return known;
+ const index:StatusIndex={habits:new Map(),tasks:new Map(),uncertainHabits:new Set(),uncertainTasks:new Set()};
+ const add=(map:Map<string,StateRow[]>,key:string,row:StateRow)=>{const rows=map.get(key);if(rows) rows.push(row);else map.set(key,[row]);};
+ for(const row of state.operations) {
+  if(row.resolution) continue;
+  const c=row.operation.command;
+  if('habitId' in c) add(index.habits,c.habitId,row);
+  if('taskId' in c) add(index.tasks,c.taskId,row);
+ }
+ for(const item of state.recoveries) {
+  if(item.resolution||!uncertain(item)) continue;
+  const c=item.operation.command;
+  if('habitId' in c) index.uncertainHabits.add(c.habitId);
+  if('taskId' in c) index.uncertainTasks.add(c.taskId);
+ }
+ byRecoveries.set(state.recoveries,index);
+ return index;
+}
+function strongest(rows:readonly StateRow[]) {
  const row=rows.find(r=>['rejected','blocked_local'].includes(r.status))??rows.find(r=>r.status==='in_flight')??rows.find(r=>r.status!=='acknowledged');
  return pt.operationStates[row?.status??'acknowledged'];
 }
+export function itemStatus(state:JourneyState,habitId:string,day?:string) {
+ const index=statusIndex(state);
+ if(index.uncertainHabits.has(habitId)) return pt.uncertainTitle;
+ const rows=index.habits.get(habitId)??[];
+ return strongest(day?rows.filter(row=>!('dayKey' in row.operation.command)||row.operation.command.dayKey===day):rows);
+}
 /** Sync state of the intents of one task (same precedence as habits). */
 export function taskStatus(state:JourneyState,taskId:string) {
- const rows=state.operations.filter(row=>!row.resolution&&'taskId' in row.operation.command&&row.operation.command.taskId===taskId);
- if(state.recoveries.some(item=>!item.resolution&&'taskId' in item.operation.command&&item.operation.command.taskId===taskId&&uncertain(item))) return pt.uncertainTitle;
- const row=rows.find(r=>['rejected','blocked_local'].includes(r.status))??rows.find(r=>r.status==='in_flight')??rows.find(r=>r.status!=='acknowledged');
- return pt.operationStates[row?.status??'acknowledged'];
+ const index=statusIndex(state);
+ return index.uncertainTasks.has(taskId)?pt.uncertainTitle:strongest(index.tasks.get(taskId)??[]);
 }
 const compactRemoteLabels=new Map([[pt.vault,pt.vaultCompact],[pt.remoteLogin,pt.remoteLoginCompact],[pt.update,pt.updateCompact],[pt.attention,pt.attentionCompact],[pt.serviceUnavailable,pt.serviceUnavailableCompact]]);
 export function SyncPill({state,compact=false}:{state:JourneyState;compact?:boolean}) {

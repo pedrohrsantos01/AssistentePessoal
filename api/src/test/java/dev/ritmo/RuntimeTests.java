@@ -12,7 +12,8 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import static org.assertj.core.api.Assertions.assertThat;
 
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+// These flows replay many resyncs of one account within seconds; the 3-copy cap has its own test (SyncRetentionTests).
+@SpringBootTest(webEnvironment=SpringBootTest.WebEnvironment.RANDOM_PORT,properties="ritmo.sync.max-live-snapshots=100")
 class RuntimeTests {
     static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres@sha256:5a5a84b19854a9ffaa54082c166ff4ec27473a361e496e5ea167f298f2da9722");
     static final com.icegreen.greenmail.util.GreenMail MAIL=new com.icegreen.greenmail.util.GreenMail(
@@ -1360,20 +1361,53 @@ class RuntimeTests {
         // Existing stateless access remains bounded by its original expiry.
         post("sync/snapshots",b.path("accessToken").asString(),"{}",201);
     }
-    @Test void refreshIsSingleUseAndTheOriginalCapabilityRevokesTheRotatedFamily() throws Exception {
+    @Test void refreshRotatesAndTheOriginalCapabilityRevokesTheRotatedFamily() throws Exception {
         var session=account("refresh");
         String original=session.path("refreshToken").asString();
-        var next=post("auth/refresh",null,"{\"refreshToken\":\""+original+"\"}",200);
+        var next=refresh(original,200);
         assertThat(next.path("refreshToken").asString()).isNotEqualTo(original);
         assertThat(next.path("sessionId")).isEqualTo(session.path("sessionId"));
         assertThat(next.has("revokeToken")).isFalse();
-        post("auth/refresh",null,"{\"refreshToken\":\""+original+"\"}",401);
         post("sync/snapshots",next.path("accessToken").asString(),"{}",201);
         post("auth/revoke",null,"{\"revokeToken\":\""+session.path("revokeToken").asString()+"\"}",204);
-        post("auth/refresh",null,"{\"refreshToken\":\""+next.path("refreshToken").asString()+"\"}",401);
-        post("auth/refresh",null,"{\"refreshToken\":\""+session.path("revokeToken").asString()+"\"}",401);
+        refresh(next.path("refreshToken").asString(),401);
+        // Inside the grace window, but a revoked session never renews.
+        refresh(original,401);
+        refresh(session.path("revokeToken").asString(),401);
     }
-    @Test void concurrentRefreshRequestsProduceExactlyOneReplacement() throws Exception {
+    @Test void aLostRotationIsReissuedWithinTheGraceWindowAndTheUnreceivedPairStopsWorking() throws Exception {
+        var session=account("refresh-grace");
+        String original=session.path("refreshToken").asString();
+        var lost=refresh(original,200);
+        var again=refresh(original,200);
+        assertThat(again.path("sessionId")).isEqualTo(session.path("sessionId"));
+        assertThat(again.path("refreshToken").asString()).isNotIn(original,lost.path("refreshToken").asString());
+        post("sync/snapshots",again.path("accessToken").asString(),"{}",201);
+        assertThat(refresh(lost.path("refreshToken").asString(),401).at("/error/code").asString()).isEqualTo("session_invalid");
+        // The lost pair is dropped alone: the session keeps renewing from the reissued token.
+        var continued=refresh(again.path("refreshToken").asString(),200);
+        assertThat(continued.path("sessionId")).isEqualTo(session.path("sessionId"));
+        assertThat(sessionRevoked(session)).isFalse();
+    }
+    @Test void reusingARefreshTokenAfterTheGraceWindowRevokesTheWholeSession() throws Exception {
+        var session=account("refresh-late");
+        String original=session.path("refreshToken").asString();
+        var next=refresh(original,200);
+        ageRotation(session,original,61);
+        assertThat(refresh(original,401).at("/error/code").asString()).isEqualTo("session_invalid");
+        assertThat(sessionRevoked(session)).isTrue();
+        refresh(next.path("refreshToken").asString(),401);
+    }
+    @Test void reusingARefreshTokenWhoseSuccessorWasUsedRevokesTheWholeSession() throws Exception {
+        var session=account("refresh-reuse");
+        String original=session.path("refreshToken").asString();
+        var next=refresh(original,200);
+        var newest=refresh(next.path("refreshToken").asString(),200);
+        assertThat(refresh(original,401).at("/error/code").asString()).isEqualTo("session_invalid");
+        assertThat(sessionRevoked(session)).isTrue();
+        refresh(newest.path("refreshToken").asString(),401);
+    }
+    @Test void concurrentRefreshRequestsLeaveExactlyOneUsableReplacement() throws Exception {
         var session=account("parallel-refresh");
         var request=HttpRequest.newBuilder(URI.create("http://127.0.0.1:"+port+"/api/v1/auth/refresh"))
             .header("Content-Type","application/json").header("X-Ritmo-Protocol","m1.1").header("X-App-Version","0.1.0")
@@ -1381,7 +1415,77 @@ class RuntimeTests {
         try(var client=HttpClient.newHttpClient()) {
             var first=client.sendAsync(request,HttpResponse.BodyHandlers.ofString());
             var second=client.sendAsync(request,HttpResponse.BodyHandlers.ofString());
-            assertThat(java.util.List.of(first.join().statusCode(),second.join().statusCode())).containsExactlyInAnyOrder(200,401);
+            // Serialized on the session: the later one is a grace reissue that drops the earlier pair.
+            var responses=java.util.List.of(first.join(),second.join());
+            assertThat(responses.stream().map(HttpResponse::statusCode).toList()).containsExactly(200,200);
+            int usable=0;
+            for(var response:responses) {
+                var issued=dev.ritmo.shared.Json.read(response.body()).path("refreshToken").asString();
+                var renewed=HttpClient.newHttpClient().send(HttpRequest.newBuilder(request.uri()).header("Content-Type","application/json")
+                    .header("X-Ritmo-Protocol","m1.1").header("X-App-Version","0.1.0")
+                    .POST(HttpRequest.BodyPublishers.ofString("{\"refreshToken\":\""+issued+"\"}")).build(),HttpResponse.BodyHandlers.ofString());
+                if(renewed.statusCode()==200) usable++; else assertThat(renewed.statusCode()).isEqualTo(401);
+            }
+            assertThat(usable).isEqualTo(1);
+            assertThat(sessionRevoked(session)).isFalse();
+        }
+    }
+    @Test void loginWithAnUnknownEmailIsRefusedLikeAWrongPassword() throws Exception {
+        var unknown=post("auth/login",null,dev.ritmo.shared.Json.object().put("email","absent-"+dev.ritmo.shared.Json.id()+"@example.test")
+            .put("password","fixture-password").put("deviceId","01996300-0000-7000-8000-000000000002").toString(),401);
+        String email="wrong-"+dev.ritmo.shared.Json.id()+"@example.test";
+        post("auth/register",null,dev.ritmo.shared.Json.object().put("email",email).put("password","fixture-password")
+            .put("displayName","Pessoa").put("deviceId","01996300-0000-7000-8000-000000000002").toString(),201);
+        var wrong=post("auth/login",null,dev.ritmo.shared.Json.object().put("email",email).put("password","another-password")
+            .put("deviceId","01996300-0000-7000-8000-000000000002").toString(),401);
+        ((tools.jackson.databind.node.ObjectNode)unknown.path("error")).remove("requestId");
+        ((tools.jackson.databind.node.ObjectNode)wrong.path("error")).remove("requestId");
+        assertThat(unknown).isEqualTo(wrong);
+    }
+    @Test void aPasswordHashWithOlderArgon2ParametersIsUpgradedOnLogin() throws Exception {
+        String email="argon-"+dev.ritmo.shared.Json.id()+"@example.test";
+        var login=dev.ritmo.shared.Json.object().put("email",email).put("password","fixture-password")
+            .put("deviceId","01996300-0000-7000-8000-000000000002");
+        var session=post("auth/register",null,login.deepCopy().put("displayName","Pessoa").toString(),201);
+        assertThat(passwordHash(session)).startsWith("$argon2id$v=19$m=19456,t=2,p=1$");
+        String legacy=org.springframework.security.crypto.argon2.Argon2PasswordEncoder.defaultsForSpringSecurity_v5_8().encode("fixture-password");
+        assertThat(legacy).startsWith("$argon2id$v=19$m=16384,t=2,p=1$");
+        try(var owner=connection(POSTGRES.getUsername(),POSTGRES.getPassword());
+            var update=owner.prepareStatement("update users set password_hash=? where id=?::uuid")) {
+            update.setString(1,legacy);update.setString(2,session.path("accountId").asString());update.executeUpdate();
+        }
+        post("auth/login",null,login.toString(),200);
+        String upgraded=passwordHash(session);
+        assertThat(upgraded).startsWith("$argon2id$v=19$m=19456,t=2,p=1$").isNotEqualTo(legacy);
+        post("auth/login",null,login.toString(),200);
+        assertThat(passwordHash(session)).isEqualTo(upgraded);
+    }
+    private tools.jackson.databind.JsonNode refresh(String token,int expected) throws Exception {
+        return post("auth/refresh",null,dev.ritmo.shared.Json.object().put("refreshToken",token).toString(),expected);
+    }
+    private void ageRotation(tools.jackson.databind.JsonNode session,String token,int seconds) throws Exception {
+        try(var owner=connection(POSTGRES.getUsername(),POSTGRES.getPassword());
+            var update=owner.prepareStatement("update identity_refresh_tokens set used_at=used_at-make_interval(secs=>?) where user_id=?::uuid and token_hash=decode(?,'hex')")) {
+            update.setInt(1,seconds);update.setString(2,session.path("accountId").asString());update.setString(3,dev.ritmo.shared.Json.digest(token));
+            assertThat(update.executeUpdate()).isEqualTo(1);
+        }
+    }
+    private boolean sessionRevoked(tools.jackson.databind.JsonNode session) throws Exception {
+        try(var owner=connection(POSTGRES.getUsername(),POSTGRES.getPassword());
+            var query=owner.prepareStatement("""
+                select s.revoked_at is not null and bool_and(t.revoked_at is not null) from identity_sessions s
+                join identity_refresh_tokens t on t.user_id=s.user_id and t.session_id=s.id
+                where s.user_id=?::uuid and s.id=?::uuid group by s.revoked_at
+                """)) {
+            query.setString(1,session.path("accountId").asString());query.setString(2,session.path("sessionId").asString());
+            try(var rows=query.executeQuery()) {assertThat(rows.next()).isTrue();return rows.getBoolean(1);}
+        }
+    }
+    private String passwordHash(tools.jackson.databind.JsonNode session) throws Exception {
+        try(var owner=connection(POSTGRES.getUsername(),POSTGRES.getPassword());
+            var query=owner.prepareStatement("select password_hash from users where id=?::uuid")) {
+            query.setString(1,session.path("accountId").asString());
+            try(var rows=query.executeQuery()) {assertThat(rows.next()).isTrue();return rows.getString(1);}
         }
     }
     @Test void issuedAccessTokensCarryTheAccountPlanAndTimezoneForFifteenMinutes() throws Exception {

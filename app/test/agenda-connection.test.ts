@@ -58,10 +58,10 @@ test('the online calls carry the protocol and the session, renew once on 401 and
   } finally {globalThis.fetch=original;}
 });
 
-test('a consent address that is not a web address is refused as an unsupported answer',async()=>{
+test('a consent address that is not a web address is refused as an unreadable answer',async()=>{
   const original=globalThis.fetch;
   globalThis.fetch=(async()=>new Response(JSON.stringify({authorizationUrl:'ritmo://phish'}),{status:200})) as typeof fetch;
-  try {await assert.rejects(new HttpAgenda('https://api.test',async()=>'token').start(),/unsupported_protocol/);}
+  try {await assert.rejects(new HttpAgenda('https://api.test',async()=>'token').start(),/invalid_response/);}
   finally {globalThis.fetch=original;}
 });
 

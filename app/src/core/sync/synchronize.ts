@@ -39,7 +39,7 @@ export class HttpSync {
       if(result&&typeof result==='object'&&'error' in result&&result.error&&typeof result.error==='object'&&'code' in result.error&&typeof result.error.code==='string') code=result.error.code;
       throw new SyncHttpError(response.status,code,response.headers.get('Retry-After'));
     }
-    if(!check(result)) throw new Error('unsupported_protocol');
+    if(!check(result)) throw new Error('invalid_response');
     this.compatibility?.accept();
     return result as T;
   }
@@ -137,11 +137,16 @@ export async function synchronize(store:AccountStore,api:HttpSync,now:()=>number
         throw error;
       }
       const expected=new Set(batch.map(op=>op.operationId));
+      let matches=true;
       for(const result of ack.results) {
         const id='receipt' in result?result.receipt.operationId:result.operationId;
-        if(!expected.delete(id)) throw new Error('ack_mismatch');
+        if(!expected.delete(id)) matches=false;
       }
-      if(expected.size) throw new Error('ack_mismatch');
+      if(!matches||expected.size) {
+        // Q346: the batch goes back to the queue; the same ids are sent again only when the person asks to retry.
+        store.cancelAttempt(batch);
+        throw new Error('ack_mismatch');
+      }
       store.applyAck(ack.results,now());
       if(ack.results.some(result=>'receipt' in result&&result.receipt.status==='rejected'&&result.receipt.error.identityConflict)) await recover(store,api);
     }

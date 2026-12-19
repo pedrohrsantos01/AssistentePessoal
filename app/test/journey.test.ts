@@ -353,6 +353,18 @@ test('exhausted pull waiting becomes manually available at its minimum without a
  }finally{j.dispose();s.close();}
 });
 
+test('Q346: the blocked sync offers the manual retry and explains it in plain words',async t=>{
+ const s=setup(),j=s.make();let requests=0,refuse=true;
+ t.mock.method(globalThis,'fetch',async()=>{requests++;return refuse?Response.json({error:{code:'invalid_request'}},{status:400}):Response.json({changes:[],nextCursor:'cursor-unblocked-001',hasMore:false,highWaterRevision:'0',serverTime:'2026-09-25T13:00:00Z'});});
+ try {
+  await s.f.session.login('a','password');s.scheduler.update({active:true,online:true});await settle();
+  assert.equal(j.state().sync.phase,'blocked');assert.equal(j.state().canRetry,true);assert.equal(j.state().remote,pt.serviceUnavailable);
+  await s.clock.advance(900000);assert.equal(requests,1);
+  refuse=false;await j.retry();await settle();
+  assert.equal(requests,3);assert.equal(j.state().sync.phase,'idle');
+ } finally {j.dispose();s.close();}
+});
+
 import {TASK_UNDO_WINDOW_MS} from '../src/features/journey/journey.ts';
 test('Q298: reactivating with a new title applies the same title validation as creating and editing',async()=>{
  const s=setup(),j=s.make();

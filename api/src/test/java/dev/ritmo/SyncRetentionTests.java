@@ -451,6 +451,30 @@ class SyncRetentionTests {
             assertThat(rows.getBoolean(3)).isFalse();assertThat(rows.getInt(4)).isZero();
         }
     }
+    // G265/Q345 (auditoria de 18/12/2026): the same revision reuses its copy; a 4th live copy waits for the oldest to expire.
+    @Test void aSnapshotOfTheSameRevisionIsReusedAndAnAccountKeepsAtMostThreeLiveCopies() throws Exception {
+        TIME.now=Instant.parse("2026-10-04T12:00:00Z");
+        var session=account();String token=session.path("accessToken").asString(),device=Json.id(),habit=Json.id();
+        var first=request("POST","sync/snapshots",token,Json.object(),201);
+        assertThat(request("POST","sync/snapshots",token,Json.object(),201).path("snapshotId").asString()).isEqualTo(first.path("snapshotId").asString());
+        push(token,operation(device,1,creation(habit)));
+        var second=request("POST","sync/snapshots",token,Json.object(),201);
+        assertThat(second.path("snapshotId").asString()).isNotEqualTo(first.path("snapshotId").asString());
+        push(token,operation(device,2,edit(habit,"Correr")));
+        request("POST","sync/snapshots",token,Json.object(),201);
+        push(token,operation(device,3,edit(habit,"Nadar")));
+        var refused=http.send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:"+port+"/api/v1/sync/snapshots"))
+            .header("X-Ritmo-Protocol","m1.1").header("X-App-Version","0.1.0").header("Authorization","Bearer "+token)
+            .header("Content-Type","application/json").header("Idempotency-Key",Json.id()).POST(HttpRequest.BodyPublishers.ofString("{}")).build(),
+            HttpResponse.BodyHandlers.ofString());
+        assertThat(refused.statusCode()).isEqualTo(429);
+        assertThat(Json.read(refused.body()).at("/error/code").asString()).isEqualTo("rate_limited");
+        assertThat(refused.headers().firstValue("Retry-After")).isPresent();
+        // The copies already handed out still serve their pages.
+        assertThat(page(token,second,second.path("firstPageCursor").asString(),200).path("entities").size()).isPositive();
+        TIME.now=TIME.now.plusSeconds(901);
+        request("POST","sync/snapshots",token,Json.object(),201);
+    }
     @Test void invalidBatchLimitsFailBeforeChangingRetentionState() throws Exception {
         TIME.now=Instant.parse("2026-10-04T12:00:00Z");
         var session=account();String user=session.path("accountId").asString();

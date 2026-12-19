@@ -66,14 +66,14 @@ public class Gamification {
     @EventListener public void onHabitDeleted(HabitDeleted event) {
         if(!TransactionSynchronizationManager.isActualTransactionActive()) throw new IllegalStateException("xp_requires_domain_transaction");
         String user=event.userId(),revision=event.revision();
-        for(String source:event.habitDayIds()) {
-            var active=db.rows("select to_jsonb(id) from xp_events where user_id=?::uuid and source_type='habit_log' and source_id=?::uuid and active",user,source);
-            for(var grant:active) {
-                db.execute("update xp_events set active=false,revision=?::bigint where user_id=?::uuid and id=?::uuid",revision,user,grant.asString());
-                db.execute("insert into xp_transitions(user_id,operation_id,xp_event_id,kind,accepted_at,revision) values(?::uuid,?::uuid,?::uuid,'reverse',?::timestamptz,?::bigint)",
-                    user,event.operationId(),grant.asString(),event.acceptedAt(),revision);
-            }
-        }
+        // One statement for every day of the habit, instead of two round trips per day.
+        var days=Json.array();event.habitDayIds().forEach(days::add);
+        if(!days.isEmpty()) db.execute("""
+            with reversed as (update xp_events set active=false,revision=?::bigint where user_id=?::uuid and source_type='habit_log' and active
+                and source_id in (select value::uuid from jsonb_array_elements_text(?::jsonb)) returning id)
+            insert into xp_transitions(user_id,operation_id,xp_event_id,kind,accepted_at,revision)
+            select ?::uuid,?::uuid,id,'reverse',?::timestamptz,?::bigint from reversed
+            """,revision,user,days.toString(),user,event.operationId(),event.acceptedAt(),revision);
         refreshBudgetCounts(user,event.startDayKey(),revision);
     }
 
@@ -84,8 +84,13 @@ public class Gamification {
 
     private void refreshBudgetCounts(String user,String firstDay,String revision) {
         var budgets=db.rows("select to_jsonb(day_key) from xp_daily_budgets where user_id=?::uuid and module='habits' and day_key>=?::date",user,firstDay);
-        for(var day:budgets) db.execute("update xp_daily_budgets set due_habit_count=?::int,revision=?::bigint where user_id=?::uuid and module='habits' and day_key=?::date",
-            Integer.toString(habits.dueCount(user,day.asString())),revision,user,day.asString());
+        // Only a count that actually changes takes the revision: an untouched day stays out of the feed, so a long
+        // history no longer crosses the 32-entity limit and forces every other device to resync.
+        for(var day:budgets) {
+            String count=Integer.toString(habits.dueCount(user,day.asString()));
+            db.execute("update xp_daily_budgets set due_habit_count=?::int,revision=?::bigint where user_id=?::uuid and module='habits' and day_key=?::date and due_habit_count<>?::int",
+                count,revision,user,day.asString(),count);
+        }
     }
     /**
      * Task completion XP (REQ-TAR-004, REQ-GAM-001/002/002a/003/003a/005/006, Q95/Q96/Q196/Q197): one decision per
@@ -151,8 +156,12 @@ public class Gamification {
         db.execute("insert into xp_transitions(user_id,operation_id,xp_event_id,kind,accepted_at,revision) values(?::uuid,?::uuid,?::uuid,?,?::timestamptz,?::bigint)",
             user,event.operationId(),grant,kind,event.acceptedAt(),event.revision());
     }
-    public List<Entity> projections(String user) {
+    public List<Entity> projections(String user) {return projections(user,null);}
+    /** With a revision, only the rows that revision wrote (the push reads its own changes, not the whole history). */
+    public List<Entity> projections(String user,String revision) {
         var result=new ArrayList<Entity>();
+        String filter=revision==null?"":" and revision=?::bigint";
+        String[] args=revision==null?new String[]{user}:new String[]{user,revision};
         // Issue 11 / Q196: task grants carry the anchor of their 24 h window, so the app reverts exactly like the server.
         // Read through to_jsonb so that this projection also runs on a pre-V7.1 schema (migration replay tests).
         db.rows("""
@@ -160,22 +169,22 @@ public class Gamification {
             'budgetCost',budget_cost,'active',active,'revision',revision::text)
             || case when source_type='habit_log' then jsonb_build_object('habitDayId',source_id)
             else jsonb_build_object('anchorAt',to_char((to_jsonb(x)->>'anchor_at')::timestamptz at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')) end
-            from xp_events x where user_id=?::uuid and module in ('habits','tasks')
-            """,user).forEach(v->result.add(new Entity("xpGrant",v)));
+            from xp_events x where user_id=?::uuid and module in ('habits','tasks')%s
+            """.formatted(filter),args).forEach(v->result.add(new Entity("xpGrant",v)));
         db.rows("""
             select jsonb_build_object('sourceType',source_type,'sourceId',source_id,'outcome',outcome,'grantId',xp_event_id,'revision',revision::text)
             || case when source_type='habit_log' then jsonb_build_object('habitDayId',source_id) else '{}'::jsonb end
-            from xp_award_decisions where user_id=?::uuid
-            """,user).forEach(v->result.add(new Entity("xpDecision",v)));
+            from xp_award_decisions where user_id=?::uuid%s
+            """.formatted(filter),args).forEach(v->result.add(new Entity("xpDecision",v)));
         db.rows("""
             select jsonb_build_object('dayKey',day_key,'module',module,'consumed',consumed,'dueHabitCount',due_habit_count,
-            'limit',case when module='tasks' then 150 else greatest(150,15*due_habit_count) end,'revision',revision::text) from xp_daily_budgets where user_id=?::uuid
-            """,user).forEach(v->result.add(new Entity("xpBudget",v)));
+            'limit',case when module='tasks' then 150 else greatest(150,15*due_habit_count) end,'revision',revision::text) from xp_daily_budgets where user_id=?::uuid%s
+            """.formatted(filter),args).forEach(v->result.add(new Entity("xpBudget",v)));
         db.rows("""
             select jsonb_build_object('operationId',operation_id,'grantId',xp_event_id,'kind',kind,
             'acceptedAt',to_char(accepted_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),'revision',revision::text)
-            from xp_transitions where user_id=?::uuid
-            """,user).forEach(v->result.add(new Entity("xpTransition",v)));
+            from xp_transitions where user_id=?::uuid%s
+            """.formatted(filter),args).forEach(v->result.add(new Entity("xpTransition",v)));
         return result;
     }
 }

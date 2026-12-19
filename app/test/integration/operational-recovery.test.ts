@@ -68,6 +68,9 @@ test('quarantined historical copy preserves confirmed and offline SQLite work un
     writeFileSync(marker('quarantine-checked'),'ready');
 
     origin=await phase('active');await f.restart();
+    // G262/Q342: the 503 of the quarantine kept the refresh token; the integral recovery revoked it, so renewing it
+    // is refused and only then the app asks for a fresh login.
+    await assert.rejects(f.session.accessToken(true),/session_invalid/);
     await assert.rejects(f.session.accessToken(),/authentication_required/);
     assert.deepEqual(f.session.account().operations(),retained);
     const renewedIdentity=new HttpIdentity(origin);

@@ -7,6 +7,7 @@ import {taskTitleCounter} from './domain/title.ts';
 import {formatCivilDate} from './domain/deadline.ts';
 import type {TaskRow as TaskRowView} from './domain/present.ts';
 import {TaskTitle,expressionLabel} from './expression.tsx';
+import {useSubmitOnce} from './submit-once.ts';
 import checkIcon from '../../../assets/icons/check.png';
 // Shared task controls (REQ-TAR-001/002/003, Q97): quick creation and the todo↔done row, composed only from
 // Ritmo-App primitives and tokens (Q99).
@@ -14,9 +15,9 @@ import checkIcon from '../../../assets/icons/check.png';
 /** REQ-TAR-001: the first tap focuses the field, the second saves; only the title is required. */
 export function QuickCreate({writable,create}:{writable:boolean;create:(title:string)=>boolean}) {
  const t=useTheme(),[title,setTitle]=useState(''),counter=taskTitleCounter(title);
- const save=()=>{if(counter.valid&&create(title)) setTitle('');};
+ const once=useSubmitOnce(title,setTitle,value=>counter.valid&&create(value)),save=once.submit;
  return <View style={{gap:t.space.compact}}>
-  <Input label={pt.taskTitle} displayLabel={pt.taskTitle} placeholder={pt.taskPlaceholder} caption={pt.taskCount(counter.length)} value={title} onChangeText={setTitle}
+  <Input label={pt.taskTitle} displayLabel={pt.taskTitle} placeholder={pt.taskPlaceholder} caption={pt.taskCount(counter.length)} value={title} onChangeText={once.change}
    onSubmitEditing={save} editable={writable} returnKeyType="done"
    accessory={<Button compact label={pt.saveTask} displayLabel={pt.saveTaskShort} disabled={!writable||!counter.valid} onPress={save} style={{minHeight:t.metrics.input}}/>}/>
   {counter.length>0&&!counter.valid&&<Type size="status" tone="error">{pt.invalidTask}</Type>}
