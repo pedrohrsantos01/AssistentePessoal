@@ -93,7 +93,7 @@ A [telemetria privada do primário](../api/ops/primary-telemetry.md) concretiza 
 
 - **Isolamento por usuário em três camadas** — filtro no repositório, RLS no Postgres, teste de vazamento por módulo. Ver `CLAUDE.md` §5 e spec/00 §10. Com backend próprio, esta é a superfície de risco número um
 - JWT de acesso curto (15 min) + refresh rotacionado e revogável; tokens em `expo-secure-store`. Reuso de refresh já usado fora da janela de graça de 60 s revoga a sessão inteira (spec/13 §2, G262/G263)
-- Senha com hash forte (argon2id ou bcrypt com custo adequado). Nunca MD5, SHA, nem hash sem sal
+- Senha com hash forte: argon2id com no mínimo m=19 MiB, t=2, p=1 (mínimo OWASP); hash com parâmetros menores é refeito no próximo login bem-sucedido. Login com e-mail desconhecido executa a mesma verificação contra um hash fixo, para o tempo de resposta não revelar se a conta existe. Nunca MD5, SHA, nem hash sem sal
 - **Bucket4j** em todo endpoint exposto, com limite por `user_id` e por IP no login (defesa contra força bruta)
 - Bean Validation em **toda** entrada de API. Nunca confiar no cliente
 - Refresh token do Google Calendar cifrado em repouso com AES-256-GCM, chave `RITMO_CALENDAR_TOKEN_KEY` nos secrets do Coolify e prefixo de key id para rotação preguiçosa (spec/12 REQ-AGD-001, Q142)

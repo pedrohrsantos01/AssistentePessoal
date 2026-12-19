@@ -1429,6 +1429,36 @@ class RuntimeTests {
             assertThat(sessionRevoked(session)).isFalse();
         }
     }
+    @Test void loginWithAnUnknownEmailIsRefusedLikeAWrongPassword() throws Exception {
+        var unknown=post("auth/login",null,dev.ritmo.shared.Json.object().put("email","absent-"+dev.ritmo.shared.Json.id()+"@example.test")
+            .put("password","fixture-password").put("deviceId","01996300-0000-7000-8000-000000000002").toString(),401);
+        String email="wrong-"+dev.ritmo.shared.Json.id()+"@example.test";
+        post("auth/register",null,dev.ritmo.shared.Json.object().put("email",email).put("password","fixture-password")
+            .put("displayName","Pessoa").put("deviceId","01996300-0000-7000-8000-000000000002").toString(),201);
+        var wrong=post("auth/login",null,dev.ritmo.shared.Json.object().put("email",email).put("password","another-password")
+            .put("deviceId","01996300-0000-7000-8000-000000000002").toString(),401);
+        ((tools.jackson.databind.node.ObjectNode)unknown.path("error")).remove("requestId");
+        ((tools.jackson.databind.node.ObjectNode)wrong.path("error")).remove("requestId");
+        assertThat(unknown).isEqualTo(wrong);
+    }
+    @Test void aPasswordHashWithOlderArgon2ParametersIsUpgradedOnLogin() throws Exception {
+        String email="argon-"+dev.ritmo.shared.Json.id()+"@example.test";
+        var login=dev.ritmo.shared.Json.object().put("email",email).put("password","fixture-password")
+            .put("deviceId","01996300-0000-7000-8000-000000000002");
+        var session=post("auth/register",null,login.deepCopy().put("displayName","Pessoa").toString(),201);
+        assertThat(passwordHash(session)).startsWith("$argon2id$v=19$m=19456,t=2,p=1$");
+        String legacy=org.springframework.security.crypto.argon2.Argon2PasswordEncoder.defaultsForSpringSecurity_v5_8().encode("fixture-password");
+        assertThat(legacy).startsWith("$argon2id$v=19$m=16384,t=2,p=1$");
+        try(var owner=connection(POSTGRES.getUsername(),POSTGRES.getPassword());
+            var update=owner.prepareStatement("update users set password_hash=? where id=?::uuid")) {
+            update.setString(1,legacy);update.setString(2,session.path("accountId").asString());update.executeUpdate();
+        }
+        post("auth/login",null,login.toString(),200);
+        String upgraded=passwordHash(session);
+        assertThat(upgraded).startsWith("$argon2id$v=19$m=19456,t=2,p=1$").isNotEqualTo(legacy);
+        post("auth/login",null,login.toString(),200);
+        assertThat(passwordHash(session)).isEqualTo(upgraded);
+    }
     private tools.jackson.databind.JsonNode refresh(String token,int expected) throws Exception {
         return post("auth/refresh",null,dev.ritmo.shared.Json.object().put("refreshToken",token).toString(),expected);
     }
@@ -1448,6 +1478,13 @@ class RuntimeTests {
                 """)) {
             query.setString(1,session.path("accountId").asString());query.setString(2,session.path("sessionId").asString());
             try(var rows=query.executeQuery()) {assertThat(rows.next()).isTrue();return rows.getBoolean(1);}
+        }
+    }
+    private String passwordHash(tools.jackson.databind.JsonNode session) throws Exception {
+        try(var owner=connection(POSTGRES.getUsername(),POSTGRES.getPassword());
+            var query=owner.prepareStatement("select password_hash from users where id=?::uuid")) {
+            query.setString(1,session.path("accountId").asString());
+            try(var rows=query.executeQuery()) {assertThat(rows.next()).isTrue();return rows.getString(1);}
         }
     }
     @Test void issuedAccessTokensCarryTheAccountPlanAndTimezoneForFifteenMinutes() throws Exception {

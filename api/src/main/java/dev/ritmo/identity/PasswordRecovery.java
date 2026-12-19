@@ -51,7 +51,7 @@ class PasswordRecovery implements DisposableBean {
                 where user_id=?::uuid and token_hash=decode(?,'hex') and used_at is null and expires_at>?::timestamptz
                 """,user,Json.digest(token),now);
             if(resets.isEmpty()) throw new HttpFailure(401,"reset_invalid");
-            String encoded=org.springframework.security.crypto.argon2.Argon2PasswordEncoder.defaultsForSpringSecurity_v5_8().encode(newPassword);
+            String encoded=Passwords.encode(newPassword);
             db.execute("update users set password_hash=?,updated_at=?::timestamptz where id=?::uuid",encoded,now,user);
             db.execute("update identity_password_resets set used_at=?::timestamptz where user_id=?::uuid and used_at is null",now,user);
             db.execute("update identity_web_contexts set state='closed',closed_at=coalesce(closed_at,?::timestamptz),close_reason='reset' where user_id=?::uuid and state in ('reserved','authenticated')",now,user);

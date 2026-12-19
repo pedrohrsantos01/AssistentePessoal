@@ -9,7 +9,6 @@ import java.security.SecureRandom;
 import java.text.Normalizer;
 import org.springframework.stereotype.Service;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.security.crypto.argon2.Argon2PasswordEncoder;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
@@ -21,7 +20,6 @@ public class Identity {
     private final Sql domain;
     private final TransactionTemplate transactions;
     private final JwtEncoder encoder;
-    private final Argon2PasswordEncoder passwords=Argon2PasswordEncoder.defaultsForSpringSecurity_v5_8();
     private final RefreshProperties refreshGrace;
     private final SecureRandom random=new SecureRandom();
     public Identity(@Qualifier("identitySql") Sql identity,@Qualifier("domainSql") Sql domain,
@@ -38,7 +36,7 @@ public class Identity {
             try {identity.execute("""
                 insert into users(id,email,email_key,password_hash,display_name,timezone,created_at,updated_at)
                 values(?::uuid,?,?,?,?, 'UTC',now(),now())
-                """,user,key,key,passwords.encode(password),name);
+                """,user,key,key,Passwords.encode(password),name);
             } catch(org.springframework.dao.DuplicateKeyException e) {throw new HttpFailure(409,"email_unavailable");}
             return session(user,device);
         });
@@ -47,8 +45,11 @@ public class Identity {
         return transactions.execute(status->{
             var rows=identity.rows("select jsonb_build_object('id',id,'hash',password_hash) from users where email_key=? and deleted_at is null for update",
                 email.strip().toLowerCase(Locale.ROOT));
-            if(rows.isEmpty()||!passwords.matches(password,rows.getFirst().path("hash").asString())) throw new BusinessFailure("invalid_credentials");
-            return session(rows.getFirst().path("id").asString(),device);
+            String hash=rows.isEmpty()?null:rows.getFirst().path("hash").asString();
+            if(!Passwords.matches(password,hash)) throw new BusinessFailure("invalid_credentials");
+            String user=rows.getFirst().path("id").asString();
+            if(Passwords.outdated(hash)) identity.execute("update users set password_hash=? where id=?::uuid",Passwords.encode(password),user);
+            return session(user,device);
         });
     }
     public JsonNode refresh(String token) {
