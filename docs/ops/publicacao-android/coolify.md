@@ -12,7 +12,7 @@ Quem executa: **Pedro**. Desbloqueia: issues 18 e 19. Coolify 4.6.0 com Traefik 
 
 1. **Projeto** `ritmo`, ambiente próprio (ex.: `teste-interno`), isolado dos projetos existentes.
 2. **Postgres** descartável no projeto, sem porta pública; volume próprio. Sem nenhum dado real (Q83).
-3. **API**: aplicação a partir do repositório, Dockerfile `api/Dockerfile`, porta interna da API, sem porta publicada no host. Variáveis conforme a issue 09 (inclui `RITMO_REQUIRE_WAL=false` e `RITMO_RECOVERY_QUARANTINE=false` só neste ambiente). Domínio `https://ritmo.phsdev.com` com regra de caminho `/api` (**sem** StripPrefix: a API atende em `/api/v1/...`).
+3. **API**: aplicação a partir do repositório, Dockerfile `api/Dockerfile`, porta interna da API, sem porta publicada no host. Variáveis conforme a issue 09 (inclui `RITMO_REQUIRE_WAL=false` e `RITMO_RECOVERY_QUARANTINE=false` só neste ambiente). Domínio `https://ritmo.phsdev.com` com regra de caminho `/api` (**sem** StripPrefix: a API atende em `/api/v1/...`). Não ligar o health check próprio do Coolify com outro critério: a imagem já traz o seu (`HEALTHCHECK`, ver `api/ops/container-deployment.md`).
 4. **Site**: aplicação a partir do repositório, Dockerfile `site/Dockerfile`, porta 8080, sem porta no host. Domínio `https://ritmo.phsdev.com` (todas as demais rotas). Opções de container: filesystem somente leitura com `/tmp` gravável, se o Coolify permitir.
 5. **Prioridade**: a rota `/api` da API precisa vencer a rota raiz do site. Conferir no Traefik que `PathPrefix(`/api`)` tem prioridade maior; o site devolve 404 para `/api` como rede de segurança.
 6. **Certificado**: Let's Encrypt automático do Coolify para `ritmo.phsdev.com` (HTTP-01, Q211). HSTS habilitado no Traefik da origem.
