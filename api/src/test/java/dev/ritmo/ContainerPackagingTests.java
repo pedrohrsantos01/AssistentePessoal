@@ -73,6 +73,18 @@ class ContainerPackagingTests {
         assertThat(response.statusCode()).as(response.body()).isEqualTo(expected);
         return response.body().isEmpty()?Json.object():Json.read(response.body());
     }
+    /** The image HEALTHCHECK (Q348) is liveness: it must turn healthy even while the API refuses everything in quarantine. */
+    private String health(GenericContainer<?> api) throws Exception {
+        long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(90);String status=null;
+        while(System.nanoTime()<deadline) {
+            var health=api.getDockerClient().inspectContainerCmd(api.getContainerId()).exec().getState().getHealth();
+            assertThat(health).as("image must declare a HEALTHCHECK").isNotNull();
+            status=health.getStatus();
+            if(!"starting".equals(status)) return status;
+            Thread.sleep(1000);
+        }
+        return status;
+    }
     private JsonNode registration() {
         return Json.object().put("email","package@example.test").put("password","fixture-password").put("displayName","Package fixture").put("deviceId",Json.id());
     }
@@ -89,6 +101,7 @@ class ContainerPackagingTests {
                     quarantined.start();
                     assertThat(quarantined.execInContainer("id","-u").getStdout().trim()).isEqualTo("10001");
                     assertThat(post(quarantined,"auth/register",null,registration(),503).at("/error/code").asString()).isEqualTo("temporarily_unavailable");
+                    assertThat(health(quarantined)).isEqualTo("healthy");
                 }
                 try(var protectedApi=api(image,network,db,Map.of("RITMO_RECOVERY_QUARANTINE","false"))) {
                     protectedApi.start();
@@ -103,6 +116,7 @@ class ContainerPackagingTests {
                     assertThat(account.path("refreshToken").asString()).isNotBlank();
                     assertThat(account.path("revokeToken").asString()).isNotBlank();
                     assertThat(post(disposable,"sync/snapshots",account.path("accessToken").asString(),Json.object(),201).path("snapshotId").asString()).isNotBlank();
+                    assertThat(health(disposable)).isEqualTo("healthy");
                 }
             }
         } finally {
