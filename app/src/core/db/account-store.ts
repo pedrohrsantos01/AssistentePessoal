@@ -66,6 +66,12 @@ export type AccountPresentation = Omit<ReturnType<typeof project>, 'habits'> & {
     withdrawn:ProjectedTask[];undoBlocked:ReadonlySet<string>};
 };
 const NO_HIDDEN_TASKS:ReadonlySet<string>=new Set();
+/** G267/Q347: an operation confirmed longer ago than this becomes a minimal record (id + hash). */
+export const CONFIRMED_RETENTION_MS=90*24*60*60*1000;
+/** Compaction never touches more than this many operations in one transaction. */
+export const COMPACTION_BATCH=500;
+type OperationStatus='pending'|'in_flight'|'retry_wait'|'deferred'|'acknowledged'|'rejected'|'blocked_local';
+export type OperationState={operation:Operation;status:OperationStatus;resolution:RecoveryResolution|null};
 function isQuantitativeContribution(command:Command) {
   return command.type==='habit.addContribution'||command.type==='habit.revertContribution';
 }
@@ -122,9 +128,17 @@ export class AccountStore {
       tx.run(sql`update sync_mutations set status=case when attempts>=10 then 'blocked_local' else 'retry_wait' end,
         error=case when attempts>=10 then ${JSON.stringify({code:'retry_exhausted'})} else error end
         where account_id=${accountId} and status='in_flight'`);
-      const history=tx.all<Payload>(sql`select result as payload from sync_mutations where account_id=${accountId}
+      this.compacts=Boolean(tx.get(sql`select name from sqlite_master where type='table' and name='sync_compacted_operations'`));
+      // A receipt already proven against its intent (migration 0012) is not hashed again. Only results written by a previous
+      // client, and the receipts that blocked identities still refer to, are recognized again (spec/13 §22, recorte 1).
+      const history=tx.all<Payload>(this.compacts?sql`select result as payload from sync_mutations where account_id=${accountId}
+        and status in ('acknowledged','rejected') and result is not null and json_extract(error,'$.resolution') is null
+        and (operation_hash is null or operation_id in (select json_extract(error,'$.identity.originalOperationId') from sync_mutations
+        where account_id=${accountId} and status='blocked_local' and json_extract(error,'$.identity.originalOperationId') is not null))`
+        :sql`select result as payload from sync_mutations where account_id=${accountId}
         and status in ('acknowledged','rejected') and result is not null and json_extract(error,'$.resolution') is null`);
       for(const row of history) this.recognize(tx,JSON.parse(row.payload) as Receipt);
+      if(this.compacts) this.compactBatch(tx,Date.now());
       // The search index exists from local migration 0002 on; an older schema (migration tests) has no index to keep.
       this.searchIndexed=Boolean(tx.get(sql`select name from sqlite_master where type='table' and name='task_search_documents'`));
       this.tracksAchievements=Boolean(tx.get(sql`select name from sqlite_master where type='table' and name='local_pending_achievements'`));
@@ -134,10 +148,17 @@ export class AccountStore {
   private listeners=new Set<()=>void>();
   private searchIndexed=false;
   private tracksAchievements=false;
+  /** Migration 0012: proven hashes, confirmation instants and compacted operations; an older schema (migration tests) has none. */
+  private compacts=false;
   private activeTransaction:LocalDatabase|null=null;
   private mutationRevision=0;
   private cachedPresentation:{day:string;civil:string;hidden:ReadonlySet<string>;revision:number;value:AccountPresentation}|null=null;
   private cachedReminders:{revision:number;value:ReturnType<typeof projectHabitReminders>}|null=null;
+  private cachedProfile:{revision:number;value:Extract<Entity,{kind:'profile'}>['value']}|null=null;
+  private cachedStates:{revision:number;value:OperationState[]}|null=null;
+  private cachedRecovery:{revision:number;value:RecoveryItem[]}|null=null;
+  /** Parsed envelopes by operation id; an envelope is parsed again only when its text changes. */
+  private parsedOperations=new Map<string,{envelope:string;operation:Operation}>();
   subscribe(listener:()=>void) {this.guard();this.listeners.add(listener);return ()=>{this.listeners.delete(listener);};}
   private transaction<T>(work:(tx:LocalDatabase)=>T,publishes:(result:T)=>boolean=()=>true):T {
     // Internal commands join the outer transaction. Expo must never start a second BEGIN.
@@ -199,10 +220,19 @@ export class AccountStore {
   }
   profile() {
     this.guard();
-    const canonical=this.base().find(entity=>entity.kind==='profile');
+    // Inside a write the cache may predate the intents already written by the same transaction.
+    const cached=this.activeTransaction?null:this.cachedProfile;
+    if(cached?.revision===this.mutationRevision) return cached.value;
+    const value=this.profileFrom(this.pending());
+    if(!this.activeTransaction) this.cachedProfile={revision:this.mutationRevision,value};
+    return value;
+  }
+  private profileFrom(pending:readonly Operation[]) {
+    const row=this.db.get<Payload>(sql`select payload from canonical_entities where account_id=${this.accountId} and kind='profile'`);
+    const canonical=row?JSON.parse(row.payload) as Entity:undefined;
     if(canonical?.kind!=='profile') throw new Error('profile_not_available');
     let profile=canonical.value;
-    for(const operation of this.pending()) {
+    for(const operation of pending) {
       const command=operation.command;
       if(command.type==='profile.setOnboarding') profile={...profile,timeContext:command.timeContext,onboardedAt:command.completed?(profile.onboardedAt??operation.occurredAt):profile.onboardedAt};
       if(command.type==='profile.patch') profile={...profile,...command.patch};
@@ -272,6 +302,9 @@ export class AccountStore {
       }
     }
     const proposals=habits.view.habits.length?this.ruleProposals():undefined,recorded=recordedHabits(base,projected);
+    // Habits whose record of `day` reached the daily XP limit, found once instead of once per habit.
+    const limitedDays=new Set(base.flatMap(entity=>entity.kind==='xpDecision'&&entity.value.outcome==='limit_reached'?[entity.value.habitDayId]:[]));
+    const limited=new Set(limitedDays.size?base.flatMap(entity=>entity.kind==='habitDay'&&entity.value.dayKey===day&&limitedDays.has(entity.value.habitDayId)?[entity.value.habitId]:[]):[]);
     const decorate=(rows:ReturnType<typeof project>['habits'])=>rows.map(habit=>{
       const proposal=proposals?.get(habit.habitId);
       const versions=habits.schedules.get(habit.habitId),nextSchedule=versions?.filter(rule=>rule.effectiveDayKey>day).at(-1);
@@ -279,7 +312,7 @@ export class AccountStore {
         ...(proposal?.command.targetAmount?{targetProposal:{targetAmount:proposal.command.targetAmount,replaceable:proposal.replaceable}}:{}),
         ...(proposal?.command.schedule?{scheduleProposal:{schedule:proposal.command.schedule,replaceable:proposal.replaceable}}:{}),
         ...(versions?{schedule:scheduleOn(versions,day)}:{}),...(nextSchedule?{nextSchedule}:{}),
-        limitReached:base.some(entity=>entity.kind==='xpDecision'&&entity.value.outcome==='limit_reached'&&base.some(d=>d.kind==='habitDay'&&d.value.habitDayId===entity.value.habitDayId&&d.value.habitId===habit.habitId&&d.value.dayKey===day))};
+        limitReached:limited.has(habit.habitId)};
     });
     const profile=this.profile();
     const protections=confirmedProtections(base);
@@ -434,48 +467,57 @@ export class AccountStore {
     },result=>result!==null);
   }
   private blockDependents(db:LocalDatabase) {
-    const rows=db.all<{envelope:string;status:string;error:string|null;attempts:number}>(sql`select envelope,status,error,attempts from sync_mutations where account_id=${this.accountId} order by client_sequence`);
+    // An acknowledged intent never blocks nor is blocked; every envelope and error is parsed once.
+    const rows=db.all<{envelope:string;status:string;error:string|null;attempts:number}>(sql`select envelope,status,error,attempts from sync_mutations
+      where account_id=${this.accountId} and status!='acknowledged' order by client_sequence`)
+      .map(row=>({status:row.status,attempts:row.attempts,operation:JSON.parse(row.envelope) as Operation,error:JSON.parse(row.error??'{}') as Partial<RecoveryError>}));
     // Recompute only provisional dependency blocks. Definitive rejections keep their history.
     for(const row of rows) {
-      const error=JSON.parse(row.error??'{}') as RecoveryError;
-      if(row.status!=='blocked_local'||error.resolution||!['identity_dependency_unresolved','dependency_rejected'].includes(error.code)) continue;
+      const error=row.error;
+      if(row.status!=='blocked_local'||error.resolution||!['identity_dependency_unresolved','dependency_rejected'].includes(error.code??'')) continue;
       row.status=row.attempts>=10?'blocked_local':'pending';
-      row.error=row.attempts>=10?JSON.stringify({code:'retry_exhausted'}):null;
-      const operation=JSON.parse(row.envelope) as Operation;
-      db.run(sql`update sync_mutations set status=${row.status},error=${row.error}
-        where account_id=${this.accountId} and operation_id=${operation.operationId}`);
+      row.error=row.attempts>=10?{code:'retry_exhausted'}:{};
+      db.run(sql`update sync_mutations set status=${row.status},error=${row.attempts>=10?JSON.stringify(row.error):null}
+        where account_id=${this.accountId} and operation_id=${row.operation.operationId}`);
     }
     for(const row of rows) {
-      const operation=JSON.parse(row.envelope) as Operation;
+      const operation=row.operation;
       const paths=[...(operation.dependsOn.length>4096?['dependsOn']:[]),
         ...(operation.command.type==='habit.mark'&&operation.command.observedUndoIds.length>4096?['command.observedUndoIds']:[])];
       if(row.status!=='pending'||!paths.length) continue;
-      row.status='blocked_local';row.error=JSON.stringify({code:'context_limit_reached',fields:paths.map(path=>({path,code:'context_limit_reached'})),dependencyIds:[]});
-      db.run(sql`update sync_mutations set status='blocked_local',next_attempt_at=null,error=${row.error}
+      row.status='blocked_local';row.error={code:'context_limit_reached',fields:paths.map(path=>({path,code:'context_limit_reached'})),dependencyIds:[]};
+      db.run(sql`update sync_mutations set status='blocked_local',next_attempt_at=null,error=${JSON.stringify(row.error)}
         where account_id=${this.accountId} and operation_id=${operation.operationId}`);
     }
-    const blocked=new Set(rows.filter(row=>row.status==='rejected'||row.status==='blocked_local'&&(JSON.parse(row.error??'{}') as Partial<RecoveryError>).code!=='retry_exhausted')
-      .map(row=>(JSON.parse(row.envelope) as Operation).operationId));
+    const blocked=new Set(rows.filter(row=>row.status==='rejected'||row.status==='blocked_local'&&row.error.code!=='retry_exhausted')
+      .map(row=>row.operation.operationId));
+    const byId=new Map(rows.map(row=>[row.operation.operationId,row] as const));
     let changed=true;
     while(changed) {
       changed=false;
       for(const row of rows) {
-        const operation=JSON.parse(row.envelope) as Operation;
-        if(row.status==='acknowledged'||blocked.has(operation.operationId)) continue;
+        const operation=row.operation;
+        if(blocked.has(operation.operationId)) continue;
         const dependencyIds=operation.dependsOn.filter(id=>blocked.has(id));
         if(!dependencyIds.length) continue;
-        const uncertain=rows.some(parent=>dependencyIds.includes((JSON.parse(parent.envelope) as Operation).operationId)
-          && ((JSON.parse(parent.error??'{}') as RecoveryError).identity||(JSON.parse(parent.error??'{}') as RecoveryError).code==='identity_dependency_unresolved'));
+        const uncertain=dependencyIds.some(id=>{const parent=byId.get(id)?.error;return parent&&(parent.identity||parent.code==='identity_dependency_unresolved');});
         const error:RecoveryError={code:uncertain?'identity_dependency_unresolved':'dependency_rejected',fields:[],dependencyIds};
         db.run(sql`update sync_mutations set status='blocked_local',error=${JSON.stringify(error)}
           where account_id=${this.accountId} and operation_id=${operation.operationId}`);
-        row.status='blocked_local';row.error=JSON.stringify(error);
+        row.status='blocked_local';row.error=error;
         blocked.add(operation.operationId);changed=true;
       }
     }
   }
   recovery():RecoveryItem[] {
     this.guard();
+    const cached=this.activeTransaction?null:this.cachedRecovery;
+    if(cached?.revision===this.mutationRevision) return cached.value;
+    const value=this.loadRecovery();
+    if(!this.activeTransaction) this.cachedRecovery={revision:this.mutationRevision,value};
+    return value;
+  }
+  private loadRecovery():RecoveryItem[] {
     return this.db.all<{envelope:string;status:string;error:string}>(sql`select envelope,status,error from sync_mutations
       where account_id=${this.accountId} and (status='rejected' or (status='blocked_local' and json_extract(error,'$.code')!='retry_exhausted')) order by client_sequence`)
       .map(row=>{const error=JSON.parse(row.error) as RecoveryError;return {operation:JSON.parse(row.envelope) as Operation,
@@ -504,7 +546,8 @@ export class AccountStore {
       for(const correction of corrections) {
         const original=byId.get(correction.operationId);
         if(!original||original.resolution?.kind==='corrected'||original.error.identity||original.error.code==='identity_dependency_unresolved') throw new Error('operation_not_recoverable');
-        if(tx.get(sql`select operation_id from sync_mutations where account_id=${this.accountId} and operation_id=${correction.replacementId}`)) throw new Error('replacement_id_in_use');
+        if(tx.get(sql`select operation_id from sync_mutations where account_id=${this.accountId} and operation_id=${correction.replacementId}`)
+          ||this.compacts&&tx.get(sql`select operation_id from sync_compacted_operations where account_id=${this.accountId} and operation_id=${correction.replacementId}`)) throw new Error('replacement_id_in_use');
         mapping.set(correction.operationId,correction.replacementId);
       }
       const remap=(id:string):string=>{const seen=new Set<string>();while(mapping.has(id)) {
@@ -651,12 +694,60 @@ export class AccountStore {
     const rejected=this.db.get<{count:number}>(sql`select count(*) as count from sync_mutations where account_id=${this.accountId} and status='rejected' and json_extract(error,'$.resolution') is null`)?.count??0;
     return {...habits,totalXp:habits.totalXp+taskXp,pendingCount:pending.length,rejectedCount:rejected};
   }
-  operationStates():{operation:Operation;status:'pending'|'in_flight'|'retry_wait'|'deferred'|'acknowledged'|'rejected'|'blocked_local';resolution:RecoveryResolution|null}[] {
-    this.guard();return this.db.all<{envelope:string;status:'pending'|'in_flight'|'retry_wait'|'deferred'|'acknowledged'|'rejected'|'blocked_local';error:string|null}>(sql`select envelope,status,error from sync_mutations where account_id=${this.accountId} order by client_sequence`)
-      .map(row=>({operation:JSON.parse(row.envelope) as Operation,status:row.status,resolution:(JSON.parse(row.error??'{}') as RecoveryError).resolution??null}));
+  /** Every intent still kept whole, in queue order; computed once per committed change (audit item 9). */
+  operationStates():readonly OperationState[] {
+    this.guard();
+    const cached=this.activeTransaction?null:this.cachedStates;
+    if(cached?.revision===this.mutationRevision) return cached.value;
+    const parsed=new Map<string,{envelope:string;operation:Operation}>();
+    const value=this.db.all<{operation_id:string;envelope:string;status:OperationStatus;error:string|null}>(sql`select operation_id,envelope,status,error
+      from sync_mutations where account_id=${this.accountId} order by client_sequence`)
+      .map(row=>{
+        const known=this.parsedOperations.get(row.operation_id);
+        const operation=known?.envelope===row.envelope?known.operation:JSON.parse(row.envelope) as Operation;
+        parsed.set(row.operation_id,{envelope:row.envelope,operation});
+        return {operation,status:row.status,resolution:row.error===null?null:(JSON.parse(row.error) as RecoveryError).resolution??null};
+      });
+    this.parsedOperations=parsed;
+    if(!this.activeTransaction) this.cachedStates={revision:this.mutationRevision,value};
+    return value;
   }
   initialCopyRequired() {
-    this.guard();return this.cursor()===null&&(this.snapshotProgress()!==null||this.base().some(entity=>entity.kind==='profile'&&entity.value.onboardedAt!==null)&&this.operationStates().length===0);
+    this.guard();return this.cursor()===null&&(this.snapshotProgress()!==null||this.profileOnboarded()&&!this.hasOperations());
+  }
+  private profileOnboarded() {
+    const row=this.db.get<Payload>(sql`select payload from canonical_entities where account_id=${this.accountId} and kind='profile'`);
+    const entity=row?JSON.parse(row.payload) as Entity:null;
+    return entity?.kind==='profile'&&entity.value.onboardedAt!==null;
+  }
+  /** A compacted operation still counts as local history (G267). */
+  private hasOperations() {
+    return Boolean(this.db.get(sql`select 1 from sync_mutations where account_id=${this.accountId} limit 1`)
+      ||this.compacts&&this.db.get(sql`select 1 from sync_compacted_operations where account_id=${this.accountId} limit 1`));
+  }
+  /**
+   * G267/Q347: operations confirmed more than 90 days ago keep only their id and proven hash, enough to recognize a repeated
+   * receipt and to refuse reusing the id. Rejected, blocked and pending intents, and confirmations a blocked identity still
+   * refers to, stay whole. At most one bounded batch per call; returns how many were compacted.
+   */
+  compactConfirmed(now:number=Date.now(),limit:number=COMPACTION_BATCH):number {
+    this.guard(true);
+    if(!this.compacts) return 0;
+    return this.transaction(tx=>this.compactBatch(tx,now,limit),count=>count>0);
+  }
+  private compactBatch(db:LocalDatabase,now:number,limit:number=COMPACTION_BATCH):number {
+    const cutoff=new Date(now-CONFIRMED_RETENTION_MS).toISOString();
+    const rows=db.all<{operation_id:string;operation_hash:string}>(sql`select operation_id,operation_hash from sync_mutations
+      where account_id=${this.accountId} and status='acknowledged' and acknowledged_at<=${cutoff} and operation_hash is not null
+      and operation_id not in (select json_extract(error,'$.identity.originalOperationId') from sync_mutations
+      where account_id=${this.accountId} and status='blocked_local' and json_extract(error,'$.identity.originalOperationId') is not null)
+      order by acknowledged_at,client_sequence limit ${limit}`);
+    for(const row of rows) {
+      db.run(sql`insert into sync_compacted_operations(account_id,operation_id,operation_hash)
+        values(${this.accountId},${row.operation_id},${row.operation_hash}) on conflict do nothing`);
+      db.run(sql`delete from sync_mutations where account_id=${this.accountId} and operation_id=${row.operation_id}`);
+    }
+    return rows.length;
   }
   snapshotProgress():{staged:number}|null {
     this.guard();const state=this.db.get<{snapshot_id:string|null}>(sql`select snapshot_id from sync_state where account_id=${this.accountId}`);
@@ -729,13 +820,20 @@ export class AccountStore {
         and json_extract(error,'$.identity.originalOperationId')=${receipt.operationId}
         and json_extract(error,'$.identity.originalOperationHash')=${receipt.operationHash}`);
     }
-    const local=db.get<{envelope:string;error:string|null;result:string|null;status:string}>(sql`select envelope,error,result,status from sync_mutations
-      where account_id=${this.accountId} and operation_id=${receipt.operationId}`);
+    const local=db.get<{envelope:string;error:string|null;result:string|null;status:string;operation_hash:string|null}>(this.compacts
+      ?sql`select envelope,error,result,status,operation_hash from sync_mutations where account_id=${this.accountId} and operation_id=${receipt.operationId}`
+      :sql`select envelope,error,result,status,null as operation_hash from sync_mutations where account_id=${this.accountId} and operation_id=${receipt.operationId}`);
+    // A compacted operation (G267) was proven and confirmed: like a kept confirmation, a repeated receipt changes nothing.
     if(!local) return;
-    const hash=operationHash(JSON.parse(local.envelope) as Operation);
+    // The envelope of a proven confirmation never changes, so its stored hash stands for it.
+    const hash=local.operation_hash??operationHash(JSON.parse(local.envelope) as Operation);
     const previous=JSON.parse(local.error??'{}') as RecoveryError;
     const proven=local.result?JSON.parse(local.result) as Receipt:null;
-    if(proven?.operationHash===hash && !(proven.status==='rejected'&&proven.error.identityConflict)) return;
+    if(proven?.operationHash===hash && !(proven.status==='rejected'&&proven.error.identityConflict)) {
+      if(this.compacts&&local.operation_hash===null) db.run(sql`update sync_mutations set operation_hash=${hash}
+        where account_id=${this.accountId} and operation_id=${receipt.operationId}`);
+      return;
+    }
     const conflict=receipt.status==='rejected'?receipt.error.identityConflict:undefined;
     if(!receipt.operationHash||receipt.operationHash!==hash||conflict) {
       const identity:IdentityEvidence={...previous.identity,localOperationHash:hash,
@@ -753,7 +851,8 @@ export class AccountStore {
     }
     const status=receipt.status==='rejected'?'rejected':'acknowledged';
     const error=receipt.status==='rejected'?JSON.stringify({...receipt.error,...(previous.resolution?{resolution:previous.resolution}:{})}):null;
-    db.run(sql`update sync_mutations set status=${status},result=${JSON.stringify(receipt)},error=${error},next_attempt_at=null
+    const proof=this.compacts?sql`,operation_hash=${hash},acknowledged_at=${status==='acknowledged'?new Date().toISOString():null}`:sql``;
+    db.run(sql`update sync_mutations set status=${status},result=${JSON.stringify(receipt)},error=${error},next_attempt_at=null${proof}
       where account_id=${this.accountId} and operation_id=${receipt.operationId}`);
   }
   private incorporate(db:LocalDatabase,entity:Entity) {
@@ -808,6 +907,8 @@ export class AccountStore {
       if(!page.hasMore&&page.streakProtectionsThrough!==undefined) {
         tx.run(sql`update sync_state set streak_protections_through=${page.streakProtectionsThrough} where account_id=${this.accountId}`);
       }
+      // A complete pull is a calm moment for one bounded compaction batch (G267).
+      if(!page.hasMore&&this.compacts) this.compactBatch(tx,Date.now());
     });
   }
   beginSnapshot(snapshotId:string,revision:string,cursor:string,expiresAt:string) {
