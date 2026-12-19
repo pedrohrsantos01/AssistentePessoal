@@ -53,7 +53,7 @@ Os achados principais foram conferidos no código antes de entrar aqui.
 | 14 | Baixa | O tempo de resposta do login revela se o e-mail tem conta; não há detecção de reuso de refresh token; o Argon2 está um pouco abaixo da recomendação da OWASP | Aberto |
 | 15 | Baixa | No app: sincronização "bloqueada" só sai reiniciando; título visível na tela de bloqueio; toque duplo pode criar tarefa repetida | Aberto (passo 3) |
 | 16 | Baixa | Apagar um hábito reescreve o orçamento de XP de todos os dias e força resync completo nos outros aparelhos | Aberto |
-| 17 | Baixa | Infra: PWA (pausada) sem CSP; imagens Docker de outubro fora da varredura de CVEs; sem `HEALTHCHECK`; 4 avisos npm moderados só em ferramentas de teste | Aberto |
+| 17 | Baixa | Infra: PWA (pausada) sem CSP; imagens Docker de outubro fora da varredura de CVEs; sem `HEALTHCHECK`; 4 avisos npm moderados só em ferramentas de teste | Imagens e `HEALTHCHECK` **corrigidos no passo 2** (G268/Q348); CSP da PWA e avisos npm abertos |
 
 ## Passo 1 — o que mudou
 
@@ -80,3 +80,29 @@ Os achados principais foram conferidos no código antes de entrar aqui.
   - `TaskSeriesTests.inputsThatOnceBrokeTheWholePushAreRefusedOneByOne`;
   - `RuntimeTests.aTakenEmailAnswersEmailUnavailableAndAMalformedLoginIsInvalid`.
   - Ajustados: `TrustedProxyTests` (o teste de IPv6 usa um /64 próprio e prova que o mesmo /64 divide a cota) e `TasksMigrationTests` (lista de migrations com a V30).
+
+## Imagens Docker (passo 2, G268/Q348) — 19/12/2026
+
+Varredura nesta máquina com Trivy 0.77.0 (`aquasec/trivy` fixado por digest), base de vulnerabilidades baixada no mesmo dia, plataforma `linux/amd64`, só HIGH e CRITICAL. Nenhum dado pessoal saiu da máquina; só os pulls de imagem e da base do Trivy.
+
+| Imagem | Antes (digest de 02/10 e 23/10) | Depois (digest de 16/12 e 14/12) |
+|---|---|---|
+| `eclipse-temurin:21-jdk-noble` (build da API) | 8 HIGH, 0 CRITICAL | 2 HIGH, 0 CRITICAL |
+| `eclipse-temurin:21-jre-noble` (execução da API) | 8 HIGH, 0 CRITICAL | 2 HIGH, 0 CRITICAL |
+| `nginx` 1.30.6-alpine → 1.30.9-alpine (site) | 31 HIGH, 5 CRITICAL | 9 HIGH, 0 CRITICAL |
+
+O que mudou:
+
+- `api/Dockerfile`: JDK `sha256:a14f6874…` e JRE `sha256:db4cf613…`, mesma tag (Java 21, Ubuntu 24.04). Saem `apt`, `libapt-pkg`, `libbrotli1` e `glibc` (`libc6`, `libc-bin`, `locales`). O Java da imagem nova é 21.0.13.1.
+- `api/Dockerfile` ganha `HEALTHCHECK` de vivacidade: `curl` (já presente na imagem Temurin) em `http://127.0.0.1:${SERVER_PORT}/`, aceitando qualquer resposta HTTP. A rota fica fora de `/api/v1`: não lê o banco, não gasta cota, não devolve dado e não é alcançável pelo Traefik, que só encaminha `/api`. Fica saudável em quarentena de propósito, porque o Traefik tira do roteamento o container não saudável e o cliente receberia o 404 do site em vez do 503 `temporarily_unavailable`. Detalhes em `api/ops/container-deployment.md`. Nenhuma rota nova foi criada.
+- `site/Dockerfile`: nginx `1.30.9-alpine@sha256:83cc137b…`. Saem as 5 CRITICAL (4 no próprio nginx, 1 no brotli), OpenSSL, expat, libxml2, libxslt e curl. A fixture de hospedagem da PWA (`web/scripts/verify-hosting.mjs`) continua no digest antigo, porque `/web` está pausada (Q80).
+- A imagem da API construída inteira, com o JAR, tem as mesmas 2 HIGH da base; as bibliotecas do JAR não têm HIGH nem CRITICAL.
+
+Provas: `ContainerPackagingTests` passou com as imagens novas e agora confere que o `HEALTHCHECK` fica saudável em quarentena e servindo. `bash site/scripts/verify-site.sh` aprovado com o nginx novo.
+
+O que fica:
+
+- API: CVE-2026-150246 em `login`/`passwd` (shadow), com correção em `4ubuntu3.4` ainda não publicada na imagem Temurin. O processo roda como UID 10001, sem shell de login nem `su` em uso; o risco prático é baixo. Resolver na próxima troca de digest, sem `apt-get upgrade` no build, para manter o build reproduzível.
+- Site: 3 CVEs do BusyBox (CVE-2026-124747, CVE-2026-140044, CVE-2026-38754) em `busybox`, `busybox-binsh` e `ssl_client`: o Alpine já tem a correção, mas a imagem oficial mais nova ainda traz a revisão r31. O nginx não chama o BusyBox em execução.
+- A troca de digest só vale em produção depois do próximo deploy, feito por Pedro.
+
