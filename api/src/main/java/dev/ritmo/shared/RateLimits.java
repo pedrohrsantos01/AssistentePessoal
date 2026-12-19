@@ -13,10 +13,10 @@ public final class RateLimits {
     private record Key(String scope,String identity) {}
     private static final class Entry {
         final Bucket bucket;
-        final long idleNanos;
+        final long idleNanos,capacity;
         long lastSeen;
         Entry(RateLimitProperties.Limit limit,TimeMeter time,long now) {
-            idleNanos=Duration.ofSeconds(limit.periodSeconds()).toNanos();lastSeen=now;
+            idleNanos=Duration.ofSeconds(limit.periodSeconds()).toNanos();lastSeen=now;capacity=limit.capacity();
             bucket=Bucket.builder().withCustomTimePrecision(time)
                 .addLimit(b->b.capacity(limit.capacity()).refillGreedy(limit.capacity(),Duration.ofSeconds(limit.periodSeconds()))).build();
         }
@@ -26,7 +26,8 @@ public final class RateLimits {
     private final TimeMeter time;
     RateLimits(RateLimitProperties policy,TimeMeter time) {this.policy=policy;this.time=time;}
 
-    public void checkIp(String peer,String path,String method) {
+    public void checkIp(String address,String path,String method) {
+        String peer=network(address);
         consume(new Key("api-ip",peer),policy.apiIp());
         if(!method.equals("POST")) return;
         if(path.startsWith("/api/v1/web/")) {
@@ -62,8 +63,10 @@ public final class RateLimits {
         var entry=buckets.get(key);
         if(entry==null) {
             if(buckets.size()>=policy.maxBuckets()) {
-                // A whole refill period with no request guarantees no token debt remains.
-                buckets.entrySet().removeIf(e->now-e.getValue().lastSeen>=e.getValue().idleNanos);
+                // A whole refill period with no request, or a bucket already back to full capacity, holds no token debt:
+                // a fresh bucket for that key would behave the same, so evicting it never forgives a debt.
+                buckets.entrySet().removeIf(e->now-e.getValue().lastSeen>=e.getValue().idleNanos
+                    ||e.getValue().bucket.getAvailableTokens()>=e.getValue().capacity);
                 if(buckets.size()>=policy.maxBuckets()) {
                     long wait=buckets.values().stream().mapToLong(e->e.idleNanos-(now-e.lastSeen)).min().orElse(1000000000L);
                     throw new HttpFailure(503,"temporarily_unavailable",seconds(wait));
@@ -74,6 +77,14 @@ public final class RateLimits {
         entry.lastSeen=now;
         var result=entry.bucket.tryConsumeAndReturnRemaining(1);
         if(!result.isConsumed()) throw new HttpFailure(429,"rate_limited",seconds(result.getNanosToWaitForRefill()));
+    }
+    /** One identity per IPv6 /64: a single host usually owns the whole prefix, so per-address keys are free to rotate. */
+    static String network(String address) {
+        if(address==null||address.indexOf(':')<0) return address;
+        try {
+            byte[] bytes=java.net.InetAddress.getByName(address).getAddress();
+            return bytes.length==16?java.util.HexFormat.of().formatHex(bytes,0,8)+"::/64":address;
+        } catch(java.net.UnknownHostException e) {return address;}
     }
     private static long seconds(long nanos) {return Math.max(1,1+(nanos-1)/1000000000L);}
 }
