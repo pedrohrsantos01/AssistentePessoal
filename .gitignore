@@ -24,6 +24,7 @@ api/build/
 # Configuracao pessoal de ferramentas; manter skills e configuracao do projeto
 .mcp.json
 .claude/settings.local.json
+.claude/worktrees/
 .termbaker/
 .DS_Store
 Thumbs.db
