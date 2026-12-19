@@ -1,4 +1,5 @@
 package dev.ritmo.agenda;
+import dev.ritmo.identity.AccountDeleted;
 import dev.ritmo.identity.Identity;
 import dev.ritmo.shared.Database.TenantTransactions;
 import dev.ritmo.shared.BusinessFailure;
@@ -30,6 +31,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.context.event.EventListener;
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -206,6 +208,48 @@ public class Agenda implements DisposableBean {
             return null;
         });
         released.forEach(this::releaseQuietly);
+    }
+    /**
+     * REQ-CTA-011 (Q169): the account was deleted. The stored grant is erased now; closing its channels and revoking it
+     * at Google run on the Agenda's own worker, so Google neither delays nor undoes the deletion (already committed).
+     */
+    @EventListener void accountDeleted(AccountDeleted deleted) {forget(deleted.accountId());}
+    /**
+     * Erases the live connection's refresh token and channels of a deleted account, without publishing to the feed (the
+     * account no longer syncs), then releases the grant at Google in the background. Idempotent; the daily purge calls it
+     * again, so a grant left behind by a failure here is still revoked before its rows go.
+     */
+    public void forget(String user) {
+        var released=new ArrayList<Release>();
+        try {
+            transactions.run(user,()->{
+                live(user).ifPresent(account->{
+                    String accountId=account.path("id").asString();
+                    release(user,account).ifPresent(released::add);
+                    db.execute("""
+                        update calendars set watch_channel_id=null,watch_resource_id=null,watch_channel_token_hash=null,watch_expires_at=null
+                        where user_id=?::uuid and account_id=?::uuid
+                        """,user,accountId);
+                    db.execute("""
+                        update calendar_accounts set refresh_token_ciphertext=null,sync_token=null,status='disconnected',deleted_at=now(),updated_at=now()
+                        where user_id=?::uuid and id=?::uuid
+                        """,user,accountId);
+                });
+                return null;
+            });
+        } catch(RuntimeException failure) {LOG.warn("agenda erase of a deleted account failed type={}",failure.getClass().getSimpleName());return;}
+        for(var release:released) {
+            try {
+                background.execute(()->{
+                    try {releaseQuietly(release);}
+                    catch(RuntimeException failure) {LOG.warn("google release of a deleted account failed type={}",failure.getClass().getSimpleName());}
+                });
+            } catch(java.util.concurrent.RejectedExecutionException stopped) {LOG.warn("google release of a deleted account not scheduled");}
+        }
+    }
+    /** REQ-CTA-011 (Q350): erases every Agenda row of a deleted account, inside the purge's tenant transaction. */
+    public void purge(String user) {
+        for(String table:List.of("calendar_events","calendars","calendar_accounts")) db.execute("delete from "+table+" where user_id=?::uuid",user);
     }
     private void change(String user,Function<String,List<Entity>> apply) {events.publishEvent(new AgendaChange(user,apply));}
     /** Takes the account lock of the feed before reading what a change depends on; consumes no revision. */

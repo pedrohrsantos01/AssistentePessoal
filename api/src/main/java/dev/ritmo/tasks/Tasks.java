@@ -400,6 +400,10 @@ public class Tasks {
     }
 
     /** Every task projection of the account. */
+    /** REQ-CTA-011 (Q350): erases every task row of a deleted account, inside the purge's tenant transaction. */
+    public void purge(String user) {
+        for(String table:List.of("task_tags","tasks","tags","task_series")) db.execute("delete from "+table+" where user_id=?::uuid",user);
+    }
     public List<Entity> projections(String user) {return projections(user,null);}
     /**
      * Projections changed at {@code revision} (all when null). Sync acknowledges with the entities of the

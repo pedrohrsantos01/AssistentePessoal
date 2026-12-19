@@ -156,6 +156,14 @@ public class Gamification {
         db.execute("insert into xp_transitions(user_id,operation_id,xp_event_id,kind,accepted_at,revision) values(?::uuid,?::uuid,?::uuid,?,?::timestamptz,?::bigint)",
             user,event.operationId(),grant,kind,event.acceptedAt(),event.revision());
     }
+    /**
+     * REQ-CTA-011 (Q350): erases every gamification row of a deleted account, inside the purge's tenant transaction.
+     * Runs before the habits' purge, since {@code habit_streaks} references habits without cascade.
+     */
+    public void purge(String user) {
+        for(String table:List.of("user_achievements","xp_award_decisions","xp_transitions","xp_events","xp_daily_budgets","streak_protections","habit_streaks"))
+            db.execute("delete from "+table+" where user_id=?::uuid",user);
+    }
     public List<Entity> projections(String user) {return projections(user,null);}
     /** With a revision, only the rows that revision wrote (the push reads its own changes, not the whole history). */
     public List<Entity> projections(String user,String revision) {

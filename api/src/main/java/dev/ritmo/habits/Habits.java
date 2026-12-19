@@ -400,6 +400,11 @@ public class Habits {
         if(!validator.validate(new ReminderTimes(values)).isEmpty()) throw new BusinessFailure("validation_failed");
         return times.toString();
     }
+    /** REQ-CTA-011 (Q350): erases every habit row of a deleted account, inside the purge's tenant transaction. */
+    public void purge(String user) {
+        for(String table:List.of("habit_mark_context","habit_binary_facts","habit_contributions","habit_rules","habit_day_states","habits"))
+            db.execute("delete from "+table+" where user_id=?::uuid",user);
+    }
     public List<Entity> projections(String user) {
         return projections(user,null);
     }
