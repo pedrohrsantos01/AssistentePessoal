@@ -1,4 +1,6 @@
-import {HttpAgenda} from '../agenda/http-agenda.ts';
+import {HttpAgenda,type AgendaTransport} from '../agenda/http-agenda.ts';
+import {HttpAccount} from '../account/http-account.ts';
+import {refusalOutcome} from './account-deleted.ts';
 import {LocalRecoveryRequired,type DatabaseRecovery} from '../db/local-migrations.ts';
 import {Compatibility} from '../sync/compatibility.ts';
 import {failureKind} from '../sync/retry.ts';
@@ -67,8 +69,10 @@ export class Session {
   private identity:IdentityTransport;
   localState() {return this.control.state().session_state;}
   access() {return this.compatibility.status();}
+  /** `discard` deletes the local database of a deleted account (REQ-CTA-011); without it, nothing is ever erased. */
   constructor(private control:InstallationStore,private vault:SecureVault,identity:IdentitySource,
-    private open:OpenAccount,private nextId:()=>string,client:ClientVersion=CLIENT) {
+    private open:OpenAccount,private nextId:()=>string,client:ClientVersion=CLIENT,
+    private discard:(account:string)=>void|Promise<void>=()=>{throw new Error('local_discard_unavailable');}) {
     this.compatibility=new Compatibility(control,client,()=>this.notify());
     this.identity=typeof identity==='function'?identity(this.compatibility):identity;
   }
@@ -137,7 +141,7 @@ export class Session {
       this.assertGeneration(state.session_generation);
       this.close();
       this.control.activate(session.accountId,key,revoke);
-      this.credentials=session;
+      this.credentials=session;this.deleted=false;
       await this.tryCleanCredentials();
       await this.openCurrent();
     });
@@ -153,20 +157,85 @@ export class Session {
     },this.nextId,this.compatibility);
     try {return await synchronize(store,api,now);}
     catch(error) {
+      await this.observe(store.accountId,error);
       this.assertGeneration(generation);
       if(failureKind(error)==='update_required') this.compatibility.requireUpdate();
       throw error;
     }
   }
   /** REQ-AGD-001a: the Google connection travels online, with this session's credentials. */
-  agenda(origin:string):HttpAgenda {
+  agenda(origin:string):AgendaTransport {
     this.assertVault();this.compatibility.assertRequestAllowed();
-    const generation=this.control.state().session_generation;
-    return new HttpAgenda(origin,async force=>{
+    const {session_generation:generation,selected_account_id:account}=this.control.state();
+    const http=new HttpAgenda(origin,async force=>{
       this.assertGeneration(generation);
       const token=await this.accessToken(force);
       this.assertGeneration(generation);return token;
     },this.compatibility);
+    const watched=<T>(request:()=>Promise<T>)=>this.watched(account,request);
+    return {start:()=>watched(()=>http.start()),complete:(code,state)=>watched(()=>http.complete(code,state)),disconnect:()=>watched(()=>http.disconnect())};
+  }
+  private accountApi(origin:string) {
+    this.assertVault();this.compatibility.assertRequestAllowed();
+    const account=this.account().accountId,generation=this.control.state().session_generation;
+    const http=new HttpAccount(origin,async force=>{
+      this.assertGeneration(generation);
+      const token=await this.accessToken(force);
+      this.assertGeneration(generation);return token;
+    },this.compatibility);
+    return {account,http,request:<T>(request:()=>Promise<T>)=>this.watched(account,async()=>{
+      try {return await request();}
+      catch(error) {if(failureKind(error)==='update_required') this.compatibility.requireUpdate();throw error;}
+    })};
+  }
+  /** REQ-CTA-012: the `ritmo-export-v1` body of the account in use, as the server sent it (validated by the export service). */
+  exportAccount(origin:string):Promise<unknown> {
+    const api=this.accountApi(origin);
+    return api.request(()=>api.http.export());
+  }
+  /**
+   * REQ-CTA-011 (Q349): deletion confirmed by the server, then every local trace of the account on this device.
+   * A 401 `account_deleted` means another device already deleted it: same outcome. 403 (wrong password) changes nothing.
+   */
+  async deleteAccount(origin:string,password:string):Promise<void> {
+    const api=this.accountApi(origin);
+    try {await api.request(()=>api.http.delete(password));}
+    catch(error) {if(refusalOutcome(error)==='erase_account'&&this.deleted) return;throw error;}
+    await this.eraseAccount(api.account);
+  }
+  private deleted=false;
+  /** Q351/G271: true after this device erased the account in use because it was deleted, until the person dismisses it. */
+  accountDeleted() {return this.deleted;}
+  dismissAccountDeleted() {if(!this.deleted) return;this.deleted=false;this.notify();}
+  private async watched<T>(account:string|null,request:()=>Promise<T>):Promise<T> {
+    try {return await request();} catch(error) {if(account) await this.observe(account,error);throw error;}
+  }
+  /** Only 401 `account_deleted` erases (refusalOutcome); a failed erase is repeated by the next refusal. */
+  private async observe(account:string,error:unknown) {
+    if(refusalOutcome(error)!=='erase_account') return;
+    try {await this.eraseAccount(account);} catch { /* The files stay; the next request is refused again and erases. */ }
+  }
+  /**
+   * Erases one account from this device: its database (domain data, pending work, sync state, cursors, notification schedule)
+   * and its credentials. Other accounts' databases, pending work and keys stay untouched (spec/01 edge case 8).
+   * The database goes first: if the app stops halfway, the credentials still open an empty copy, whose next request is
+   * refused with `account_deleted` and erases again.
+   */
+  private eraseAccount(account:string):Promise<void> {
+    return this.exclusive(async()=>{
+      const selected=this.control.state().selected_account_id===account;
+      if(selected&&this.store) {this.openEpoch++;this.store.close();this.store=null;this.notify();}
+      try {await this.discard(account);}
+      catch(error) {if(selected&&this.control.state().session_state==='active') await this.openCurrent();throw error;}
+      this.control.forgetAccount(account);
+      if(selected) this.close();
+      for(const key of this.control.keys().filter(key=>key.account_id===account)) {
+        // A credential that cannot be removed now stays listed, so the usual cleanup retries it; a revocation is pointless.
+        try {await this.vault.remove(key.key);this.control.forget(key.key);}
+        catch {if(key.purpose==='revocation') this.control.forget(key.key);}
+      }
+      if(selected) {this.deleted=true;this.notify();}
+    });
   }
   private renewal:Promise<string>|null=null;
   async accessToken(force=false):Promise<string> {
@@ -193,7 +262,8 @@ export class Session {
       });
       if(renewed.accountId!==previous.accountId||renewed.sessionId!==previous.sessionId) throw new Error('session_mismatch');
     } catch(error) {
-      if(refusedRefresh(error)) await this.dropCredentials(generation,previousKey);
+      if(refusalOutcome(error)==='erase_account') await this.observe(previous.accountId,error);
+      else if(refusedRefresh(error)) await this.dropCredentials(generation,previousKey);
       throw error;
     }
     return this.exclusive(async()=>{

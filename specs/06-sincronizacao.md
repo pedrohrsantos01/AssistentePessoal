@@ -125,12 +125,18 @@ Q341 (19/12/2026, auditoria de segurança): só o sinal explícito do servidor �
 2. App morto pelo sistema no meio do push → fila é persistida, retoma do ponto (é por isso que a fila fica no SQLite, não em memória)
 3. Dois dispositivos editam a mesma tarefa offline → combinar campos independentes; no mesmo campo concorrente, prevalece a última alteração aceita pelo servidor, conforme REQ-SYN-010a
 4. Relógio do dispositivo errado → não usá-lo para desempatar edições concorrentes. Respeitar a sequência conhecida e a ordem de aceitação do servidor, sem transformar retries em novas edições; validação de datas de domínio permanece separada
-5. Conta excluída no servidor, dispositivo offline → descartar dados dessa conta somente após confirmação inequívoca de exclusão. Um `401` isolado exige tratamento de autenticação e preservação das pendências, pois não comprova exclusão; a sinalização de conta excluída será definida no contrato de API
+5. Conta excluída no servidor, dispositivo offline → descartar dados dessa conta somente após confirmação inequívoca de exclusão. Um `401` isolado exige tratamento de autenticação e preservação das pendências, pois não comprova exclusão. A sinalização é o `401 account_deleted` (Q351/G271, spec/01 §4); o tratamento no app está em "Conta excluída" abaixo
 6. Rede lenta e instável → timeout de 15 s por lote, com retomada
 7. Usuário troca de fuso offline → `day_key` já gravado permanece; nada é reinterpretado
 8. Storage do dispositivo cheio → falha de escrita é capturada, avisada e não corrompe o banco
 9. Aparelho antigo com versão defasada do app → REQ-SYN-014; nunca corromper dado por incompatibilidade
 10. App desinstalado e reinstalado → banco local vazio, pull completo; o token de push antigo é invalidado pelo servidor ao receber erro do Expo (spec/10 §6)
+
+### Conta excluída — 19/12/2026 (REQ-CTA-011, Q349–Q353)
+
+Só o `401` com código `account_deleted` comprova a exclusão. Ele pode chegar no push, pull, snapshot, recibos, renovação de sessão, Agenda, exportação ou na própria exclusão; nenhum desses caminhos tenta renovar a sessão depois dele. A decisão é uma função pura (`refusalOutcome`): `account_deleted` apaga; qualquer outro `401` (inclusive `session_invalid`) só pede novo login e preserva dados e pendências; `403 invalid_credentials` da exclusão é senha errada e não mexe em nada.
+
+Ao apagar, o app fecha a conta e remove do aparelho o banco dela inteiro (dados de domínio, fila de pendências, estado de sync, cursores, preferências sincronizadas e a agenda de notificações), as credenciais e revogações dela no cofre, e os arquivos de exportação deixados no cache. A sessão fica bloqueada e a entrada mostra "Esta conta foi excluída". Bancos, pendências e chaves de outras contas no mesmo aparelho não são tocados (spec/01 edge case 8), nem as preferências da instalação (aparência, aviso de permissão de notificação e fuso mantido), que não pertencem à conta. Notificações já agendadas saem porque nenhuma conta fica ativa. O banco é apagado antes das credenciais: se o app parar no meio, a sessão ainda abre uma cópia vazia, cuja próxima requisição recebe `account_deleted` e apaga de novo. Se a remoção do banco falhar, a conta reabre como estava e a próxima recusa repete a tentativa.
 
 ## 7. Testes obrigatórios
 

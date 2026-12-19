@@ -12,6 +12,9 @@ import {systemClock} from '../../core/sync/scheduler.ts';
 import {IdentityHttpError} from '../../core/identity/http-identity.ts';
 import {failureKind} from '../../core/sync/retry.ts';
 import type {ConnectionOutcome} from '../../core/agenda/consent.ts';
+import {exportAccount,exportFileName,type ExportFiles} from '../../core/account/export.ts';
+import {accountProblem,type AccountProblem} from '../../core/account/failure.ts';
+import {DELETION_CONFIRMATION} from '../../core/account/http-account.ts';
 import type {CalendarChoice} from '../agenda/domain/calendars.ts';
 import {agendaDays,agendaEntries,type AgendaDay} from '../agenda/domain/events.ts';
 import {agendaCard,agendaCardChange,type AgendaCard} from '../agenda/domain/briefing.ts';
@@ -45,7 +48,10 @@ type Notifications=Pick<NotificationRuntime,'state'|'subscribe'|'refreshPermissi
 /** Spec/12 (REQ-AGD-001a, 005a): the online Google connection, outside the local write path (tokens never reach the app). */
 export type GoogleAgenda={connect():Promise<ConnectionOutcome>;disconnect():Promise<void>};
 export type AgendaNotice='connected'|'denied'|'cancelled'|'failed'|'offline'|'unavailable'|'disconnected';
-export type Runtime={readonly session:Session;readonly sync:SyncScheduler;readonly identity?:PasswordResetTransport;readonly notifications?:Notifications;readonly timezone?:DeviceTimezone;readonly agenda?:GoogleAgenda;recovery:()=>DatabaseRecovery|null;retryDatabase:()=>Promise<void>;close:()=>void};
+/** REQ-CTA-011/012: the online account actions, outside the local write path (the server answers; nothing is queued). */
+export type AccountActions={download():Promise<unknown>;delete(password:string):Promise<void>;readonly files:ExportFiles};
+export type ExportNotice={kind:'shared'}|AccountProblem;
+export type Runtime={readonly session:Session;readonly sync:SyncScheduler;readonly identity?:PasswordResetTransport;readonly notifications?:Notifications;readonly timezone?:DeviceTimezone;readonly agenda?:GoogleAgenda;readonly account?:AccountActions;recovery:()=>DatabaseRecovery|null;retryDatabase:()=>Promise<void>;close:()=>void};
 export type JourneyState={gate:'entry'|'database'|'logout'|'initial'|'account';key:string|null;busy:boolean;error:string|null;
   local:ReturnType<AccountStore['presentation']>|null;day:string|null;instant:number;online:boolean;remote:string;writable:boolean;vaultUnavailable:boolean;authenticationRequired:boolean;recovery:DatabaseRecovery|null;operations:ReturnType<AccountStore['operationStates']>;recoveries:RecoveryItem[];sync:SyncState;snapshot:{staged:number}|null;canRetry:boolean;
   /** Q98 / Q238: a task deletion or a "pular esta" inside its 5 s local undo window; nothing is queued yet. */
@@ -64,7 +70,11 @@ export type JourneyState={gate:'entry'|'database'|'logout'|'initial'|'account';k
    today:string;days:AgendaDay[];timezone:string;
    /** REQ-AGD-008: the Briefing card, null when there is nothing today; `changesAt` is when it must be redrawn. */
    card:AgendaCard|null;changesAt:number};
-  notificationPermission:NotificationPermission;notificationPrompt:boolean;notificationOfferPending:boolean;notificationDeniedNotice:boolean};
+  notificationPermission:NotificationPermission;notificationPrompt:boolean;notificationOfferPending:boolean;notificationDeniedNotice:boolean;
+  /** REQ-CTA-012: the export of the account in use; REQ-CTA-011: its deletion, with what stopped it. */
+  accountData?:{exporting:boolean;exportNotice:ExportNotice|null;deleting:boolean;deletionProblem:AccountProblem|{kind:'confirmation'}|null};
+  /** Q351/G271: this device erased the account it was using because it was deleted; shown at the entry until dismissed. */
+  accountDeleted?:boolean};
 type Celebration={id:string;message:string;dismissLabel:string;level?:number;milestone?:true};
 export type TaskDeletion={taskId:string;title:string;subtasks:number;kind:'delete'|'skip'};
 /** `recurrence`: the canonical rule of the editor (null = não repete); absent when the form does not edit it. */
@@ -102,6 +112,10 @@ export class Journey {
  private timezoneUpdated=false;
  private agendaBusy=false;
  private agendaNotice:AgendaNotice|null=null;
+ private exporting=false;
+ private exportNotice:ExportNotice|null=null;
+ private deleting=false;
+ private deletionProblem:NonNullable<JourneyState['accountData']>['deletionProblem']=null;
  /** REQ-AGD-011 (Q144): the device's time zone; the profile's only when the device cannot tell. */
  private agendaZone(profile:string) {
   if(this.deviceZone) return this.deviceZone;
@@ -130,6 +144,9 @@ export class Journey {
   else {
    const session=this.runtime.session,network=session.networkState(),scheduler=this.runtime.sync;
    state.key=network.key;state.vaultUnavailable=network.vaultUnavailable;state.online=scheduler.connectivity().online;state.writable=session.access().mode==='read_write';
+   state.accountDeleted=session.accountDeleted();
+   // The export files of an erased account leave the cache too.
+   if(state.accountDeleted&&!this.snapshot?.accountDeleted) void this.runtime.account?.files.clear().catch(()=>{});
    if(session.localState()==='logging_out') state.gate='logout';
    else if(network.key) {
     const store=session.account();
@@ -155,6 +172,7 @@ export class Journey {
      });
      state.agenda={connection,calendars,busy:this.agendaBusy,notice:this.agendaNotice,timezone,...agenda};
     }
+    if(this.runtime.account) state.accountData={exporting:this.exporting,exportNotice:this.exportNotice,deleting:this.deleting,deletionProblem:this.deletionProblem};
     performanceSpan('refresh.status',()=>{state.operations=store.operationStates();state.recoveries=store.recovery();state.snapshot=store.snapshotProgress();state.sync=scheduler.status().sync;});
     state.canRetry=state.online&&!state.busy&&['idle','failed','blocked'].includes(state.sync.phase)&&(state.sync.nextAttemptAt===null||state.sync.nextAttemptAt<=state.instant);
     const phase=state.sync.phase;state.authenticationRequired=phase==='authentication_required';
@@ -190,6 +208,8 @@ export class Journey {
    // An action in its undo window belongs to the account it was made in; it never reaches the next one.
    this.archival?.cancel();this.archival=null;state.habitArchival=null;this.relapse?.cancel();this.relapse=null;state.relapse=null;
    this.timezoneUpdated=false;state.timezoneUpdated=false;
+   this.exportNotice=null;this.deletionProblem=null;
+   if(state.accountData) state.accountData={...state.accountData,exportNotice:null,deletionProblem:null};
    if(state.agenda) {this.agendaNotice=null;state.agenda={...state.agenda,notice:null};}}
   this.updateCelebration(state);
   this.snapshot=state;performanceMark('refresh.published');for(const listener of this.listeners) listener();performanceMark('refresh.finished');
@@ -1022,5 +1042,47 @@ export class Journey {
  }
  discard(operationId:string) {return this.local(store=>store.discard([operationId]));}
  clearError() {this.error=null;this.refresh();}
+ /** REQ-CTA-012: online only; the file goes to the native share sheet. Local writes go on meanwhile. */
+ async exportData():Promise<boolean> {
+  const account=this.runtime.account,local=this.snapshot.local,key=this.snapshot.key;
+  if(!account||!local||this.exporting||this.stopped||this.snapshot.gate!=='account') return false;
+  if(!this.snapshot.online) {this.exportNotice={kind:'offline'};this.refresh();return false;}
+  this.exporting=true;this.exportNotice=null;this.refresh();
+  let notice:ExportNotice;
+  try {
+   await exportAccount(()=>account.download(),account.files,exportFileName(this.clock.now(),local.profile.timeContext.timezone),
+    ()=>!this.stopped&&this.snapshot.key===key);
+   notice={kind:'shared'};
+  } catch(error) {notice=accountProblem(error,this.clock.now());}
+  this.exporting=false;
+  // The answer belongs to the account that asked; another account never sees it.
+  if(this.snapshot.key===key) this.exportNotice=notice;
+  this.refresh();
+  return notice.kind==='shared';
+ }
+ dismissExportNotice() {this.exportNotice=null;this.refresh();}
+ /**
+  * REQ-CTA-011 (Q349): the current password and the word EXCLUIR. Local writes wait while the server answers.
+  * On success the session has already erased this account here; the entry says "Esta conta foi excluída".
+  */
+ async deleteAccount(password:string,confirmation:string):Promise<boolean> {
+  const account=this.runtime.account,key=this.snapshot.key;
+  if(!account||this.busy||this.stopped||this.snapshot.gate!=='account') return false;
+  if(!password||confirmation.trim()!==DELETION_CONFIRMATION) {this.deletionProblem={kind:'confirmation'};this.refresh();return false;}
+  if(!this.snapshot.online) {this.deletionProblem={kind:'offline'};this.refresh();return false;}
+  const attempt=++this.attempt;
+  this.busy=true;this.localWhileBusy=false;this.deleting=true;this.error=null;this.deletionProblem=null;this.refresh();
+  let problem:AccountProblem|null=null;
+  try {await account.delete(password);} catch(error) {problem=accountProblem(error,this.clock.now());}
+  if(attempt===this.attempt) {this.busy=false;this.localWhileBusy=false;}
+  this.deleting=false;
+  if(!this.stopped&&this.snapshot.key===key) this.deletionProblem=problem;
+  this.refresh();
+  // Leaving the account cancels its scheduled reminders (no account, no notifications).
+  if(!problem) await this.notificationReconciliation;
+  return problem===null;
+ }
+ clearDeletionProblem() {if(!this.deletionProblem) return;this.deletionProblem=null;this.refresh();}
+ dismissAccountDeleted() {this.runtime.session.dismissAccountDeleted();}
  dispose() {this.leave();this.dropDeletion();this.archival?.cancel();this.passwordRecovery.dispose();this.stopped=true;this.cancelClock?.();this.cancelCelebration?.();this.detachStore?.();this.detachNotifications?.();this.detach.forEach(unsubscribe=>unsubscribe());this.listeners.clear();this.runtime.close();}
 }

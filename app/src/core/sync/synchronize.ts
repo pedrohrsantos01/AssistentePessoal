@@ -1,6 +1,7 @@
 import {CLIENT} from './client-version.ts';
 import type {Compatibility} from './compatibility.ts';
 import {failureKind} from './retry.ts';
+import {apiErrorCode} from '../identity/account-deleted.ts';
 import type {AccountStore} from '../db/account-store.ts';
 import type {Entity,Operation,PushResult,Pull,Receipt} from './protocol.ts';
 import * as validate from './generated/validate.cjs';
@@ -30,15 +31,14 @@ export class HttpSync {
     let response=await fetch(this.origin+'/api/v1/sync/'+path,init);
     current();
     if(response.status===401) {
+      // A deleted account is final (Q351): renewing the session would only be refused again.
+      const code=apiErrorCode(await response.json().catch(()=>undefined));current();
+      if(code==='account_deleted') throw new SyncHttpError(401,code,response.headers.get('Retry-After'));
       headers.Authorization='Bearer '+await this.token(true);
       response=await fetch(this.origin+'/api/v1/sync/'+path,{...init,signal:AbortSignal.timeout(15000)});
     }
     const result:unknown=await response.json().catch(()=>undefined);current();
-    if(!response.ok) {
-      let code='http_error';
-      if(result&&typeof result==='object'&&'error' in result&&result.error&&typeof result.error==='object'&&'code' in result.error&&typeof result.error.code==='string') code=result.error.code;
-      throw new SyncHttpError(response.status,code,response.headers.get('Retry-After'));
-    }
+    if(!response.ok) throw new SyncHttpError(response.status,apiErrorCode(result),response.headers.get('Retry-After'));
     if(!check(result)) throw new Error('invalid_response');
     this.compatibility?.accept();
     return result as T;

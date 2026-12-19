@@ -9,14 +9,15 @@ import {InstallationStore} from '../../src/core/identity/installation-store.ts';
 import {createDeviceTimezone} from '../../src/core/preferences/timezone.ts';
 import {AccountStore} from '../../src/core/db/account-store.ts';
 import {SyncScheduler,type SyncClock} from '../../src/core/sync/scheduler.ts';
-import {Journey,type GoogleAgenda,type Runtime} from '../../src/features/journey/journey.ts';
+import {Journey,type AccountActions,type GoogleAgenda,type Runtime} from '../../src/features/journey/journey.ts';
 import {openLocalSession} from '../../src/core/identity/session-opening.ts';
+import {CLIENT} from '../../src/core/sync/client-version.ts';
 import type {LocalStorage,DatabaseKind} from '../../src/core/db/local-opening.ts';
 import type {Credentials,IdentityTransport,PasswordResetTransport} from '../../src/core/identity/types.ts';
 const id=(n:number)=>'01996300-0000-7000-8000-'+String(n).padStart(12,'0');
 /** `device`, when given, is the zone of the device read by the journey; tests change `zone` to simulate a trip.
- * `agenda`, when given, is the online Google connection (spec/12). */
-export function fixture(options?:SyncClock|Runtime['notifications'],device?:{zone:string},agenda?:GoogleAgenda) {
+ * `agenda`, when given, is the online Google connection (spec/12); `account`, the online account actions (REQ-CTA-011/012). */
+export function fixture(options?:SyncClock|Runtime['notifications'],device?:{zone:string},agenda?:GoogleAgenda,account?:(session:Session)=>AccountActions) {
  const testClock=options&&'now' in options?options:undefined;
  const notifications=options&&'offerPermission' in options?options:undefined;
  const directory=mkdtempSync(join(tmpdir(),'ritmo-component-')),control=new SQLite(join(directory,'control.db'));
@@ -31,12 +32,12 @@ export function fixture(options?:SyncClock|Runtime['notifications'],device?:{zon
  const session=new Session(installation,vault,compatibility=>{requireUpdate=()=>compatibility.requireUpdate();return identity;},async(account,guard)=>{
   const sqlite=new SQLite(join(directory,account+'.db')),database=drizzle(sqlite);migrate(database,{migrationsFolder:join(process.cwd(),'drizzle')});
   return new AccountStore(database,account,id(40),()=>sqlite.close(),guard);
- },()=>id(++sequence));
+ },()=>id(++sequence),CLIENT,account=>{for(const suffix of ['','-wal','-shm']) rmSync(join(directory,account+'.db'+suffix),{force:true});});
  // Component tests keep remote I/O separate; commands and databases remain real.
  jest.spyOn(session,'synchronize').mockResolvedValue(undefined);
  const scheduler=new SyncScheduler(session,'http://fixture.invalid',clock);
  const journey=new Journey({session,identity,sync:scheduler,...(notifications?{notifications}:{}),
-  ...(device?{timezone:createDeviceTimezone(()=>installation.timezonePreferences,()=>device.zone)}:{}),...(agenda?{agenda}:{}),recovery:()=>session.databaseRecovery(),retryDatabase:()=>session.retryDatabase(),close:()=>{}},()=>id(++sequence),clock);
+  ...(device?{timezone:createDeviceTimezone(()=>installation.timezonePreferences,()=>device.zone)}:{}),...(agenda?{agenda}:{}),...(account?{account:account(session)}:{}),recovery:()=>session.databaseRecovery(),retryDatabase:()=>session.retryDatabase(),close:()=>{}},()=>id(++sequence),clock);
  return {journey,session,scheduler,vault,identity,requireUpdate:()=>requireUpdate(),path:()=>join(directory,id(1)+'.db'),close(){journey.dispose();scheduler.dispose();session.close();control.close();rmSync(directory,{recursive:true,force:true});}};
 }
 
@@ -50,6 +51,7 @@ export async function openingFixture(initialFault:DatabaseKind|null=null) {
    const sqlite=new SQLite(join(directory,name));handles.push(sqlite);const db=drizzle(sqlite);
    return {db,exec:sql=>sqlite.exec(sql),close:()=>sqlite.close(),migrate:()=>migrate(db,{migrationsFolder:join(process.cwd(),kind==='installation'?'drizzle-control':'drizzle')})};
   },
+  remove:name=>{for(const suffix of ['','-wal','-shm','-journal']) rmSync(join(directory,name+suffix),{force:true});},
  };
  const source=fixture();const identity=source.identity;source.close();
  const owner=await openLocalSession(storage,{async get(k){return values.get(k)??null;},async set(k,v){values.set(k,v);},async remove(k){values.delete(k);}},identity,()=>id(++sequence));
