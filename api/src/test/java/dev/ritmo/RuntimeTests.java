@@ -252,6 +252,23 @@ class RuntimeTests {
         System.out.println(output);
     }
 
+    @Test void mobileAccountExportAndDeletionWorkThroughTheRealHttpApi() throws Exception {
+        // REQ-CTA-011/012 / Q349–Q353: export, deletion by password, account_deleted on the other device, same e-mail again.
+        RESET_CLOCK.now=java.time.Instant.parse("2026-12-10T13:00:00Z");
+        var log=java.nio.file.Path.of("build/account-privacy-integration.log");
+        var builder=new ProcessBuilder("node","--import","tsx","--test","test/integration/account-privacy.test.ts")
+            .directory(java.nio.file.Path.of("../app").toFile()).redirectErrorStream(true).redirectOutput(log.toFile());
+        builder.environment().put("RITMO_TEST_API","http://127.0.0.1:"+port);
+        var process=builder.start();
+        boolean ended=process.waitFor(120,java.util.concurrent.TimeUnit.SECONDS);
+        if(!ended) process.destroyForcibly();
+        String output=java.nio.file.Files.readString(log);
+        if(output.length()>12000) output=output.substring(output.length()-12000);
+        assertThat(ended).as(output).isTrue();
+        assertThat(process.exitValue()).as(output).isZero();
+        System.out.println(output);
+    }
+
     @Test void mobileNegativeHabitsConvergeThroughTheRealHttpApi() throws Exception {
         // REQ-HAB-012 / Q133 / Q316 / Q319: the answers of a negative habit across two devices and an offline restart.
         RESET_CLOCK.now=java.time.Instant.parse("2026-12-10T13:00:00Z");
