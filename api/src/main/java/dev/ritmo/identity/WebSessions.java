@@ -12,7 +12,6 @@ import java.util.function.Function;
 import org.springframework.beans.factory.annotation.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.security.crypto.argon2.Argon2PasswordEncoder;
 import tools.jackson.databind.JsonNode;
 
 /** Opaque web capabilities. Native JWT/refresh families do not participate. */
@@ -27,7 +26,6 @@ public class WebSessions {
     private final Clock clock;
     private final WebContract contract;
     private final byte[] ticketKey;
-    private final Argon2PasswordEncoder passwords=Argon2PasswordEncoder.defaultsForSpringSecurity_v5_8();
     private final SecureRandom random=new SecureRandom();
     private static final Duration IDLE=Duration.ofDays(30), ABSOLUTE=Duration.ofDays(90);
     public WebSessions(@Qualifier("identitySql") Sql db,@Qualifier("domainSql") Sql domain,
@@ -154,7 +152,10 @@ public class WebSessions {
     }
     private JsonNode passwordAccount(String email,String password) {
         var rows=db.rows("select to_jsonb(u) from users u where email_key=? and deleted_at is null for update",email.strip().toLowerCase(Locale.ROOT));
-        if(rows.isEmpty()||!passwords.matches(password,rows.getFirst().path("password_hash").asString())) throw new HttpFailure(401,"invalid_credentials");
+        String hash=rows.isEmpty()?null:rows.getFirst().path("password_hash").asString();
+        if(!Passwords.matches(password,hash)) throw new HttpFailure(401,"invalid_credentials");
+        // Same transaction and account lock as the login: an older-parameter hash is replaced once.
+        if(Passwords.outdated(hash)) db.execute("update users set password_hash=? where id=?::uuid",Passwords.encode(password),rows.getFirst().path("id").asString());
         return rows.getFirst();
     }
     Issued authenticate(String id,String close,JsonNode body,String epoch,String tab,boolean register) {
@@ -172,7 +173,7 @@ public class WebSessions {
                 try {db.execute("""
                     insert into users(id,email,email_key,password_hash,display_name,timezone,created_at,updated_at)
                     values(?::uuid,?,?,?,?,'UTC',now(),now())
-                    """,user,email,email,passwords.encode(body.path("password").asString()),name);
+                    """,user,email,email,Passwords.encode(body.path("password").asString()),name);
                 } catch(org.springframework.dao.DuplicateKeyException e) {throw new HttpFailure(409,"email_unavailable");}
             } else {
                 // Existing account is locked before context; reset cannot split verification/binding.
