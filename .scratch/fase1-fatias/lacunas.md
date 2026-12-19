@@ -503,3 +503,18 @@ Origem: [rodada visual de 16/12/2026](../../docs/manual/rodada-visual-2026-12-16
 - G260 (= Q340, opção b). No detalhe do compromisso, o calendário principal aparece como "Principal", e não pelo nome que o Google devolve (o e-mail da conta).
 
 Entrega: branch `fix/rodada-visual`.
+
+## Rodada 27 — decisões da auditoria de segurança, respondida por Pedro em 19/12/2026 (todas = recomendação)
+
+Origem: [auditoria de 18/12/2026](../../docs/analises/2026-12-18-auditoria-seguranca.md).
+
+- G261 (= Q341). Bloqueio de atualização persistido só com o pedido explícito do servidor (HTTP 426 / `update_required`). Resposta ilegível ou fora do schema vira falha temporária com espera crescente e aviso de "servidor com problema"; o servidor governa a quebra de contrato pela versão mínima (REQ-SYN-014).
+- G262 (= Q342). Renovação de sessão: se o servidor respondeu claramente que não renovou (429, 503 da própria API), o app guarda o refresh token e tenta depois. Para resposta perdida (timeout, queda de rede), o servidor aceita o refresh já usado por ~60 s depois da rotação e emite um par novo, invalidando o par perdido. Substitui a regra de spec 13 §49 (login online após resposta perdida).
+- G263 (= Q343). Reuso de refresh token já usado, fora da janela de G262, revoga a sessão inteira.
+- G264 (= Q344). Lembretes de hábitos e tarefas seguem a configuração do Android na tela de bloqueio (`PRIVATE` com versão pública genérica "Lembrete do Ritmo").
+- G265 (= Q345). Snapshot: o servidor reusa um snapshot válido da conta na mesma revisão; no máximo 3 vivos por conta, e um 4º pedido recebe "tente mais tarde" até o mais antigo expirar.
+- G266 (= Q346). O estado "bloqueado" da sincronização ganha a ação "Tentar de novo", que reenvia as pendências; sem retry automático em loop.
+- G267 (= Q347). Operações locais confirmadas há mais de 90 dias viram registro mínimo (id + hash), suficiente para reconhecer repetições; recusadas e pendentes nunca são compactadas.
+- G268 (= Q348). Passo 2 inclui varredura das imagens Docker da API na máquina, atualização de digests se houver correção e `HEALTHCHECK`; o deploy continua com Pedro.
+
+Entrega: passos 2 e 3 da auditoria.
