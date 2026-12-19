@@ -590,6 +590,8 @@ Os quatro campos ficam todos preenchidos ou todos nulos (CHECK). Calendário rem
 
 **Físico aplicado — Flyway V30 (auditoria de 18/12/2026).** Índice parcial `calendar_events(user_id,external_id) WHERE deleted_at IS NULL`, para as buscas do ciclo de atualização que procuram o mesmo evento em outro calendário da conta (evento movido, cópia cancelada). Sem coluna nova nem mudança de contrato.
 
+**Físico aplicado — Flyway V31 (G265/Q345, 19/12/2026).** `sync_snapshots.variant text` anulável, com CHECK `^p?r?a?w?$`: as streams da cópia (proteções, recompensas, Agenda, forma legada da PWA). Uma cópia só é reusada para o mesmo pedido de streams; linhas anteriores, sem variante, nunca são reusadas e expiram como antes. Regra de reuso e limite: spec/13, parágrafo do snapshot completo.
+
 ### 13.5 Assistente
 
 | Tabela | Campos essenciais | Chave e garantia |

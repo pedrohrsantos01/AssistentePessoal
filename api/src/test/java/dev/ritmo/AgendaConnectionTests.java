@@ -27,7 +27,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * Issue 01 of the Agenda slice (REQ-AGD-001, 001a, 001b, 005a; Q140, Q142, Q181, Q332, Q334, Q335): OAuth against a
  * simulated Google, the signed state bound to the session, the encrypted token, the calendarAccount stream and isolation.
  */
-@SpringBootTest(webEnvironment=SpringBootTest.WebEnvironment.RANDOM_PORT)
+// These flows replay many resyncs of one account within seconds; the 3-copy cap has its own test (SyncRetentionTests).
+@SpringBootTest(webEnvironment=SpringBootTest.WebEnvironment.RANDOM_PORT,properties="ritmo.sync.max-live-snapshots=100")
 class AgendaConnectionTests {
     static final PostgreSQLContainer POSTGRES=new PostgreSQLContainer("postgres@sha256:5a5a84b19854a9ffaa54082c166ff4ec27473a361e496e5ea167f298f2da9722");
     static final SimulatedGoogle GOOGLE=new SimulatedGoogle();

@@ -35,13 +35,28 @@ public class Sync {
     private final Sql db; private final TenantTransactions transactions; private final TransactionTemplate nested;
     private final Clock clock; private final Cursors cursors; private final Identity identity; private final Habits habits; private final Tasks tasks; private final Gamification xp;
     private final StreakProtections protections; private final Rewards rewards; private final HabitRecords habitRecords; private final Agenda agenda;
-    public Sync(@Qualifier("domainSql") Sql db,TenantTransactions transactions,PlatformTransactionManager manager,Identity identity,Habits habits,Tasks tasks,Gamification xp,StreakProtections protections,Rewards rewards,HabitRecords habitRecords,Agenda agenda,Cursors cursors,Clock clock) {
+    /** G265/Q345: live snapshots per account (default 3; tests that replay many resyncs in seconds raise it). */
+    private final int maxLiveSnapshots;
+    public Sync(@Qualifier("domainSql") Sql db,TenantTransactions transactions,PlatformTransactionManager manager,Identity identity,Habits habits,Tasks tasks,Gamification xp,StreakProtections protections,Rewards rewards,HabitRecords habitRecords,Agenda agenda,Cursors cursors,Clock clock,
+        @org.springframework.beans.factory.annotation.Value("${ritmo.sync.max-live-snapshots:3}") int maxLiveSnapshots) {
+        if(maxLiveSnapshots<1||maxLiveSnapshots>100) throw new IllegalStateException("ritmo.sync.max-live-snapshots must be between 1 and 100");
+        this.maxLiveSnapshots=maxLiveSnapshots;
         this.clock=clock;this.cursors=cursors;this.db=db;this.transactions=transactions;this.identity=identity;this.habits=habits;this.tasks=tasks;this.xp=xp;
         this.protections=protections;this.rewards=rewards;this.habitRecords=habitRecords;this.agenda=agenda;
         nested=new TransactionTemplate(manager);nested.setPropagationBehavior(TransactionDefinition.PROPAGATION_NESTED);
     }
     private List<Entity> projections(String user) {
         var all=new ArrayList<Entity>();all.addAll(identity.projections(user));all.addAll(habits.projections(user));all.addAll(tasks.projections(user));all.addAll(xp.projections(user));return all;
+    }
+    /** Current state of the stored keys of a replayed receipt, reading only the modules those keys belong to. */
+    private List<Entity> current(String user,Set<String> keys) {
+        var kinds=new HashSet<String>();keys.forEach(key->kinds.add(key.substring(0,key.indexOf(':'))));
+        var all=new ArrayList<Entity>();
+        if(kinds.contains("profile")) all.addAll(identity.projections(user));
+        if(kinds.contains("tombstone")||kinds.stream().anyMatch(kind->kind.startsWith("habit"))) all.addAll(habits.projections(user));
+        if(kinds.contains("tombstone")||kinds.contains("task")||kinds.contains("taskSeries")||kinds.contains("tag")) all.addAll(tasks.projections(user));
+        if(kinds.stream().anyMatch(kind->kind.startsWith("xp"))) all.addAll(xp.projections(user));
+        return all.stream().filter(e->keys.contains(e.key())).toList();
     }
     /**
      * Entities of one accepted revision, in the projection order. Tasks filter in SQL, since an account may hold
@@ -52,7 +67,7 @@ public class Sync {
         java.util.function.Consumer<List<Entity>> add=entities->entities.stream().filter(e->e.value().path("revision").asString().equals(revision)).forEach(all::add);
         add.accept(identity.projections(user));add.accept(habits.projections(user,revision));
         if(Tasks.handles(type)) all.addAll(tasks.projections(user,revision));
-        add.accept(xp.projections(user));
+        add.accept(xp.projections(user,revision));
         if(Agenda.handles(type)) add.accept(agenda.selection(user));
         return all;
     }
@@ -135,7 +150,7 @@ public class Sync {
             var stored=previous.getFirst();
             if(!stored.path("hash").asString().equals(hash)) return result(conflict(id,hash,"operation",id,stored.path("hash").asString()),false,List.of());
             var keys=new HashSet<String>();stored.path("keys").forEach(k->keys.add(k.asString()));
-            return result(withHash(stored.path("receipt"),hash),true,projections(user).stream().filter(e->keys.contains(e.key())).toList());
+            return result(withHash(stored.path("receipt"),hash),true,current(user,keys));
         }
         var sequence=db.rows("select jsonb_build_object('id',operation_id,'hash',encode(payload_hash,'hex')) from sync_operation_receipts where user_id=?::uuid and device_id=?::uuid and client_sequence=?::bigint",user,operation.path("deviceId").asString(),operation.path("clientSequence").asString());
         if(!sequence.isEmpty()) return result(conflict(id,hash,"sequence",sequence.getFirst().path("id").asString(),sequence.getFirst().path("hash").asString()),false,List.of());
@@ -228,10 +243,19 @@ public class Sync {
     private JsonNode state(String user) {
         return db.one("select jsonb_build_object('revision',last_revision::text,'epoch',feed_epoch,'floor',feed_compacted_through::text) from sync_account_state where user_id=?::uuid",user);
     }
+    /** Last committed recomputation per account: same revision and same logical day means nothing new to evaluate. */
+    private record Recomputed(long revision,LocalDate day,boolean rewards) {}
+    private final Map<String,Recomputed> recomputed=java.util.Collections.synchronizedMap(new LinkedHashMap<>(16,0.75f,true) {
+        @Override protected boolean removeEldestEntry(Map.Entry<String,Recomputed> eldest) {return size()>10000;}
+    });
     private String recomputeGamification(String user,long high,boolean includeRewards) {
         var time=clock.instant();
         var context=identity.projections(user).getFirst().value().path("timeContext");
         var today=LogicalDay.of(time,context);
+        // Every idle pull used to rebuild protections and rewards from the whole history. The plans depend only on the
+        // account data (every write takes a revision) and the logical day, so an unchanged pair has nothing to add.
+        var last=recomputed.get(user);
+        if(last!=null&&last.revision()==high&&last.day().equals(today)&&(last.rewards()||!includeRewards)) return today.minusDays(1).toString();
         var activity=new HashMap<LocalDate,Set<String>>();
         var habitRegistrations=new HashMap<LocalDate,Integer>();
         var habitDue=habits.dueInDailySeries(user,context);
@@ -277,6 +301,12 @@ public class Sync {
                 publishServerChange(user,revision,time,entities);
             }
         }
+        // Remembered only once committed: a rolled-back pull (e.g. resync_required) must evaluate again.
+        var done=new Recomputed(high,today,includeRewards);
+        org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+            new org.springframework.transaction.support.TransactionSynchronization() {
+                @Override public void afterCommit() {recomputed.put(user,done);}
+            });
         return today.minusDays(1).toString();
     }
     private void publishServerChange(String user,String revision,Instant time,List<Entity> entities) {
@@ -371,18 +401,46 @@ public class Sync {
         return transactions.run(user,()->{
             lock(user);var state=state(user);
             if(includeProtections) {recomputeGamification(user,state.path("revision").asLong(),includeRewards);state=state(user);}
-            String id=Json.id(),expires=clock.instant().plusSeconds(900).toString();
+            // G265/Q345: a valid copy of the same revision and variant is handed out again (with at least half of its
+            // 15 minutes left), and an account keeps at most maxLiveSnapshots (3) live copies, so repeated requests cannot fill the disk.
+            String variant=(includeProtections?"p":"")+(includeRewards?"r":"")+(includeAgenda?"a":"")+(legacyWeb?"w":"");
+            Instant now=clock.instant();
+            var reusable=db.rows("""
+                select jsonb_build_object('id',id,'expires',(extract(epoch from expires_at)*1000)::bigint,'count',entity_count) from sync_snapshots
+                where user_id=?::uuid and high_water_revision=?::bigint and feed_epoch=?::uuid and variant=? and expires_at>?::timestamptz
+                order by expires_at desc limit 1
+                """,user,state.path("revision").asString(),state.path("epoch").asString(),variant,now.plusSeconds(450).toString());
+            if(!reusable.isEmpty()) {
+                var copy=reusable.getFirst();
+                return Json.object().put("snapshotId",copy.path("id").asString()).put("highWaterRevision",state.path("revision").asString())
+                    .put("expiresAt",Instant.ofEpochMilli(copy.path("expires").asLong()).toString()).put("entityCount",copy.path("count").asInt())
+                    .put("firstPageCursor",pageCursor(user,copy.path("id").asString(),0,includeProtections,includeRewards,includeAgenda));
+            }
+            var live=db.one("""
+                select jsonb_build_object('count',count(*),'oldest',coalesce((extract(epoch from min(expires_at))*1000)::bigint,0)) from sync_snapshots
+                where user_id=?::uuid and expires_at>?::timestamptz
+                """,user,now.toString());
+            if(live.path("count").asInt()>=maxLiveSnapshots)
+                throw new HttpFailure(429,"rate_limited",Math.min(300,Math.max(1,(live.path("oldest").asLong()-now.toEpochMilli()+999)/1000)));
+            String id=Json.id(),expires=now.plusSeconds(900).toString();
             var all=projections(user);
             if(legacyWeb) all.removeIf(entity->expandedHabitShape(entity.kind(),entity.value()));
             if(includeProtections) all.addAll(protections.projections(user));
             if(includeRewards) {all.addAll(rewards.projections(user));all.addAll(habitRecords.projections(user));}
             if(includeAgenda) all.addAll(agenda.projections(user));
             all.sort(java.util.Comparator.comparing(Entity::key));
-            db.execute("insert into sync_snapshots(user_id,id,high_water_revision,feed_epoch,expires_at,entity_count) values(?::uuid,?::uuid,?::bigint,?::uuid,?::timestamptz,?::int)",
-                user,id,state.path("revision").asString(),state.path("epoch").asString(),expires,Integer.toString(all.size()));
-            int position=0;
-            for(var entity:all) db.execute("insert into sync_snapshot_items(user_id,snapshot_id,position,entity) values(?::uuid,?::uuid,?::int,?::jsonb)",
-                user,id,Integer.toString(position++),Json.entities(List.of(entity)).get(0).toString());
+            db.execute("insert into sync_snapshots(user_id,id,high_water_revision,feed_epoch,expires_at,entity_count,variant) values(?::uuid,?::uuid,?::bigint,?::uuid,?::timestamptz,?::int,?)",
+                user,id,state.path("revision").asString(),state.path("epoch").asString(),expires,Integer.toString(all.size()),variant);
+            // Items go in chunks of 500 per statement instead of one round trip per entity.
+            var items=Json.entities(all);
+            for(int offset=0;offset<items.size();offset+=500) {
+                var chunk=Json.array();
+                for(int index=offset;index<Math.min(offset+500,items.size());index++) chunk.add(items.get(index));
+                db.execute("""
+                    insert into sync_snapshot_items(user_id,snapshot_id,position,entity)
+                    select ?::uuid,?::uuid,?::int+(e.ordinality-1)::int,e.value from jsonb_array_elements(?::jsonb) with ordinality e(value,ordinality)
+                    """,user,id,Integer.toString(offset),chunk.toString());
+            }
             return Json.object().put("snapshotId",id).put("highWaterRevision",state.path("revision").asString())
                 .put("expiresAt",expires).put("entityCount",all.size()).put("firstPageCursor",pageCursor(user,id,0,includeProtections,includeRewards,includeAgenda));
         });

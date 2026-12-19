@@ -405,6 +405,9 @@ public class Habits {
     }
     public List<Entity> projections(String user,String revision) {
         var result=new ArrayList<Entity>();
+        // With a revision, only the rows that revision wrote: the push reads its own changes, not the whole account.
+        String filter=revision==null?"":" and revision=?::bigint";
+        String[] args=revision==null?new String[]{user}:new String[]{user,revision};
         db.rows("""
             select jsonb_build_object('habitId',id,'title',title,'habitType',type,'scheduleKind',schedule_kind,'startDayKey',start_day_key,
             'creationTimeContext',creation_time_context,'iconKey',icon,'colorToken',color,'sortOrder',sort_order,'reminderTimes',reminder_times,
@@ -415,22 +418,22 @@ public class Habits {
             || case when archived_at is not null and not %s then jsonb_build_object('previousArchivedAt',to_char(archived_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')) else '{}'::jsonb end
             || case when series_start_day_key is null then '{}'::jsonb else jsonb_build_object('seriesStartDayKey',series_start_day_key) end
             || case when type_revision is null then '{}'::jsonb else jsonb_build_object('typeStartDayKey',type_start_day_key,'typeRevision',type_revision::text) end
-            from habits where user_id=?::uuid and deleted_at is null
-            """.formatted(ARCHIVED,ARCHIVED),user).forEach(v->result.add(new Entity("habit",v)));
+            from habits where user_id=?::uuid and deleted_at is null%s
+            """.formatted(ARCHIVED,ARCHIVED,filter),args).forEach(v->result.add(new Entity("habit",v)));
         db.rows("""
             select jsonb_build_object('habitDayId',d.id,'habitId',d.habit_id,'dayKey',d.day_key,'done',d.done,'revision',d.revision::text,
             'knownUndoIds',coalesce((select jsonb_agg(f.operation_id order by f.operation_id) from habit_binary_facts f
             where f.user_id=d.user_id and f.habit_day_id=d.id and f.kind='unmark'),'[]'::jsonb))
             || case when d.status is null then '{}'::jsonb else jsonb_build_object('status',d.status) end
-            from habit_day_states d where d.user_id=?::uuid
-            """,user).forEach(v->result.add(new Entity("habitDay",v)));
+            from habit_day_states d where d.user_id=?::uuid%s
+            """.formatted(filter.replace("revision","d.revision")),args).forEach(v->result.add(new Entity("habitDay",v)));
         quantities.appendProjections(user,revision,result);
         db.rows("""
             select jsonb_build_object('entityKind','habit','entityId',h.id,
             'deletedAt',to_char(h.deleted_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),'revision',d.deleted_revision::text)
             from sync_deleted_ids d join habits h on h.user_id=d.user_id and h.id=d.entity_id
-            where d.user_id=?::uuid and d.entity_kind='habit' and h.deleted_at is not null
-            """,user).forEach(v->result.add(new Entity("tombstone",v)));
+            where d.user_id=?::uuid and d.entity_kind='habit' and h.deleted_at is not null%s
+            """.formatted(filter.replace("revision","d.deleted_revision")),args).forEach(v->result.add(new Entity("tombstone",v)));
         return result;
     }
 }
