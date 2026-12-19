@@ -429,4 +429,38 @@ class AccountPrivacyTests {
         assertThat(count("select count(*) from identity_sessions where user_id=?::uuid",live.id())).isOne();
         assertThat(count("select count(*) from users where id=?::uuid",accounts.getFirst().id())).isOne();
     }
+
+    @Test void exportFollowsTheContractWithTheAccountsDataOnlyAndWithoutEventsTombstonesOrSyncRecords() throws Exception {
+        var a=register("exporta-a");var b=register("exporta-b");
+        var seedA=seed(a,"Ea"+random());var seedB=seed(b,"Eb"+random());
+        connect(a,"google-e-"+random()+"@example.test","Evento "+seedA.label());
+        assertThat(count("select count(*) from calendar_events where user_id=?::uuid",a.id())).isPositive();
+        var response=send("GET","account/export",a.token(),null,Map.of());
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+        assertThat(response.headers().firstValue("Cache-Control")).hasValue("no-store");
+        assertThat(response.headers().firstValue("Content-Disposition").orElseThrow()).startsWith("attachment");
+        var export=Json.read(response.body());
+        assertThatCode(()->new dev.ritmo.shared.Contract().validate("AccountExport",export)).doesNotThrowAnyException();
+        assertThat(export.path("format").asString()).isEqualTo("ritmo-export-v1");
+        assertThat(export.path("accountId").asString()).isEqualTo(a.id());
+        assertThat(export.path("email").asString()).isEqualTo(a.email());
+        assertThat(export.at("/profile/accountId").asString()).isEqualTo(a.id());
+        assertThat(export.at("/profile/displayName").asString()).isEqualTo(a.name());
+        var kinds=new HashMap<String,Integer>();
+        export.path("entities").forEach(entity->kinds.merge(entity.path("kind").asString(),1,Integer::sum));
+        assertThat(kinds.keySet()).contains("habit","habitDay","habitRule","habitContribution","task","taskSeries","tag","xpGrant","xpDecision",
+            "xpBudget","xpTransition","calendarAccount","calendar").doesNotContain("calendarEvent","tombstone","profile");
+        String text=response.body();
+        assertThat(text).contains("Caminhar "+seedA.label(),"Pagar "+seedA.label(),"Casa "+seedA.label())
+            .doesNotContain("Evento "+seedA.label()).doesNotContain(seedA.removedHabit())
+            .doesNotContain("refresh-secret").doesNotContain("password").doesNotContain("operationResults");
+        // Isolation: nothing of the other account, which exports its own.
+        assertThat(text).doesNotContain(b.id(),b.email(),seedB.label(),seedB.habit(),seedB.task());
+        var other=call("GET","account/export",b.token(),null,200);
+        assertThat(other.toString()).contains("Caminhar "+seedB.label()).doesNotContain(a.id(),a.email(),seedA.label());
+        // The export is heavy: three per account every 15 minutes.
+        call("GET","account/export",a.token(),null,200);call("GET","account/export",a.token(),null,200);
+        var limited=send("GET","account/export",a.token(),null,Map.of());
+        assertThat(limited.statusCode()).isEqualTo(429);assertThat(error(Json.read(limited.body()))).isEqualTo("rate_limited");
+    }
 }
