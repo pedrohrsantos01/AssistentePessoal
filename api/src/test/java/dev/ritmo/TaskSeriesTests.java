@@ -321,6 +321,29 @@ class TaskSeriesTests {
         assertThat(error(push(client,client.op(Json.id(),T0,skip(parent,Json.id()))))).isEqualTo("validation_failed");
     }
 
+    // Auditoria de 18/12/2026: inputs that used to fail the whole push (and so every retry) refuse only their operation.
+    @Test void inputsThatOnceBrokeTheWholePushAreRefusedOneByOne() throws Exception {
+        var client=account("series-repeated");String first=Json.id(),child=Json.id(),series=Json.id(),repeated=Json.id(),tag=Json.id();
+        // The template takes the subtask when the recurrence is set on edit, so the successor has one subtask to create.
+        push(client,client.op(Json.id(),T0.minusSeconds(120),create(first,T0.minusSeconds(120)).replace("\"dueDate\":null","\"dueDate\":\"2026-11-16\"")),
+            client.op(Json.id(),T0.minusSeconds(120),create(child,T0.minusSeconds(120)).replace("\"parentId\":null","\"parentId\":\""+first+"\"")));
+        assertThat(status(push(client,client.op(Json.id(),T0.minusSeconds(60),split(first,series,"FREQ=DAILY","2026-11-16"))))).isEqualTo("accepted");
+        // The successor task and its subtask with the same id: refused, and the next operation of the batch still applies.
+        var result=push(client,client.op(Json.id(),T0,complete(first,T0,"2026-11-16",repeated,repeated)),
+            client.op(Json.id(),T0,"{\"type\":\"tag.create\",\"tagId\":\""+tag+"\",\"name\":\"Casa\",\"colorToken\":null}"));
+        assertThat(result.at("/results/0/receipt/status").asString()).isEqualTo("rejected");
+        assertThat(error(result)).isEqualTo("validation_failed");
+        assertThat(result.at("/results/1/receipt/status").asString()).isEqualTo("accepted");
+        assertThat(open(client.user(),series)).isEqualTo(1);
+        // A fixed offset or an unknown zone is not a profile time zone: every later command would fail with day_invalid.
+        for(String zone:new String[]{"+05:00","Z","Mars/Base"}) {
+            var onboarding=push(client,client.op(Json.id(),T0,"{\"type\":\"profile.setOnboarding\",\"timeContext\":{\"timezone\":\""+zone
+                +"\",\"dayStartHour\":4},\"completed\":true,\"analyticsConsent\":false}"));
+            assertThat(error(onboarding)).as(zone).isEqualTo("validation_failed");
+        }
+        assertThat(status(push(client,client.op(Json.id(),T0,complete(first,T0,"2026-11-16",Json.id()))))).isEqualTo("accepted");
+    }
+
     // Q222 (16/11/2026): an anchor outside the rule starts the series on the first matching date on or after it; the
     // open occurrence becomes position 1 and its deadline moves there (date-only, or the same local time).
     @Test void anAnchorOutsideTheRuleMovesTheOpenOccurrenceToTheFirstMatchingDate() throws Exception {

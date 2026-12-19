@@ -43,6 +43,15 @@ Thumbs.db
 *.db-wal
 *.sqlite
 *.sqlite3
+# Credenciais de publicação (Play, EAS, Firebase, Apple): nunca versionar
+credentials.json
+google-services.json
+GoogleService-Info.plist
+*service-account*.json
+*-api-key*.json
+*.p8
+# Exemplos de configuração continuam versionáveis sem `git add -f`
+!*.example
 
 # Backup archives contain account data and stay outside version control.
 *.dump

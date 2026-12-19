@@ -588,6 +588,8 @@ Estado da conexão Google (Q181 (15/11/2026)): kind de pull `calendarAccount`, s
 
 Os quatro campos ficam todos preenchidos ou todos nulos (CHECK). Calendário removido não guarda canal (CHECK). Nada disso entra no pull nem em snapshot.
 
+**Físico aplicado — Flyway V30 (auditoria de 18/12/2026).** Índice parcial `calendar_events(user_id,external_id) WHERE deleted_at IS NULL`, para as buscas do ciclo de atualização que procuram o mesmo evento em outro calendário da conta (evento movido, cópia cancelada). Sem coluna nova nem mudança de contrato.
+
 ### 13.5 Assistente
 
 | Tabela | Campos essenciais | Chave e garantia |

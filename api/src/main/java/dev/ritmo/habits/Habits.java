@@ -340,12 +340,12 @@ public class Habits {
 
     private boolean recordBinary(String user,JsonNode command,String source,String op,String occurred,String revision) {
         String type=command.path("type").asString();
-        if(type.equals("habit.mark")) {
-            for(var undo:command.path("observedUndoIds")) {
-                var known=db.rows("select to_jsonb(operation_id) from habit_binary_facts where user_id=?::uuid and habit_day_id=?::uuid and operation_id=?::uuid and kind='unmark'",user,source,undo.asString());
-                if(known.isEmpty()) throw new BusinessFailure("resource_inaccessible");
-            }
-        }
+        // One query and one insert for all observed undos (up to 4096), instead of one round trip per ID.
+        String undos=command.path("observedUndoIds").toString();
+        if(type.equals("habit.mark")&&!command.path("observedUndoIds").isEmpty()&&db.one("""
+            select to_jsonb(count(*)) from habit_binary_facts where user_id=?::uuid and habit_day_id=?::uuid and kind='unmark'
+            and operation_id in (select value::uuid from jsonb_array_elements_text(?::jsonb))
+            """,user,source,undos).asInt()!=command.path("observedUndoIds").size()) throw new BusinessFailure("resource_inaccessible");
         String kind=type.equals("habit.mark")?"mark":"unmark";
         if(!kind.equals("mark")&&db.one("select to_jsonb(count(*)) from habit_binary_facts where user_id=?::uuid and habit_day_id=?::uuid and kind='unmark'",user,source).asInt()>=4096) throw new BusinessFailure("context_limit_reached");
         String origin=kind.equals("mark")?command.path("source").asString("manual"):"manual";
@@ -353,8 +353,10 @@ public class Habits {
             insert into habit_binary_facts(user_id,operation_id,habit_day_id,kind,occurred_at,time_context,accepted_revision,source)
             values(?::uuid,?::uuid,?::uuid,?,?::timestamptz,?::jsonb,?::bigint,?)
             """,user,op,source,kind,occurred,command.path("timeContext").toString(),revision,origin);
-        if(kind.equals("mark")) for(var undo:command.path("observedUndoIds")) db.execute(
-            "insert into habit_mark_context(user_id,habit_day_id,mark_operation_id,undo_operation_id) values(?::uuid,?::uuid,?::uuid,?::uuid)",user,source,op,undo.asString());
+        if(kind.equals("mark")&&!command.path("observedUndoIds").isEmpty()) db.execute("""
+            insert into habit_mark_context(user_id,habit_day_id,mark_operation_id,undo_operation_id)
+            select ?::uuid,?::uuid,?::uuid,value::uuid from jsonb_array_elements_text(?::jsonb)
+            """,user,source,op,undos);
         return db.one("""
             select to_jsonb(exists(select 1 from habit_binary_facts m where m.user_id=?::uuid and m.habit_day_id=?::uuid and m.kind='mark'
             and not exists(select 1 from habit_binary_facts u where u.user_id=m.user_id and u.habit_day_id=m.habit_day_id and u.kind='unmark'

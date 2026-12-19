@@ -52,9 +52,10 @@ class TrustedProxyTests {
         assertThat(login("192.0.2.11").statusCode()).isEqualTo(401);
     }
     @Test void equivalentIpv6AndMappedIpv4ShareBudgets() throws Exception {
-        assertThat(login("2001:db8::a").statusCode()).isEqualTo(401);
-        assertThat(login("2001:0DB8:0000:0000:0000:0000:0000:000A").statusCode()).isEqualTo(401);
-        assertThat(login("2001:db8::a").statusCode()).isEqualTo(429);
+        // Its own /64, apart from the Cloudflare test's 2001:db8::/64; IPv6 counts per /64 (auditoria de 18/12/2026).
+        assertThat(login("2001:db8:1::a").statusCode()).isEqualTo(401);
+        assertThat(login("2001:0DB8:0001:0000:0000:0000:0000:000A").statusCode()).isEqualTo(401);
+        assertThat(login("2001:db8:1::ffff").statusCode()).isEqualTo(429);
         assertThat(login("192.0.2.20").statusCode()).isEqualTo(401);
         assertThat(login("::ffff:192.0.2.20").statusCode()).isEqualTo(401);
         assertThat(login("::ffff:c000:214").statusCode()).isEqualTo(429);

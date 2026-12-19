@@ -145,10 +145,16 @@ public class Sync {
             return reject(user,operation,hash,"dependency_cycle",references);
         }
         var missing=Json.array();var rejected=new ArrayList<String>();
+        // One query for every parent (up to 4096 per operation), instead of one query per dependency.
+        var outcomes=new HashMap<String,String>();
+        if(!operation.path("dependsOn").isEmpty()) for(var parent:db.rows("""
+            select jsonb_build_object('id',operation_id,'outcome',outcome) from sync_operation_receipts
+            where user_id=?::uuid and operation_id in (select value::uuid from jsonb_array_elements_text(?::jsonb))
+            """,user,operation.path("dependsOn").toString())) outcomes.put(parent.path("id").asString(),parent.path("outcome").asString());
         for(var dependency:operation.path("dependsOn")) {
-            var parents=db.rows("select to_jsonb(outcome) from sync_operation_receipts where user_id=?::uuid and operation_id=?::uuid",user,dependency.asString());
-            if(parents.isEmpty()) missing.add(dependency);
-            else if(parents.getFirst().asString().equals("rejected")) rejected.add(dependency.asString());
+            var outcome=outcomes.get(dependency.asString());
+            if(outcome==null) missing.add(dependency);
+            else if(outcome.equals("rejected")) rejected.add(dependency.asString());
         }
         if(!rejected.isEmpty()) return reject(user,operation,hash,"dependency_rejected",rejected);
         if(!missing.isEmpty()) {var deferred=Json.object().put("operationId",id).put("status","deferred");deferred.set("missingDependencyIds",missing);return deferred;}
@@ -174,6 +180,12 @@ public class Sync {
                 return result(receipt,false,affected);
             });
         } catch(BusinessFailure failure) {return reject(user,operation,hash,failure.code);}
+        // The savepoint already undid the operation; a constraint it broke is a refusal of this operation only,
+        // so the rest of the batch is applied and the device does not retry the same failing push forever.
+        catch(org.springframework.dao.DataIntegrityViolationException failure) {
+            org.slf4j.LoggerFactory.getLogger(Sync.class).warn("sync_operation_constraint_refused {}",operation.at("/command/type").asString());
+            return reject(user,operation,hash,"validation_failed");
+        }
     }
     private JsonNode reject(String user,JsonNode operation,String hash,String code) {
         return reject(user,operation,hash,code,List.of());
