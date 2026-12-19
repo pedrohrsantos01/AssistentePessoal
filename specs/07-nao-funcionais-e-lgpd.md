@@ -92,7 +92,7 @@ A [telemetria privada do primário](../api/ops/primary-telemetry.md) concretiza 
 ## 4. Segurança
 
 - **Isolamento por usuário em três camadas** — filtro no repositório, RLS no Postgres, teste de vazamento por módulo. Ver `CLAUDE.md` §5 e spec/00 §10. Com backend próprio, esta é a superfície de risco número um
-- JWT de acesso curto (15 min) + refresh rotacionado e revogável; tokens em `expo-secure-store`
+- JWT de acesso curto (15 min) + refresh rotacionado e revogável; tokens em `expo-secure-store`. Reuso de refresh já usado fora da janela de graça de 60 s revoga a sessão inteira (spec/13 §2, G262/G263)
 - Senha com hash forte (argon2id ou bcrypt com custo adequado). Nunca MD5, SHA, nem hash sem sal
 - **Bucket4j** em todo endpoint exposto, com limite por `user_id` e por IP no login (defesa contra força bruta)
 - Bean Validation em **toda** entrada de API. Nunca confiar no cliente

@@ -1360,20 +1360,53 @@ class RuntimeTests {
         // Existing stateless access remains bounded by its original expiry.
         post("sync/snapshots",b.path("accessToken").asString(),"{}",201);
     }
-    @Test void refreshIsSingleUseAndTheOriginalCapabilityRevokesTheRotatedFamily() throws Exception {
+    @Test void refreshRotatesAndTheOriginalCapabilityRevokesTheRotatedFamily() throws Exception {
         var session=account("refresh");
         String original=session.path("refreshToken").asString();
-        var next=post("auth/refresh",null,"{\"refreshToken\":\""+original+"\"}",200);
+        var next=refresh(original,200);
         assertThat(next.path("refreshToken").asString()).isNotEqualTo(original);
         assertThat(next.path("sessionId")).isEqualTo(session.path("sessionId"));
         assertThat(next.has("revokeToken")).isFalse();
-        post("auth/refresh",null,"{\"refreshToken\":\""+original+"\"}",401);
         post("sync/snapshots",next.path("accessToken").asString(),"{}",201);
         post("auth/revoke",null,"{\"revokeToken\":\""+session.path("revokeToken").asString()+"\"}",204);
-        post("auth/refresh",null,"{\"refreshToken\":\""+next.path("refreshToken").asString()+"\"}",401);
-        post("auth/refresh",null,"{\"refreshToken\":\""+session.path("revokeToken").asString()+"\"}",401);
+        refresh(next.path("refreshToken").asString(),401);
+        // Inside the grace window, but a revoked session never renews.
+        refresh(original,401);
+        refresh(session.path("revokeToken").asString(),401);
     }
-    @Test void concurrentRefreshRequestsProduceExactlyOneReplacement() throws Exception {
+    @Test void aLostRotationIsReissuedWithinTheGraceWindowAndTheUnreceivedPairStopsWorking() throws Exception {
+        var session=account("refresh-grace");
+        String original=session.path("refreshToken").asString();
+        var lost=refresh(original,200);
+        var again=refresh(original,200);
+        assertThat(again.path("sessionId")).isEqualTo(session.path("sessionId"));
+        assertThat(again.path("refreshToken").asString()).isNotIn(original,lost.path("refreshToken").asString());
+        post("sync/snapshots",again.path("accessToken").asString(),"{}",201);
+        assertThat(refresh(lost.path("refreshToken").asString(),401).at("/error/code").asString()).isEqualTo("session_invalid");
+        // The lost pair is dropped alone: the session keeps renewing from the reissued token.
+        var continued=refresh(again.path("refreshToken").asString(),200);
+        assertThat(continued.path("sessionId")).isEqualTo(session.path("sessionId"));
+        assertThat(sessionRevoked(session)).isFalse();
+    }
+    @Test void reusingARefreshTokenAfterTheGraceWindowRevokesTheWholeSession() throws Exception {
+        var session=account("refresh-late");
+        String original=session.path("refreshToken").asString();
+        var next=refresh(original,200);
+        ageRotation(session,original,61);
+        assertThat(refresh(original,401).at("/error/code").asString()).isEqualTo("session_invalid");
+        assertThat(sessionRevoked(session)).isTrue();
+        refresh(next.path("refreshToken").asString(),401);
+    }
+    @Test void reusingARefreshTokenWhoseSuccessorWasUsedRevokesTheWholeSession() throws Exception {
+        var session=account("refresh-reuse");
+        String original=session.path("refreshToken").asString();
+        var next=refresh(original,200);
+        var newest=refresh(next.path("refreshToken").asString(),200);
+        assertThat(refresh(original,401).at("/error/code").asString()).isEqualTo("session_invalid");
+        assertThat(sessionRevoked(session)).isTrue();
+        refresh(newest.path("refreshToken").asString(),401);
+    }
+    @Test void concurrentRefreshRequestsLeaveExactlyOneUsableReplacement() throws Exception {
         var session=account("parallel-refresh");
         var request=HttpRequest.newBuilder(URI.create("http://127.0.0.1:"+port+"/api/v1/auth/refresh"))
             .header("Content-Type","application/json").header("X-Ritmo-Protocol","m1.1").header("X-App-Version","0.1.0")
@@ -1381,7 +1414,40 @@ class RuntimeTests {
         try(var client=HttpClient.newHttpClient()) {
             var first=client.sendAsync(request,HttpResponse.BodyHandlers.ofString());
             var second=client.sendAsync(request,HttpResponse.BodyHandlers.ofString());
-            assertThat(java.util.List.of(first.join().statusCode(),second.join().statusCode())).containsExactlyInAnyOrder(200,401);
+            // Serialized on the session: the later one is a grace reissue that drops the earlier pair.
+            var responses=java.util.List.of(first.join(),second.join());
+            assertThat(responses.stream().map(HttpResponse::statusCode).toList()).containsExactly(200,200);
+            int usable=0;
+            for(var response:responses) {
+                var issued=dev.ritmo.shared.Json.read(response.body()).path("refreshToken").asString();
+                var renewed=HttpClient.newHttpClient().send(HttpRequest.newBuilder(request.uri()).header("Content-Type","application/json")
+                    .header("X-Ritmo-Protocol","m1.1").header("X-App-Version","0.1.0")
+                    .POST(HttpRequest.BodyPublishers.ofString("{\"refreshToken\":\""+issued+"\"}")).build(),HttpResponse.BodyHandlers.ofString());
+                if(renewed.statusCode()==200) usable++; else assertThat(renewed.statusCode()).isEqualTo(401);
+            }
+            assertThat(usable).isEqualTo(1);
+            assertThat(sessionRevoked(session)).isFalse();
+        }
+    }
+    private tools.jackson.databind.JsonNode refresh(String token,int expected) throws Exception {
+        return post("auth/refresh",null,dev.ritmo.shared.Json.object().put("refreshToken",token).toString(),expected);
+    }
+    private void ageRotation(tools.jackson.databind.JsonNode session,String token,int seconds) throws Exception {
+        try(var owner=connection(POSTGRES.getUsername(),POSTGRES.getPassword());
+            var update=owner.prepareStatement("update identity_refresh_tokens set used_at=used_at-make_interval(secs=>?) where user_id=?::uuid and token_hash=decode(?,'hex')")) {
+            update.setInt(1,seconds);update.setString(2,session.path("accountId").asString());update.setString(3,dev.ritmo.shared.Json.digest(token));
+            assertThat(update.executeUpdate()).isEqualTo(1);
+        }
+    }
+    private boolean sessionRevoked(tools.jackson.databind.JsonNode session) throws Exception {
+        try(var owner=connection(POSTGRES.getUsername(),POSTGRES.getPassword());
+            var query=owner.prepareStatement("""
+                select s.revoked_at is not null and bool_and(t.revoked_at is not null) from identity_sessions s
+                join identity_refresh_tokens t on t.user_id=s.user_id and t.session_id=s.id
+                where s.user_id=?::uuid and s.id=?::uuid group by s.revoked_at
+                """)) {
+            query.setString(1,session.path("accountId").asString());query.setString(2,session.path("sessionId").asString());
+            try(var rows=query.executeQuery()) {assertThat(rows.next()).isTrue();return rows.getBoolean(1);}
         }
     }
     @Test void issuedAccessTokensCarryTheAccountPlanAndTimezoneForFifteenMinutes() throws Exception {

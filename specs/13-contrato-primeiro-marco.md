@@ -33,7 +33,7 @@ Todos os endpoints usam `/api/v1`. Os tempos de access/refresh continuam 15 minu
 |---|---|---|
 | `POST /auth/register` | e-mail, senha, nome e identificação da instalação | Conta e sessão criadas online; conflito de e-mail não cria segunda conta |
 | `POST /auth/login` | e-mail, senha, identificação da instalação | Credenciais e `accountId` confirmado pelo servidor; abrir somente o armazenamento dessa conta |
-| `POST /auth/refresh` | refresh token | Rotacionar uma vez, invalidar o anterior e entregar `RefreshResponse` sem `revokeToken`; preservar a capacidade original; uma renovação em voo por sessão no app |
+| `POST /auth/refresh` | refresh token | Rotacionar, invalidar o anterior e entregar `RefreshResponse` sem `revokeToken`; o anterior só é aceito de novo na janela de graça abaixo (G262) e, fora dela, seu reuso revoga a família (G263); preservar a capacidade original; uma renovação em voo por sessão no app |
 | `POST /auth/revoke` | credencial limitada de revogação da sessão | Revogar a família de refresh; repetição/expiração já resolvida retorna sucesso sem revelar dados |
 | `POST /auth/password-reset/request` | e-mail | Resposta uniforme; quando aplicável, enviar link de uso único com validade de uma hora |
 | `POST /auth/password-reset/confirm` | token do link, nova senha | Consumir o token uma vez, invalidar outros links anteriores da mesma conta e revogar sessões antigas; dados locais continuam preservados até nova autenticação |
@@ -46,7 +46,7 @@ Após logout, usar um contador local de geração de sessão: uma resposta tardi
 
 Para simplificar a recuperação, manter o banco completo da conta, incluindo o cache sincronizado, isolado e fechado após logout. Não usar e-mail como chave do armazenamento nem mesclar bases ao autenticar outro `accountId`. Não há promessa de criptografia de todo o SQLite nesta proposta; o isolamento é o de acesso pela aplicação já aprovado.
 
-Se a resposta de uma rotação de refresh se perder depois do commit e o cliente não tiver o token novo, solicitar autenticação online, preservando o uso local e as pendências. Não manter o refresh antigo válido indefinidamente para esconder esse caso de falha. A confirmação de exclusão de conta é distinta: um `401` não a comprova e não apaga o banco.
+Se a resposta de uma rotação de refresh se perder depois do commit (timeout, queda de rede) e o cliente não tiver o token novo, o servidor aceita o refresh já usado por até 60 s depois da rotação (`ritmo.identity.refresh-grace-seconds`), enquanto o sucessor emitido nunca tiver sido usado: emite um par novo para a mesma sessão e revoga o sucessor perdido (G262/Q342). Fora dessa condição (janela vencida ou sucessor já usado), reapresentar um refresh já usado revoga a sessão inteira, com todos os seus refresh, e responde `401 session_invalid` (G263/Q343); o app então solicita autenticação online, preservando o uso local e as pendências. Quando o servidor responde claramente que não renovou (429, 503 da própria API), o token não foi consumido e o app o guarda para tentar depois. Não manter o refresh antigo válido indefinidamente para esconder a falha. A confirmação de exclusão de conta é distinta: um `401` não a comprova e não apaga o banco.
 
 Onboarding persiste progresso local por conta. `onboarded_at` e a configuração confirmada seguem para o servidor; fechar/reabrir durante o fluxo não reinicia os passos. Telemetria permanece desligada até consentimento. Endpoints de autenticação são uma exceção à fila de alterações de domínio: exigem rede e passam por Identity, nunca por um componente chamando HTTP diretamente.
 
@@ -370,7 +370,7 @@ A abertura aplica PRAGMAs, histórico/migration e inicialização antes de publi
 
 ### Cofre do dispositivo
 
-Q52 permite leitura/escrita local somente com controle saudável `active` e banco da conta saudável. Indisponibilidade do SecureStore pausa acesso remoto, conserva referências e expõe retomada. `get` que lança erro não equivale a ausência/conteúdo inválido. Limpeza antiga incompleta conserva referência para retry; não reativa credencial antiga. Login novo continua exigindo persistência das credenciais antes da ativação; `logging_out/locked` conservam bloqueio. Refresh com resultado perdido conserva a regra de novo login online, sem reutilizar token antigo.
+Q52 permite leitura/escrita local somente com controle saudável `active` e banco da conta saudável. Indisponibilidade do SecureStore pausa acesso remoto, conserva referências e expõe retomada. `get` que lança erro não equivale a ausência/conteúdo inválido. Limpeza antiga incompleta conserva referência para retry; não reativa credencial antiga. Login novo continua exigindo persistência das credenciais antes da ativação; `logging_out/locked` conservam bloqueio. Refresh com resultado perdido pode ser reapresentado: o servidor o aceita por até 60 s depois da rotação enquanto o sucessor não tiver sido usado (G262, §2); fora disso, o reuso revoga a sessão (G263) e vale a regra de novo login online.
 
 ### Recibos e identidade
 

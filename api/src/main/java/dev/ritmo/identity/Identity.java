@@ -22,10 +22,11 @@ public class Identity {
     private final TransactionTemplate transactions;
     private final JwtEncoder encoder;
     private final Argon2PasswordEncoder passwords=Argon2PasswordEncoder.defaultsForSpringSecurity_v5_8();
+    private final RefreshProperties refreshGrace;
     private final SecureRandom random=new SecureRandom();
     public Identity(@Qualifier("identitySql") Sql identity,@Qualifier("domainSql") Sql domain,
-        @Qualifier("identityTransactions") TransactionTemplate transactions,JwtEncoder encoder) {
-        this.identity=identity;this.domain=domain;this.transactions=transactions;this.encoder=encoder;
+        @Qualifier("identityTransactions") TransactionTemplate transactions,JwtEncoder encoder,RefreshProperties refreshGrace) {
+        this.identity=identity;this.domain=domain;this.transactions=transactions;this.encoder=encoder;this.refreshGrace=refreshGrace;
     }
     public JsonNode register(String email,String password,String displayName,String device) {
         String key=email.strip().toLowerCase(Locale.ROOT);
@@ -51,7 +52,7 @@ public class Identity {
         });
     }
     public JsonNode refresh(String token) {
-        return transactions.execute(status->{
+        JsonNode result=transactions.execute(status->{
             // Refresh and revoke serialize on the family, including parallel use of the same token.
             var families=identity.rows("""
                 select jsonb_build_object('user',s.user_id,'id',s.id) from identity_sessions s
@@ -61,28 +62,61 @@ public class Identity {
                 """,Json.digest(token));
             if(families.isEmpty()) throw new HttpFailure(401,"session_invalid");
             var family=families.getFirst();String user=family.path("user").asString(),session=family.path("id").asString();
-            var usable=identity.rows("""
-                select jsonb_build_object('id',t.id) from identity_refresh_tokens t
+            var state=identity.one("""
+                select jsonb_build_object('id',t.id,'replacement',t.replacement_id,
+                'sessionActive',s.revoked_at is null and s.expires_at>clock_timestamp(),
+                'revoked',t.revoked_at is not null,'used',t.used_at is not null,'live',t.expires_at>clock_timestamp(),
+                'recent',t.used_at>clock_timestamp()-make_interval(secs=>?::int),
+                'childUnused',coalesce(c.used_at is null and c.revoked_at is null,false))
+                from identity_refresh_tokens t
                 join identity_sessions s on s.user_id=t.user_id and s.id=t.session_id
+                left join identity_refresh_tokens c on c.user_id=t.user_id and c.id=t.replacement_id
                 where t.user_id=?::uuid and t.session_id=?::uuid and t.token_hash=decode(?,'hex')
-                and t.used_at is null and t.revoked_at is null and t.expires_at>clock_timestamp()
-                and s.revoked_at is null and s.expires_at>clock_timestamp()
-                """,user,session,Json.digest(token));
-            if(usable.isEmpty()) throw new HttpFailure(401,"session_invalid");
-            Instant now=Instant.now(),expires=now.plus(Duration.ofDays(30));String next=secret(),nextId=Json.id();
-            identity.execute("""
-                insert into identity_refresh_tokens(user_id,id,session_id,token_hash,expires_at)
-                values(?::uuid,?::uuid,?::uuid,decode(?,'hex'),?::timestamptz)
-                """,user,nextId,session,Json.digest(next),expires.toString());
-            identity.execute("update identity_refresh_tokens set used_at=?::timestamptz,replacement_id=?::uuid where user_id=?::uuid and id=?::uuid",
-                now.toString(),nextId,user,usable.getFirst().path("id").asString());
-            identity.execute("update identity_sessions set expires_at=?::timestamptz where user_id=?::uuid and id=?::uuid",expires.toString(),user,session);
-            var accountProfile=profile(identity,user);
-            var response=Json.object().put("accountId",user).put("sessionId",session)
-                .put("accessToken",Security.issue(encoder,user,session,accountProfile.path("plan").asString(),accountProfile.at("/timeContext/timezone").asString(),now)).put("accessExpiresAt",now.plusSeconds(900).toString())
-                .put("refreshToken",next).put("refreshExpiresAt",expires.toString());
-            response.set("profile",accountProfile);return response;
+                """,Integer.toString(refreshGrace.refreshGraceSeconds()),user,session,Json.digest(token));
+            if(!state.path("sessionActive").asBoolean()||state.path("revoked").asBoolean()) throw new HttpFailure(401,"session_invalid");
+            String presented=state.path("id").asString();
+            if(!state.path("used").asBoolean()) {
+                if(!state.path("live").asBoolean()) throw new HttpFailure(401,"session_invalid");
+                String next=secret(),nextId=Json.id();
+                insertRefresh(user,session,nextId,next);
+                identity.execute("update identity_refresh_tokens set used_at=clock_timestamp(),replacement_id=?::uuid where user_id=?::uuid and id=?::uuid",
+                    nextId,user,presented);
+                return rotated(user,session,next);
+            }
+            if(state.path("recent").asBoolean()&&state.path("childUnused").asBoolean()) {
+                // G262: the rotation answer was lost. Reissue for the same session and drop the pair nobody received.
+                String next=secret(),nextId=Json.id();
+                insertRefresh(user,session,nextId,next);
+                identity.execute("update identity_refresh_tokens set revoked_at=clock_timestamp() where user_id=?::uuid and id=?::uuid",
+                    user,state.path("replacement").asString());
+                identity.execute("update identity_refresh_tokens set replacement_id=?::uuid where user_id=?::uuid and id=?::uuid",nextId,user,presented);
+                return rotated(user,session,next);
+            }
+            // G263: reuse outside the grace condition revokes the whole family; committed before answering 401.
+            identity.execute("update identity_sessions set revoked_at=coalesce(revoked_at,clock_timestamp()) where user_id=?::uuid and id=?::uuid",user,session);
+            identity.execute("update identity_refresh_tokens set revoked_at=coalesce(revoked_at,clock_timestamp()) where user_id=?::uuid and session_id=?::uuid",user,session);
+            return null;
         });
+        if(result==null) {
+            org.slf4j.LoggerFactory.getLogger(Identity.class).warn("refresh_reuse_revoked_session");
+            throw new HttpFailure(401,"session_invalid");
+        }
+        return result;
+    }
+    private void insertRefresh(String user,String session,String id,String token) {
+        identity.execute("""
+            insert into identity_refresh_tokens(user_id,id,session_id,token_hash,expires_at)
+            values(?::uuid,?::uuid,?::uuid,decode(?,'hex'),?::timestamptz)
+            """,user,id,session,Json.digest(token),Instant.now().plus(Duration.ofDays(30)).toString());
+    }
+    private JsonNode rotated(String user,String session,String next) {
+        Instant now=Instant.now(),expires=now.plus(Duration.ofDays(30));
+        identity.execute("update identity_sessions set expires_at=?::timestamptz where user_id=?::uuid and id=?::uuid",expires.toString(),user,session);
+        var accountProfile=profile(identity,user);
+        var response=Json.object().put("accountId",user).put("sessionId",session)
+            .put("accessToken",Security.issue(encoder,user,session,accountProfile.path("plan").asString(),accountProfile.at("/timeContext/timezone").asString(),now)).put("accessExpiresAt",now.plusSeconds(900).toString())
+            .put("refreshToken",next).put("refreshExpiresAt",expires.toString());
+        response.set("profile",accountProfile);return response;
     }
     public void revoke(String token) {
         transactions.executeWithoutResult(status->{
