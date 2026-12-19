@@ -5,7 +5,7 @@ export type SyncState={phase:'idle'|'running'|'retry_wait'|'failed'|'authenticat
 export type SyncClock={now:()=>number;schedule:(delay:number,run:()=>void)=>()=>void};
 export type SyncEnvironment={active:boolean;online:boolean};
 export const systemClock:SyncClock={now:Date.now,schedule(delay,run){const timer=setTimeout(run,delay);return ()=>clearTimeout(timer);}};
-type Lane={state:SyncState;running:boolean;epoch:number;cancel:(()=>void)|null};
+type Lane={state:SyncState;running:boolean;dirty:boolean;epoch:number;cancel:(()=>void)|null};
 const idle=():SyncState=>({phase:'idle',failures:0,nextAttemptAt:null});
 function lastFailure(error:unknown):NonNullable<SyncState['lastFailure']> {
   if(!(error instanceof Error)) return 'connection';
@@ -14,12 +14,16 @@ function lastFailure(error:unknown):NonNullable<SyncState['lastFailure']> {
   if(error.message==='invalid_response'||'status' in error&&typeof error.status==='number'&&error.status>=500) return 'unavailable';
   return 'connection';
 }
-const lane=():Lane=>({state:idle(),running:false,epoch:0,cancel:null});
+const lane=():Lane=>({state:idle(),running:false,dirty:false,epoch:0,cancel:null});
 export class SyncScheduler {
   private listeners=new Set<()=>void>();
   subscribe(listener:()=>void) {this.listeners.add(listener);return ()=>{this.listeners.delete(listener);};}
   private notify() {for(const listener of this.listeners) listener();}
-  requestSync() {if(this.lanes.sync.running) return;this.lanes.sync.cancel?.();this.lanes.sync.cancel=null;this.kick('sync');}
+  requestSync() {
+    // A write made while a run is in flight may have missed its batch: run again as soon as this one succeeds.
+    if(this.lanes.sync.running) {this.lanes.sync.dirty=true;return;}
+    this.lanes.sync.cancel?.();this.lanes.sync.cancel=null;this.kick('sync');
+  }
   connectivity() {return {...this.environment};}
   private environment:SyncEnvironment={active:false,online:false};
   private stopped=false;
@@ -99,7 +103,7 @@ export class SyncScheduler {
       lane.cancel=this.clock.schedule(Math.min(lane.state.nextAttemptAt-this.clock.now(),2147483647),()=>this.kick(name));return;
     }
     const epoch=lane.epoch,key=network.key;
-    lane.running=true;lane.state={...lane.state,phase:'running',nextAttemptAt:null};
+    lane.running=true;lane.dirty=false;lane.state={...lane.state,phase:'running',nextAttemptAt:null};
     this.notify();
     let delay:number|null=name==='sync'?300000:null;
     try {
@@ -109,7 +113,7 @@ export class SyncScheduler {
         if(pending&&pending.failedCount>0) lane.state={phase:'failed',failures:pending.failures,nextAttemptAt:pending.nextAttemptAt};
         else if(pending?.nextAttemptAt!==null&&pending?.nextAttemptAt!==undefined) {
           delay=Math.max(0,pending.nextAttemptAt-this.clock.now());lane.state={phase:'retry_wait',failures:pending.failures,nextAttemptAt:pending.nextAttemptAt};
-        } else lane.state=idle();
+        } else {lane.state=idle();if(lane.dirty) delay=0;}
       } else {
         await this.session.flushRevocations(()=>this.ready());
         if(this.stopped||epoch!==lane.epoch) return;

@@ -343,3 +343,46 @@ test('Q346: a request refused with 400 stays blocked until the manual retry, whi
     assert.equal(scheduler.status().sync.phase,'idle');assert.equal(f.session.account().view(day).pendingCount,0);
   } finally {scheduler.dispose();f.close();}
 });
+
+test('a write requested during a run is sent right after that run succeeds, not five minutes later',async t=>{
+  const f=fixture(),clock=new Clock();const sent:string[][]=[];let pulls=0,release:(()=>void)|null=null;
+  t.mock.method(globalThis,'fetch',async(url:RequestInfo|URL,init?:RequestInit)=>{
+    if(String(url).endsWith('/push')) {
+      const body=JSON.parse(String(init?.body)) as {operations:{operationId:string}[]};sent.push(body.operations.map(op=>op.operationId));
+      return acceptedCreate(id(10));
+    }
+    // The closing pull of the first run is held: its push phase is already over.
+    if(++pulls===2) await new Promise<void>(resolve=>{release=resolve;});
+    return pull('cursor-dirty-run-001');
+  });
+  await f.session.login('a','fixture-password');
+  const scheduler=new SyncScheduler(f.session,'https://api.example.test',clock);
+  try {
+    scheduler.update({active:true,online:true});await settle();
+    assert.equal(scheduler.status().sync.phase,'running');
+    f.session.account().enqueue(command,id(10),at);scheduler.requestSync();
+    (release as (()=>void)|null)?.();await settle();await settle();
+    assert.deepEqual(sent,[]);
+    await clock.advance(0);await settle();
+    assert.deepEqual(sent,[[id(10)]]);assert.equal(f.session.account().view(day).pendingCount,0);
+    assert.equal(scheduler.status().sync.phase,'idle');
+  } finally {scheduler.dispose();f.close();}
+});
+
+test('a write requested during a failing run keeps the backoff instead of retrying at once',async t=>{
+  const f=fixture(),clock=new Clock();let requests=0,release:(()=>void)|null=null;
+  t.mock.method(globalThis,'fetch',async()=>{
+    requests++;
+    if(requests===1) await new Promise<void>(resolve=>{release=resolve;});
+    return Response.json({error:{code:'temporarily_unavailable'}},{status:503});
+  });
+  await f.session.login('a','fixture-password');
+  const scheduler=new SyncScheduler(f.session,'https://api.example.test',clock);
+  try {
+    scheduler.update({active:true,online:true});await settle();
+    f.session.account().enqueue(command,id(10),at);scheduler.requestSync();
+    (release as (()=>void)|null)?.();await settle();await settle();
+    assert.equal(scheduler.status().sync.phase,'retry_wait');
+    await clock.advance(999);assert.equal(requests,1);await clock.advance(1);assert.equal(requests,2);
+  } finally {scheduler.dispose();f.close();}
+});
