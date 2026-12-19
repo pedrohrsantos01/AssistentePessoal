@@ -31,4 +31,10 @@ export class InstallationStore {
     this.db.run(sql`update installation_control set session_state='logging_out',session_generation=session_generation+1 where singleton=1`);
   }
   lock() {this.db.run(sql`update installation_control set session_state='locked',credentials_key=null,revoke_key=null where singleton=1`);}
+  /** REQ-CTA-011 (Q351): a deleted account stops being the selected one; another account's keys and session are untouched. */
+  forgetAccount(account:string) {
+    this.db.run(sql`update installation_control set session_state=case when session_state='active' then 'locked' else session_state end,
+      session_generation=session_generation+1,selected_account_id=null,credentials_key=null,revoke_key=null
+      where singleton=1 and selected_account_id=${account}`);
+  }
 }

@@ -2,6 +2,7 @@ import {CLIENT} from '../sync/client-version.ts';
 import type {Compatibility} from '../sync/compatibility.ts';
 import {SyncHttpError} from '../sync/synchronize.ts';
 import * as validate from '../sync/generated/validate.cjs';
+import {apiErrorCode} from '../identity/account-deleted.ts';
 
 /** REQ-AGD-001a (Q140): online endpoints of the Google connection. Tokens of Google never reach this client. */
 export type AgendaTransport={start():Promise<string>;complete(code:string,state:string):Promise<void>;disconnect():Promise<void>};
@@ -20,14 +21,14 @@ export class HttpAgenda implements AgendaTransport {
       current();return response;
     };
     let response=await send(false);
-    // A token issued before the session claim, or expired, is renewed once.
-    if(response.status===401) response=await send(true);
-    const result:unknown=response.status===204?null:await response.json().catch(()=>undefined);current();
-    if(!response.ok) {
-      let code='http_error';
-      if(result&&typeof result==='object'&&'error' in result&&result.error&&typeof result.error==='object'&&'code' in result.error&&typeof result.error.code==='string') code=result.error.code;
-      throw new SyncHttpError(response.status,code,response.headers.get('Retry-After'));
+    // A token issued before the session claim, or expired, is renewed once; a deleted account is final (Q351).
+    if(response.status===401) {
+      const code=apiErrorCode(await response.json().catch(()=>undefined));current();
+      if(code==='account_deleted') throw new SyncHttpError(401,code,response.headers.get('Retry-After'));
+      response=await send(true);
     }
+    const result:unknown=response.status===204?null:await response.json().catch(()=>undefined);current();
+    if(!response.ok) throw new SyncHttpError(response.status,apiErrorCode(result),response.headers.get('Retry-After'));
     this.compatibility?.accept();
     return result;
   }

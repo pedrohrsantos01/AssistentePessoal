@@ -5,7 +5,9 @@ export type Surface='welcome'|'register'|'login'|'briefing'|'agenda'|'tasks'|'ta
  // Issue 04: dedicated task edition and tag management.
  |'taskEdit'|'tags'
  // Issue 06 of habitos-ampliados: detail of one habit, opened from management.
- |'habitDetail';
+ |'habitDetail'
+ // REQ-CTA-011: the account deletion, opened from Ajustes.
+ |'deleteAccount';
 export const useNavigation=create<{key:string|null;gate:JourneyState['gate']|null;surface:Surface;syncFrom:'briefing'|'settings';privacy:boolean;logout:boolean;draft:string;editingId:string|null;formFrom:'briefing'|'habits';edit:(id:string)=>void;create:()=>void;go:(surface:Surface)=>void;bind:(key:string|null,gate:JourneyState['gate'])=>void;setPrivacy:(value:boolean)=>void;setLogout:(value:boolean)=>void;setDraft:(value:string)=>void;
  editingTaskId:string|null;taskFrom:'tasks'|'tasksDone'|'briefing';editTask:(id:string)=>void;
  quantityHabitId:string|null;openQuantity:(id:string)=>void;closeQuantity:()=>void;detailHabitId:string|null;openDetail:(id:string)=>void}>(set=>({

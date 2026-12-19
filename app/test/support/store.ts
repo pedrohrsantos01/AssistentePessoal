@@ -2,7 +2,7 @@ import SQLite from 'better-sqlite3';
 import { drizzle } from 'drizzle-orm/better-sqlite3';
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
 import { fileURLToPath } from 'node:url';
-import {readFileSync} from 'node:fs';
+import {readFileSync,rmSync} from 'node:fs';
 import {join} from 'node:path';
 import {migrateLocalDatabase} from '../../src/core/db/local-migrations.ts';
 import { AccountStore } from '../../src/core/db/account-store.ts';
@@ -16,4 +16,9 @@ export function openTestStore(path:string,accountId:string,deviceId:string,guard
     migrateLocalDatabase(db,journal,path,()=>migrate(db,{migrationsFolder}));
     return new AccountStore(db,accountId,deviceId,()=>sqlite.close(),guard);
   } catch(error) { sqlite.close(); throw error; }
+}
+
+/** The test side of `LocalStorage.remove`: the database and its WAL side files; a missing file is already removed. */
+export function removeTestDatabase(path:string) {
+  for(const suffix of ['','-wal','-shm','-journal']) rmSync(path+suffix,{force:true});
 }
