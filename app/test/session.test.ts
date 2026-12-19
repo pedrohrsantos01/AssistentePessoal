@@ -14,6 +14,7 @@ import {fileURLToPath} from 'node:url';
 import {Session} from '../src/core/identity/session.ts';
 import {InstallationStore} from '../src/core/identity/installation-store.ts';
 import type {Credentials,IdentityTransport,SecureVault} from '../src/core/identity/types.ts';
+import {IdentityHttpError} from '../src/core/identity/http-identity.ts';
 import {openTestStore} from './support/store.ts';
 
 export const a='01996300-0000-7000-8000-000000000001',b='01996300-0000-7000-8000-000000000099';
@@ -93,20 +94,84 @@ test('failed credential removal keeps logout blocked across restart and preserve
   } finally {f.close();}
 });
 
-test('a lost refresh response requires online login but keeps local work across restart',async()=>{
+test('a lost refresh response keeps the stored refresh, which is sent again after restart (Q342)',async()=>{
   const f=fixture();
   try {
     f.transport.login=async()=>({...credentials(a),accessExpiresAt:'2000-01-01T00:00:00Z'});
     await f.session.login('a','fixture-password');
     f.session.account().enqueue(command,'01996300-0000-7000-8000-000000000010','2026-09-25T13:00:00Z');
+    const sent:string[]=[];
+    f.transport.refresh=async token=>{sent.push(token);throw new Error('offline');};
     await assert.rejects(f.session.accessToken(),/offline/);
     await f.restart();
     assert.equal(f.session.account().view('2026-09-25').pendingCount,1);
-    await assert.rejects(f.session.accessToken(),/authentication_required/);
-    f.transport.login=async()=>credentials(a);
+    const renewed={...credentials(a),accessToken:'renewed-access-fixture-000000000000000000000',refreshToken:'renewed-refresh-fixture-00000000000000000000'};
+    f.transport.refresh=async token=>{sent.push(token);return renewed;};
+    assert.equal(await f.session.accessToken(),renewed.accessToken);
+    assert.deepEqual(sent,[credentials(a).refreshToken,credentials(a).refreshToken]);
+    await f.restart();assert.equal(await f.session.accessToken(),renewed.accessToken);
+    assert.equal(f.session.account().view('2026-09-25').pendingCount,1);
+  } finally {f.close();}
+});
+
+for(const [name,failure] of [
+  ['429',()=>new IdentityHttpError(429,'rate_limited','30')],
+  ['503 from the API',()=>new IdentityHttpError(503,'temporarily_unavailable')],
+  ['502 from a proxy',()=>new IdentityHttpError(502,'http_error')],
+  ['timeout',()=>Object.assign(new Error('The operation timed out.'),{name:'TimeoutError'})],
+  ['unreadable answer',()=>new Error('invalid_response')],
+] as const) test('a refresh answered with '+name+' keeps the refresh token and the next attempt reuses it (Q342)',async()=>{
+  const f=fixture();
+  try {
+    f.transport.login=async()=>({...credentials(a),accessExpiresAt:'2000-01-01T00:00:00Z'});
     await f.session.login('a','fixture-password');
+    const sent:string[]=[];
+    f.transport.refresh=async token=>{sent.push(token);throw failure();};
+    await assert.rejects(f.session.accessToken());
+    await assert.rejects(f.session.accessToken());
+    await f.restart();
+    const renewed={...credentials(a),accessToken:'renewed-access-fixture-000000000000000000000',refreshToken:'renewed-refresh-fixture-00000000000000000000'};
+    f.transport.refresh=async token=>{sent.push(token);return renewed;};
+    assert.equal(await f.session.accessToken(),renewed.accessToken);
+    assert.deepEqual(sent,Array(3).fill(credentials(a).refreshToken));
+    assert.equal([...f.vault.values.keys()].filter(key=>key.includes('.credentials.')).length,1);
+  } finally {f.close();}
+});
+
+test('a refresh refused with 401 drops the credential and asks for online login, keeping local work (Q342)',async()=>{
+  const f=fixture();
+  try {
+    f.transport.login=async()=>({...credentials(a),accessExpiresAt:'2000-01-01T00:00:00Z'});
+    await f.session.login('a','fixture-password');
+    f.session.account().enqueue(command,'01996300-0000-7000-8000-000000000010','2026-09-25T13:00:00Z');
+    let refreshes=0;
+    f.transport.refresh=async()=>{refreshes++;throw new IdentityHttpError(401,'session_invalid');};
+    await assert.rejects(f.session.accessToken(),(error:unknown)=>error instanceof IdentityHttpError&&error.status===401);
+    await assert.rejects(f.session.accessToken(),/authentication_required/);
+    assert.equal(refreshes,1);
+    assert.equal([...f.vault.values.keys()].filter(key=>key.includes('.credentials.')).length,0);
+    await f.restart();
+    await assert.rejects(f.session.accessToken(),/authentication_required/);assert.equal(refreshes,1);
+    assert.equal(f.session.account().view('2026-09-25').pendingCount,1);
+    f.transport.login=async()=>credentials(a);await f.session.login('a','fixture-password');
     assert.equal(await f.session.accessToken(),credentials(a).accessToken);
     assert.equal(f.session.account().view('2026-09-25').pendingCount,1);
+  } finally {f.close();}
+});
+
+test('concurrent token requests share one refresh even when it fails, and both keep the token',async()=>{
+  const f=fixture();
+  try {
+    f.transport.login=async()=>({...credentials(a),accessExpiresAt:'2000-01-01T00:00:00Z'});
+    await f.session.login('a','fixture-password');
+    let refreshes=0,release!:()=>void;const gate=new Promise<void>(resolve=>{release=resolve;});
+    f.transport.refresh=async()=>{refreshes++;await gate;throw new IdentityHttpError(503,'temporarily_unavailable');};
+    const first=f.session.accessToken(),second=f.session.accessToken(true);
+    release();
+    await assert.rejects(first,/temporarily_unavailable/);await assert.rejects(second,/temporarily_unavailable/);
+    assert.equal(refreshes,1);
+    f.transport.refresh=async()=>({...credentials(a),accessToken:'renewed-access-fixture-000000000000000000000'});
+    assert.equal(await f.session.accessToken(),'renewed-access-fixture-000000000000000000000');
   } finally {f.close();}
 });
 
@@ -150,16 +215,19 @@ test('offline revocations are retried without renewing or touching the active ac
   } finally {f.close();}
 });
 
-test('failure saving a rotated credential never reactivates the old refresh after restart',async()=>{
+test('failure saving a rotated credential keeps the previous refresh, which is sent again after restart (Q342)',async()=>{
   const f=fixture();
   try {
     f.transport.login=async()=>({...credentials(a),accessExpiresAt:'2000-01-01T00:00:00Z'});
-    f.transport.refresh=async()=>({...credentials(a),refreshToken:'new-fixture-refresh-0000000000000000000000'});
+    const sent:string[]=[];
+    f.transport.refresh=async token=>{sent.push(token);return {...credentials(a),accessToken:'new-access-fixture-0000000000000000000000000',refreshToken:'new-fixture-refresh-0000000000000000000000'};};
     await f.session.login('a','fixture-password');
     f.session.account().enqueue(command,'01996300-0000-7000-8000-000000000010','2026-09-25T13:00:00Z');
     f.vault.failure='set';await assert.rejects(f.session.accessToken(),/vault_unavailable/);
     f.vault.failure=null;await f.restart();
-    await assert.rejects(f.session.accessToken(),/authentication_required/);
+    // The server accepts the previous refresh again while its child was never used.
+    assert.equal(await f.session.accessToken(),'new-access-fixture-0000000000000000000000000');
+    assert.deepEqual(sent,[credentials(a).refreshToken,credentials(a).refreshToken]);
     assert.equal(f.session.account().view('2026-09-25').pendingCount,1);
     await f.session.logout();
     assert.ok([...f.vault.values.values()].every(value=>value.startsWith('revoke-fixture')));

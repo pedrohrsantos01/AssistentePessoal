@@ -26,7 +26,7 @@ export class PasswordRecovery {
   catch(error) {
    if(this.stopped||epoch!==this.epoch)return;
    if(error instanceof IdentityHttpError&&error.code==='reset_invalid') {this.reset('invalid');return;}
-   const message=error instanceof IdentityHttpError&&error.status===429?pt.rateLimit:error instanceof IdentityHttpError&&error.status>=500?pt.serviceUnavailable:error instanceof IdentityHttpError&&error.status===426||error instanceof Error&&['update_required','unsupported_protocol'].includes(error.message)?pt.update:pt.recoveryFailure;
+   const message=error instanceof IdentityHttpError&&error.status===429?pt.rateLimit:error instanceof IdentityHttpError&&error.status>=500||error instanceof Error&&error.message==='invalid_response'?pt.serviceUnavailable:error instanceof IdentityHttpError&&error.status===426||error instanceof Error&&error.message==='update_required'?pt.update:pt.recoveryFailure;
    this.error(message);
    if(error instanceof IdentityHttpError&&error.status===429&&(view==='request'||view==='confirm')) {
     const delay=retryDelay(1,error,this.clock.now()),at=this.clock.now()+delay;this.waits.set(view,at);this.publish({...this.snapshot,retryAt:at});

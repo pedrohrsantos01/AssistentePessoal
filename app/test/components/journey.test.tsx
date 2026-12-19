@@ -604,6 +604,19 @@ test.each(['initial','existing'] as const)('nonempty staging keeps the %s accoun
   if(mode==='existing')expect(f.journey.state().local?.totalXp).toBe(10);
  } finally {f.close();}
 });
+test('Q346: a blocked synchronization explains itself and offers the manual retry',async()=>{
+ const f=fixture();
+ try{
+  await f.session.login('a@example.test','password');f.journey.skip();
+  const synchronize=jest.spyOn(f.session,'synchronize').mockRejectedValue(new SyncHttpError(400,'invalid_request'));
+  await act(async()=>{f.scheduler.update({active:true,online:true});});
+  await waitFor(()=>expect(f.scheduler.status().sync.phase).toBe('blocked'));
+  await mount(f);await fireEvent.press(screen.getByRole('button',{name:/^Sincronização: /}));
+  expect(screen.getAllByText(pt.syncBlocked).length).toBeGreaterThan(0);expect(screen.getByRole('button',{name:pt.retry})).toBeEnabled();
+  const retry=jest.spyOn(f.scheduler,'retry');await fireEvent.press(screen.getByRole('button',{name:pt.retry}));expect(retry).toHaveBeenCalledTimes(1);
+  expect(synchronize).toHaveBeenCalledTimes(2);
+ }finally{f.close();}
+});
 test('settings offers the manual retry only while something is left to synchronize',async()=>{
  const f=fixture();try{
   await f.session.login('a@example.test','password');f.journey.skip();
