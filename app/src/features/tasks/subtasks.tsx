@@ -10,6 +10,7 @@ import {SUBTASK_LIMIT} from './domain/tags.ts';
 import {subtaskProgress} from './domain/present.ts';
 import type {ProjectedTask} from './domain/project.ts';
 import {TaskRow} from './rows.tsx';
+import {useSubmitOnce} from './submit-once.ts';
 // Subtasks (REQ-TAR-007, Q108, Q201, Q203): one level, no deadline, no XP, progress "2/5" on the parent, and the
 // question "Concluir todas" / "Só a tarefa" / "Cancelar" when a parent with open subtasks is completed.
 
@@ -51,7 +52,7 @@ export function SubtaskSection({journey,state,parent,status}:{journey:Journey;st
  const t=useTheme(),[title,setTitle]=useState(''),counter=taskTitleCounter(title);
  const subtasks=(state.local?.taskDetails.tasks??[]).filter(task=>task.parentId===parent.taskId).sort((a,b)=>a.sortOrder-b.sortOrder||a.createdAt.localeCompare(b.createdAt));
  const full=subtasks.length>=SUBTASK_LIMIT,writable=state.writable;
- const add=()=>{if(counter.valid&&!full&&journey.addSubtask(parent.taskId,title)) setTitle('');};
+ const once=useSubmitOnce(title,setTitle,value=>counter.valid&&!full&&journey.addSubtask(parent.taskId,value)),add=once.submit;
  // Q269 (21/11/2026): the same progress as the list row; canceled subtasks leave the total.
  const progress=subtaskProgress(subtasks).get(parent.taskId)??{done:0,total:0};
  return <View style={{gap:t.space.small}}>
@@ -64,7 +65,7 @@ export function SubtaskSection({journey,state,parent,status}:{journey:Journey;st
    <Touch accessibilityRole="button" accessibilityLabel={pt.deleteSubtaskLabel(task.title)} disabled={!writable} accessibilityState={{disabled:!writable}} onPress={()=>{journey.deleteTask(task.taskId);}}
     style={{minWidth:t.metrics.touch,minHeight:t.metrics.touch,alignItems:'center',justifyContent:'center'}}><Type size="label" tone="secondary">{pt.remove}</Type></Touch>
   </View>)}</View>:<Type size="context" tone="secondary">{pt.noSubtasks}</Type>}
-  <Input label={pt.subtaskTitle} caption={pt.taskCount(counter.length)} placeholder={pt.subtaskTitle} value={title} onChangeText={setTitle} onSubmitEditing={add} editable={writable&&!full} returnKeyType="done"
+  <Input label={pt.subtaskTitle} caption={pt.taskCount(counter.length)} placeholder={pt.subtaskTitle} value={title} onChangeText={once.change} onSubmitEditing={add} editable={writable&&!full} returnKeyType="done"
    accessory={<Button compact label={pt.addSubtask} displayLabel={pt.addSubtaskShort} disabled={!writable||full||!counter.valid} onPress={add} style={{minHeight:t.metrics.input}}/>}/>
   {full&&<Type size="status" tone="secondary">{pt.subtaskLimit}</Type>}
   <Type size="status" tone="secondary">{pt.subtaskNoDeadline}</Type>
