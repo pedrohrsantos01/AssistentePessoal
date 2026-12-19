@@ -39,7 +39,7 @@ export class HttpSync {
       if(result&&typeof result==='object'&&'error' in result&&result.error&&typeof result.error==='object'&&'code' in result.error&&typeof result.error.code==='string') code=result.error.code;
       throw new SyncHttpError(response.status,code,response.headers.get('Retry-After'));
     }
-    if(!check(result)) throw new Error('unsupported_protocol');
+    if(!check(result)) throw new Error('invalid_response');
     this.compatibility?.accept();
     return result as T;
   }

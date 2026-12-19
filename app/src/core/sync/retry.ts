@@ -3,11 +3,13 @@ export function failureKind(error:unknown):FailureKind {
   if(error instanceof Error) {
     if(error.message==='session_locked'||error.message==='sync_paused'||error.message==='vault_unavailable') return 'paused';
     if(error.message==='authentication_required') return 'authentication_required';
-    if(error.message==='snapshot_retry_required') return 'retry';
-    if(error.message==='unsupported_protocol'||error.message==='update_required') return 'update_required';
+    // REQ-SYN-014 (Q341): an unreadable answer is the server's problem, never a reason to block this build.
+    if(error.message==='snapshot_retry_required'||error.message==='invalid_response') return 'retry';
+    if(error.message==='update_required') return 'update_required';
     if('status' in error&&typeof error.status==='number') {
       if(error.status===401) return 'authentication_required';
-      if(error.status===426) return 'update_required';
+      // Only the server's explicit signal persists the update restriction.
+      if(error.status===426||'code' in error&&error.code==='unsupported_version') return 'update_required';
       if(error.status===408||error.status===429||error.status>=500) return 'retry';
       return 'blocked';
     }

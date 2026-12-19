@@ -114,7 +114,7 @@ export class Session {
     if(state.session_state==='logging_out') throw new Error('session_locked');
     const session=await this.identityRequest(async()=>{
       const result=await request(state.device_id);
-      if(!validate.SessionResponse(result)||result.profile.accountId!==result.accountId) throw new Error('unsupported_protocol');
+      if(!validate.SessionResponse(result)||result.profile.accountId!==result.accountId) throw new Error('invalid_response');
       return result;
     });
     await this.exclusive(async()=>{
@@ -178,7 +178,7 @@ export class Session {
   private async rotate(previous:Credentials,generation:number):Promise<string> {
     const renewed=await this.identityRequest(async()=>{
       const result=await this.identity.refresh(previous.refreshToken);
-      if(!validate.RefreshResponse(result)||result.profile.accountId!==previous.accountId) throw new Error('unsupported_protocol');
+      if(!validate.RefreshResponse(result)||result.profile.accountId!==previous.accountId) throw new Error('invalid_response');
       return result;
     });
     return this.exclusive(async()=>{

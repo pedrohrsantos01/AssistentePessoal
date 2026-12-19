@@ -22,7 +22,7 @@ export class HttpIdentity implements IdentityTransport {
         if(result&&typeof result==='object'&&'error' in result&&result.error&&typeof result.error==='object'&&'code' in result.error&&typeof result.error.code==='string') code=result.error.code;
         throw new IdentityHttpError(response.status,code,response.headers.get('Retry-After'));
       }
-      if(check&&!check(result)) throw new Error('unsupported_protocol');
+      if(check&&!check(result)) throw new Error('invalid_response');
       return result;
     } catch(error) {
       current();if(failureKind(error)==='update_required') this.compatibility?.requireUpdate();throw error;

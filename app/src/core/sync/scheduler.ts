@@ -7,6 +7,13 @@ export type SyncEnvironment={active:boolean;online:boolean};
 export const systemClock:SyncClock={now:Date.now,schedule(delay,run){const timer=setTimeout(run,delay);return ()=>clearTimeout(timer);}};
 type Lane={state:SyncState;running:boolean;epoch:number;cancel:(()=>void)|null};
 const idle=():SyncState=>({phase:'idle',failures:0,nextAttemptAt:null});
+function lastFailure(error:unknown):NonNullable<SyncState['lastFailure']> {
+  if(!(error instanceof Error)) return 'connection';
+  if('status' in error&&error.status===429) return 'rate_limit';
+  // An answer the client could not read is the server's problem, like a 5xx (Q341).
+  if(error.message==='invalid_response'||'status' in error&&typeof error.status==='number'&&error.status>=500) return 'unavailable';
+  return 'connection';
+}
 const lane=():Lane=>({state:idle(),running:false,epoch:0,cancel:null});
 export class SyncScheduler {
   private listeners=new Set<()=>void>();
@@ -114,7 +121,7 @@ export class SyncScheduler {
       const failures=Math.max(lane.state.failures+1,pending?.failures??0);
       if(kind==='retry'&&failures<10) {
         delay=Math.max(retryDelay(failures,error,this.clock.now()),(pending?.nextAttemptAt??0)-this.clock.now());
-        lane.state={phase:'retry_wait',failures,nextAttemptAt:this.clock.now()+delay,lastFailure:error instanceof Error&&'status' in error&&error.status===429?'rate_limit':error instanceof Error&&'status' in error&&typeof error.status==='number'&&error.status>=500?'unavailable':'connection'};
+        lane.state={phase:'retry_wait',failures,nextAttemptAt:this.clock.now()+delay,lastFailure:lastFailure(error)};
       } else {
         const minimum=kind==='retry'?Math.max(pending?.nextAttemptAt??0,this.clock.now()+retryAfterDelay(error,this.clock.now())):0;
         lane.state={phase:kind==='retry'?'failed':kind,failures:kind==='paused'?lane.state.failures:failures,nextAttemptAt:minimum>this.clock.now()?minimum:null};

@@ -33,7 +33,7 @@ export class HttpAgenda implements AgendaTransport {
   }
   async start() {
     const result=await this.request('/connect','POST',{});
-    if(!validate.CalendarConnectionStart(result)) throw new Error('unsupported_protocol');
+    if(!validate.CalendarConnectionStart(result)) throw new Error('invalid_response');
     return (result as {authorizationUrl:string}).authorizationUrl;
   }
   async complete(code:string,state:string) {await this.request('/complete','POST',{code,state});}
