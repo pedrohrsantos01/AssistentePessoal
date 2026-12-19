@@ -304,3 +304,42 @@ test('the tenth push failure still protects its Retry-After minimum from explici
   scheduler.retry();await settle();assert.equal(pushes,11);assert.equal(scheduler.status().sync.phase,'idle');assert.equal(f.session.account().view(day).pendingCount,0);
  }finally{scheduler.dispose();f.close();}
 });
+
+test('Q346: a mismatched acknowledgement blocks without a loop, and the manual retry resends the same batch',async t=>{
+  const f=fixture(),clock=new Clock();const sent:string[][]=[];let broken=true;
+  t.mock.method(globalThis,'fetch',async(url:RequestInfo|URL,init?:RequestInit)=>{
+    if(!String(url).endsWith('/push')) return pull('cursor-ack-mismatch1');
+    const body=JSON.parse(String(init?.body)) as {operations:{operationId:string}[]};sent.push(body.operations.map(op=>op.operationId));
+    return acceptedCreate(broken?id(11):id(10));
+  });
+  await f.session.login('a','fixture-password');const operation=f.session.account().enqueue(command,id(10),at);
+  const scheduler=new SyncScheduler(f.session,'https://api.example.test',clock);
+  try {
+    scheduler.update({active:true,online:true});await settle();
+    assert.equal(scheduler.status().sync.phase,'blocked');assert.deepEqual(sent,[[id(10)]]);
+    // The batch is back in the queue, not stuck as "sending" until the store is reopened.
+    assert.deepEqual(f.session.account().operationStates().map(row=>row.status),['pending']);
+    await clock.advance(900000);scheduler.requestSync();await settle();assert.equal(sent.length,1);
+    broken=false;scheduler.retry();await settle();
+    assert.deepEqual(sent,[[id(10)],[id(10)]]);assert.equal(scheduler.status().sync.phase,'idle');
+    assert.equal(f.session.account().view(day).pendingCount,0);assert.equal(operation.operationId,id(10));
+  } finally {scheduler.dispose();f.close();}
+});
+
+test('Q346: a request refused with 400 stays blocked until the manual retry, which sends it again',async t=>{
+  const f=fixture(),clock=new Clock();let pushes=0,refuse=true;
+  t.mock.method(globalThis,'fetch',async(url:RequestInfo|URL)=>{
+    if(!String(url).endsWith('/push')) return pull('cursor-blocked-retry');
+    pushes++;return refuse?Response.json({error:{code:'invalid_request'}},{status:400}):acceptedCreate(id(10));
+  });
+  await f.session.login('a','fixture-password');f.session.account().enqueue(command,id(10),at);
+  const scheduler=new SyncScheduler(f.session,'https://api.example.test',clock);
+  try {
+    scheduler.update({active:true,online:true});await settle();
+    assert.equal(scheduler.status().sync.phase,'blocked');assert.equal(pushes,1);
+    await clock.advance(900000);assert.equal(pushes,1);
+    scheduler.retry();await settle();assert.equal(pushes,2);assert.equal(scheduler.status().sync.phase,'blocked');
+    refuse=false;scheduler.retry();await settle();assert.equal(pushes,3);
+    assert.equal(scheduler.status().sync.phase,'idle');assert.equal(f.session.account().view(day).pendingCount,0);
+  } finally {scheduler.dispose();f.close();}
+});

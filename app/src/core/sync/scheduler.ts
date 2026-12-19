@@ -80,7 +80,8 @@ export class SyncScheduler {
     if(this.stopped) return;
     for(const name of ['sync','revocations'] as const) {
       const lane=this.lanes[name];
-      if(lane.running||!['idle','failed'].includes(lane.state.phase)||lane.state.nextAttemptAt!==null&&lane.state.nextAttemptAt>this.clock.now()) continue;
+      // Q346: "blocked" only leaves by this explicit action, never by an automatic loop.
+      if(lane.running||!['idle','failed','blocked'].includes(lane.state.phase)||lane.state.nextAttemptAt!==null&&lane.state.nextAttemptAt>this.clock.now()) continue;
       if(name==='sync'&&this.key&&this.session.access().mode==='read_write') this.session.account().retryFailed(this.clock.now());
       lane.state=idle();this.kick(name);
     }

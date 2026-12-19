@@ -156,7 +156,7 @@ export class Journey {
      state.agenda={connection,calendars,busy:this.agendaBusy,notice:this.agendaNotice,timezone,...agenda};
     }
     performanceSpan('refresh.status',()=>{state.operations=store.operationStates();state.recoveries=store.recovery();state.snapshot=store.snapshotProgress();state.sync=scheduler.status().sync;});
-    state.canRetry=state.online&&!state.busy&&['idle','failed'].includes(state.sync.phase)&&(state.sync.nextAttemptAt===null||state.sync.nextAttemptAt<=state.instant);
+    state.canRetry=state.online&&!state.busy&&['idle','failed','blocked'].includes(state.sync.phase)&&(state.sync.nextAttemptAt===null||state.sync.nextAttemptAt<=state.instant);
     const phase=state.sync.phase;state.authenticationRequired=phase==='authentication_required';
     state.remote=!state.writable?pt.update:network.vaultUnavailable?pt.vault:
      phase==='authentication_required'?pt.remoteLogin:state.local.blockedCount?pt.attention:
