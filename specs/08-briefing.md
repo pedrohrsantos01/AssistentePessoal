@@ -98,6 +98,8 @@ Q148 (15/11/2026):
 - Q363 (19/12/2026, G283): agenda só a próxima ocorrência do horário, em uma vaga reservada do teto de 64 notificações, reagendada a cada abertura, sync ou mudança local; canal privado na tela de bloqueio (padrão G264); o toque abre o Briefing
 - Q364 (19/12/2026, G284): dia sem evento, tarefa ou hábito devido não gera notificação matinal
 
+Implementação no app (20/12/2026, [fatia](../.scratch/briefing-completo/spec.md)): o teto fica em 40 hábitos + 23 tarefas + 1 briefing, e a vaga volta às tarefas só quando não há briefing a agendar. Um briefing já entregue guarda a data, então trocar o horário no mesmo dia leva o próximo para o dia seguinte. A manchete de evento usa o próximo evento com horário a partir do aviso ou, sem ele, um evento de dia inteiro. Perfil guardado antes da V33 usa 07:00. O fechamento exige ao menos um item devido; sem item devido, vale a folga.
+
 **REQ-BRF-007** — Desligável em um toque. Nunca mais de uma por dia. Q116 (15/11/2026): o silêncio noturno (REQ-GAM-021) vale só para lembretes de gamificação e **não** se aplica ao briefing matinal.
 
 ## 6. Desempenho

@@ -1,6 +1,6 @@
 # Fatia — Briefing completo
 
-Status: em andamento (20/12/2026). Branch `feat/briefing-completo`.
+Status: app implementado em 20/12/2026, sobre o contrato e o servidor do commit 1129024. Branch `feat/briefing-completo`. Falta o aceite no Android.
 
 Fonte: `specs/08-briefing.md` (REQ-BRF-004, 005b, 006, 007 e edge cases §7) e Rodada 28 de `.scratch/fase1-fatias/lacunas.md` (Q361–Q364 / G281–G284). Pedro aprovou as opções recomendadas em 19/12/2026 e mandou seguir em 20/12/2026.
 
@@ -49,3 +49,23 @@ Registro de providers com error boundary por card (`app/src/features/briefing/pr
 ## Fora desta fatia
 
 Card de consentimento de analytics (fatia Telemetria), cards da Fase 2 e pull-to-refresh de cards de rede.
+
+## Feito no app (20/12/2026)
+
+1. **Ordem e ocultação.** Regra pura em `app/src/features/briefing/domain/layout.ts` (`arrangeCards`, `moveCard`, `setCardHidden`). `BriefingCards` separa os avisos fixos (`pinned`: fuso, "Bom te ver de volta", reconexão da Agenda) dos cards configuráveis. Ajustes ganha a seção "Briefing" com a tela "Organizar cards": subir, descer, interruptor de mostrar por card e "Voltar à ordem automática" (só com ordem salva). Cada mudança grava a lista inteira por `profile.patch` local, como `streakReminderTime`. Ao reescrever a lista, ids desconhecidos ficam onde estavam, e a lista nunca passa de 32 itens.
+2. **Fechamento do dia.** `dayClosing` em `domain/day.ts`. O card mostra os hábitos e as tarefas feitos e o `todayXp` da projeção local (XP do dia lógico). A Journey agenda um redesenho para as 21:00.
+3. **Folga.** `isDayOff` em `domain/day.ts`. Quando vale, o card de hábitos sai e o `day.off` entra no lugar dele. Se ainda houver tarefa devida ou evento, continua o aviso "nenhum hábito devido".
+4. **Primeiro uso.** Tem três ações: "Criar primeiro hábito", "Adicionar tarefa" (abre Tarefas com o campo de criação em foco) e "Conectar Google Agenda", que só aparece sem conexão.
+5. **Limite.** No máximo 7 cards configuráveis na tela. Os outros ficam atrás do link "Ver mais N cards". Os avisos fixos não contam.
+6. **Briefing matinal.** Ajustes tem o interruptor e o horário. O planejador (`core/notifications/plan.ts`) cria o tipo `briefing` só para a próxima ocorrência, e a manchete sai de `domain/headline.ts`. O aviso usa o canal `briefing-private` e, ao ser tocado, abre o Briefing. Ele é reagendado pela mesma reconciliação dos outros lembretes.
+
+### Escolhas de implementação
+
+- **Vaga reservada.** O teto passa a 40 hábitos + 23 tarefas + 1 briefing; a vaga do briefing saiu das tarefas. Ela fica com o briefing e só volta às tarefas quando não há briefing a agendar. O lembrete de ofensiva continua usando só vaga livre.
+- **Um por dia.** Um briefing entregue guarda a data dele. Se a pessoa muda o horário depois disso, o próximo fica para o dia seguinte (REQ-BRF-007).
+- **Manchete.** Vale o próximo evento com horário a partir do momento do aviso. Sem esse evento, vale o primeiro evento de dia inteiro. Evento que já começou não entra. "Tarefas para hoje" conta as abertas com prazo na data e as atrasadas, como o card de tarefas. "Hábitos para hoje" conta os devidos no dia lógico que ainda não foram feitos e cuja meta semanal ainda não foi atingida.
+- **Perfil antigo.** Perfil guardado antes da V33, sem o campo, usa 07:00, o padrão que a V33 deu a todas as contas. O nulo continua sendo a escolha de desligar.
+- **Fechamento e folga juntos.** O fechamento exige pelo menos um hábito devido ou uma tarefa com prazo no dia. Sem isso, o dia é de folga. Quando o fechamento aparece, a folga não aparece.
+- **Prioridades.** `day.closing` 120 e `day.off` 100, ao lado de Agenda, Hábitos e Tarefas (100) e de Tarefas sem nada devido (10).
+- **Q334.** O card de primeiro uso é o único lugar do Briefing que convida a conectar a Agenda, como pede esta fatia. Fora dele, o Briefing continua sem convite.
+- **Aviso de permissão negada.** Em Ajustes, ele aparece uma vez só, junto do horário que acabou de ser salvo (briefing ou ofensiva).
