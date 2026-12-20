@@ -91,10 +91,13 @@ export function projectHabitReminders(base:Entity[],pending:Operation[]) {
     !deleted.has(habitId)&&!deletedAt&&archivedAt===undefined&&reminderTimes?.length?[{habitId,title,startDayKey,sortOrder,reminderTimes,
       ...(habitType==='quantitative'?{quantitative:true as const}:habitType==='negative'?{negative:true as const}:{}),
       ...(schedules.has(habitId)?{scheduleVersions:schedules.get(habitId)!}:{})}]:[]);
-  const activeIds=new Set(reminders.map(habit=>habit.habitId));
+  // REQ-BRF-006: the morning briefing counts every active habit, with reminder times or not.
+  const active=[...habits.values()].flatMap(({habitId,startDayKey,deletedAt,archivedAt})=>!deleted.has(habitId)&&!deletedAt&&archivedAt===undefined?
+    [{habitId,startDayKey,...(schedules.has(habitId)?{scheduleVersions:schedules.get(habitId)!}:{})}]:[]);
+  const activeIds=new Set(active.map(habit=>habit.habitId)),withTimes=new Set(reminders.map(habit=>habit.habitId));
   // Q313: any explicit record of a negative habit, relapse included, silences its day.
-  const completions=[...days].flatMap(([key,{habitId,dayKey,status}])=>activeIds.has(habitId)&&(done.get(key)||status!==undefined)?[{habitId,dayKey}]:[]);
-  return {habits:reminders,completions};
+  const recorded=[...days].flatMap(([key,{habitId,dayKey,status}])=>activeIds.has(habitId)&&(done.get(key)||status!==undefined)?[{habitId,dayKey}]:[]);
+  return {habits:reminders,completions:recorded.filter(completion=>withTimes.has(completion.habitId)),briefing:{habits:active,completions:recorded}};
 }
 
 export function project(base: Entity[], pending: Operation[], day: string, includeNotStarted=false) {

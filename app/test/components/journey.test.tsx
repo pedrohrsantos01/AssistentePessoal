@@ -344,11 +344,17 @@ test('switching accounts while a destructive confirmation is open fences the mod
 });
 
 
-test('Briefing distinguishes no due habits from no habits; management can edit a future start',async()=>{
+test('Briefing distinguishes a day off and no due habits from no habits; management can edit a future start',async()=>{
  const f=fixture();try {
   await f.session.login('a@example.test','password');f.journey.skip();const store=f.session.account();
   store.applyPull({changes:[{revision:'1',operationResults:[],entities:[{kind:'habit',value:{habitId:'01996300-0000-7000-8000-000000000301',title:'Amanhã',habitType:'binary',scheduleKind:'daily',startDayKey:'2026-10-10',creationTimeContext:{timezone:'UTC',dayStartHour:4},iconKey:'reading',colorToken:'blue',sortOrder:0,createdAt:'2026-10-09T13:00:00Z',updatedAt:'2026-10-09T13:00:00Z',deletedAt:null,revision:'1'}}]}],nextCursor:'cursor',hasMore:false,highWaterRevision:'1',serverTime:'2026-10-09T13:00:00Z'});
-  await mount(f);expect(screen.getByRole('header',{name:pt.noDueTitle})).toBeOnTheScreen();expect(screen.queryByRole('header',{name:pt.emptyTitle})).toBeNull();expect(screen.queryByRole('checkbox')).toBeNull();
+  // Q362: with nothing due at all, the day-off card takes the place of "nenhum hábito devido".
+  await mount(f);expect(screen.getByRole('header',{name:pt.briefingCardNames['day.off']})).toBeOnTheScreen();expect(screen.getByText(pt.dayOffBody)).toBeOnTheScreen();
+  expect(screen.queryByRole('header',{name:pt.noDueTitle})).toBeNull();expect(screen.queryByRole('header',{name:pt.emptyTitle})).toBeNull();expect(screen.queryByRole('checkbox')).toBeNull();
+  // A task due today makes the day a working one again: the habits card says none is due.
+  await act(()=>{store.enqueue({type:'task.create',taskId:'01996300-0000-7000-8000-000000000302',title:'Pagar conta',notes:null,priority:'none',parentId:null,tagIds:[],
+   reminderEnabled:false,sortOrder:0,createdAt:'2026-10-09T13:00:00Z',dueDate:'2026-10-09',dueAt:null},'01996300-0000-7000-8000-000000000303','2026-10-09T13:00:00Z');});
+  expect(screen.getByRole('header',{name:pt.noDueTitle})).toBeOnTheScreen();expect(screen.queryByText(pt.dayOffBody)).toBeNull();
   await fireEvent.press(screen.getByRole('tab',{name:pt.habits}));await fireEvent.press(screen.getByRole('button',{name:pt.editLabel('Amanhã')}));
   expect(screen.getByLabelText(pt.habitName)).toHaveDisplayValue('Amanhã');await fireEvent.changeText(screen.getByLabelText(pt.habitName),'Próximo dia');await fireEvent.press(screen.getByRole('button',{name:pt.saveHabit}));
   expect(screen.getByRole('button',{name:pt.editLabel('Próximo dia')})).toBeOnTheScreen();expect(f.journey.state().local?.habits).toHaveLength(0);

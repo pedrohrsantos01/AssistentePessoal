@@ -5,6 +5,7 @@ import type {BriefingCardProvider} from './providers.tsx';
 export const welcomeBackCard:BriefingCardProvider={
  id:'gamification.welcome-back',
  module:'gamification',
+ pinned:true,
  priority:({state})=>state.local?.showWelcomeBack?150:null,
  render:()=><Card decorated={false}>
   <Type size="tile" header semibold>{pt.welcomeBackTitle}</Type>

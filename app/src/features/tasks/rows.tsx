@@ -13,12 +13,12 @@ import checkIcon from '../../../assets/icons/check.png';
 // Ritmo-App primitives and tokens (Q99).
 
 /** REQ-TAR-001: the first tap focuses the field, the second saves; only the title is required. */
-export function QuickCreate({writable,create}:{writable:boolean;create:(title:string)=>boolean}) {
+export function QuickCreate({writable,create,autoFocus=false}:{writable:boolean;create:(title:string)=>boolean;autoFocus?:boolean}) {
  const t=useTheme(),[title,setTitle]=useState(''),counter=taskTitleCounter(title);
  const once=useSubmitOnce(title,setTitle,value=>counter.valid&&create(value)),save=once.submit;
  return <View style={{gap:t.space.compact}}>
   <Input label={pt.taskTitle} displayLabel={pt.taskTitle} placeholder={pt.taskPlaceholder} caption={pt.taskCount(counter.length)} value={title} onChangeText={once.change}
-   onSubmitEditing={save} editable={writable} returnKeyType="done"
+   onSubmitEditing={save} editable={writable} returnKeyType="done" autoFocus={autoFocus&&writable}
    accessory={<Button compact label={pt.saveTask} displayLabel={pt.saveTaskShort} disabled={!writable||!counter.valid} onPress={save} style={{minHeight:t.metrics.input}}/>}/>
   {counter.length>0&&!counter.valid&&<Type size="status" tone="error">{pt.invalidTask}</Type>}
  </View>;
