@@ -10,6 +10,8 @@ import dev.ritmo.gamification.Rewards;
 import dev.ritmo.gamification.HabitRecords;
 import dev.ritmo.agenda.Agenda;
 import dev.ritmo.agenda.AgendaChange;
+import dev.ritmo.aiorchestrator.Assistant;
+import dev.ritmo.aiorchestrator.AssistantChange;
 import org.springframework.context.event.EventListener;
 import java.time.Instant;
 import java.time.Clock;
@@ -34,15 +36,15 @@ import tools.jackson.databind.node.ObjectNode;
 public class Sync {
     private final Sql db; private final TenantTransactions transactions; private final TransactionTemplate nested;
     private final Clock clock; private final Cursors cursors; private final Identity identity; private final Habits habits; private final Tasks tasks; private final Gamification xp;
-    private final StreakProtections protections; private final Rewards rewards; private final HabitRecords habitRecords; private final Agenda agenda;
+    private final StreakProtections protections; private final Rewards rewards; private final HabitRecords habitRecords; private final Agenda agenda; private final Assistant assistant;
     /** G265/Q345: live snapshots per account (default 3; tests that replay many resyncs in seconds raise it). */
     private final int maxLiveSnapshots;
-    public Sync(@Qualifier("domainSql") Sql db,TenantTransactions transactions,PlatformTransactionManager manager,Identity identity,Habits habits,Tasks tasks,Gamification xp,StreakProtections protections,Rewards rewards,HabitRecords habitRecords,Agenda agenda,Cursors cursors,Clock clock,
+    public Sync(@Qualifier("domainSql") Sql db,TenantTransactions transactions,PlatformTransactionManager manager,Identity identity,Habits habits,Tasks tasks,Gamification xp,StreakProtections protections,Rewards rewards,HabitRecords habitRecords,Agenda agenda,Assistant assistant,Cursors cursors,Clock clock,
         @org.springframework.beans.factory.annotation.Value("${ritmo.sync.max-live-snapshots:3}") int maxLiveSnapshots) {
         if(maxLiveSnapshots<1||maxLiveSnapshots>100) throw new IllegalStateException("ritmo.sync.max-live-snapshots must be between 1 and 100");
         this.maxLiveSnapshots=maxLiveSnapshots;
         this.clock=clock;this.cursors=cursors;this.db=db;this.transactions=transactions;this.identity=identity;this.habits=habits;this.tasks=tasks;this.xp=xp;
-        this.protections=protections;this.rewards=rewards;this.habitRecords=habitRecords;this.agenda=agenda;
+        this.protections=protections;this.rewards=rewards;this.habitRecords=habitRecords;this.agenda=agenda;this.assistant=assistant;
         nested=new TransactionTemplate(manager);nested.setPropagationBehavior(TransactionDefinition.PROPAGATION_NESTED);
     }
     private List<Entity> projections(String user) {
@@ -181,6 +183,8 @@ public class Sync {
                 boolean reconciled=false;
                 if(type.equals("profile.setOnboarding")) identity.onboard(user,operation.path("command"),revision);
                 else if(type.equals("profile.patch")) identity.patchPreferences(user,operation.path("command"),revision);
+                // REQ-IA-004a (G275): the outcome of an assistant proposal; private audit, the receipt carries no projection.
+                else if(Assistant.handles(type)) assistant.report(user,operation.path("command"));
                 // Q194: a series command that met work of another device (position already generated) is reconciled.
                 else if(Agenda.handles(type)) agenda.execute(user,operation,revision);
                 else if(Tasks.handles(type)) reconciled=tasks.execute(user,operation,revision,identity.projections(user).getFirst().value().path("timeContext"));
@@ -316,12 +320,15 @@ public class Sync {
         db.execute("update sync_account_state set last_revision=?::bigint where user_id=?::uuid",revision,user);
     }
     /** Spec/12: a change of the Agenda gets the next revision of the account and reaches devices through the feed. */
-    @EventListener void agendaChanged(AgendaChange change) {
-        lock(change.user());
-        long current=db.one("select to_jsonb(last_revision) from sync_account_state where user_id=?::uuid",change.user()).asLong();
+    @EventListener void agendaChanged(AgendaChange change) {serverChange(change.user(),change.apply());}
+    /** Q185: the AI consent changes the profile outside the push; the profile goes alone in a server envelope. */
+    @EventListener void assistantChanged(AssistantChange change) {serverChange(change.user(),change.apply());}
+    private void serverChange(String user,java.util.function.Function<String,List<Entity>> apply) {
+        lock(user);
+        long current=db.one("select to_jsonb(last_revision) from sync_account_state where user_id=?::uuid",user).asLong();
         String revision=Long.toString(Math.addExact(current,1));
-        var entities=change.apply().apply(revision);
-        if(!entities.isEmpty()) publishServerChange(change.user(),revision,clock.instant(),entities);
+        var entities=apply.apply(revision);
+        if(!entities.isEmpty()) publishServerChange(user,revision,clock.instant(),entities);
     }
     private String pullCursor(String user,String epoch,long after,long high,boolean includeProtections,boolean includeRewards,boolean includeAgenda,String through) {
         var token=Json.object().put("kind","pull").put("user",user).put("epoch",epoch)
@@ -342,8 +349,16 @@ public class Sync {
     public JsonNode pull(String user,String cursor,int limit,boolean includeProtections,boolean includeRewards) {
         return pull(user,cursor,limit,includeProtections,includeRewards,false);
     }
-    /** Spec/12 (Q143, Q181): the Agenda stream is opt-in, like the reward stream; a cursor issued without it resyncs. */
     public JsonNode pull(String user,String cursor,int limit,boolean includeProtections,boolean includeRewards,boolean includeAgenda) {
+        return pull(user,cursor,limit,includeProtections,includeRewards,includeAgenda,false);
+    }
+    /**
+     * Spec/12 (Q143, Q181): the Agenda stream is opt-in, like the reward stream; a cursor issued without it resyncs.
+     * spec/13 §24 (Q185): the profile published alone by the server (AI consent) reaches native clients only; the web
+     * contract has no such envelope and does not expose those fields. Such envelopes exist only from the deploy that also
+     * raises the minimum app version (Q262), so no native cursor ever skipped one.
+     */
+    public JsonNode pull(String user,String cursor,int limit,boolean includeProtections,boolean includeRewards,boolean includeAgenda,boolean includeProfile) {
         if(cursor==null) throw new HttpFailure(409,"resync_required");
         var token=cursors.open(cursor,user,"pull");
         return transactions.run(user,()->{
@@ -374,10 +389,11 @@ public class Sync {
                      and (?::boolean or coalesce(c.envelope->'entities'->0->>'kind','') not in ('calendarAccount','calendar','calendarEvent')))
                    or (?::boolean and c.envelope->'entities'->0->>'kind'='streakProtection')
                    or (?::boolean and c.envelope->'entities'->0->>'kind' in ('achievement','xpGrant','habitStreak'))
-                   or (?::boolean and c.envelope->'entities'->0->>'kind' in ('calendarAccount','calendar','calendarEvent')))
+                   or (?::boolean and c.envelope->'entities'->0->>'kind' in ('calendarAccount','calendar','calendarEvent'))
+                   or (?::boolean and c.envelope->'entities'->0->>'kind'='profile'))
                  order by c.revision limit ?::int
                 """,user,user,Long.toString(after),Long.toString(high),Boolean.toString(includeAgenda),Boolean.toString(includeProtections),
-                Boolean.toString(includeRewards),Boolean.toString(includeAgenda),Integer.toString(limit));
+                Boolean.toString(includeRewards),Boolean.toString(includeAgenda),Boolean.toString(includeProfile),Integer.toString(limit));
             if(rows.stream().anyMatch(change->change.path("entities").size()>32)) throw new HttpFailure(409,"resync_required");
             long next=rows.size()<limit?high:Long.parseLong(rows.getLast().path("revision").asString());
             var response=Json.object().put("nextCursor",pullCursor(user,state.path("epoch").asString(),next,high,includeProtections,includeRewards,includeAgenda,through)).put("hasMore",next<high)
