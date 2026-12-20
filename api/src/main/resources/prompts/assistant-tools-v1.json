@@ -1,0 +1,65 @@
+[
+  {"name":"create_task","description":"Cria uma tarefa. Prazo opcional: dueDate (AAAA-MM-DD) e, só com ele, dueTime (HH:MM no fuso do perfil).",
+   "schema":{"type":"object","properties":{
+     "title":{"type":"string","description":"Título curto, 1 a 500 caracteres, sem a data."},
+     "notes":{"type":"string","description":"Só se a pessoa ditou uma observação."},
+     "priority":{"type":"string","enum":["none","low","medium","high"]},
+     "dueDate":{"type":"string","format":"date"},
+     "dueTime":{"type":"string","description":"HH:MM, 24 h. Exige dueDate."}},
+     "required":["title"],"additionalProperties":false}},
+  {"name":"complete_task","description":"Conclui uma tarefa do contexto.",
+   "schema":{"type":"object","properties":{"taskId":{"type":"string","format":"uuid"}},"required":["taskId"],"additionalProperties":false}},
+  {"name":"update_task","description":"Muda uma tarefa do contexto. patch só com os campos alterados; dueDate e dueTime sempre juntos.",
+   "schema":{"type":"object","properties":{
+     "taskId":{"type":"string","format":"uuid"},
+     "patch":{"type":"object","properties":{
+       "title":{"type":"string"},
+       "notes":{"anyOf":[{"type":"string"},{"type":"null"}]},
+       "status":{"type":"string","enum":["todo","doing","canceled"]},
+       "priority":{"type":"string","enum":["none","low","medium","high"]},
+       "dueDate":{"anyOf":[{"type":"string","format":"date"},{"type":"null"}]},
+       "dueTime":{"anyOf":[{"type":"string","description":"HH:MM, 24 h"},{"type":"null"}]}},
+       "additionalProperties":false}},
+     "required":["taskId","patch"],"additionalProperties":false}},
+  {"name":"log_habit","description":"Registra um hábito do contexto, com o habitType dele. Quantitativo: amount. Negativo: status.",
+   "schema":{"type":"object","properties":{
+     "habitId":{"type":"string","format":"uuid"},
+     "habitType":{"type":"string","enum":["binary","quantitative","negative"]},
+     "dayKey":{"type":"string","format":"date","description":"Só para outro dia que não hoje."},
+     "amount":{"type":"string","description":"Decimal com ponto e três casas, ex. 2.000. Só no quantitativo."},
+     "status":{"type":"string","enum":["resisted","relapse"],"description":"Só no negativo."}},
+     "required":["habitId","habitType"],"additionalProperties":false}},
+  {"name":"create_habit","description":"Cria um hábito. Quantitativo (com unit e targetAmount) e negativo são sempre diários.",
+   "schema":{"type":"object","properties":{
+     "title":{"type":"string"},
+     "habitType":{"type":"string","enum":["binary","quantitative","negative"]},
+     "scheduleKind":{"type":"string","enum":["daily","weekdays","interval","times_per_week"]},
+     "weekdays":{"type":"array","items":{"type":"integer"},"description":"Com weekdays: 1 = segunda ... 7 = domingo, sem repetir."},
+     "intervalDays":{"type":"integer","description":"Com interval: a cada 2 a 365 dias."},
+     "timesPerWeek":{"type":"integer","description":"Com times_per_week: 1 a 6."},
+     "unit":{"type":"string","description":"Só no quantitativo, até 20 caracteres."},
+     "targetAmount":{"type":"string","description":"Só no quantitativo: decimal com ponto e três casas."},
+     "reminderTimes":{"type":"array","items":{"type":"string"},"description":"Até 3 horários HH:MM."}},
+     "required":["title","habitType","scheduleKind"],"additionalProperties":false}},
+  {"name":"query_data","description":"Pergunta sobre os próprios dados, respondida pelo app. date só com range = date.",
+   "schema":{"type":"object","properties":{
+     "intent":{"type":"string","enum":["habits_status","tasks_due","xp_summary","agenda_day"]},
+     "range":{"type":"string","enum":["today","yesterday","week","date"]},
+     "date":{"type":"string","format":"date"}},
+     "required":["intent","range"],"additionalProperties":false}},
+  {"name":"delete_entity","description":"Exclui UMA tarefa ou UM hábito do contexto, que a pessoa nomeou. Nunca em massa.",
+   "schema":{"type":"object","properties":{
+     "entityType":{"type":"string","enum":["task","habit"]},
+     "entityId":{"type":"string","format":"uuid"}},
+     "required":["entityType","entityId"],"additionalProperties":false}},
+  {"name":"clarify","description":"Pergunta ou recusa: pedido ambíguo, fora do escopo do Ritmo ou não suportado pelo assistente. Até 5 candidatos.",
+   "schema":{"type":"object","properties":{
+     "reason":{"type":"string","enum":["ambiguous","out_of_scope","unsupported"]},
+     "message":{"type":"string","description":"Uma ou duas frases em português do Brasil, até 500 caracteres."},
+     "candidates":{"type":"array","items":{"type":"object","properties":{
+       "label":{"type":"string","description":"Rótulo do botão, até 120 caracteres."},
+       "tool":{"type":"string","enum":["create_task","complete_task","update_task","log_habit","create_habit","query_data","delete_entity"]},
+       "arguments":{"type":"string","description":"Argumentos da ferramenta em JSON, como texto."}},
+       "required":["label"],"additionalProperties":false}}},
+     "required":["reason","message","candidates"],"additionalProperties":false}}
+]

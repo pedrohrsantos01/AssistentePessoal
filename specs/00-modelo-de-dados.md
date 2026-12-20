@@ -157,18 +157,23 @@ XP válido = `sum(amount) where reverted_at is null`.
 ### `assistant_actions` — trilha de auditoria, obrigatória
 | Coluna | Tipo | Notas |
 |---|---|---|
-| `conversation_id` | uuid | |
+| `id` | uuid | id da proposta: o `requestId` do `/interpret` com os dois últimos dígitos hexadecimais trocados por `proposal_index` (Rodada 28) |
+| `conversation_id` | uuid | o `requestId` (a `Idempotency-Key` do `/interpret`); agrupa as linhas de um pedido |
+| `proposal_index` | smallint | 0–14: propostas e candidatos de `clarify`, na ordem da resposta; 128–255: chamadas descartadas pelo servidor, que o app nunca vê (V34) |
 | `input_mode` | text | `text` \| `voice` |
 | `transcript` | text null | o que o STT entendeu |
 | `tool_name` | text | ex. `create_task` |
 | `tool_args` | jsonb | argumentos exatos |
-| `status` | text | `proposed` \| `confirmed` \| `executed` \| `rejected` \| `reverted` |
+| `status` | text | `proposed` \| `confirmed` \| `executed` \| `rejected` \| `reverted` \| `failed` (o desfecho `failed` do `assistantAction.report`, V34) |
 | `entity_type` / `entity_id` | text / uuid null | o que foi criado ou alterado |
 | `before_snapshot` | jsonb null | **removido por Q155 (15/11/2026):** desfazer é o comando de domínio inverso enfileirado pelo app, não restauração de snapshot |
-| `error` | text null | |
-| `model` | text | modelo usado |
+| `error` | text null | código `^[a-z][a-z0-9_]*$`: o do aparelho no report, ou o motivo do descarte (`unknown_tool`, `invalid_json`, `invalid_arguments`, `unknown_entity`, `habit_type_mismatch`, `bulk_delete`, `duplicate_clarify`, `too_many`) |
+| `provider` | text | provedor efetivo do pedido (Q158) |
+| `model` | text | versão do prompt e modelo usados, `assistant-v1:<modelo>` (REQ-IA-018) |
 | `tokens_in` / `tokens_out` | int | para controle de custo |
-| `latency_ms` | int | |
+| `latency_ms` | int | tokens e latência são do pedido inteiro (com a correção de JSON), repetidos em cada linha dele |
+| `tap_to_saved_ms` | int null | do toque no FAB à gravação local, informado pelo report (REQ-IA-004a, G275) |
+| `created_at` / `updated_at` | timestamptz | `transcript` e `tool_args` viram nulos após 90 dias (G280) |
 
 ### `ai_usage_quota`
 `user_id`, `period_day_key`, `requests_count`, `tokens_total`. `stt_seconds` sai do modelo: STT é nativo no Android e não passa pelo backend (Q152, 15/11/2026). Limite de 50 requisições/dia com o provedor do servidor (Q156); detalhes em §13.5.
@@ -202,6 +207,8 @@ users 1──n user_achievements n──1 achievements (code)
 users 1──n streak_protections
 users 1──n calendar_accounts 1──n calendars 1──n calendar_events
 users 1──n assistant_actions
+users 1──n ai_usage_quota
+users 1──n ai_interpret_requests
 users 1──0..1 ai_provider_credentials
 ```
 
@@ -404,9 +411,9 @@ REQ-CTA-011 (Q169, Q349–Q353, G269–G273). Flyway V32:
 - `DELETE` concedido a `ritmo_domain` em `streak_protections`, `user_achievements`, `habit_rules`, `habit_contributions`, `habit_streaks`, `calendar_accounts` e `calendars`, que não tinham. O expurgo roda com o login de domínio, `app.user_id` da conta e RLS/FORCE; a linha de outra conta continua fora de alcance. Nenhuma rotina de produto apaga essas linhas fora do expurgo.
 - Sem objeto novo para a checagem de Q352: o login de domínio já lê `users.deleted_at` da própria conta desde V2 (grant de coluna e policy `account_profile` sobre `app.user_id`).
 
-**Na confirmação**, numa transação de Identity: `email` e `email_key` viram `deleted:` + SHA-256 hexadecimal de `id:email_key` (sem `@`, então nunca colide com uma chave real e o mesmo e-mail pode cadastrar outra conta na hora); `password_hash` vira `!` (inutilizável); `display_name` vira `Conta excluída`; `timezone`, `day_start_hour`, `onboarded_at`, `analytics_consent_at`, `streaks_enabled` e `streak_reminder_time` voltam ao padrão ou a nulo; `deleted_at=now()`. Todas as sessões e refresh tokens ficam revogados (as linhas ficam), os links de recuperação são apagados e os contextos web da conta são fechados com `deletion`. Depois do commit, o evento `AccountDeleted` faz a Agenda apagar o `refresh_token_ciphertext` e os canais da conexão viva (linha marcada `disconnected`/`deleted_at`, sem publicar no feed) e revogar o token no Google em segundo plano; falha no Google não desfaz nem atrasa a exclusão. BYOK (`ai_provider_credentials`, §13.5) e a pessoa no PostHog entram nesse mesmo evento quando suas fatias existirem.
+**Na confirmação**, numa transação de Identity: `email` e `email_key` viram `deleted:` + SHA-256 hexadecimal de `id:email_key` (sem `@`, então nunca colide com uma chave real e o mesmo e-mail pode cadastrar outra conta na hora); `password_hash` vira `!` (inutilizável); `display_name` vira `Conta excluída`; `timezone`, `day_start_hour`, `onboarded_at`, `analytics_consent_at`, `streaks_enabled`, `streak_reminder_time`, `ai_consent_at` e `ai_consent_provider` voltam ao padrão ou a nulo; `deleted_at=now()`. Todas as sessões e refresh tokens ficam revogados (as linhas ficam), os links de recuperação são apagados e os contextos web da conta são fechados com `deletion`. Depois do commit, o evento `AccountDeleted` faz a Agenda apagar o `refresh_token_ciphertext` e os canais da conexão viva (linha marcada `disconnected`/`deleted_at`, sem publicar no feed) e revogar o token no Google em segundo plano; falha no Google não desfaz nem atrasa a exclusão. BYOK (`ai_provider_credentials`, §13.5) e a pessoa no PostHog entram nesse mesmo evento quando suas fatias existirem.
 
-**Expurgo** (job diário, Q350): para cada conta com `deleted_at` e sem `purged_at`, a Agenda tenta de novo a revogação (sem efeito se já feita) e, numa única transação de domínio da conta, cada módulo apaga as próprias tabelas: Gamificação (`user_achievements`, `xp_award_decisions`, `xp_transitions`, `xp_events`, `xp_daily_budgets`, `streak_protections`, `habit_streaks`; antes dos hábitos, porque `habit_streaks` referencia `habits` sem cascata), Hábitos, Tarefas, Agenda e Sync (`sync_*`, inclusive `sync_deleted_ids`). Em seguida Identity apaga links de recuperação, contextos web da conta (ou de reserva que a esperava) e as instalações que só eles usavam, e grava `purged_at`. Uma falha deixa a conta pendente para o próximo lote.
+**Expurgo** (job diário, Q350): para cada conta com `deleted_at` e sem `purged_at`, a Agenda tenta de novo a revogação (sem efeito se já feita) e, numa única transação de domínio da conta, cada módulo apaga as próprias tabelas: Gamificação (`user_achievements`, `xp_award_decisions`, `xp_transitions`, `xp_events`, `xp_daily_budgets`, `streak_protections`, `habit_streaks`; antes dos hábitos, porque `habit_streaks` referencia `habits` sem cascata), Hábitos, Tarefas, Agenda, Assistente (`assistant_actions`, `ai_usage_quota`, `ai_interpret_requests`, V34) e Sync (`sync_*`, inclusive `sync_deleted_ids`). Em seguida Identity apaga links de recuperação, contextos web da conta (ou de reserva que a esperava) e as instalações que só eles usavam, e grava `purged_at`. Uma falha deixa a conta pendente para o próximo lote.
 
 **Registro mínimo:** sobrevivem a linha de `users` (id, hash do e-mail, `created_at`, `deleted_at`, `purged_at` e valores neutros) e as linhas de `identity_sessions`/`identity_refresh_tokens`, já revogadas e sem dado pessoal, só para responder `401 account_deleted` a outro aparelho. Quando a sessão e todos os seus refresh vencem, uma execução seguinte do job as apaga. Nenhuma tabela com `user_id` guarda outra linha da conta depois do expurgo; o teste `AccountPrivacyTests` verifica isso pelo catálogo, cobrindo tabelas futuras.
 
@@ -624,6 +631,15 @@ Consentimento (Q157, Q164): `users.ai_consent_at`; o consentimento mostra o prov
 Provedor consentido (Q184 (15/11/2026)): `users.ai_consent_provider text null`, gravado junto de `ai_consent_at`. Trocar o provedor efetivo zera os dois campos, o que exige novo consentimento. Registro e revogação seguem `PUT /api/v1/me/consents` (Q185, spec/06 §8).
 
 Dia de referência da cota (Q182 (15/11/2026)): `ai_usage_quota.period_day_key` usa o dia lógico do perfil (fuso e início de dia de `users`), não o dia UTC.
+
+**Físico aplicado — Flyway V34 (issue assistente/02, 20/12/2026).**
+
+- `users.ai_consent_at timestamptz null` e `users.ai_consent_provider text null`, com CHECK de par (os dois nulos ou os dois preenchidos) e CHECK do id `^[a-z][a-z0-9_-]{0,39}$`; SELECT/UPDATE dessas colunas para `ritmo_domain`. O `AccountProfile` nativo os expõe como `aiConsentAt`/`aiConsentProvider`; a sessão, o snapshot e o pull web não. Mudança de consentimento publica o perfil sozinho num envelope do servidor, entregue só ao pull nativo. Provedor efetivo diferente do gravado (Q184): a primeira leitura de `/ai/status` ou `/ai/interpret` que perceber a troca zera os dois campos e publica o perfil.
+- `assistant_actions` com as colunas de §6 (sem `before_snapshot`), PK `(user_id,id)`, CHECKs de `input_mode`, `status`, `entity_type` (`task`/`habit`/`habitContribution`, em par com `entity_id`), `tool_name` `^[A-Za-z0-9_.-]{1,64}$`, `transcript` de 1 a 2.000 caracteres, `tap_to_saved_ms` de 0 a 3.600.000; índice parcial `(user_id,created_at)` das linhas que ainda têm texto ou argumentos.
+- `ai_usage_quota(user_id, period_day_key date, requests_count, tokens_total, updated_at)`, PK `(user_id,period_day_key)`. O pedido é reservado antes de chamar o modelo; falha do modelo conta. Tokens somados depois.
+- `ai_interpret_requests(user_id, id, payload_hash bytea(32), response jsonb, created_at)`, PK `(user_id,id)`: a `Idempotency-Key` do `/interpret` (spec/13 §24). Mesma chave e mesmo corpo devolvem a resposta guardada, sem modelo e sem cota; corpo diferente é `409 idempotency_key_conflict`. Erros não são guardados. Sai após 90 dias.
+- As três tabelas com RLS/FORCE (`account_isolation` sobre `app.user_id`), `REVOKE ALL FROM PUBLIC` e SELECT/INSERT/UPDATE/DELETE para `ritmo_domain`. Nenhuma entra no pull, feed, snapshot ou exportação.
+- Retenção (G280): a rotina diária de retenção, por conta e em lotes de `ritmo.sync-retention.batch-records`, anula `transcript` e `tool_args` com mais de 90 dias e apaga `ai_interpret_requests` da mesma idade. `ai_provider_credentials` fica para a issue 05.
 
 Chave de cifragem da BYOK (Q183 (15/11/2026)): chave própria `RITMO_AI_CREDENTIAL_KEY`, em AES-GCM com prefixo de key id no padrão de Q142. Não reutiliza `RITMO_CALENDAR_TOKEN_KEY`.
 

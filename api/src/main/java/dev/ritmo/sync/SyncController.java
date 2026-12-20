@@ -23,7 +23,7 @@ class SyncController {
     @GetMapping("/pull") JsonNode pull(@AuthenticationPrincipal Jwt jwt,@RequestParam(required=false) String cursor,
         @RequestHeader(name="X-Ritmo-Streak-Protections",required=false) String protections,
         @RequestHeader(name=REWARDS,required=false) String rewards,@RequestHeader(name=AGENDA,required=false) String agenda) {
-        return sync.pull(jwt.getSubject(),cursor,500,"1".equals(protections)||"1".equals(rewards),"1".equals(rewards),"1".equals(agenda));
+        return sync.pull(jwt.getSubject(),cursor,500,"1".equals(protections)||"1".equals(rewards),"1".equals(rewards),"1".equals(agenda),true);
     }
     @PostMapping("/snapshots") @ResponseStatus(org.springframework.http.HttpStatus.CREATED)
     JsonNode snapshot(@AuthenticationPrincipal Jwt jwt,@RequestBody String raw,

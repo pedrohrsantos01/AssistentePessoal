@@ -1,0 +1,33 @@
+{
+ "id": "chatcmpl-Fixture",
+ "object": "chat.completion",
+ "created": 1766242800,
+ "model": "gpt-5-mini",
+ "choices": [
+  {
+   "index": 0,
+   "message": {
+    "role": "assistant",
+    "content": null,
+    "refusal": null,
+    "tool_calls": [
+     {
+      "id": "call_Fixture1",
+      "type": "function",
+      "function": {
+       "name": "clarify",
+       "arguments": "{\"reason\": \"out_of_scope\", \"message\": \"Ainda não consigo marcar eventos na agenda. Posso criar uma tarefa?\", \"candidates\": [{\"label\": \"Criar tarefa “Dentista”\", \"tool\": \"create_task\", \"arguments\": \"{\\\"title\\\":\\\"Dentista\\\",\\\"dueDate\\\":\\\"2026-12-22\\\"}\"}]}"
+      }
+     }
+    ]
+   },
+   "finish_reason": "tool_calls",
+   "logprobs": null
+  }
+ ],
+ "usage": {
+  "prompt_tokens": 1380,
+  "completion_tokens": 90,
+  "total_tokens": 1470
+ }
+}

@@ -14,7 +14,7 @@ class RateLimitsUnitTests {
     };
     private RateLimits limits(int maxBuckets) {
         var minute=new RateLimitProperties.Limit(300,60);var reset=new RateLimitProperties.Limit(3,900);
-        return new RateLimits(new RateLimitProperties(maxBuckets,minute,minute,minute,minute,reset,minute,minute,minute,minute,reset,reset),time);
+        return new RateLimits(new RateLimitProperties(maxBuckets,minute,minute,minute,minute,reset,minute,minute,minute,minute,reset,reset,minute),time);
     }
     private static int status(Runnable call) {
         try {call.run();return 200;} catch(HttpFailure failure) {return failure.status;}

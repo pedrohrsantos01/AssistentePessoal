@@ -1,0 +1,30 @@
+{
+ "id": "msg_01Fixture",
+ "type": "message",
+ "role": "assistant",
+ "model": "claude-opus-5-5",
+ "content": [
+  {
+   "type": "thinking",
+   "thinking": "",
+   "signature": "Eq0BCkYIBxgCKkDfixture"
+  },
+  {
+   "type": "tool_use",
+   "id": "toolu_01Fixture1",
+   "name": "create_task",
+   "input": {
+    "titulo": "Comprar pão",
+    "dueDate": "amanhã"
+   }
+  }
+ ],
+ "stop_reason": "tool_use",
+ "stop_sequence": null,
+ "usage": {
+  "input_tokens": 1820,
+  "output_tokens": 70,
+  "cache_creation_input_tokens": 0,
+  "cache_read_input_tokens": 0
+ }
+}

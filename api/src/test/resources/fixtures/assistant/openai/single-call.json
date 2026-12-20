@@ -1,0 +1,33 @@
+{
+ "id": "chatcmpl-Fixture",
+ "object": "chat.completion",
+ "created": 1766242800,
+ "model": "gpt-5-mini",
+ "choices": [
+  {
+   "index": 0,
+   "message": {
+    "role": "assistant",
+    "content": null,
+    "refusal": null,
+    "tool_calls": [
+     {
+      "id": "call_Fixture1",
+      "type": "function",
+      "function": {
+       "name": "complete_task",
+       "arguments": "{\"taskId\": \"01996300-0000-7000-8000-0000000000b1\"}"
+      }
+     }
+    ]
+   },
+   "finish_reason": "tool_calls",
+   "logprobs": null
+  }
+ ],
+ "usage": {
+  "prompt_tokens": 1320,
+  "completion_tokens": 40,
+  "total_tokens": 1360
+ }
+}
