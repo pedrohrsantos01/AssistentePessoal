@@ -57,6 +57,10 @@ public final class RateLimits {
         if(endpoint!=null) consume(new Key(path,peer),endpoint);
     }
     public void checkAccount(String userId) {consume(new Key("account",userId),policy.account());}
+    /** REQ-CTA-011 (Q349): password attempts of an account deletion, per account. */
+    public void checkAccountDeletion(String userId) {consume(new Key("account-deletion",userId),policy.accountDeletion());}
+    /** REQ-CTA-012: the export reads the whole account, so it has its own per-account quota. */
+    public void checkAccountExport(String userId) {consume(new Key("account-export",userId),policy.accountExport());}
     // One lock also makes capacity reservation and safe eviction atomic under concurrent arrivals.
     private synchronized void consume(Key key,RateLimitProperties.Limit limit) {
         long now=time.currentTimeNanos();

@@ -11,6 +11,11 @@ export async function openLocalAccount(storage:LocalStorage,account:string,devic
   return (await openLocalDatabase(storage,'account','account-'+account+'.db',
     (db,close)=>new AccountStore(db,account,device,close,guard))).value;
 }
+/** REQ-CTA-011 (Q351): the whole local database of a deleted account goes, with its pending work. */
+export function removeLocalAccount(storage:LocalStorage,account:string) {
+  if(!/^[0-9a-f-]{36}$/.test(account)) throw new Error('invalid_account_id');
+  storage.remove('account-'+account+'.db');
+}
 export async function openLocalSession(storage:LocalStorage,vault:SecureVault,identity:IdentitySource,nextId:()=>string,client:ClientVersion=CLIENT) {
   const owner=new SessionOpening(storage,vault,identity,nextId,client);await owner.retryDatabase();return owner;
 }
@@ -41,7 +46,8 @@ export class SessionOpening {
       });
       if(this.closed) throw new Error('session_locked');
       const control=acquired.value;
-      session=new Session(control,this.vault,this.identity,(account,guard)=>openLocalAccount(this.storage,account,control.state().device_id,guard),this.nextId,this.client);
+      session=new Session(control,this.vault,this.identity,(account,guard)=>openLocalAccount(this.storage,account,control.state().device_id,guard),this.nextId,this.client,
+        account=>removeLocalAccount(this.storage,account));
       await session.restore();
       if(this.closed) throw new Error('session_locked');
       this.current=session;this.control=control;this.shutdown=acquired.close;this.failure=null;

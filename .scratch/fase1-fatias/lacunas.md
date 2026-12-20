@@ -518,3 +518,34 @@ Origem: [auditoria de 18/12/2026](../../docs/analises/2026-12-18-auditoria-segur
 - G268 (= Q348). Passo 2 inclui varredura das imagens Docker da API na máquina, atualização de digests se houver correção e `HEALTHCHECK`; o deploy continua com Pedro.
 
 Entrega: passos 2 e 3 da auditoria.
+
+## Rodada 28 — fatias restantes da Fase 1 (LGPD, telemetria, Assistente, Briefing), respondida por Pedro em 19/12/2026 (todas = recomendação)
+
+Origem: levantamento das lacunas que sobraram depois de Q168/Q169 (LGPD), Q166/Q167 (telemetria), Q150–Q165 (Assistente) e Q146–Q148 (Briefing).
+
+LGPD (REQ-CTA-011, REQ-CTA-012):
+- G269 (= Q349). Confirmar a exclusão exige a senha atual e digitar `EXCLUIR`.
+- G270 (= Q350). A exclusão física roda na próxima execução do job diário (até 24 h), sem volta; o prazo de até 30 dias de Q169 vira teto.
+- G271 (= Q351). Outro aparelho que descobre a exclusão apaga os dados locais daquela conta e mostra "Esta conta foi excluída" (edge case 5 de spec/01).
+- G272 (= Q352). `ritmo-export-v1` leva perfil, preferências, hábitos e registros, tarefas, séries, etiquetas, XP, ofensivas, proteções, conquistas e calendários conectados (sem eventos). Ficam de fora senha, sessões, aparelhos e registros técnicos de sincronização.
+- G273 (= Q353). O mesmo e-mail pode criar conta nova logo após a exclusão; a conta nova começa vazia.
+
+Telemetria (REQ-NFR-003):
+- G274 (= Q354). Desligar o Sentry é preferência por instalação, válida antes do login; os eventos não levam o ID da conta, então a exclusão não precisa limpar o Sentry.
+- G275 (= Q355). O tempo do toque no assistente até o registro salvo (meta de 6 s no p75) vai no `assistantAction.report` e fica em `assistant_actions` como dado operacional.
+- G276 (= Q356). Sentry coleta só erros e sessões; sem tracing e sem replay.
+
+Assistente (spec/05):
+- G277 (= Q357). Baixa confiança e pedido fora de escopo usam uma saída `clarify` com candidatos e texto, resolvida no app por botões, sem nova chamada à IA.
+- G278 (= Q358). Os argumentos das tools espelham os payloads de sync das telas (prazo só com data, hábito negativo, quantitativo, frequência). Em tarefa recorrente o assistente age só na ocorrência aberta; mudança na série só pela tela.
+- G279 (= Q359). Ações sem comando inverso no servidor (excluir hábito, criar evento) ficam 10 s na fila local antes do envio; desfazer cancela sem enviar (padrão de G18).
+- G280 (= Q360). `transcript` e `tool_args` de `assistant_actions` são apagados após 90 dias; ficam tempo, custo e resultado.
+- Decisão técnica sem pergunta: um pedido com várias ações tem um ID do cliente (chave de idempotência); cada linha de `assistant_actions` recebe ID derivado desse pedido e do índice da ação.
+
+Briefing (spec/08):
+- G281 (= Q361). Sem ajuste, a ordem dos cards é automática. Depois que a pessoa reordena, a ordem dela fica fixa e a prioridade só decide se o card aparece; há "Voltar à ordem automática". Saudação e avisos ficam sempre no topo, fora da configuração.
+- G282 (= Q362). "Tudo feito" no fechamento do dia segue a regra do Dia perfeito para hábitos e inclui as tarefas com prazo hoje; atrasadas de dias anteriores não bloqueiam. Dia sem nada devido mostra o card de folga.
+- G283 (= Q363). O briefing matinal agenda só o próximo dia, em uma vaga reservada, reagendado a cada abertura ou mudança; canal privado (padrão G264).
+- G284 (= Q364). Dia sem evento, tarefa ou hábito devido não gera notificação matinal.
+
+Entrega: LGPD primeiro (branch `feat/lgpd-exclusao-exportacao`); telemetria, Briefing e Assistente em fatias seguintes.

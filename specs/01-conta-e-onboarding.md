@@ -94,6 +94,14 @@ Editar nome, fuso, hora de início do dia, horário de silêncio, gerenciar perm
 
 Depois, um **job diário** `@Scheduled` apaga fisicamente os dados em até 30 dias. Com backend próprio, esse job é seu: precisa existir, ter teste e ser monitorado pelo detector operacional. Os backups PITR expiram em 30 dias, e a política de privacidade declara esse prazo.
 
+Q349–Q353 (19/12/2026, G269–G273):
+- **Confirmação:** a pessoa informa a senha atual e digita `EXCLUIR`. Senha errada responde 403 `invalid_credentials` (nunca 401, que o app trata como sessão perdida) e não altera nada; tentativas têm limite próprio por conta.
+- **Apagar de vez:** o job diário apaga os dados físicos na primeira execução após a confirmação (até 24 h), sem volta. O prazo de 30 dias passa a ser só o teto.
+- **Registro mínimo:** sobrevivem a linha de `users` sem dado pessoal (`email` e `email_key` viram hash, `deleted_at`, `purged_at`) e as sessões revogadas até expirarem, só para responder `account_deleted` a outro aparelho; nada de domínio.
+- **Outro aparelho:** qualquer chamada autenticada ou renovação de sessão de uma conta excluída responde 401 `account_deleted`. Ao receber isso, o app apaga os dados locais daquela conta (inclusive pendências) e mostra "Esta conta foi excluída". `session_invalid` continua não provando exclusão.
+- **Mesmo e-mail:** pode criar conta nova logo depois; ela começa vazia e não herda nada.
+- **Exportação:** `GET /api/v1/account/export` devolve `ritmo-export-v1` com e-mail, perfil, preferências, hábitos e registros, tarefas, séries, etiquetas, XP, ofensivas, proteções, conquistas e calendários conectados. Ficam de fora senha, sessões, aparelhos, eventos da Agenda, tombstones e registros técnicos de sincronização. A tela de exclusão oferece exportar antes.
+
 Q220 (15/11/2026): o teste interno da Play é publicado sem este fluxo; nele, a página estática `https://ritmo.phsdev.com/excluir-conta` instrui o pedido de exclusão por e-mail (`privacidade@phsdev.com`, Q219), atendido manualmente. REQ-CTA-011 é obrigatório antes de qualquer faixa fechada ou aberta da Play.
 
 ## 5. Edge cases mapeados

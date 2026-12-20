@@ -70,6 +70,7 @@ export async function exerciseExceptions(link:string) {
         close() {if(!closed) {closed=true;counts.closed++;connection.close();}},
       };
     },
+    remove:name=>expoStorage.remove(prefix+name),
   };
   const vault={
     get(key:string) {counts.vaultReads++;if(fault.vault) return Promise.reject(new Error('controlled_vault_failure'));return secureVault.get(key);},

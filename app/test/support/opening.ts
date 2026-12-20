@@ -2,6 +2,7 @@ import SQLite from 'better-sqlite3';
 import {drizzle} from 'drizzle-orm/better-sqlite3';
 import {migrate} from 'drizzle-orm/better-sqlite3/migrator';
 import {mkdtempSync,rmSync,renameSync,readFileSync,cpSync} from 'node:fs';
+import {removeTestDatabase} from './store.ts';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -25,6 +26,7 @@ export function openingFixture() {
       return {db,exec(sql){if(pragmaFault) throw pragmaFault;sqlite.exec(sql);},close:()=>sqlite.close(),
         async migrate(){if(gate?.kind===kind) {const current=gate;current.entered();await current.wait;}migrate(db,{migrationsFolder:folders[kind]});}};
     },
+    remove:name=>removeTestDatabase(join(directory,name)),
   };
   const values=new Map<string,string>();
   const vault={async get(key:string){return values.get(key)??null;},async set(key:string,value:string){values.set(key,value);},async remove(key:string){values.delete(key);}};
