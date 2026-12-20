@@ -59,6 +59,8 @@ Provedor é **configuração**, nunca código espalhado: `protocol`, `baseUrl`, 
 | `create_event` | `title`, `starts_at`, `ends_at?`, `location?` | **sim, sempre** |
 | `delete_entity` | `entity_type`, `entity_id` | **sim** |
 
+**Contrato executável (20/12/2026, spec/13 §24).** Os argumentos usam camelCase (`taskId`, `habitId`, `dueDate`) e espelham os comandos de sync das telas (G278). O prazo de `create_task` e `update_task` é `dueDate` com `dueTime` opcional, no fuso do perfil, como no formulário; o app converte para `dueDate` ou `dueAt`. `log_habit` leva o `habitType` do hábito e, conforme o tipo, `amount` ou `status` (`resisted`/`relapse`). `create_task` não leva etiquetas, porque o contexto de REQ-IA-012 não as envia. `create_event` fica fora do contrato até a issue 04 (REQ-AGD-002a); até lá, pedido de evento vira `clarify` de fora de escopo.
+
 **REQ-IA-002c — `query_data` (Q154).** Só leitura, respondida **localmente** pelo app a partir do SQLite, com texto montado por template de `src/i18n/pt-BR.ts`; o modelo não redige a resposta.
 
 | Campo | Valores |
@@ -82,6 +84,8 @@ Provedor é **configuração**, nunca código espalhado: `protocol`, `baseUrl`, 
 **REQ-IA-005 — Baixa confiança pergunta.** Se o modelo não identificar a entidade com segurança (ex.: "marquei a academia" e existem dois hábitos parecidos), ele **pergunta qual**, em vez de escolher. Nunca adivinhe em ação de escrita.
 
 **REQ-IA-006 — Fora de escopo é dito, não inventado.** Pedido sobre módulo inexistente ("registra 50 reais de almoço") responde que finanças ainda não existe e oferece criar uma tarefa. Nunca simula sucesso.
+
+**Forma da pergunta (G277, spec/13 §24).** REQ-IA-005 e REQ-IA-006 usam a saída `clarify`: motivo (`ambiguous`, `out_of_scope` ou `unsupported`), texto curto e até 5 candidatos `{label, proposal?}`, resolvidos no app por botões, sem nova chamada à IA. A resposta pode trazer propostas e `clarify` juntos (§10, item 6a).
 
 ## 3. Entrada por voz
 
@@ -164,7 +168,7 @@ Mitigações obrigatórias:
 6a. Multi-intenção em que uma das ações é de módulo inexistente → executa as válidas, avisa sobre a inválida, nunca simula sucesso (REQ-IA-006)
 7. Usuário fala enquanto o app está em segundo plano → gravação exige app em primeiro plano no v1
 8. Transcrição erra o valor ("200" vira "2000") → como o campo é editável antes da execução, o usuário corrige; é por isso que REQ-IA-008 é inegociável
-9. Resposta duplicada por retry de rede → `assistant_actions.id` é gerado no cliente e usado como `Idempotency-Key` no endpoint
+9. Resposta duplicada por retry de rede → o id do pedido é gerado no cliente e usado como `Idempotency-Key` no endpoint. Cada proposta recebe em `assistant_actions.id` o id do pedido com os dois últimos dígitos hexadecimais trocados pelo índice da proposta, e o id continua sendo UUID v7 (Rodada 28, spec/13 §24)
 10. Usuário troca de provedor em Ajustes → próximo toque no FAB pede novo consentimento com o provedor novo (REQ-IA-013)
 11. Modelo escolhido no BYOK deixa de suportar tools → erro tipado, mensagem apontando Ajustes; sem troca silenciosa de modelo
 

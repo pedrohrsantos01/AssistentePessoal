@@ -474,3 +474,63 @@ REQ-CTA-011 e REQ-CTA-012 (spec/01 §4, G269–G273). Contrato m1.1 aditivo: `Ac
 A primeira execução vem `INITIAL_DELAY_MS` depois do start, para que um deploy não adie o expurgo em um dia. Cada execução termina com uma linha `Account purge status=… purged=… failed=… sessionsRemoved=… overdue=…`, sem id de conta nem dado pessoal; `overdue` conta as contas excluídas há mais de 24 h ainda não expurgadas. Monitoramento: o detector operacional externo (spec/07 §2.2) acompanha backup, WAL, disco e telemetria do primário, mas não tem gancho para jobs internos da API; a retenção do feed também só registra log. Até existir esse gancho, a vigilância deste job é a linha de status (alerta quando `overdue>0` ou `status=failed`/`error`). Lacuna registrada em spec/07 §5.
 
 **Exportação (`GET /account/export`).** Autenticada; quota própria por conta (`RITMO_RATE_ACCOUNT_EXPORT_*`, padrão 3 a cada 15 min), porque lê a conta inteira. Montada no módulo Sync, que já depende de todos os módulos, a partir das mesmas projeções do snapshot, só leitura e na transação de domínio da conta. Leva `format: "ritmo-export-v1"`, `exportedAt`, `accountId`, `email` (lido por Identity), `profile` e `entities` com os kinds vivos da conta. Ficam de fora tombstones, `calendarEvent`, senha, sessões, aparelhos e registros técnicos de sync (feed, recibos, lotes, snapshots). Resposta com `Cache-Control: no-store` e `Content-Disposition: attachment`. Formato para leitura humana: [docs/export-v1.md](../docs/export-v1.md).
+
+## 24. Assistente (texto) — spec/05, Rodada 28, 20/12/2026
+
+REQ-IA-001 a REQ-IA-006, REQ-IA-012, REQ-IA-013 e REQ-IA-015; G275, G277–G280; Q155 e Q185. Contrato m1.1 aditivo em `build_contract.py` (issue `.scratch/assistente/issues/01-contrato.md`). O servidor entra na issue 02, o app na issue 03. A tool `create_event` fica fora até a issue 04: o servidor não a oferece ao modelo, e o contrato não a aceita.
+
+| Rota | Entrada | Saída | Erros próprios |
+|---|---|---|---|
+| `GET /ai/status` | — | `AiStatus` | — |
+| `PUT /me/consents` | `ConsentsRequest` | `ConsentsResponse` | `409 ai_provider_changed` |
+| `POST /ai/interpret` | `AiInterpretRequest` + `Idempotency-Key` | `AiInterpretResponse` | tabela abaixo |
+
+As três rotas são autenticadas pelo bearer nativo e levam os cabeçalhos de protocolo de sempre. A sessão web não as expõe nesta fatia.
+
+**Status.** `provider` é o provedor efetivo: `id`, `label` para exibição e `country` (ISO 3166-1 alfa-2) do processamento. O `id` é aberto (`^[a-z][a-z0-9_-]*$`), como os ids de card do Briefing, para que um preset novo de provedor entre por configuração sem mudar o contrato. `aiConsentAt` e `aiConsentProvider` são o consentimento gravado: os dois nulos ou os dois preenchidos. `quota` traz `dayKey` (dia lógico do perfil, Q182), `limit` e `used`, e é nula com chave própria (REQ-IA-015). `available` é falso quando nenhum provedor pode ser chamado agora, por exemplo sem chave configurada no servidor ou com a cota esgotada.
+
+**Consentimento (Q185).** `ConsentsRequest` tem um objeto por consentimento. Nesta fatia só existe `ai`: `{granted: true, provider}` registra e `{granted: false}` revoga. O consentimento de analytics entra na fatia Telemetria como outra propriedade do mesmo objeto. Ao conceder, o app envia o `id` do provedor que mostrou à pessoa. Se o provedor efetivo for outro, a resposta é `409 ai_provider_changed` sem gravar nada, e o app pede o consentimento de novo com o status atual (REQ-IA-013). O servidor grava o próprio horário e o provedor efetivo. Conceder de novo ao mesmo provedor mantém o registro anterior. Revogar é idempotente. A resposta traz os dois campos como ficaram. Toda mudança de fato sobe a revisão da conta e publica o `profile` sozinho num envelope do servidor, sem recibo (variante nova de `ChangeEnvelope`, entidade `ProfileEntity`), como a conexão da Agenda. Revogar offline vale no aparelho na hora e é enviado quando a rede volta (spec/06 §8.3).
+
+**Perfil.** `AccountProfile` ganha `aiConsentAt` e `aiConsentProvider`, opcionais e sempre juntos (spec/00 §12.2, Q184). Ausentes, valem como sem consentimento. O servidor passa a emiti-los na issue 02, cujo deploy sobe `min_supported_version` (Q262). O sync web não os expõe.
+
+**Interpretação.** O corpo tem `text` (1 a 2000 pontos de código), `inputMode` (`text` | `voice`) e `context`, com `screen` (`briefing`, `habits`, `tasks`, `agenda`, `settings` ou `other`), `now` (instante do aparelho), `timeContext` do perfil, até 100 hábitos ativos (`habitId`, `title`, `habitType`, `unit`) e até 20 tarefas (`taskId`, `title`, `dueDate` ou `dueAt`). Notas, etiquetas, histórico, nome e e-mail não cabem no esquema (REQ-IA-012). O id do pedido é o `Idempotency-Key`, um UUID v7 gerado no cliente (spec/05 §10, item 9). Ele não se repete no corpo.
+
+- Reenviar a mesma chave com o mesmo corpo depois de uma resposta 200 devolve a mesma resposta, sem nova chamada ao modelo e sem consumir cota. A mesma chave com outro corpo é `409 idempotency_key_conflict`. Respostas de erro não ficam guardadas: um reenvio depois de um erro tenta de novo.
+- O servidor valida cada proposta contra este contrato (`Contract`) antes de responder. Uma tool desconhecida ou com argumentos inválidos depois do reparo é descartada e registrada como `rejected` (spec/05 §6). Se nada válido sobrar, a resposta é `502 ai_invalid_output`.
+
+| Código | HTTP | Quando | App |
+|---|---|---|---|
+| `ai_consent_required` | 403 | sem consentimento, ou consentimento dado a outro provedor que não o efetivo | pede o consentimento (REQ-IA-013) |
+| `ai_quota_exceeded` | 429 | 50 pedidos no dia lógico com o provedor do servidor; `retryAfterSeconds` nulo | entrada manual; a cota volta no próximo dia lógico |
+| `rate_limited` | 429 | Bucket4j de abuso (cerca de 30 por minuto), com `Retry-After` | espera e permite tentar de novo |
+| `ai_unavailable` | 503 | provedor fora do ar ou sem configuração | mensagem e formulário |
+| `ai_timeout` | 504 | modelo passou de 8 s | cancela e oferece entrada manual |
+| `ai_invalid_output` | 502 | JSON inválido depois de uma tentativa de reparo, ou nenhuma proposta válida | entrada manual |
+
+**Resposta.** `requestId` (o mesmo da chave), `proposals` (lista ordenada, de 0 a 10), `clarify` (nulo ou objeto) e `usage` (`tokensIn`, `tokensOut`, `latencyMs` do contrato normalizado). As duas partes nunca vêm vazias juntas. Podem vir juntas: numa frase com uma ação válida e outra fora de escopo, as válidas vêm em `proposals` e o aviso vem em `clarify` (spec/05 §10, item 6a).
+
+**Id de cada proposta (decisão técnica da Rodada 28).** `proposalId` é o `Idempotency-Key` com os dois últimos dígitos hexadecimais trocados pelo `index` da proposta, em dois dígitos hexadecimais minúsculos. Exemplo: o pedido `01996300-0000-7000-8000-000000000080` tem as propostas `…000000000000` (índice 0) e `…000000000001` (índice 1). O `index` é único na resposta: as propostas usam 0…n−1, na ordem da lista, e as propostas dos candidatos de `clarify` continuam de n em diante (no máximo 14). A versão 7 e a variante não mudam, então o id continua sendo um UUID v7 válido. Duas propostas de pedidos diferentes da mesma conta só colidem se os dois pedidos tiverem os mesmos 34 primeiros caracteres: o mesmo milissegundo e 66 bits aleatórios iguais. Ficou descartada a alternativa de o cliente mandar a lista de ids reservados no pedido, porque a derivação não aumenta o corpo, não tem nada a coordenar e é calculada igual nos dois lados. O servidor grava em `assistant_actions` uma linha por proposta, inclusive as dos candidatos, com esse id e status `proposed`. O app confere `proposalId` contra a derivação e descarta a proposta que não bate.
+
+**Confirmação.** `requiresConfirmation` é calculado pelo servidor pelas regras de REQ-IA-003, nunca pelo modelo. Em `create_habit` e `delete_entity` o contrato exige `true`. O app recalcula as mesmas regras sem nunca relaxar o que veio, e confirma o conjunto inteiro se qualquer item exigir (REQ-IA-002a).
+
+**Tools da v1.** Os nomes de tool seguem o spec/05. Os argumentos usam camelCase e espelham os comandos de sync das telas (G278). Ids, instantes e contexto de cada comando quem preenche é o app, na execução, pela mesma camada local da UI (REQ-IA-002). Todo esquema é estrito (`additionalProperties: false`).
+
+| Tool | Esquema | Comando gerado no app |
+|---|---|---|
+| `create_task` | `AiCreateTaskArgs`: `title`, `notes?`, `priority?`, `dueDate?`, `dueTime?` (exige `dueDate`) | `task.create`. Data sem hora vira `dueDate`; data com hora vira `dueAt` no fuso do perfil, como no formulário (Q94). Sem etiquetas (o contexto não as tem), sem série e sem subtarefa |
+| `complete_task` | `AiCompleteTaskArgs`: `taskId` | `task.complete`, com `completedAt`, `dayKey`, `timeContext` e ids da sucessora do app |
+| `update_task` | `AiUpdateTaskArgs`: `taskId` e `patch` com `title`, `notes`, `status` (`todo`/`doing`/`canceled`), `priority` e o prazo (`dueDate` e `dueTime` sempre juntos; `dueDate` nulo tira o prazo) | `task.patch` |
+| `log_habit` | `AiLogHabitArgs`: `habitId`, `habitType`, `dayKey?` (ausente = hoje no dia lógico), mais `amount` (quantitativo, decimal com três casas) ou `status` (`resisted`/`relapse`, negativo) | `habit.mark`, `habit.addContribution` ou `habit.recordNegative`. `habitType` diferente do hábito local é falha da proposta |
+| `create_habit` | `AiCreateHabitArgs`: `title`, `habitType`, agenda (`daily`, `weekdays`, `interval`, `times_per_week`; quantitativo e negativo só diários), `unit` e `targetAmount` no quantitativo, `reminderTimes?` (até 3) | `habit.create` |
+| `query_data` | `AiQueryDataArgs`: `intent`, `range`, `date` só com `range = date` | nenhum: resposta local por template (REQ-IA-002c) |
+| `delete_entity` | `AiDeleteEntityArgs`: `entityType` (`task`/`habit`) e um `entityId` | `task.delete` ou `habit.delete`. Nunca lista, filtro ou "tudo" (spec/05 §10, item 4) |
+
+Em tarefa recorrente, o assistente só age na ocorrência aberta. Mudança na série só pela tela (G278).
+
+**`clarify` (G277).** `reason` (`ambiguous` | `out_of_scope` | `unsupported`), `message` (até 500 caracteres, em pt-BR, exibida como texto e nunca interpretada) e até 5 `candidates` `{label, proposal?}`. Um candidato sem `proposal` só fecha a pergunta. A escolha executa a proposta do candidato no aparelho, sem nova chamada ao `/interpret`. Os candidatos não escolhidos são informados como `rejected`. Pedido de evento recebe `out_of_scope` com um candidato `create_task`.
+
+**Validação no app.** O app valida `AiStatus`, `ConsentsResponse` e `AiInterpretResponse` com os validadores AJV gerados do contrato (`pnpm contracts:generate`). O spec/05 fala em Zod; a issue 03 registra essa troca. O gerador do app remove `additionalProperties` para tolerar campos novos do servidor. Por isso, no app, um campo a mais numa proposta é ignorado em vez de recusado. O servidor valida de forma estrita, e o app monta cada comando só com os campos conhecidos.
+
+**Comando `assistantAction.report` (REQ-IA-004a, G275).** `proposalId`, `outcome` (`confirmed` | `executed` | `rejected` | `reverted` | `failed`), `entityType` (`task` | `habit` | `habitContribution`) e `entityId`, os dois nulos ou os dois preenchidos, `error` e `tapToSavedMs`. `error` é um código curto (`^[a-z][a-z0-9_]*$`, como `title_unavailable`), nunca texto com conteúdo da pessoa. `tapToSavedMs` vai do toque no FAB ao registro salvo no aparelho; só faz sentido em `executed` e é nulo nos outros casos. Cada transição é uma operação própria. Vale a última aceita para a proposta. Proposta desconhecida ou de outra conta é `resource_inaccessible`. O recibo não traz projeção, e `assistant_actions` nunca entra no pull, no feed ou em snapshot (Q155). O desfazer é o comando de domínio inverso, enfileirado à parte, seguido do relatório `reverted`.
+
+Pendência para a issue 02: o desfecho `failed` e o tempo `tapToSavedMs` ainda não constam do modelo em spec/00 §6 (`status` e coluna própria). A V34 precisa acrescentá-los, e o spec/00 deve ser atualizado no mesmo commit.

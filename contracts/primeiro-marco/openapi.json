@@ -1901,6 +1901,396 @@
         }
       }
     },
+    "/ai/status": {
+      "get": {
+        "operationId": "assistantStatus",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiStatus"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Typed error; never include credentials or original payload.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Typed error; never include credentials or original payload.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Typed error; never include credentials or original payload.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "426": {
+            "description": "Typed error; never include credentials or original payload.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Typed error; never include credentials or original payload.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Typed error; never include credentials or original payload.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "X-Ritmo-Protocol",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "m1.1"
+            }
+          },
+          {
+            "name": "X-App-Version",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})(?:-((?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(?:\\.(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*))?(?:\\+([0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*))?$"
+            }
+          }
+        ]
+      }
+    },
+    "/me/consents": {
+      "put": {
+        "operationId": "updateConsents",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsentsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Typed error; never include credentials or original payload.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Typed error; never include credentials or original payload.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Typed error; never include credentials or original payload.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Typed error; never include credentials or original payload.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "426": {
+            "description": "Typed error; never include credentials or original payload.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Typed error; never include credentials or original payload.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Typed error; never include credentials or original payload.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "X-Ritmo-Protocol",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "m1.1"
+            }
+          },
+          {
+            "name": "X-App-Version",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})(?:-((?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(?:\\.(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*))?(?:\\+([0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*))?$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConsentsRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ai/interpret": {
+      "post": {
+        "operationId": "interpret",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiInterpretResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Typed error; never include credentials or original payload.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Typed error; never include credentials or original payload.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Typed error; never include credentials or original payload.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Typed error; never include credentials or original payload.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Typed error; never include credentials or original payload.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "426": {
+            "description": "Typed error; never include credentials or original payload.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Typed error; never include credentials or original payload.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Typed error; never include credentials or original payload.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Typed error; never include credentials or original payload.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Typed error; never include credentials or original payload.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "name": "X-Ritmo-Protocol",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "m1.1"
+            }
+          },
+          {
+            "name": "X-App-Version",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})(?:-((?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(?:\\.(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*))?(?:\\+([0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*))?$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AiInterpretRequest"
+              }
+            }
+          }
+        }
+      }
+    },
     "/agenda/google/callback": {
       "get": {
         "operationId": "calendarConsentCallback",
@@ -3864,6 +4254,108 @@
         ],
         "additionalProperties": false
       },
+      "AssistantActionReportCommand": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "const": "assistantAction.report"
+          },
+          "proposalId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "confirmed",
+              "executed",
+              "rejected",
+              "reverted",
+              "failed"
+            ]
+          },
+          "entityType": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "task",
+                  "habit",
+                  "habitContribution"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "entityId": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Id"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64,
+                "pattern": "^[a-z][a-z0-9_]*$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tapToSavedMs": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 3600000
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "proposalId",
+          "outcome",
+          "entityType",
+          "entityId",
+          "error",
+          "tapToSavedMs"
+        ],
+        "additionalProperties": false,
+        "if": {
+          "properties": {
+            "entityType": {
+              "type": "null"
+            }
+          }
+        },
+        "then": {
+          "properties": {
+            "entityId": {
+              "type": "null"
+            }
+          }
+        },
+        "else": {
+          "properties": {
+            "entityId": {
+              "$ref": "#/components/schemas/Id"
+            }
+          }
+        }
+      },
       "Command": {
         "oneOf": [
           {
@@ -3904,6 +4396,9 @@
           },
           {
             "$ref": "#/components/schemas/CalendarSelectCommand"
+          },
+          {
+            "$ref": "#/components/schemas/AssistantActionReportCommand"
           },
           {
             "$ref": "#/components/schemas/CreateTaskCommand"
@@ -4062,6 +4557,26 @@
                 "type": "null"
               }
             ]
+          },
+          "aiConsentAt": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Instant"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "aiConsentProvider": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AiProviderId"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -4073,7 +4588,39 @@
           "analyticsConsentAt",
           "revision"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "dependentRequired": {
+          "aiConsentAt": [
+            "aiConsentProvider"
+          ],
+          "aiConsentProvider": [
+            "aiConsentAt"
+          ]
+        },
+        "if": {
+          "properties": {
+            "aiConsentAt": {
+              "type": "null"
+            }
+          },
+          "required": [
+            "aiConsentAt"
+          ]
+        },
+        "then": {
+          "properties": {
+            "aiConsentProvider": {
+              "type": "null"
+            }
+          }
+        },
+        "else": {
+          "properties": {
+            "aiConsentProvider": {
+              "$ref": "#/components/schemas/AiProviderId"
+            }
+          }
+        }
       },
       "Habit": {
         "oneOf": [
@@ -6727,8 +7274,54 @@
               "entities"
             ],
             "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "revision": {
+                "$ref": "#/components/schemas/Revision"
+              },
+              "operationResults": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Receipt"
+                },
+                "minItems": 0,
+                "maxItems": 0
+              },
+              "entities": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ProfileEntity"
+                },
+                "minItems": 1,
+                "maxItems": 1
+              }
+            },
+            "required": [
+              "revision",
+              "operationResults",
+              "entities"
+            ],
+            "additionalProperties": false
           }
         ]
+      },
+      "ProfileEntity": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "profile"
+          },
+          "value": {
+            "$ref": "#/components/schemas/AccountProfile"
+          }
+        },
+        "required": [
+          "kind",
+          "value"
+        ],
+        "additionalProperties": false
       },
       "PullResponse": {
         "type": "object",
@@ -6939,7 +7532,13 @@
                   "snapshot_expired",
                   "temporarily_unavailable",
                   "resource_inaccessible",
-                  "account_deleted"
+                  "account_deleted",
+                  "ai_consent_required",
+                  "ai_quota_exceeded",
+                  "ai_unavailable",
+                  "ai_timeout",
+                  "ai_invalid_output",
+                  "ai_provider_changed"
                 ]
               },
               "requestId": {
@@ -7261,6 +7860,1185 @@
           "state"
         ],
         "additionalProperties": false
+      },
+      "AiProviderId": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 40,
+        "pattern": "^[a-z][a-z0-9_-]*$"
+      },
+      "AiProvider": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/AiProviderId"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "country": {
+            "type": "string",
+            "pattern": "^[A-Z]{2}$",
+            "description": "ISO 3166-1 alpha-2 country of processing."
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "country"
+        ],
+        "additionalProperties": false
+      },
+      "AiQuota": {
+        "type": "object",
+        "properties": {
+          "dayKey": {
+            "$ref": "#/components/schemas/Day"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10000
+          },
+          "used": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10000
+          }
+        },
+        "required": [
+          "dayKey",
+          "limit",
+          "used"
+        ],
+        "additionalProperties": false
+      },
+      "AiStatus": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "$ref": "#/components/schemas/AiProvider"
+          },
+          "aiConsentAt": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Instant"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "aiConsentProvider": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AiProviderId"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "quota": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AiQuota"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "available": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "provider",
+          "aiConsentAt",
+          "aiConsentProvider",
+          "quota",
+          "available"
+        ],
+        "additionalProperties": false,
+        "if": {
+          "properties": {
+            "aiConsentAt": {
+              "type": "null"
+            }
+          },
+          "required": [
+            "aiConsentAt"
+          ]
+        },
+        "then": {
+          "properties": {
+            "aiConsentProvider": {
+              "type": "null"
+            }
+          }
+        },
+        "else": {
+          "properties": {
+            "aiConsentProvider": {
+              "$ref": "#/components/schemas/AiProviderId"
+            }
+          }
+        }
+      },
+      "AiConsentChange": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "granted": {
+                "const": true
+              },
+              "provider": {
+                "$ref": "#/components/schemas/AiProviderId"
+              }
+            },
+            "required": [
+              "granted",
+              "provider"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "granted": {
+                "const": false
+              }
+            },
+            "required": [
+              "granted"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "ConsentsRequest": {
+        "type": "object",
+        "properties": {
+          "ai": {
+            "$ref": "#/components/schemas/AiConsentChange"
+          }
+        },
+        "required": [],
+        "additionalProperties": false,
+        "minProperties": 1
+      },
+      "ConsentsResponse": {
+        "type": "object",
+        "properties": {
+          "aiConsentAt": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Instant"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "aiConsentProvider": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AiProviderId"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "aiConsentAt",
+          "aiConsentProvider"
+        ],
+        "additionalProperties": false,
+        "if": {
+          "properties": {
+            "aiConsentAt": {
+              "type": "null"
+            }
+          },
+          "required": [
+            "aiConsentAt"
+          ]
+        },
+        "then": {
+          "properties": {
+            "aiConsentProvider": {
+              "type": "null"
+            }
+          }
+        },
+        "else": {
+          "properties": {
+            "aiConsentProvider": {
+              "$ref": "#/components/schemas/AiProviderId"
+            }
+          }
+        }
+      },
+      "AiScreen": {
+        "type": "string",
+        "enum": [
+          "briefing",
+          "habits",
+          "tasks",
+          "agenda",
+          "settings",
+          "other"
+        ]
+      },
+      "HabitType": {
+        "type": "string",
+        "enum": [
+          "binary",
+          "quantitative",
+          "negative"
+        ]
+      },
+      "AiContextHabit": {
+        "type": "object",
+        "properties": {
+          "habitId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "habitType": {
+            "$ref": "#/components/schemas/HabitType"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 20
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "habitId",
+          "title",
+          "habitType",
+          "unit"
+        ],
+        "additionalProperties": false
+      },
+      "AiContextTask": {
+        "type": "object",
+        "properties": {
+          "taskId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "title": {
+            "$ref": "#/components/schemas/TaskTitle"
+          },
+          "dueDate": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Day"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "dueAt": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Instant"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "taskId",
+          "title",
+          "dueDate",
+          "dueAt"
+        ],
+        "additionalProperties": false,
+        "not": {
+          "properties": {
+            "dueDate": {
+              "type": "string"
+            },
+            "dueAt": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "dueDate",
+            "dueAt"
+          ]
+        }
+      },
+      "AiContext": {
+        "type": "object",
+        "properties": {
+          "screen": {
+            "$ref": "#/components/schemas/AiScreen"
+          },
+          "now": {
+            "$ref": "#/components/schemas/Instant"
+          },
+          "timeContext": {
+            "$ref": "#/components/schemas/TimeContext"
+          },
+          "habits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AiContextHabit"
+            },
+            "minItems": 0,
+            "maxItems": 100
+          },
+          "tasks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AiContextTask"
+            },
+            "minItems": 0,
+            "maxItems": 20
+          }
+        },
+        "required": [
+          "screen",
+          "now",
+          "timeContext",
+          "habits",
+          "tasks"
+        ],
+        "additionalProperties": false
+      },
+      "AiInterpretRequest": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "inputMode": {
+            "type": "string",
+            "enum": [
+              "text",
+              "voice"
+            ]
+          },
+          "context": {
+            "$ref": "#/components/schemas/AiContext"
+          }
+        },
+        "required": [
+          "text",
+          "inputMode",
+          "context"
+        ],
+        "additionalProperties": false
+      },
+      "AiCreateTaskArgs": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "$ref": "#/components/schemas/TaskTitle"
+          },
+          "notes": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 5000
+          },
+          "priority": {
+            "$ref": "#/components/schemas/Priority"
+          },
+          "dueDate": {
+            "$ref": "#/components/schemas/Day"
+          },
+          "dueTime": {
+            "$ref": "#/components/schemas/LocalTime"
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "additionalProperties": false,
+        "dependentRequired": {
+          "dueTime": [
+            "dueDate"
+          ]
+        }
+      },
+      "AiCompleteTaskArgs": {
+        "type": "object",
+        "properties": {
+          "taskId": {
+            "$ref": "#/components/schemas/Id"
+          }
+        },
+        "required": [
+          "taskId"
+        ],
+        "additionalProperties": false
+      },
+      "AiTaskPatch": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "$ref": "#/components/schemas/TaskTitle"
+          },
+          "notes": {
+            "$ref": "#/components/schemas/TaskNotes"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "todo",
+              "doing",
+              "canceled"
+            ]
+          },
+          "priority": {
+            "$ref": "#/components/schemas/Priority"
+          },
+          "dueDate": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Day"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "dueTime": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LocalTime"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [],
+        "additionalProperties": false,
+        "minProperties": 1,
+        "dependentRequired": {
+          "dueDate": [
+            "dueTime"
+          ],
+          "dueTime": [
+            "dueDate"
+          ]
+        },
+        "not": {
+          "properties": {
+            "dueDate": {
+              "type": "null"
+            },
+            "dueTime": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "dueDate",
+            "dueTime"
+          ]
+        }
+      },
+      "AiUpdateTaskArgs": {
+        "type": "object",
+        "properties": {
+          "taskId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "patch": {
+            "$ref": "#/components/schemas/AiTaskPatch"
+          }
+        },
+        "required": [
+          "taskId",
+          "patch"
+        ],
+        "additionalProperties": false
+      },
+      "AiLogHabitArgs": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "habitId": {
+                "$ref": "#/components/schemas/Id"
+              },
+              "dayKey": {
+                "$ref": "#/components/schemas/Day"
+              },
+              "habitType": {
+                "const": "binary"
+              }
+            },
+            "required": [
+              "habitId",
+              "habitType"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "habitId": {
+                "$ref": "#/components/schemas/Id"
+              },
+              "dayKey": {
+                "$ref": "#/components/schemas/Day"
+              },
+              "habitType": {
+                "const": "quantitative"
+              },
+              "amount": {
+                "$ref": "#/components/schemas/HabitAmount"
+              }
+            },
+            "required": [
+              "habitId",
+              "habitType",
+              "amount"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "habitId": {
+                "$ref": "#/components/schemas/Id"
+              },
+              "dayKey": {
+                "$ref": "#/components/schemas/Day"
+              },
+              "habitType": {
+                "const": "negative"
+              },
+              "status": {
+                "$ref": "#/components/schemas/NegativeHabitStatus"
+              }
+            },
+            "required": [
+              "habitId",
+              "habitType",
+              "status"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "AiCreateHabitArgs": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              },
+              "reminderTimes": {
+                "$ref": "#/components/schemas/ReminderTimes"
+              },
+              "scheduleKind": {
+                "const": "daily"
+              },
+              "habitType": {
+                "const": "binary"
+              }
+            },
+            "required": [
+              "title",
+              "scheduleKind",
+              "habitType"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              },
+              "reminderTimes": {
+                "$ref": "#/components/schemas/ReminderTimes"
+              },
+              "scheduleKind": {
+                "const": "weekdays"
+              },
+              "weekdays": {
+                "$ref": "#/components/schemas/HabitWeekdays"
+              },
+              "habitType": {
+                "const": "binary"
+              }
+            },
+            "required": [
+              "title",
+              "scheduleKind",
+              "weekdays",
+              "habitType"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              },
+              "reminderTimes": {
+                "$ref": "#/components/schemas/ReminderTimes"
+              },
+              "scheduleKind": {
+                "const": "interval"
+              },
+              "intervalDays": {
+                "$ref": "#/components/schemas/HabitIntervalDays"
+              },
+              "habitType": {
+                "const": "binary"
+              }
+            },
+            "required": [
+              "title",
+              "scheduleKind",
+              "intervalDays",
+              "habitType"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              },
+              "reminderTimes": {
+                "$ref": "#/components/schemas/ReminderTimes"
+              },
+              "scheduleKind": {
+                "const": "times_per_week"
+              },
+              "timesPerWeek": {
+                "$ref": "#/components/schemas/HabitTimesPerWeek"
+              },
+              "habitType": {
+                "const": "binary"
+              }
+            },
+            "required": [
+              "title",
+              "scheduleKind",
+              "timesPerWeek",
+              "habitType"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              },
+              "reminderTimes": {
+                "$ref": "#/components/schemas/ReminderTimes"
+              },
+              "scheduleKind": {
+                "const": "daily"
+              },
+              "habitType": {
+                "const": "quantitative"
+              },
+              "unit": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 20
+              },
+              "targetAmount": {
+                "$ref": "#/components/schemas/HabitAmount"
+              }
+            },
+            "required": [
+              "title",
+              "scheduleKind",
+              "habitType",
+              "unit",
+              "targetAmount"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              },
+              "reminderTimes": {
+                "$ref": "#/components/schemas/ReminderTimes"
+              },
+              "scheduleKind": {
+                "const": "daily"
+              },
+              "habitType": {
+                "const": "negative"
+              }
+            },
+            "required": [
+              "title",
+              "scheduleKind",
+              "habitType"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "AiQueryDataArgs": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "intent": {
+                "type": "string",
+                "enum": [
+                  "habits_status",
+                  "tasks_due",
+                  "xp_summary",
+                  "agenda_day"
+                ]
+              },
+              "range": {
+                "type": "string",
+                "enum": [
+                  "today",
+                  "yesterday",
+                  "week"
+                ]
+              }
+            },
+            "required": [
+              "intent",
+              "range"
+            ],
+            "additionalProperties": false,
+            "not": {
+              "required": [
+                "date"
+              ]
+            }
+          },
+          {
+            "type": "object",
+            "properties": {
+              "intent": {
+                "type": "string",
+                "enum": [
+                  "habits_status",
+                  "tasks_due",
+                  "xp_summary",
+                  "agenda_day"
+                ]
+              },
+              "range": {
+                "const": "date"
+              },
+              "date": {
+                "$ref": "#/components/schemas/Day"
+              }
+            },
+            "required": [
+              "intent",
+              "range",
+              "date"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "AiDeleteEntityArgs": {
+        "type": "object",
+        "properties": {
+          "entityType": {
+            "type": "string",
+            "enum": [
+              "task",
+              "habit"
+            ]
+          },
+          "entityId": {
+            "$ref": "#/components/schemas/Id"
+          }
+        },
+        "required": [
+          "entityType",
+          "entityId"
+        ],
+        "additionalProperties": false
+      },
+      "AiProposalIndex": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 14
+      },
+      "AiProposal": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "proposalId": {
+                "$ref": "#/components/schemas/Id"
+              },
+              "index": {
+                "$ref": "#/components/schemas/AiProposalIndex"
+              },
+              "tool": {
+                "const": "create_task"
+              },
+              "args": {
+                "$ref": "#/components/schemas/AiCreateTaskArgs"
+              },
+              "requiresConfirmation": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "proposalId",
+              "index",
+              "tool",
+              "args",
+              "requiresConfirmation"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "proposalId": {
+                "$ref": "#/components/schemas/Id"
+              },
+              "index": {
+                "$ref": "#/components/schemas/AiProposalIndex"
+              },
+              "tool": {
+                "const": "complete_task"
+              },
+              "args": {
+                "$ref": "#/components/schemas/AiCompleteTaskArgs"
+              },
+              "requiresConfirmation": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "proposalId",
+              "index",
+              "tool",
+              "args",
+              "requiresConfirmation"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "proposalId": {
+                "$ref": "#/components/schemas/Id"
+              },
+              "index": {
+                "$ref": "#/components/schemas/AiProposalIndex"
+              },
+              "tool": {
+                "const": "update_task"
+              },
+              "args": {
+                "$ref": "#/components/schemas/AiUpdateTaskArgs"
+              },
+              "requiresConfirmation": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "proposalId",
+              "index",
+              "tool",
+              "args",
+              "requiresConfirmation"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "proposalId": {
+                "$ref": "#/components/schemas/Id"
+              },
+              "index": {
+                "$ref": "#/components/schemas/AiProposalIndex"
+              },
+              "tool": {
+                "const": "log_habit"
+              },
+              "args": {
+                "$ref": "#/components/schemas/AiLogHabitArgs"
+              },
+              "requiresConfirmation": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "proposalId",
+              "index",
+              "tool",
+              "args",
+              "requiresConfirmation"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "proposalId": {
+                "$ref": "#/components/schemas/Id"
+              },
+              "index": {
+                "$ref": "#/components/schemas/AiProposalIndex"
+              },
+              "tool": {
+                "const": "create_habit"
+              },
+              "args": {
+                "$ref": "#/components/schemas/AiCreateHabitArgs"
+              },
+              "requiresConfirmation": {
+                "const": true
+              }
+            },
+            "required": [
+              "proposalId",
+              "index",
+              "tool",
+              "args",
+              "requiresConfirmation"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "proposalId": {
+                "$ref": "#/components/schemas/Id"
+              },
+              "index": {
+                "$ref": "#/components/schemas/AiProposalIndex"
+              },
+              "tool": {
+                "const": "query_data"
+              },
+              "args": {
+                "$ref": "#/components/schemas/AiQueryDataArgs"
+              },
+              "requiresConfirmation": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "proposalId",
+              "index",
+              "tool",
+              "args",
+              "requiresConfirmation"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "proposalId": {
+                "$ref": "#/components/schemas/Id"
+              },
+              "index": {
+                "$ref": "#/components/schemas/AiProposalIndex"
+              },
+              "tool": {
+                "const": "delete_entity"
+              },
+              "args": {
+                "$ref": "#/components/schemas/AiDeleteEntityArgs"
+              },
+              "requiresConfirmation": {
+                "const": true
+              }
+            },
+            "required": [
+              "proposalId",
+              "index",
+              "tool",
+              "args",
+              "requiresConfirmation"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "AiClarifyCandidate": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "proposal": {
+            "$ref": "#/components/schemas/AiProposal"
+          }
+        },
+        "required": [
+          "label"
+        ],
+        "additionalProperties": false
+      },
+      "AiClarify": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "enum": [
+              "ambiguous",
+              "out_of_scope",
+              "unsupported"
+            ]
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "candidates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AiClarifyCandidate"
+            },
+            "minItems": 0,
+            "maxItems": 5
+          }
+        },
+        "required": [
+          "reason",
+          "message",
+          "candidates"
+        ],
+        "additionalProperties": false
+      },
+      "AiUsage": {
+        "type": "object",
+        "properties": {
+          "tokensIn": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10000000
+          },
+          "tokensOut": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10000000
+          },
+          "latencyMs": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 600000
+          }
+        },
+        "required": [
+          "tokensIn",
+          "tokensOut",
+          "latencyMs"
+        ],
+        "additionalProperties": false
+      },
+      "AiInterpretResponse": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "proposals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AiProposal"
+            },
+            "minItems": 0,
+            "maxItems": 10
+          },
+          "clarify": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AiClarify"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "usage": {
+            "$ref": "#/components/schemas/AiUsage"
+          }
+        },
+        "required": [
+          "requestId",
+          "proposals",
+          "clarify",
+          "usage"
+        ],
+        "additionalProperties": false,
+        "anyOf": [
+          {
+            "properties": {
+              "proposals": {
+                "minItems": 1
+              }
+            }
+          },
+          {
+            "properties": {
+              "clarify": {
+                "type": "object"
+              }
+            }
+          }
+        ]
       }
     }
   }

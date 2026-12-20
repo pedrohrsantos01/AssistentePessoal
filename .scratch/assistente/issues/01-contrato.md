@@ -17,3 +17,17 @@ Acrescentar ao `contracts/primeiro-marco/build_contract.py` (regenerar `openapi.
 - `AccountProfile` ganha `aiConsentAt` e `aiConsentProvider` (spec/00 §12.2).
 
 Aceite: o gerador roda; os paths antigos ficam idênticos; fixtures válidas e inválidas para cada esquema novo.
+
+## Resultado
+
+Concluída: sim (20/12/2026). Contrato em `contracts/primeiro-marco/build_contract.py` (141 esquemas, 21 rotas, 365 exemplos) e descrição em spec/13 §24.
+
+- Rotas: `GET /ai/status` (`AiStatus`), `PUT /me/consents` (`ConsentsRequest` → `ConsentsResponse`, `409 ai_provider_changed` quando o provedor mostrado não é mais o efetivo) e `POST /ai/interpret` (`AiInterpretRequest` → `AiInterpretResponse`, com `Idempotency-Key`).
+- Tools: `AiProposal` é uma união discriminada por `tool` com 7 esquemas de argumentos estritos. `create_habit` e `delete_entity` exigem `requiresConfirmation: true`. `create_event` não existe no contrato.
+- Id de proposta: o `Idempotency-Key` com os dois últimos dígitos hexadecimais trocados pelo índice (0–14). Os candidatos de `clarify` continuam a numeração depois das propostas.
+- `clarify` pode vir junto com as propostas (spec/05 §10, item 6a), mas as duas partes nunca vêm vazias juntas.
+- `assistantAction.report` entrou na união `Command`. `AccountProfile` ganhou `aiConsentAt`/`aiConsentProvider` opcionais. `ChangeEnvelope` ganhou a variante de perfil sem recibo para `PUT /me/consents`. `ApiError` ganhou os códigos `ai_*`.
+- Paths e esquemas antigos ficaram idênticos, exceto `Command`, `AccountProfile`, `ChangeEnvelope` e `ApiError`. Isso foi conferido por diff em Python.
+- App: `AiStatus`, `ConsentsResponse` e `AiInterpretResponse` entraram em `generate-contracts.mjs`. `pnpm typecheck && pnpm lint && pnpm test` passou. API sem mudança em Java. `TasksIsolationTests`, `AccountPrivacyTests` e `TasksRuntimeTests` passaram.
+- Para a issue 02: V34 precisa do status `failed` e da coluna do `tapToSavedMs` em `assistant_actions`, com spec/00 atualizado. Também precisa emitir os campos de consentimento no perfil, publicar o envelope de perfil e tratar `assistantAction.report`, que hoje o servidor só valida na forma.
+- Para a issue 03: os validadores do app removem `additionalProperties`. Campo extra numa proposta é ignorado no app, e o servidor continua estrito.
