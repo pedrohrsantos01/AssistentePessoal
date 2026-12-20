@@ -40,6 +40,8 @@ Provedor é **configuração**, nunca código espalhado: `protocol`, `baseUrl`, 
 
 **REQ-IA-001b — Validação estrita da saída.** Toda saída de LLM destinada ao banco passa por Bean Validation no backend **e** por validação de schema com Zod no app React Native antes de executar (Q153, Q163). Duas camadas, porque a saída de modelo é entrada não confiável.
 
+No app, essa validação usa os validadores AJV gerados do contrato por `pnpm contracts:generate` (`AiProposal`, `AiClarify`), no lugar do Zod; cada proposta é validada sozinha, e a inválida é descartada como falha visível (20/12/2026).
+
 **REQ-IA-001c — Contrato normalizado (Q163).** Os adapters traduzem a resposta do provedor para um único contrato interno: lista de `tool_calls`, erros tipados (ex.: indisponível, timeout, quota do provedor, chave inválida, JSON inválido, modelo sem suporte a tools) e uso/latência (`tokens_in`, `tokens_out`, `latency_ms`). Nada específico de provedor atravessa a porta.
 
 **REQ-IA-002** — O LLM **nunca escreve no banco**. Ele apenas **propõe** chamadas de tool. Quem executa é o app, contra o SQLite local, pelo mesmo repositório que a UI usa. Isso garante que IA e UI nunca divirjam em regra de negócio.

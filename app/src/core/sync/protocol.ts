@@ -51,7 +51,13 @@ export type Command = CreateHabit | TaskCommand
   | {type:'profile.setOnboarding';timeContext:TimeContext;completed:boolean;analyticsConsent:boolean}
   /** REQ-AGD-006 (Q143): select or unselect a calendar; LWW by acceptance order. */
   | {type:'calendar.select';calendarId:string;selected:boolean}
-  | {type:'profile.patch';patch:ProfilePatch};
+  | {type:'profile.patch';patch:ProfilePatch}
+  /** REQ-IA-004a (G275): the outcome of one assistant proposal on this device; never pulled back (Q155). */
+  | AssistantActionReport;
+/** REQ-IA-004a (spec/13 §24): `error` is a short code, never text written by the person; `tapToSavedMs` only on `executed`. */
+export type AssistantActionReport={type:'assistantAction.report';proposalId:string;outcome:AssistantOutcome;
+  entityType:'task'|'habit'|'habitContribution'|null;entityId:string|null;error:string|null;tapToSavedMs:number|null};
+export type AssistantOutcome='confirmed'|'executed'|'rejected'|'reverted'|'failed';
 /** REQ-BRF-004 (Q146, Q361): one card of the Briefing order; ids are `modulo.nome` and stay open to modules that arrive later. */
 export type BriefingLayoutItem={card:string;hidden:boolean};
 /** 1–32 items; the first entry of a repeated card wins. Null in the profile = automatic order. */
@@ -138,7 +144,7 @@ export type Entity =
   | {kind:'tag';value:Tag}
   | {kind:'xpBudget';value:{dayKey:string;module:'habits'|'tasks';consumed:number;dueHabitCount:number;limit:number;revision:string}}
   | {kind:'xpTransition';value:{operationId:string;grantId:string;kind:'grant'|'reverse'|'restore';acceptedAt:string;revision:string}}
-  | {kind:'profile';value:{accountId:string;displayName:string;timeContext:TimeContext;plan:'free';onboardedAt:string|null;analyticsConsentAt:string|null;revision:string}&Partial<ProfilePreferences>}
+  | {kind:'profile';value:{accountId:string;displayName:string;timeContext:TimeContext;plan:'free';onboardedAt:string|null;analyticsConsentAt:string|null;revision:string}&Partial<ProfilePreferences>&Partial<AiConsent>}
   // Q271 (21/11/2026): a deleted series occurrence keeps its place (optional, additive).
   | {kind:'tombstone';value:{entityKind:'habit'|'task'|'tag';entityId:string;deletedAt:string;revision:string;seriesId?:string;seriesPosition?:number}};
 export type IdentityConflict={kind:'operation'|'sequence';originalOperationId:string;originalOperationHash:string};
@@ -174,3 +180,30 @@ export function entityKey(entity:Entity):string {
     case 'tombstone': return value.entityId;
   }
 }
+
+// ---- Assistant (spec/05, spec/13 §24): online endpoints, outside the sync queue. ----
+/** REQ-IA-013 (Q184): both null or both set; absent in an older profile means no consent. */
+export type AiConsent={aiConsentAt:string|null;aiConsentProvider:string|null};
+/** The effective provider: an open id (a new preset needs no new contract), a label and the ISO country of processing. */
+export type AiProvider={id:string;label:string;country:string};
+export type AiStatus=AiConsent&{provider:AiProvider;quota:{dayKey:string;limit:number;used:number}|null;available:boolean};
+export type AiConsentChange={granted:true;provider:string}|{granted:false};
+export type AiScreen='briefing'|'habits'|'tasks'|'agenda'|'settings'|'other';
+export type AiContextHabit={habitId:string;title:string;habitType:'binary'|'quantitative'|'negative';unit:string|null};
+export type AiContextTask={taskId:string;title:string;dueDate:string|null;dueAt:string|null};
+/** REQ-IA-012: nothing else fits; notes, tags, history, name and e-mail never travel. */
+export type AiContext={screen:AiScreen;now:string;timeContext:TimeContext;habits:AiContextHabit[];tasks:AiContextTask[]};
+export type AiInterpretRequest={text:string;inputMode:'text'|'voice';context:AiContext};
+export type AiCreateTaskArgs={title:string;notes?:string;priority?:TaskPriority;dueDate?:string;dueTime?:string};
+export type AiTaskPatch={title?:string;notes?:string|null;status?:'todo'|'doing'|'canceled';priority?:TaskPriority;dueDate?:string|null;dueTime?:string|null};
+export type AiLogHabitArgs={habitId:string;dayKey?:string}&({habitType:'binary'}|{habitType:'quantitative';amount:string}|{habitType:'negative';status:NegativeStatus});
+export type AiCreateHabitArgs={title:string;reminderTimes?:string[]}&(({habitType:'binary'}&HabitSchedule)|{habitType:'quantitative';scheduleKind:'daily';unit:string;targetAmount:string}|{habitType:'negative';scheduleKind:'daily'});
+export type AiQueryIntent='habits_status'|'tasks_due'|'xp_summary'|'agenda_day';
+export type AiQueryDataArgs={intent:AiQueryIntent;range:'today'|'yesterday'|'week'}|{intent:AiQueryIntent;range:'date';date:string};
+type ProposalOf<T extends string,A>={proposalId:string;index:number;tool:T;args:A;requiresConfirmation:boolean};
+export type AiProposal=ProposalOf<'create_task',AiCreateTaskArgs>|ProposalOf<'complete_task',{taskId:string}>
+  |ProposalOf<'update_task',{taskId:string;patch:AiTaskPatch}>|ProposalOf<'log_habit',AiLogHabitArgs>
+  |ProposalOf<'create_habit',AiCreateHabitArgs>|ProposalOf<'query_data',AiQueryDataArgs>
+  |ProposalOf<'delete_entity',{entityType:'task'|'habit';entityId:string}>;
+export type AiClarifyReason='ambiguous'|'out_of_scope'|'unsupported';
+export type AiClarify={reason:AiClarifyReason;message:string;candidates:{label:string;proposal?:AiProposal}[]};
