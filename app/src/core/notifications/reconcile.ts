@@ -8,6 +8,11 @@ function fingerprint(item:DesiredNotification):string {
   const common=[item.kind,item.key,item.at,item.channel,item.quickAction];
   if(item.kind==='habitGroup') return JSON.stringify([...common,item.dayKey,item.count]);
   if(item.kind==='streak') return JSON.stringify([...common,item.dayKey]);
+  // The headline is part of the identity: a change of what is due schedules the briefing again (Q148, §7 item 9).
+  if(item.kind==='briefing') {
+    const {headline}=item;
+    return JSON.stringify([...common,item.date,headline.kind,...(headline.kind==='event'?[headline.title,headline.start,headline.timezone]:[headline.count])]);
+  }
   return JSON.stringify(item.kind==='habit'?[...common,item.title,item.habitId,item.dayKey]:[...common,item.title,item.taskId,item.dueDate,item.dueAt]);
 }
 

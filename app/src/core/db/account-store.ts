@@ -12,7 +12,8 @@ import {complianceRate,habitDayState,heatmapCells,monthTotals} from '../../featu
 import {shouldWelcomeBack} from '../../features/briefing/welcome-back.ts';
 import {getDayKey} from '../../features/gamification/domain/day-key.ts';
 import {ACHIEVEMENTS,evaluateRewards,isAchievementCode,type AchievementProgress} from '../../features/gamification/achievements.ts';
-import type {PlanInput} from '../notifications/types.ts';
+import type {BriefingPlan,PlanInput} from '../notifications/types.ts';
+import {briefingTimeOf} from '../../features/briefing/domain/preferences.ts';
 import {SqliteNotificationSchedule} from '../notifications/storage.ts';
 import {projectTasks} from '../../features/tasks/domain/project.ts';
 import {presentTasks,TASK_LIST_POLICY,type TaskPresentation} from '../../features/tasks/domain/present.ts';
@@ -368,16 +369,19 @@ export class AccountStore {
     this.guard();
     return projectHabitState(this.base(),this.pending(),dayKey,true).view.habits.find(habit=>habit.habitId===habitId)?.quantitative??null;
   }
-  notificationPlan(now:Date,view:AccountPresentation):PlanInput {
+  /** `agenda`: the Agenda's days from the local copy, in its zone, when the app has the Agenda (REQ-BRF-006). */
+  notificationPlan(now:Date,view:AccountPresentation,agenda?:BriefingPlan['agenda']):PlanInput {
     this.guard();
     if(this.cachedReminders?.revision!==this.mutationRevision)
       this.cachedReminders={revision:this.mutationRevision,value:projectHabitReminders(this.base(),this.projected())};
+    const {habits,completions,briefing:active}=this.cachedReminders.value;
     const time=view.profile.streakReminderTime;
     const streakReminder=time&&view.profile.streaksEnabled!==false?{
       time,atRisk:view.streaks.global>0&&!view.streaks.registeredToday&&view.streaks.monthlyRemaining===0,
     }:undefined;
-    return {...this.cachedReminders.value,profile:view.profile.timeContext,now,tasks:view.taskDetails.tasks,
-      ...(streakReminder?{streakReminder}:{})};
+    const briefingTime=briefingTimeOf(view.profile);
+    return {habits,completions,profile:view.profile.timeContext,now,tasks:view.taskDetails.tasks,
+      ...(streakReminder?{streakReminder}:{}),...(briefingTime?{briefing:{time:briefingTime,...active,...(agenda?{agenda}:{})}}:{})};
   }
   private base(db=this.db):Entity[] {
     return db.all<Payload>(sql`select payload from canonical_entities where account_id=${this.accountId}`).map(r=>JSON.parse(r.payload) as Entity);

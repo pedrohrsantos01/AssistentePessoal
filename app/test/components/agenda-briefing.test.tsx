@@ -121,3 +121,27 @@ test('revoked at Google, the card leaves the Briefing for a non-blocking reconne
   expect(screen.getByLabelText(pt.agendaCardEvent('Almoço','12:00–13:00',null,''))).toBeOnTheScreen();
  } finally {f.close();}
 });
+
+test('the first use offers creating a habit and adding a task, never connecting the Agenda (spec/08 §7 item 1, Q334)',async()=>{
+ const f=await open([]);
+ try {
+  expect(screen.getByRole('button',{name:pt.firstHabitCreate})).toBeOnTheScreen();
+  await act(()=>f.scheduler.update({active:true,online:true}));
+  expect(screen.queryByText(pt.agendaConnect)).toBeNull();
+  await fireEvent.press(screen.getByRole('button',{name:pt.firstUseTask}));
+  expect(useNavigation.getState().surface).toBe('tasks');
+  expect(screen.getByLabelText(pt.taskTitle).props.autoFocus).toBe(true);
+  await fireEvent.press(screen.getByRole('tab',{name:pt.briefing}));
+  expect(useNavigation.getState().taskCreateFocus).toBe(false);
+  expect(f.connect).not.toHaveBeenCalled();
+ } finally {f.close();}
+});
+
+test('the first use creates the suggested habit in one tap (spec/08 §7 item 1)',async()=>{
+ const f=await open([]);
+ try {
+  await fireEvent.press(screen.getByRole('button',{name:pt.firstUseSuggestion('Beber água')}));
+  await waitFor(()=>expect(screen.getByRole('checkbox',{name:pt.habitLabel('Beber água',false)})).toBeOnTheScreen());
+  expect(screen.queryByRole('button',{name:pt.firstHabitCreate})).toBeNull();
+ } finally {f.close();}
+});

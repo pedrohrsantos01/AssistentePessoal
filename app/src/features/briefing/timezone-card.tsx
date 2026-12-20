@@ -26,6 +26,7 @@ function TimezoneCard({state,timezone}:BriefingContext) {
 export const timezoneCard:BriefingCardProvider={
  id:'habits.timezone',
  module:'habits',
+ pinned:true,
  priority:({state})=>state.timezoneChange||state.timezoneUpdated?200:null,
  render:context=><TimezoneCard {...context}/>,
 };

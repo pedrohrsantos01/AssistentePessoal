@@ -318,7 +318,8 @@ test('a fixed-weekday habit stays in management on a day off and only changes sc
   await fireEvent.press(screen.getByRole('checkbox',{name:pt.weekdayNames.MO,checked:false}));
   expect(screen.getByRole('checkbox',{name:pt.weekdayNames.MO,checked:true})).toBeOnTheScreen();
   await fireEvent.press(screen.getByRole('button',{name:pt.createHabit}));
-  expect(screen.getByText(pt.noDueTitle)).toBeOnTheScreen();
+  // Nothing else is due today, so the day-off card takes the place of "nenhum hábito devido" (Q362).
+  expect(screen.getByText(pt.dayOffBody)).toBeOnTheScreen();
   const store=f.session.account();
   expect(store.operations().at(-1)?.command).toMatchObject({type:'habit.create',scheduleKind:'weekdays',weekdays:[1]});
   await fireEvent.press(screen.getByRole('tab',{name:pt.habits}));

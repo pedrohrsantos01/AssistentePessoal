@@ -10,13 +10,15 @@ final class PredecessorProfileShape {
 
     static void install(PostgreSQLContainer db) throws SQLException {
         execute(db,"""
-            alter table users add column streaks_enabled boolean not null default true, add column streak_reminder_time time;
-            grant select(streaks_enabled,streak_reminder_time), update(streaks_enabled,streak_reminder_time) on users to ritmo_domain;
+            alter table users add column streaks_enabled boolean not null default true, add column streak_reminder_time time,
+             add column briefing_layout jsonb, add column briefing_time time default time '07:00';
+            grant select(streaks_enabled,streak_reminder_time,briefing_layout,briefing_time),
+             update(streaks_enabled,streak_reminder_time,briefing_layout,briefing_time) on users to ritmo_domain;
             """);
     }
 
     static void remove(PostgreSQLContainer db) throws SQLException {
-        execute(db,"alter table users drop column streaks_enabled, drop column streak_reminder_time");
+        execute(db,"alter table users drop column streaks_enabled, drop column streak_reminder_time, drop column briefing_layout, drop column briefing_time");
     }
 
     private static void execute(PostgreSQLContainer db,String sql) throws SQLException {

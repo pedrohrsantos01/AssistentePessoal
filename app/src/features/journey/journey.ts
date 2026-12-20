@@ -27,7 +27,11 @@ import {TASK_NOTES_MAX,normalizeTaskTitle,taskTitleCounter} from '../tasks/domai
 import {reorderWithinGroup} from '../tasks/domain/reorder.ts';
 import {rescheduleToToday} from '../tasks/domain/reschedule.ts';
 import type {SearchHit} from '../tasks/domain/search-index.ts';
-import type {TimeContext,CreateHabit,HabitSchedule,HabitTypeFields,NegativeStatus,Command,Successor,TaskPatch,TaskPriority,TaskSeries} from '../../core/sync/protocol.ts';
+import {validLayout} from '../briefing/domain/layout.ts';
+import {briefingLayoutOf,briefingTimeOf} from '../briefing/domain/preferences.ts';
+import {closingOpensAt} from '../briefing/domain/day.ts';
+import type {BriefingAgendaDay} from '../../core/notifications/types.ts';
+import type {BriefingLayout,TimeContext,CreateHabit,HabitSchedule,HabitTypeFields,NegativeStatus,Command,Successor,TaskPatch,TaskPriority,TaskSeries} from '../../core/sync/protocol.ts';
 import {activeSeries,checkRule,occurrenceRule,plannedSuccessor} from '../tasks/domain/series.ts';
 import {anchorFor} from '../tasks/domain/rrule.ts';
 import {withdrawnSuccessor} from '../tasks/domain/undo.ts';
@@ -198,7 +202,9 @@ export class Journey {
    // REQ-AGD-008: and the Briefing card changes when an event nears, starts or ends, or the countdown loses a minute.
    const agendaBoundary=state.agenda?Math.min(nextGroupBoundaryAt(state.instant,state.agenda.timezone),state.agenda.changesAt):Infinity;
    const retryBoundary=state.sync.nextAttemptAt!==null&&state.sync.nextAttemptAt>state.instant?state.sync.nextAttemptAt:Infinity;
-   this.cancelClock=this.clock.schedule(Math.min(dayBoundary,civilBoundary,agendaBoundary,retryBoundary)-state.instant,()=>{
+   // REQ-BRF-005b: the closing card can appear at 21:00 civil of the profile.
+   const closing=closingOpensAt(state.instant,state.local.profile.timeContext),closingBoundary=closing>state.instant?closing:Infinity;
+   this.cancelClock=this.clock.schedule(Math.min(dayBoundary,civilBoundary,agendaBoundary,retryBoundary,closingBoundary)-state.instant,()=>{
     const previous=this.snapshot.day;
     this.refresh();
     if(previous&&this.snapshot.day!==previous&&this.snapshot.gate==='account') this.runtime.sync.requestSync();
@@ -261,12 +267,21 @@ export class Journey {
   this.notificationView=view;this.notificationKey=key;
   const store=this.store;
   try {
-   const snapshot=view&&store?{accountId:store.accountId,plan:store.notificationPlan(new Date(this.clock.now()),view),schedule:store.notificationSchedule}:null;
+   const snapshot=view&&store?{accountId:store.accountId,plan:store.notificationPlan(new Date(this.clock.now()),view,this.briefingAgenda()),schedule:store.notificationSchedule}:null;
    this.notificationReconciliation=notifications.update(snapshot).catch(()=>{});
   } catch {
    // The next foreground can retry auxiliary scheduling without changing the local save outcome.
    this.notificationView=undefined;
   }
+ }
+ /** REQ-BRF-006: the events of the local copy of the Agenda for the morning briefing, by civil date of its zone. */
+ private briefingAgenda() {
+  const agenda=this.snapshot.agenda;
+  if(!agenda) return undefined;
+  const days:BriefingAgendaDay[]=agenda.days.map(day=>({dayKey:day.dayKey,events:[
+   ...day.bands.map(entry=>({title:entry.title,start:entry.start,allDay:true,cancelled:entry.cancelled})),
+   ...day.timed.map(entry=>({title:entry.title,start:entry.start,allDay:false,cancelled:entry.cancelled}))]}));
+  return {timezone:agenda.timezone,days};
  }
  /** REQ-HAB-011: the zone of the device is read when the app opens and when it returns to the foreground, not continuously. */
  sampleDeviceTimezone() {this.readDeviceTimezone();this.timezoneUpdated=false;this.refresh();}
@@ -437,6 +452,24 @@ export class Journey {
   const saved=this.local(store=>{
    if((store.profile().streakReminderTime??null)===time) return;
    store.enqueue({type:'profile.patch',patch:{streakReminderTime:time}},this.nextId(),new Date(this.clock.now()).toISOString());
+  });
+  if(saved&&time!==null) this.offerNotificationPermission();
+  return saved;
+ }
+ /** REQ-BRF-004 (Q146, Q361): the order and hiding of the cards travel as one LWW field; null is the automatic order. */
+ setBriefingLayout(layout:BriefingLayout|null) {
+  if(layout!==null&&!validLayout(layout)) {this.error=pt.localFailure;this.refresh();return false;}
+  return this.local(store=>{
+   if(JSON.stringify(briefingLayoutOf(store.profile()))===JSON.stringify(layout)) return;
+   store.enqueue({type:'profile.patch',patch:{briefingLayout:layout&&layout.map(({card,hidden})=>({card,hidden}))}},this.nextId(),new Date(this.clock.now()).toISOString());
+  });
+ }
+ /** REQ-BRF-006/007 (Q148): the time of the morning briefing; null turns it off. */
+ setBriefingTime(time:string|null) {
+  if(time!==null&&!validReminderTimes([time])) {this.error=pt.briefingTimeInvalid;this.refresh();return false;}
+  const saved=this.local(store=>{
+   if(briefingTimeOf(store.profile())===time) return;
+   store.enqueue({type:'profile.patch',patch:{briefingTime:time}},this.nextId(),new Date(this.clock.now()).toISOString());
   });
   if(saved&&time!==null) this.offerNotificationPermission();
   return saved;

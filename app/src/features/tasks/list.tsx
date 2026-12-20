@@ -41,7 +41,9 @@ type ListItem={kind:'task';task:TaskRowView;count:number}|{kind:'hit';hit:Search
  * Issue 04's tag filter narrows the groups. While searching, results cover every task and the filter is hidden;
  * while a filter is active, dragging is off because positions are counted in the whole group (Q207).
  */
-export function TasksScreen({tasks:all,writable,status,error,create,toggle,footer,notice,showDone,edit,tags=[],manageTags,search,move,reschedule}:TaskScreenProps&{showDone:()=>void;
+export function TasksScreen({tasks:all,writable,status,error,create,toggle,footer,notice,showDone,edit,tags=[],manageTags,search,move,reschedule,focusCreate=false}:TaskScreenProps&{showDone:()=>void;
+ /** Spec/08 §7 item 1: opened from "Adicionar tarefa" of the first use. */
+ focusCreate?:boolean;
  search?:(query:string)=>SearchHit[]|null;move?:(taskId:string,target:number)=>boolean;reschedule?:(taskIds?:readonly string[])=>void}) {
  const t=useTheme(),[query,setQuery]=useState(''),[tagId,setTagId]=useState<string|null>(null);
  const filter=tags.some(tag=>tag.tagId===tagId)?tagId:null,tasks=all&&filterByTag(all,filter);
@@ -57,7 +59,7 @@ export function TasksScreen({tasks:all,writable,status,error,create,toggle,foote
   :tasks.groups.map(group=>({key:group.key,group:group.key,data:group.tasks.map(task=>({kind:'task' as const,task,count:group.tasks.length}))}));
  const header=<View style={{gap:t.space.inputInset,paddingBottom:t.space.inputInset}}>
   {notice}<Type size="title" semibold header style={{paddingTop:t.space.micro,paddingHorizontal:t.space.tiny}}>{pt.tasks}</Type>
-  <QuickCreate writable={writable} create={create}/>
+  <QuickCreate writable={writable} create={create} autoFocus={focusCreate}/>
   {search&&<TaskSearchField query={query} setQuery={setQuery}/>}
   {error&&<Banner message={error} error/>}
   {!searching&&<TagFilter tags={tags} selected={filter} select={setTagId}/>}

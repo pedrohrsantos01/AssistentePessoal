@@ -38,6 +38,6 @@ export function AgendaHealth({agenda,reconnect,dismiss}:{agenda:Agenda;reconnect
 
 /** REQ-AGD-005: the Agenda card leaves the Briefing and this non-blocking notice takes its place until reconnected. */
 export function agendaReconnectProvider(actions:{reconnect:()=>void;dismiss:()=>void}):BriefingCardProvider {
- return {id:'agenda.reconnect',module:'agenda',priority:({state})=>state.agenda?.connection?.status==='disconnected'?100:null,
+ return {id:'agenda.reconnect',module:'agenda',pinned:true,priority:({state})=>state.agenda?.connection?.status==='disconnected'?100:null,
   render:({state})=>state.agenda?<Card decorated={false}><AgendaHealth agenda={state.agenda} {...actions}/></Card>:null};
 }

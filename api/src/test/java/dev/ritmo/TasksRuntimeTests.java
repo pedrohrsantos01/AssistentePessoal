@@ -289,6 +289,46 @@ class TasksRuntimeTests {
         }
     }
 
+    /** REQ-BRF-004 / REQ-BRF-006 (Q146, Q148, Q361): layout and morning time are per account, LWW per field. */
+    @Test void briefingPreferencesSyncPerFieldAndIsolatedAcrossAccounts() throws Exception {
+        var a=account("briefing-prefs");var peer=device(a);var b=account("briefing-prefs-other");
+        var initial=protectionSnapshot(a).path("entities").get(0).path("value");
+        assertThat(initial.path("briefingLayout").isNull()).isTrue();
+        assertThat(initial.path("briefingTime").asString()).isEqualTo("07:00");
+        var layout=push(a,a.op(Json.id(),T0,
+            """
+            {"type":"profile.patch","patch":{"briefingLayout":[{"card":"tasks.today","hidden":false},{"card":"agenda.today","hidden":true}]}}
+            """));
+        var saved=kind(layout,"profile").getFirst().path("briefingLayout");
+        assertThat(saved.size()).isEqualTo(2);
+        assertThat(saved.get(0).path("card").asString()).isEqualTo("tasks.today");
+        assertThat(saved.get(1).path("hidden").asBoolean()).isTrue();
+        var time=push(peer,peer.op(Json.id(),T0,
+            """
+            {"type":"profile.patch","patch":{"briefingTime":"06:30"}}
+            """));
+        assertThat(kind(time,"profile").getFirst().path("briefingTime").asString()).isEqualTo("06:30");
+        assertThat(kind(time,"profile").getFirst().path("briefingLayout").size()).isEqualTo(2);
+        var off=push(peer,peer.op(Json.id(),T0,
+            """
+            {"type":"profile.patch","patch":{"briefingLayout":null,"briefingTime":null}}
+            """));
+        assertThat(kind(off,"profile").getFirst().path("briefingLayout").isNull()).isTrue();
+        assertThat(kind(off,"profile").getFirst().path("briefingTime").isNull()).isTrue();
+        var other=protectionSnapshot(b).path("entities").get(0).path("value");
+        assertThat(other.path("briefingLayout").isNull()).isTrue();
+        assertThat(other.path("briefingTime").asString()).isEqualTo("07:00");
+        for(var patch:new String[]{"{\"briefingLayout\":[]}","{\"briefingLayout\":[{\"card\":\"today\",\"hidden\":false}]}","{\"briefingTime\":\"07:00:00\"}"}) {
+            var invalid=Json.object();
+            invalid.set("operations",Json.array().add(Json.read(a.op(Json.id(),T0,"{\"type\":\"profile.patch\",\"patch\":"+patch+"}"))));
+            call("POST","sync/push",a.token(),Json.id(),invalid.toString(),400);
+        }
+        try(var connection=DriverManager.getConnection(POSTGRES.getJdbcUrl(),"ritmo_domain","test-domain");var statement=connection.createStatement()) {
+            connection.setAutoCommit(false);statement.execute("set local app.user_id='"+b.user()+"'");
+            try(var rows=statement.executeQuery("select briefing_layout from users where id='"+a.user()+"'")) {assertThat(rows.next()).isFalse();}
+        }
+    }
+
     private String firstPullCursor(Client client) throws Exception {
         var manifest=call("POST","sync/snapshots",client.token(),null,"{}",201);
         var page=call("GET","sync/snapshots/"+manifest.path("snapshotId").asString()+"?cursor="+manifest.path("firstPageCursor").asString(),client.token(),null,null,200);

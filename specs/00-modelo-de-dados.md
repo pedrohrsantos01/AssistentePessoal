@@ -629,7 +629,7 @@ Chave de cifragem da BYOK (Q183 (15/11/2026)): chave própria `RITMO_AI_CREDENTI
 
 ### 13.6 Perfil e briefing
 
-`users` ganha `streak_reminder_time time null` (Q125), `briefing_layout jsonb` (lista ordenada `{card, hidden}`, LWW, card novo entra no fim visível, Q146) e `briefing_time time null` (default `07:00`, nulo = desligado; ligado por padrão quando a permissão já existe, Q148). `streaks_enabled`, `ai_consent_at` e `ai_consent_provider` (Q184) passam a constar em §12.2. Todos com default, conforme REQ-SYN-014, e expostos no perfil público do pull, exceto credenciais. O texto da manchete matinal é calculado no aparelho a cada abertura/sync e não é persistido no servidor.
+`users` ganha `streak_reminder_time time null` (Q125), `briefing_layout jsonb` (lista ordenada `{card, hidden}`, LWW, card novo entra no fim visível, Q146) e `briefing_time time null` (default `07:00`, nulo = desligado; ligado por padrão quando a permissão já existe, Q148). `streaks_enabled`, `ai_consent_at` e `ai_consent_provider` (Q184) passam a constar em §12.2. Todos com default, conforme REQ-SYN-014, e expostos no perfil público do pull, exceto credenciais. O texto da manchete matinal é calculado no aparelho a cada abertura/sync e não é persistido no servidor. A V33 (20/12/2026, Q361–Q364) cria `briefing_layout jsonb null` (check: nulo ou array; nulo = ordem automática) e `briefing_time time null default '07:00'` (precisão de minuto; nulo = desligado), com SELECT/UPDATE para `ritmo_domain`. O `AccountProfile` do primeiro marco os expõe como `briefingLayout` e `briefingTime`; a sessão e o sync web não os expõem. A exclusão de conta zera os dois.
 
 ### 13.7 Representações somente locais (cliente)
 

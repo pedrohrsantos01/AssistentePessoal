@@ -59,7 +59,7 @@ class WebSyncController {
         }
         for(var entity:entities) if(entity.path("value") instanceof ObjectNode value) {
             switch(entity.path("kind").asString()) {
-                case "profile" -> {value.remove("streaksEnabled");value.remove("streakReminderTime");}
+                case "profile" -> {value.remove("streaksEnabled");value.remove("streakReminderTime");value.remove("briefingLayout");value.remove("briefingTime");}
                 case "task" -> value.remove("completionDayKey");
                 case "habit" -> value.remove("reminderTimes");
                 default -> { }
