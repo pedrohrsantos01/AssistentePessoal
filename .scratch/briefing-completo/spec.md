@@ -29,7 +29,7 @@ Registro de providers com error boundary por card (`app/src/features/briefing/pr
    - O tom é neutro, sem sugerir improdutividade.
    - Ocupa o lugar do estado "nenhum hábito devido" do card de hábitos.
    - Uma conta sem nenhum hábito ativo continua com o card de primeiro uso.
-4. **Primeiro uso (spec/08 §7 item 1).** Sem nada cadastrado, o card de boas-vindas traz três ações: criar hábito, adicionar tarefa e conectar a Agenda (esta só quando a Agenda ainda não está conectada).
+4. **Primeiro uso (spec/08 §7 item 1).** Sem nada cadastrado, o card de boas-vindas sugere criar hábito e adicionar tarefa. Pela Q334, o Briefing não convida a conectar a Agenda; o spec/08 fala em três ações e a terceira fica em aberto para Pedro.
 5. **Limite de cards (spec/08 §7 item 6).** Mais de 7 cards configuráveis elegíveis: mostra 7 e o botão "Ver mais".
 6. **Briefing matinal (REQ-BRF-006/007, Q148, G283, G284).**
    - `users.briefing_time` (V33): padrão 07:00; `null` = desligado. Ajustes tem um interruptor e a escolha do horário, como o lembrete de ofensiva.
@@ -55,7 +55,7 @@ Card de consentimento de analytics (fatia Telemetria), cards da Fase 2 e pull-to
 1. **Ordem e ocultação.** Regra pura em `app/src/features/briefing/domain/layout.ts` (`arrangeCards`, `moveCard`, `setCardHidden`). `BriefingCards` separa os avisos fixos (`pinned`: fuso, "Bom te ver de volta", reconexão da Agenda) dos cards configuráveis. Ajustes ganha a seção "Briefing" com a tela "Organizar cards": subir, descer, interruptor de mostrar por card e "Voltar à ordem automática" (só com ordem salva). Cada mudança grava a lista inteira por `profile.patch` local, como `streakReminderTime`. Ao reescrever a lista, ids desconhecidos ficam onde estavam, e a lista nunca passa de 32 itens.
 2. **Fechamento do dia.** `dayClosing` em `domain/day.ts`. O card mostra os hábitos e as tarefas feitos e o `todayXp` da projeção local (XP do dia lógico). A Journey agenda um redesenho para as 21:00.
 3. **Folga.** `isDayOff` em `domain/day.ts`. Quando vale, o card de hábitos sai e o `day.off` entra no lugar dele. Se ainda houver tarefa devida ou evento, continua o aviso "nenhum hábito devido".
-4. **Primeiro uso.** Tem três ações: "Criar primeiro hábito", "Adicionar tarefa" (abre Tarefas com o campo de criação em foco) e "Conectar Google Agenda", que só aparece sem conexão.
+4. **Primeiro uso.** Duas ações: "Criar primeiro hábito" e "Adicionar tarefa" (abre Tarefas com o campo de criação em foco). O convite à Agenda foi retirado na revisão (20/12/2026) porque contrariava a Q334.
 5. **Limite.** No máximo 7 cards configuráveis na tela. Os outros ficam atrás do link "Ver mais N cards". Os avisos fixos não contam.
 6. **Briefing matinal.** Ajustes tem o interruptor e o horário. O planejador (`core/notifications/plan.ts`) cria o tipo `briefing` só para a próxima ocorrência, e a manchete sai de `domain/headline.ts`. O aviso usa o canal `briefing-private` e, ao ser tocado, abre o Briefing. Ele é reagendado pela mesma reconciliação dos outros lembretes.
 
@@ -67,5 +67,5 @@ Card de consentimento de analytics (fatia Telemetria), cards da Fase 2 e pull-to
 - **Perfil antigo.** Perfil guardado antes da V33, sem o campo, usa 07:00, o padrão que a V33 deu a todas as contas. O nulo continua sendo a escolha de desligar.
 - **Fechamento e folga juntos.** O fechamento exige pelo menos um hábito devido ou uma tarefa com prazo no dia. Sem isso, o dia é de folga. Quando o fechamento aparece, a folga não aparece.
 - **Prioridades.** `day.closing` 120 e `day.off` 100, ao lado de Agenda, Hábitos e Tarefas (100) e de Tarefas sem nada devido (10).
-- **Q334.** O card de primeiro uso é o único lugar do Briefing que convida a conectar a Agenda, como pede esta fatia. Fora dele, o Briefing continua sem convite.
+- **Q334.** O Briefing não convida a conectar a Agenda, nem no primeiro uso. A terceira ação do spec/08 §7 item 1 espera decisão de Pedro.
 - **Aviso de permissão negada.** Em Ajustes, ele aparece uma vez só, junto do horário que acabou de ser salvo (briefing ou ofensiva).

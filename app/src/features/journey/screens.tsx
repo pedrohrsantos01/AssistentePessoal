@@ -191,17 +191,13 @@ function HabitsCard({state,journey}:{state:JourneyState;journey:Journey}) {
  </Card>;
 }
 function NoDue() {return <Card><CardTitle/><Type size="tile" semibold header>{pt.noDueTitle}</Type><Type size="context" tone="secondary">{pt.noDueBody}</Type></Card>;}
-/**
- * Spec/08 §7 item 1: the first use offers three actions. "Conectar Google Agenda" only while the Agenda is not connected;
- * the slice spec (19/12/2026) makes this card the one place where the Briefing invites to connect (Q334 keeps it elsewhere).
- */
-function Empty({create,addTask,connect,connecting}:{create:()=>void;addTask:()=>void;connect?:(()=>void)|undefined;connecting:boolean}) {
+/** Spec/08 §7 item 1: the first use suggests creating a habit and adding a task. Q334: the Briefing never invites to connect the Agenda. */
+function Empty({create,addTask}:{create:()=>void;addTask:()=>void}) {
  const t=useTheme();
  return <Card style={{gap:t.space.none,paddingBottom:t.space.compact}}><CardTitle count={pt.ratio(0,0)}/><View style={{gap:t.space.controlGap,paddingTop:t.space.compact,paddingBottom:t.space.inputInset}}>
   <Type size="context" tone="secondary" header>{pt.emptyTitle}</Type>
   <Button secondary label={pt.firstHabitCreate} onPress={create} style={{minHeight:t.metrics.input}}/>
   <Button secondary label={pt.firstUseTask} onPress={addTask} style={{minHeight:t.metrics.input}}/>
-  {connect&&<Button secondary label={pt.firstUseAgenda} busy={connecting} disabled={connecting} onPress={connect} style={{minHeight:t.metrics.input}}/>}
  </View></Card>;
 }
 function Footer({surface,go}:{surface:Surface;go:(surface:Surface)=>void}) {
@@ -212,13 +208,12 @@ function Dashboard({state,journey,surface}:{state:JourneyState;journey:Journey;s
  const nav=useNavigation(),t=useTheme(),local=state.local!,create=()=>{journey.clearError();nav.create();};
  // The permission notice shows once, next to the reminder that was just saved.
  const [noticeAt,setNoticeAt]=useState<'streak'|'briefing'>('streak'),deniedNotice=<NotificationDeniedNotice journey={journey} state={state}/>;
- const agenda=state.agenda,connect=agenda&&!agenda.connection?()=>{void journey.connectGoogle();}:undefined;
  // Q362: on a day with nothing due the day-off card takes the place of "nenhum hábito devido".
  const provider:BriefingCardProvider={id:'habits.today',module:'habits',priority:data=>briefingDay(data.state).off&&!data.state.local!.habits.length?null:100,
   render:data=>data.state.local!.habits.length?<HabitsCard state={data.state} journey={journey}/>:
   // Q134: archived habits are not waiting for their start day; with none active the Briefing invites a new one.
   data.state.local!.managementHabits.some(habit=>!habit.archived)?<NoDue/>:
-   <Empty create={data.create} addTask={()=>{journey.clearError();nav.createTask();}} connect={connect} connecting={agenda?.busy??false}/>};
+   <Empty create={data.create} addTask={()=>{journey.clearError();nav.createTask();}}/>};
  // Q205: the tasks card is always present; it only moves down when nothing is due.
  const tasksProvider:BriefingCardProvider={id:'tasks.today',module:'tasks',priority:data=>tasksCardPriority(data.state.local!.tasks),
   render:data=><TasksCard tasks={data.state.local!.tasks} writable={data.state.writable} status={id=>taskStatus(data.state,id)} create={title=>journey.createTask(title)} toggle={taskToggle(journey,data.state)} open={()=>{journey.clearError();nav.go('tasks');}}/>};

@@ -43,7 +43,6 @@ export const pt={
  dayClosingXp:(xp:number)=>`XP de hoje: ${xp.toLocaleString('pt-BR')}`,
  dayOffBody:'Nada marcado para hoje. O dia é seu.',
  firstUseTask:'Adicionar tarefa',
- firstUseAgenda:'Conectar Google Agenda',
  timezoneChangeTitle:'Seu aparelho mudou de fuso',
  timezoneChangeBody:(device:string,profile:string)=>`O aparelho está em ${device}, e seu perfil usa ${profile}. Atualizar muda os próximos registros; os já feitos não mudam.`,
  timezoneUpdate:'Atualizar',timezoneUpdateLabel:(device:string)=>`Atualizar o fuso do perfil para ${device}`,

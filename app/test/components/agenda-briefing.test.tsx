@@ -49,10 +49,7 @@ async function open(entities:Entity[],clock?:SyncClock) {
 
 test('without a connection, or with nothing today, the Briefing has no Agenda card and does not invite (Q334)',async()=>{
  let f=await open([]);
- try {
-  await act(()=>{f.journey.create('Ler','reading','blue',false);});
-  expect(screen.queryByText(pt.agendaTodayTitle)).toBeNull();expect(screen.queryByText(pt.agendaConnect)).toBeNull();
- } finally {f.close();}
+ try {expect(screen.queryByText(pt.agendaTodayTitle)).toBeNull();expect(screen.queryByText(pt.agendaConnect)).toBeNull();} finally {f.close();}
  f=await open([...agenda,{kind:'calendarEvent',value:timed(1,'Amanhã','2026-10-10T09:00:00','2026-10-10T10:00:00')}]);
  try {expect(screen.queryByText(pt.agendaTodayTitle)).toBeNull();} finally {f.close();}
 });
@@ -125,23 +122,17 @@ test('revoked at Google, the card leaves the Briefing for a non-blocking reconne
  } finally {f.close();}
 });
 
-test('the first use offers creating a habit, adding a task and connecting the Agenda only while it is not connected (spec/08 §7 item 1)',async()=>{
- let f=await open([]);
+test('the first use offers creating a habit and adding a task, never connecting the Agenda (spec/08 §7 item 1, Q334)',async()=>{
+ const f=await open([]);
  try {
   expect(screen.getByRole('button',{name:pt.firstHabitCreate})).toBeOnTheScreen();
   await act(()=>f.scheduler.update({active:true,online:true}));
-  const connect=screen.getByRole('button',{name:pt.firstUseAgenda});
-  await fireEvent.press(connect);
-  await waitFor(()=>expect(f.connect).toHaveBeenCalledTimes(1));
+  expect(screen.queryByText(pt.agendaConnect)).toBeNull();
   await fireEvent.press(screen.getByRole('button',{name:pt.firstUseTask}));
   expect(useNavigation.getState().surface).toBe('tasks');
   expect(screen.getByLabelText(pt.taskTitle).props.autoFocus).toBe(true);
   await fireEvent.press(screen.getByRole('tab',{name:pt.briefing}));
   expect(useNavigation.getState().taskCreateFocus).toBe(false);
- } finally {f.close();}
- f=await open(agenda);
- try {
-  expect(screen.getByRole('button',{name:pt.firstUseTask})).toBeOnTheScreen();
-  expect(screen.queryByRole('button',{name:pt.firstUseAgenda})).toBeNull();
+  expect(f.connect).not.toHaveBeenCalled();
  } finally {f.close();}
 });
