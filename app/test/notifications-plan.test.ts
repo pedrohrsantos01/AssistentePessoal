@@ -20,8 +20,8 @@ const keys=(plan:DesiredNotification[])=>plan.map(item=>item.key);
 
 // ---- Budget (REQ-HAB-008a step 1, Q110): 64 = 40 + 24, each quota lends its unused share to the other.
 
-test('budget 64 = 40 habits + 24 tasks',()=>{
-  assert.deepEqual(NOTIFICATION_BUDGET,{total:64,habits:40,tasks:24});
+test('budget 64 = 40 habits + 23 tasks + 1 morning briefing (Q363)',()=>{
+  assert.deepEqual(NOTIFICATION_BUDGET,{total:64,habits:40,tasks:23,briefing:1});
 });
 
 test('the global streak reminder fits only in a free slot and accepts an explicitly chosen night hour',()=>{

@@ -10,7 +10,9 @@ test('a fixed-weekday habit uses logical dates for the Briefing, reminders, XP a
  const account=id(1),habitId=id(3),timeContext={timezone:'UTC',dayStartHour:4};
  const store=openTestStore(':memory:',account,id(2));
  try {
-  store.seedProfile({accountId:account,displayName:'Pessoa',timeContext,plan:'free',onboardedAt:at,analyticsConsentAt:null,revision:'1'});
+  store.seedProfile({accountId:account,displayName:'Pessoa',timeContext,plan:'free',onboardedAt:at,analyticsConsentAt:null,revision:'1',
+   // Only the habit reminders are looked at here; the morning briefing has its own tests.
+   briefingTime:null});
   store.enqueue({type:'habit.create',habitId,title:'Caminhar',habitType:'binary',scheduleKind:'weekdays',weekdays:[1,3,5],
    startDayKey:friday,timeContext,iconKey:null,colorToken:null,sortOrder:0,reminderTimes:['18:00']},id(4),at);
   const mark=(dayKey:string,key:number)=>store.enqueue({type:'habit.mark',habitId,dayKey,timeContext,observedUndoIds:[]},id(key),dayKey+'T14:00:00Z');

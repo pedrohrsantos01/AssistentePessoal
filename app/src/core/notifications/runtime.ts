@@ -260,12 +260,13 @@ export class NotificationRuntime {
     const {now,profile}=snapshot.plan;
     const today=getDayKey(now,timezone,profile.dayStartHour);
     const recentlyPresented=new Set(presented.map(entry=>entry.notificationId));
-    // Keep the elapsed reminder's identity across reopening, tray dismissal and nearby timezone changes.
-    const elapsed=entries.filter(entry=>entry.notification.kind==='streak'&&entry.notification.dayKey>=shiftDayKey(today,-2)&&
-      (Date.parse(entry.notification.at)<=now.getTime()||recentlyPresented.has(entry.notificationId)));
+    // Keep the elapsed reminder's identity across reopening, tray dismissal and nearby timezone changes. A delivered morning
+    // briefing keeps its date too, so a later time on the same date never brings a second one (REQ-BRF-007).
+    const elapsed=entries.filter(({notification:item,notificationId})=>(item.kind==='streak'&&item.dayKey>=shiftDayKey(today,-2)||
+      item.kind==='briefing'&&item.date>=shiftDayKey(today,-2))&&(Date.parse(item.at)<=now.getTime()||recentlyPresented.has(notificationId)));
     const retained=new Set(elapsed.map(entry=>entry.notificationId));
     const used=new Set(elapsed.map(entry=>entry.notification.key));
-    const desired=permission==='granted'?planNotifications(snapshot.plan).filter(item=>!used.has(item.key)):[];
+    const desired=permission==='granted'?planNotifications(snapshot.plan,used).filter(item=>!used.has(item.key)):[];
     const operations=diff(desired,matching,accountId);
     const cancel=[...ownPending.filter(entry=>!storedIds.has(entry.notificationId)).map(entry=>entry.notificationId),...operations.cancel];
 

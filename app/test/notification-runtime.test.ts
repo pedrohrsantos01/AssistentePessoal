@@ -103,6 +103,33 @@ test('editing the streak time after its scheduled instant does not send another 
   } finally {reopened.close();}
 });
 
+test('the morning briefing is rescheduled when its headline changes and a later time never brings a second one that day',async()=>{
+  const {native,preferences,snapshot,setPermission}=fixture();
+  setPermission({status:'granted',canAskAgain:true});
+  const pending=new Map<string,{notificationId:string;accountId:string}>(),scheduled:string[]=[];
+  native.pending=async()=>[...pending.values()];
+  native.cancel=async id=>{pending.delete(id);};
+  native.schedule=async(accountId,item)=>{
+    const notificationId=String(scheduled.push(item.key));pending.set(notificationId,{notificationId,accountId});return notificationId;
+  };
+  const habits=[{habitId:'h1',startDayKey:'2026-01-01'},{habitId:'h2',startDayKey:'2026-01-01'}];
+  // 25/11/2026 09:00 in São Paulo; the briefing at 10:00.
+  const plan=(now:string,time:string,completions:{habitId:string;dayKey:string}[]=[])=>({...snapshot,plan:{...snapshot.plan,now:new Date(now),
+    briefing:{time,habits,completions}}});
+  const runtime=new NotificationRuntime(native,()=>preferences);
+  try {
+    await runtime.update(plan('2026-11-25T12:00:00Z','10:00'));
+    assert.deepEqual(scheduled,['briefing:2026-11-25']);
+    await runtime.update(plan('2026-11-25T12:05:00Z','10:00',[{habitId:'h1',dayKey:'2026-11-25'}]));
+    assert.deepEqual(scheduled,['briefing:2026-11-25','briefing:2026-11-25'],'the text is calculated again (§7 item 9)');
+    assert.equal(pending.size,1);
+    pending.clear(); // Android delivered it at 10:00.
+    await runtime.update(plan('2026-11-25T13:30:00Z','11:00'));
+    assert.deepEqual(scheduled.at(-1),'briefing:2026-11-26','one per day: the new time waits for tomorrow');
+    assert.deepEqual([...pending.keys()],[String(scheduled.length)]);
+  } finally {runtime.close();}
+});
+
 test('a repeatedly reconciled schedule removes orphans, respects edits and cleans up on logout',async()=>{
   const {native,preferences,snapshot,setPermission}=fixture();
   setPermission({status:'granted',canAskAgain:true});
