@@ -31,13 +31,16 @@ public class Contract {
         }
     }
     public void validate(String name,JsonNode value) {
+        if(!accepts(name,value)) throw new HttpFailure(400,"invalid_request");
+    }
+    /** True when the value satisfies the named schema; for values the server checks without refusing a request (model output). */
+    public boolean accepts(String name,JsonNode value) {
         Schema schema=schemas.computeIfAbsent(name,key->{
             var root=Json.object().put("$schema","https://json-schema.org/draft/2020-12/schema")
                 .put("$ref","#/components/schemas/"+key);
             root.set("components",document.path("components"));
             return registry.getSchema(root.toString());
         });
-        if(!schema.validate(value.toString(),InputFormat.JSON,c->c.executionConfig(config->config.formatAssertionsEnabled(true))).isEmpty())
-            throw new HttpFailure(400,"invalid_request");
+        return schema.validate(value.toString(),InputFormat.JSON,c->c.executionConfig(config->config.formatAssertionsEnabled(true))).isEmpty();
     }
 }
