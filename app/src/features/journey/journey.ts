@@ -31,7 +31,9 @@ import {validLayout} from '../briefing/domain/layout.ts';
 import {briefingLayoutOf,briefingTimeOf} from '../briefing/domain/preferences.ts';
 import {closingOpensAt} from '../briefing/domain/day.ts';
 import type {BriefingAgendaDay} from '../../core/notifications/types.ts';
-import type {BriefingLayout,TimeContext,CreateHabit,HabitSchedule,HabitTypeFields,NegativeStatus,Command,Successor,TaskPatch,TaskPriority,TaskSeries} from '../../core/sync/protocol.ts';
+import type {AiConsent,AssistantActionReport,BriefingLayout,TimeContext,CreateHabit,HabitSchedule,HabitTypeFields,NegativeStatus,Command,Successor,TaskPatch,TaskPriority,TaskSeries} from '../../core/sync/protocol.ts';
+import type {AssistantTransport} from '../../core/assistant/http-assistant.ts';
+import {Assistant} from '../assistant/assistant.ts';
 import {activeSeries,checkRule,occurrenceRule,plannedSuccessor} from '../tasks/domain/series.ts';
 import {anchorFor} from '../tasks/domain/rrule.ts';
 import {withdrawnSuccessor} from '../tasks/domain/undo.ts';
@@ -55,7 +57,9 @@ export type AgendaNotice='connected'|'denied'|'cancelled'|'failed'|'offline'|'un
 /** REQ-CTA-011/012: the online account actions, outside the local write path (the server answers; nothing is queued). */
 export type AccountActions={download():Promise<unknown>;delete(password:string):Promise<void>;readonly files:ExportFiles};
 export type ExportNotice={kind:'shared'}|AccountProblem;
-export type Runtime={readonly session:Session;readonly sync:SyncScheduler;readonly identity?:PasswordResetTransport;readonly notifications?:Notifications;readonly timezone?:DeviceTimezone;readonly agenda?:GoogleAgenda;readonly account?:AccountActions;recovery:()=>DatabaseRecovery|null;retryDatabase:()=>Promise<void>;close:()=>void};
+export type Runtime={readonly session:Session;readonly sync:SyncScheduler;readonly identity?:PasswordResetTransport;readonly notifications?:Notifications;readonly timezone?:DeviceTimezone;readonly agenda?:GoogleAgenda;readonly account?:AccountActions;
+ /** REQ-IA-001: the online endpoints of the assistant; absent, the app shows no assistant. */
+ readonly assistant?:()=>AssistantTransport;recovery:()=>DatabaseRecovery|null;retryDatabase:()=>Promise<void>;close:()=>void};
 export type JourneyState={gate:'entry'|'database'|'logout'|'initial'|'account';key:string|null;busy:boolean;error:string|null;
   local:ReturnType<AccountStore['presentation']>|null;day:string|null;instant:number;online:boolean;remote:string;writable:boolean;vaultUnavailable:boolean;authenticationRequired:boolean;recovery:DatabaseRecovery|null;operations:ReturnType<AccountStore['operationStates']>;recoveries:RecoveryItem[];sync:SyncState;snapshot:{staged:number}|null;canRetry:boolean;
   /** Q98 / Q238: a task deletion or a "pular esta" inside its 5 s local undo window; nothing is queued yet. */
@@ -78,7 +82,11 @@ export type JourneyState={gate:'entry'|'database'|'logout'|'initial'|'account';k
   /** REQ-CTA-012: the export of the account in use; REQ-CTA-011: its deletion, with what stopped it. */
   accountData?:{exporting:boolean;exportNotice:ExportNotice|null;deleting:boolean;deletionProblem:AccountProblem|{kind:'confirmation'}|null};
   /** Q351/G271: this device erased the account it was using because it was deleted; shown at the entry until dismissed. */
-  accountDeleted?:boolean};
+  accountDeleted?:boolean;
+  /** REQ-IA-013 / Q185: the AI consent of the profile, already null while a revocation made here waits for the network. */
+  aiConsent?:{at:string;provider:string}|null;
+  /** A revocation of the AI consent made on this device and not yet confirmed by the server. */
+  aiConsentRevocationPending?:boolean};
 type Celebration={id:string;message:string;dismissLabel:string;level?:number;milestone?:true};
 export type TaskDeletion={taskId:string;title:string;subtasks:number;kind:'delete'|'skip'};
 /** `recurrence`: the canonical rule of the editor (null = não repete); absent when the form does not edit it. */
@@ -90,6 +98,8 @@ type SeriesPlan=Pick<TaskSeries,'rrule'|'anchorDate'|'endedAt'|'templateSubtasks
 export const TASK_UNDO_WINDOW_MS=5000;
 export class Journey {
  readonly passwordRecovery:PasswordRecovery;
+ /** Spec/05: the text assistant, writing through this journey (REQ-IA-002). */
+ readonly assistant:Assistant;
  private listeners=new Set<()=>void>();
  private store:AccountStore|null=null;
  private detachStore:(()=>void)|null=null;
@@ -110,7 +120,11 @@ export class Journey {
  private notificationReconciliation:Promise<void>|undefined;
  private deletion:(TaskDeletion&{hidden:ReadonlySet<string>;at:string;cancel:()=>void;seriesId:string|null})|null=null;
  private archival:{habitId:string;title:string;at:string;cancel:()=>void}|null=null;
- private relapse:{habitId:string;title:string;dayKey:string;at:string;store:AccountStore;cancel:()=>void}|null=null;
+ private relapse:{habitId:string;title:string;dayKey:string;at:string;store:AccountStore;cancel:()=>void;status:NegativeStatus}|null=null;
+ /** G279: a habit deletion asked by the assistant, inside its 10 s local window; nothing is queued yet. */
+ private habitRemoval:{habitId:string;title:string;cancel:()=>void}|null=null;
+ /** The code and message of the last local write that failed, for the assistant to show and report (REQ-IA-002b). */
+ private failure:{code:string;message:string}|null=null;
  private deviceZone:string|null=null;
  private keptZone:string|null=null;
  private timezoneUpdated=false;
@@ -127,6 +141,7 @@ export class Journey {
  }
  constructor(private runtime:Runtime,private nextId:()=>string,private clock:SyncClock=systemClock) {
   this.passwordRecovery=new PasswordRecovery(()=>runtime.identity,()=>this.snapshot?.online??false,clock);
+  this.assistant=new Assistant(this,runtime.assistant,nextId,clock);
   if(!runtime.recovery()||runtime.recovery()?.scope==='account') {
    this.detach.push(runtime.session.subscribe(()=>this.refresh()),runtime.sync.subscribe(()=>this.refresh()));
   }
@@ -163,7 +178,14 @@ export class Journey {
     if(archival&&state.local) state.local={...state.local,habits:state.local.habits.filter(habit=>habit.habitId!==archival.habitId),
      managementHabits:state.local.managementHabits.map(habit=>habit.habitId===archival.habitId?{...habit,archived:true}:habit)};
     state.habitArchival=archival?{habitId:archival.habitId,title:archival.title}:null;
-    state.relapse=this.relapse?{habitId:this.relapse.habitId,title:this.relapse.title,dayKey:this.relapse.dayKey}:null;
+    const removal=this.habitRemoval;
+    if(removal&&state.local) state.local={...state.local,habits:state.local.habits.filter(habit=>habit.habitId!==removal.habitId),
+     managementHabits:state.local.managementHabits.filter(habit=>habit.habitId!==removal.habitId)};
+    // Q312: the Briefing offers undoing a relapse; an answer held by the assistant (G279) is undone from the assistant.
+    state.relapse=this.relapse?.status==='relapse'?{habitId:this.relapse.habitId,title:this.relapse.title,dayKey:this.relapse.dayKey}:null;
+    const revocation=store.aiConsentRevocation(),consent:Partial<AiConsent>=profile;
+    state.aiConsentRevocationPending=revocation!==null;
+    state.aiConsent=revocation===null&&consent.aiConsentAt&&consent.aiConsentProvider?{at:consent.aiConsentAt,provider:consent.aiConsentProvider}:null;
     state.gate=store.initialCopyRequired()?'initial':'account';
     if(this.runtime.agenda) {
      const calendars=store.calendarChoices(),timezone=this.agendaZone(profile.timeContext.timezone),connection=store.calendarConnection();
@@ -213,6 +235,7 @@ export class Journey {
   if(this.snapshot&&state.key!==this.snapshot.key) {this.error=null;state.error=null;this.passwordRecovery.close();this.dropDeletion();state.taskDeletion=null;
    // An action in its undo window belongs to the account it was made in; it never reaches the next one.
    this.archival?.cancel();this.archival=null;state.habitArchival=null;this.relapse?.cancel();this.relapse=null;state.relapse=null;
+   this.habitRemoval?.cancel();this.habitRemoval=null;
    this.timezoneUpdated=false;state.timezoneUpdated=false;
    this.exportNotice=null;this.deletionProblem=null;
    if(state.accountData) state.accountData={...state.accountData,exportNotice:null,deletionProblem:null};
@@ -408,6 +431,7 @@ export class Journey {
   return this.perform(()=>kind==='login'?this.runtime.session.login(email.trim(),password):this.runtime.session.register(email.trim(),password,normalizedName));
  }
  private local(work:(store:AccountStore)=>void) {
+  this.failure=null;
   if((this.busy&&!this.localWhileBusy)||this.stopped) return false;
   this.error=null;
   const previous=this.snapshot;
@@ -421,7 +445,11 @@ export class Journey {
    } finally {this.writingLocally=false;}
    this.runtime.sync.requestSync();performanceMark('local.returned');return true;
   }
-  catch(error) {this.error=this.message(error,true);this.refresh();return false;}
+  catch(error) {
+   this.error=this.message(error,true);
+   this.failure={code:error instanceof Error&&/^[a-z][a-z0-9_]{0,63}$/.test(error.message)?error.message:'local_failure',message:this.error};
+   this.refresh();return false;
+  }
  }
  /** An undo window that closes while another action blocks local writes opens again, so what the screen shows is never lost. */
  private deferred(action:{cancel:()=>void},commit:()=>void) {
@@ -475,17 +503,23 @@ export class Journey {
   return saved;
  }
  create(title:string,iconKey:string,colorToken:string,onboarding:boolean,reminderTimes?:string[],quantity?:{targetAmount:string;unit:string},schedule:HabitSchedule=DAILY_HABIT,negative=false) {
+  return this.createHabit(title,iconKey,colorToken,onboarding,reminderTimes,quantity,schedule,negative)!==null;
+ }
+ /** The same creation as the form, returning the id of the new habit (null when nothing was saved). */
+ private createHabit(title:string,iconKey:string|null,colorToken:string|null,onboarding:boolean,reminderTimes?:string[],quantity?:{targetAmount:string;unit:string},schedule:HabitSchedule=DAILY_HABIT,negative=false):string|null {
+  const invalid=(message:string)=>{this.error=message;this.failure={code:'invalid_habit',message};this.refresh();return null;};
   title=title.normalize('NFC').trim();
-  if(!validHabitTitle(title)) {this.error=pt.invalidHabit;this.refresh();return false;}
-  if(reminderTimes&&!validReminderTimes(reminderTimes)) {this.error=pt.invalidReminderTimes;this.refresh();return false;}
-  if(!validHabitSchedule(schedule)) {this.error=pt.invalidHabitSchedule(schedule.scheduleKind);this.refresh();return false;}
+  if(!validHabitTitle(title)) return invalid(pt.invalidHabit);
+  if(reminderTimes&&!validReminderTimes(reminderTimes)) return invalid(pt.invalidReminderTimes);
+  if(!validHabitSchedule(schedule)) return invalid(pt.invalidHabitSchedule(schedule.scheduleKind));
   const goal=quantity?this.goal(quantity):null;
-  if(quantity&&!goal) return false;
+  if(quantity&&!goal) {this.failure={code:'invalid_habit',message:this.error??pt.invalidHabitAmount};return null;}
+  let habitId:string|null=null;
   const saved=this.local(store=>{
    const context=store.profile().timeContext,day=getDayKey(new Date(this.clock.now()),context.timezone,context.dayStartHour),view=store.presentation(day);
    // Q134: titles are unique only among active, non-archived habits.
    if(view.managementHabits.some(habit=>!habit.archived&&titleKey(habit.title)===titleKey(title))) throw new Error('duplicate_habit');
-   const metadata={type:'habit.create' as const,habitId:this.nextId(),title,startDayKey:day,timeContext:context,iconKey,colorToken,sortOrder:view.managementHabits.length,
+   const metadata={type:'habit.create' as const,habitId:habitId=this.nextId(),title,startDayKey:day,timeContext:context,iconKey,colorToken,sortOrder:view.managementHabits.length,
     ...(!onboarding&&reminderTimes?.length?{reminderTimes:[...reminderTimes]}:{})};
    const command:CreateHabit=!onboarding&&goal
     ?{...metadata,habitType:'quantitative',scheduleKind:'daily',...goal}
@@ -496,7 +530,7 @@ export class Journey {
    if(onboarding) store.finishOnboarding(command,this.nextId(),this.nextId(),at);else store.enqueue(command,this.nextId(),at);
   });
   if(saved&&!onboarding&&reminderTimes?.length) this.offerNotificationPermission();
-  return saved;
+  return saved?habitId:null;
  }
  /** The canonical target and unit of a quantitative habit; null after reporting what is invalid. */
  private goal(quantity:{targetAmount:string;unit:string}) {
@@ -607,12 +641,13 @@ export class Journey {
   * once; a relapse asks no confirmation and stays only in memory for 5 s (Q98), already shown, so undoing queues nothing.
   * Leaving the app inside the window queues it (Q320). The last action of the day prevails; a second relapse first commits the previous one.
   */
- recordNegative(habitId:string,status:NegativeStatus,day?:string) {
+ recordNegative(habitId:string,status:NegativeStatus,day?:string,hold?:number) {
   const context=this.snapshot.local?.profile.timeContext,open=this.relapse;
   const target=day??(context?getDayKey(new Date(this.clock.now()),context.timezone,context.dayStartHour):null);
   const same=open!==null&&open.habitId===habitId&&open.dayKey===target;
-  if(status==='relapse'&&same) return true;
-  if(status==='relapse'&&open) this.commitRelapse();
+  if(status==='relapse'&&same&&hold===undefined) return true;
+  // G279: an answer of the assistant has no inverse command, so either answer stays local for `hold` ms, like a relapse.
+  if((status==='relapse'||hold!==undefined)&&open&&!same) this.commitRelapse();
   return this.local(store=>{
    const now=new Date(this.clock.now()),timeContext=store.profile().timeContext,today=getDayKey(now,timeContext.timezone,timeContext.dayStartHour),dayKey=day??today;
    if(dayKey>today||dayKey<shiftDayKey(today,-6)) throw new Error('habit_unavailable');
@@ -623,10 +658,10 @@ export class Journey {
    if(same) this.dropRelapse();
    if(writable()?.lastDays.find(item=>item.dayKey===dayKey)?.state===status) {this.refresh();return;}
    const command={type:'habit.recordNegative' as const,habitId,dayKey,timeContext,status},at=now.toISOString();
-   if(status==='resisted') {store.enqueue(command,this.nextId(),at);return;}
-   const cancel=this.clock.schedule(TASK_UNDO_WINDOW_MS,()=>this.commitRelapse());
+   if(status==='resisted'&&hold===undefined) {store.enqueue(command,this.nextId(),at);return;}
+   const cancel=this.clock.schedule(hold??TASK_UNDO_WINDOW_MS,()=>this.commitRelapse());
    store.setDraft(command,at);
-   this.relapse={habitId,title:habit.title,dayKey,at,store,cancel};
+   this.relapse={habitId,title:habit.title,dayKey,at,store,cancel,status};
    this.refresh();
   });
  }
@@ -645,8 +680,8 @@ export class Journey {
   this.dropRelapse();
   if(!this.local(store=>this.enqueueRelapse(store,relapse))) this.refresh();
  }
- private enqueueRelapse(store:AccountStore,{habitId,dayKey,at}:{habitId:string;dayKey:string;at:string}) {
-  store.enqueue({type:'habit.recordNegative',habitId,dayKey,timeContext:store.profile().timeContext,status:'relapse'},this.nextId(),at);
+ private enqueueRelapse(store:AccountStore,{habitId,dayKey,at,status}:{habitId:string;dayKey:string;at:string;status:NegativeStatus}) {
+  store.enqueue({type:'habit.recordNegative',habitId,dayKey,timeContext:store.profile().timeContext,status},this.nextId(),at);
  }
  /**
   * Q320: the app is going to the background or closing, and may never run again. The relapse already shown is queued now,
@@ -664,10 +699,17 @@ export class Journey {
   if(!amount) {this.error=pt.invalidHabitAmount;this.refresh();return false;}
   return this.changeHabitContribution(habitId,{amount},day);
  }
+ /** REQ-IA-002: the same record as the quantity sheet, returning the id of the contribution for its undo (REQ-IA-004). */
+ addHabitAmount(habitId:string,input:string,day?:string):string|null {
+  const amount=parseHabitAmount(input);
+  if(!amount) {this.error=pt.invalidHabitAmount;this.failure={code:'invalid_amount',message:pt.invalidHabitAmount};this.refresh();return null;}
+  const contributionId=this.nextId();
+  return this.changeHabitContribution(habitId,{amount,contributionId:null,id:contributionId},day)?contributionId:null;
+ }
  revertHabitContribution(habitId:string,contributionId:string,day?:string) {
   return this.changeHabitContribution(habitId,{contributionId},day);
  }
- private changeHabitContribution(habitId:string,change:{amount:string}|{contributionId:string},day?:string) {
+ private changeHabitContribution(habitId:string,change:{amount:string;contributionId?:null;id?:string}|{contributionId:string},day?:string) {
   return this.local(store=>{
    const at=new Date(this.clock.now()),timeContext=store.profile().timeContext;
    const today=getDayKey(at,timeContext.timezone,timeContext.dayStartHour),dayKey=day??today;
@@ -677,11 +719,12 @@ export class Journey {
    const habit=day===undefined?store.view(dayKey).habits.find(item=>item.habitId===habitId)?.quantitative:store.habitQuantityOn(habitId,dayKey);
    if(!habit) throw new Error('habit_unavailable');
    const context={habitId,dayKey,timeContext};
-   if('contributionId' in change) {
-    if(!habit.contributions.some(entry=>entry.contributionId===change.contributionId)) throw new Error('habit_unavailable');
-    store.enqueue({type:'habit.revertContribution',...context,...change},this.nextId(),at.toISOString());
-   } else {
-    store.enqueue({type:'habit.addContribution',...context,contributionId:this.nextId(),...change},this.nextId(),at.toISOString());
+   if(typeof change.contributionId==='string') {
+    const contributionId=change.contributionId;
+    if(!habit.contributions.some(entry=>entry.contributionId===contributionId)) throw new Error('habit_unavailable');
+    store.enqueue({type:'habit.revertContribution',...context,contributionId},this.nextId(),at.toISOString());
+   } else if('amount' in change) {
+    store.enqueue({type:'habit.addContribution',...context,contributionId:change.id??this.nextId(),amount:change.amount},this.nextId(),at.toISOString());
    }
   });
  }
@@ -950,13 +993,13 @@ export class Journey {
   * Q98/Q178: the deletion stays only in memory for 5 s, hiding the task and its subtasks; undoing sends nothing and
   * closing the app inside the window queues nothing. A second deletion first commits the previous one.
   */
- deleteTask(taskId:string) {return this.startDeletion(taskId,false);}
+ deleteTask(taskId:string,window=TASK_UNDO_WINDOW_MS) {return this.startDeletion(taskId,false,window);}
  /**
   * Q106: "Excluir a série" ends the series and deletes this open occurrence; completed occurrences stay in the history.
   * It uses the same 5 s local undo (Q98): `series.end` and `task.delete` are queued together at the end of the window.
   */
  deleteSeries(taskId:string) {return this.startDeletion(taskId,true);}
- private startDeletion(taskId:string,series:boolean) {
+ private startDeletion(taskId:string,series:boolean,window=TASK_UNDO_WINDOW_MS) {
   if(this.deletion) this.commitDeletion();
   return this.local(store=>{
    const details=this.details(store),all=details.tasks,task=all.find(item=>item.taskId===taskId);
@@ -964,7 +1007,7 @@ export class Journey {
    const owner=series?activeSeries(task,details.series):null;
    if(series&&!owner) throw new Error('task_unavailable');
    const subtasks=all.filter(item=>item.parentId===taskId).length,at=new Date(this.clock.now()).toISOString();
-   const cancel=this.clock.schedule(TASK_UNDO_WINDOW_MS,()=>this.commitDeletion());
+   const cancel=this.clock.schedule(window,()=>this.commitDeletion());
    this.deletion={kind:'delete',taskId,title:task.title,subtasks,hidden:new Set([taskId]),at,cancel,seriesId:owner?.seriesId??null};
    this.refresh();
   });
@@ -1010,6 +1053,91 @@ export class Journey {
    if(!this.details(store).tags.some(tag=>tag.tagId===tagId)) throw new Error('tag_unavailable');
    store.enqueue({type:'tag.delete',tagId},this.nextId(),new Date(this.clock.now()).toISOString());
   });
+ }
+ // ---- Spec/05: what the assistant executes, through the same local commands as the screens (REQ-IA-002). ----
+ /** REQ-IA-002b: why the last local write failed (a short code for the report and the message of the screens), once. */
+ takeFailure():{code:string;message:string} {
+  const failure=this.failure??{code:this.busy?'busy':'local_failure',message:this.error??pt.localFailure};
+  this.failure=null;this.error=null;this.refresh();
+  return failure;
+ }
+ /** `task.create` with the deadline already converted by the form's function (Q94); returns the id of the new task. */
+ createTaskWith(fields:{title:string;notes:string|null;priority:TaskPriority;dueDate:string|null;dueAt:string|null}):string|null {
+  const notes=fields.notes?.normalize('NFC').trim()||null;
+  const invalid=(code:string,message:string)=>{this.error=message;this.failure={code,message};this.refresh();return null;};
+  if(!taskTitleCounter(fields.title).valid) return invalid('invalid_task',pt.invalidTask);
+  if(notes!==null&&Array.from(notes).length>TASK_NOTES_MAX) return invalid('invalid_notes',pt.invalidNotes);
+  if(fields.dueDate!==null&&fields.dueAt!==null) return invalid('invalid_deadline',pt.localFailure);
+  let taskId:string|null=null;
+  const saved=this.local(store=>{
+   const at=new Date(this.clock.now()).toISOString();
+   const deadline=fields.dueDate!==null?{dueDate:fields.dueDate,dueAt:null}:fields.dueAt!==null?{dueDate:null,dueAt:fields.dueAt}:{dueDate:null,dueAt:null};
+   store.enqueue({type:'task.create',taskId:taskId=this.nextId(),title:normalizeTaskTitle(fields.title),notes,priority:fields.priority,...deadline,
+    parentId:null,tagIds:[],reminderEnabled:true,sortOrder:0,createdAt:at},this.nextId(),at);
+  });
+  return saved?taskId:null;
+ }
+ /** The habit form's creation, without icon or color (the app falls back to the defaults); returns the id of the new habit. */
+ createHabitWith(title:string,type:{habitType:'binary';schedule:HabitSchedule}|{habitType:'negative'}|{habitType:'quantitative';targetAmount:string;unit:string},reminderTimes?:string[]):string|null {
+  return this.createHabit(title,null,null,false,reminderTimes,type.habitType==='quantitative'?{targetAmount:type.targetAmount,unit:type.unit}:undefined,
+   type.habitType==='binary'?type.schedule:DAILY_HABIT,type.habitType==='negative');
+ }
+ /** REQ-IA-004: the inverse of a creation is its deletion, queued at once (the undo itself is not undone). */
+ removeTask(taskId:string) {
+  return this.local(store=>{
+   if(!this.details(store).tasks.some(task=>task.taskId===taskId)) throw new Error('task_unavailable');
+   store.enqueue({type:'task.delete',taskId},this.nextId(),new Date(this.clock.now()).toISOString());
+  });
+ }
+ /** Undoes only the deletion of this task, so a later deletion made on the screens is never cancelled by mistake. */
+ undoTaskDeletion(taskId:string) {
+  if(this.deletion?.taskId!==taskId||this.deletion.kind!=='delete') return false;
+  this.dropDeletion();this.refresh();return true;
+ }
+ /** G279: deleting a habit has no inverse on the server, so it stays only here for `window` ms; undoing sends nothing. */
+ holdHabitDeletion(habitId:string,window:number) {
+  if(this.habitRemoval) this.commitHabitRemoval();
+  return this.local(store=>{
+   const habit=store.presentation(this.snapshot.day!).managementHabits.find(item=>item.habitId===habitId);
+   if(!habit) throw new Error('habit_unavailable');
+   const cancel=this.clock.schedule(window,()=>this.commitHabitRemoval());
+   this.habitRemoval={habitId,title:habit.title,cancel};
+   this.refresh();
+  });
+ }
+ undoHabitDeletion(habitId:string) {
+  if(this.habitRemoval?.habitId!==habitId) return false;
+  this.habitRemoval.cancel();this.habitRemoval=null;this.refresh();return true;
+ }
+ private commitHabitRemoval() {
+  const removal=this.habitRemoval;
+  if(!removal||this.deferred(removal,()=>this.commitHabitRemoval())) return;
+  removal.cancel();this.habitRemoval=null;
+  if(!this.delete(removal.habitId)) this.refresh();
+ }
+ /** G279: undoes an answer of a negative habit still held on this device; nothing was queued. */
+ undoHeldNegative(habitId:string,dayKey:string) {
+  if(this.relapse?.habitId!==habitId||this.relapse.dayKey!==dayKey) return false;
+  this.dropRelapse();this.refresh();return true;
+ }
+ /** REQ-IA-004a (G275): the outcome of a proposal goes through the normal sync queue, so it also works offline. */
+ reportAssistantAction(report:Omit<AssistantActionReport,'type'>) {
+  return this.local(store=>store.enqueue({type:'assistantAction.report',...report},this.nextId(),new Date(this.clock.now()).toISOString()));
+ }
+ /** REQ-IA-002c: what the local copy knows about some logical days, for `query_data`; read only, null without an account. */
+ habitDays(dayKeys:readonly string[]):{dayKey:string;due:number;done:number;xp:number}[]|null {
+  if(this.snapshot.gate!=='account'||!this.snapshot.key) return null;
+  try {
+   const store=this.runtime.session.account();
+   return dayKeys.map(dayKey=>{const view=store.presentation(dayKey);return {dayKey,due:view.habits.length,done:view.habits.filter(habit=>habit.done).length,xp:view.todayXp};});
+  } catch {return null;}
+ }
+ /** Q185 (spec/06 §8): revoking the AI consent is valid here at once, even offline; the server hears of it when the network returns. */
+ revokeAiConsentLocally() {return this.local(store=>store.setAiConsentRevocation(new Date(this.clock.now()).toISOString()));}
+ /** The server confirmed the revocation (or a new consent replaced it): the local mark goes. */
+ forgetAiConsentRevocation() {
+  if(this.snapshot.gate!=='account'||!this.snapshot.key) return;
+  try {this.runtime.session.account().setAiConsentRevocation(null);} catch {/* The mark stays and is sent again. */}
  }
  logout() {
   // Logout fences immediately even if an older remote action is still waiting.
@@ -1117,5 +1245,5 @@ export class Journey {
  }
  clearDeletionProblem() {if(!this.deletionProblem) return;this.deletionProblem=null;this.refresh();}
  dismissAccountDeleted() {this.runtime.session.dismissAccountDeleted();}
- dispose() {this.leave();this.dropDeletion();this.archival?.cancel();this.passwordRecovery.dispose();this.stopped=true;this.cancelClock?.();this.cancelCelebration?.();this.detachStore?.();this.detachNotifications?.();this.detach.forEach(unsubscribe=>unsubscribe());this.listeners.clear();this.runtime.close();}
+ dispose() {this.assistant.dispose();this.leave();this.dropDeletion();this.archival?.cancel();this.habitRemoval?.cancel();this.passwordRecovery.dispose();this.stopped=true;this.cancelClock?.();this.cancelCelebration?.();this.detachStore?.();this.detachNotifications?.();this.detach.forEach(unsubscribe=>unsubscribe());this.listeners.clear();this.runtime.close();}
 }

@@ -23,6 +23,8 @@ export async function openExpoRuntime(origin:string) {
     timezone:createDeviceTimezone(()=>owner.timezonePreferences),
     agenda:{connect:()=>connectGoogle(owner.session.agenda(origin),expoConsentBrowser),disconnect:()=>owner.session.agenda(origin).disconnect()},
     // REQ-CTA-011/012: online account actions; the session erases a deleted account's local data.
+    // REQ-IA-001: the assistant's online endpoints; the local writes stay with the journey.
+    assistant:()=>owner.session.assistant(origin),
     account:{download:()=>owner.session.exportAccount(origin),delete:(password:string)=>owner.session.deleteAccount(origin,password),files:expoExportFiles},
     get session(){return owner.session;},
     get identity(){if(!identity) throw new Error('installation_locked');return identity;},
