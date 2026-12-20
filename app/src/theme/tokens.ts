@@ -88,14 +88,15 @@ const palettes={
   }
 } as const;
 export const space={none:0,tiny:2,micro:4,compact:6,small:8,controlGap:10,medium:12,inputInset:14,large:16,briefing:18,buttonInset:20,form:24,section:32,hero:40,wide:48,logo:64} as const;
-export const metrics={heatmapCell:5,heatmapGap:1,contentMaxWidth:560,reflowScale:1.4,preferenceRow:58,switchWidth:48,switchHeight:28,switchRadius:14,switchKnob:22,switchInset:3,switchOnInset:23,cockpitCorner:7,cockpitOffset:8,cockpitOpacity:0.6,sheetRadius:22,sheetHandleWidth:40,sheetHandleHeight:5,sheetHandleRadius:3,sheetMaxHeight:'88%',pillRadius:999,tabIcon:18,backIcon:22,tabGap:2,fitMinimumScale:0.5,tabHeight:49,stepTrack:4,stepLetter:0.96,sectionLetter:1.44,provisionalLetter:1.1,brandLetter:0,brandMark:68,logoGlow:28,xpInset:5,hourColumns:4,iconColumns:5,iconBorder:1.5,swatchBorder:1.5,swatchRadius:11,colorDot:22,colorChoice:64,previewTile:32,habitTile:34,managementRow:64,profileLabel:110,profileRow:52,sheetOverlayOpacity:0.56,welcomeMin:360,passwordToggle:84,touch:44,input:48,button:52,habitRow:60,check:28,tile:36,border:1,controlBorder:1.5,bracket:10,bracketOffset:5,pressedOpacity:0.82,disabledOpacity:0.55,scanPeriod:4,scanLine:1,skeleton:160,track:8,swatch:48,full:'100%',half:'48%'} as const;
+export const metrics={heatmapCell:5,heatmapGap:1,contentMaxWidth:560,reflowScale:1.4,preferenceRow:58,switchWidth:48,switchHeight:28,switchRadius:14,switchKnob:22,switchInset:3,switchOnInset:23,cockpitCorner:7,cockpitOffset:8,cockpitOpacity:0.6,sheetRadius:22,sheetHandleWidth:40,sheetHandleHeight:5,sheetHandleRadius:3,sheetMaxHeight:'88%',pillRadius:999,tabIcon:18,backIcon:22,tabGap:2,fitMinimumScale:0.5,tabHeight:49,stepTrack:4,stepLetter:0.96,sectionLetter:1.44,provisionalLetter:1.1,brandLetter:0,brandMark:68,logoGlow:28,xpInset:5,hourColumns:4,iconColumns:5,iconBorder:1.5,swatchBorder:1.5,swatchRadius:11,colorDot:22,colorChoice:64,previewTile:32,habitTile:34,managementRow:64,profileLabel:110,profileRow:52,sheetOverlayOpacity:0.56,welcomeMin:360,passwordToggle:84,touch:44,input:48,button:52,fab:60,fabIcon:24,habitRow:60,check:28,tile:36,border:1,controlBorder:1.5,bracket:10,bracketOffset:5,pressedOpacity:0.82,disabledOpacity:0.55,scanPeriod:4,scanLine:1,skeleton:160,track:8,swatch:48,full:'100%',half:'48%'} as const;
 export const habitPickerColors={accent:'#2EC4B6',magenta:'#E8508E',amber:'#F0A93B',blue:'#4C8DF6',violet:'#9B7BF2'} as const;
 /** Q337: selected calendars take these colors in order, ignoring Google's color. */
 export const calendarPalette=['accent','blue','magenta','amber','violet'] as const satisfies readonly (keyof typeof habitPickerColors)[];
 export const motion={press:120,state:200,max:320,feedback:1400,levelCelebration:1500,pressedScale:0.98} as const;
 export const typeSize={tab:11,caption:12,status:13,label:14,context:15,body:16,tile:17,lead:18,control:20,section:22,mark:24,title:28,hour:32,number:36,brand:40} as const;
 export const line={body:1.45,title:1.2,briefing:1.15,row:1.3,context:1.4,onboarding:1.5,hint:1.35,brand:1.05,number:1} as const;
-const radii={holo:{card:4,button:4,inner:4,check:4,tile:4},cockpit:{card:10,button:8,inner:6,check:5,tile:6},neo:{card:20,button:999,inner:12,check:9,tile:11}} as const;
+// `fab`: the assistant button of the Ritmo-App (`fabR`).
+const radii={holo:{card:4,button:4,inner:4,check:4,tile:4,fab:6},cockpit:{card:10,button:8,inner:6,check:5,tile:6,fab:18},neo:{card:20,button:999,inner:12,check:9,tile:11,fab:30}} as const;
 export const fontNames={chakra:{regular:'ChakraPetch_400Regular',medium:'ChakraPetch_500Medium',semibold:'ChakraPetch_600SemiBold',bold:'ChakraPetch_700Bold'},space:{regular:'SpaceGrotesk_400Regular',medium:'SpaceGrotesk_500Medium',semibold:'SpaceGrotesk_600SemiBold',bold:'SpaceGrotesk_700Bold'},mono:{regular:'JetBrainsMono_400Regular',medium:'JetBrainsMono_500Medium',bold:'JetBrainsMono_700Bold'}} as const;
 export function blend(front:string,back:string,alpha:number):string {
   const rgb=(hex:string)=>[1,3,5].map(index=>parseInt(hex.slice(index,index+2),16));
@@ -115,7 +116,9 @@ export function tokens(mode:ColorMode,skin:Skin='holo') {
   accent:{fill:p.accent,text:p.accentText,line:blend(p.accent,p.surf,0.45)},
   border:{decorative:p.bord,interactive:controlBoundary,switchTrack:blend(p.text,dark?p.surf:p.bg,0.52),input:controlBoundary,inputElevated:controlBoundary},
   status:{warning:p.warn,error:p.err},switchOffKnob:dark?'#DCEAF0':p.dim,
-  decoration:{cardShadow:skin==='neo'?[{offsetX:0,offsetY:12,blurRadius:30,spreadDistance:-18,color:dark?'rgba(255,95,162,0.4)':'rgba(194,41,109,0.28)'}]:!dark?[{offsetX:0,offsetY:1,blurRadius:2,color:'rgba(0,0,0,0.05)'}]:[],scan:blend(p.accent,p.surf,dark?0.035:0.05),scanOpacity:dark?0.035:0.05},
+  decoration:{cardShadow:skin==='neo'?[{offsetX:0,offsetY:12,blurRadius:30,spreadDistance:-18,color:dark?'rgba(255,95,162,0.4)':'rgba(194,41,109,0.28)'}]:!dark?[{offsetX:0,offsetY:1,blurRadius:2,color:'rgba(0,0,0,0.05)'}]:[],scan:blend(p.accent,p.surf,dark?0.035:0.05),scanOpacity:dark?0.035:0.05,
+   // The assistant button of the Ritmo-App floats over the content.
+   fabShadow:[{offsetX:0,offsetY:10,blurRadius:26,color:'rgba(0,0,0,0.4)'}]},
   habitColors,habitColor,
   habitSoft:(color:string)=>blend(color,p.surf,dark?0.2:0.14),
   // REQ-HAB-009 heatmap: neutral empties, a stronger neutral for a missed due day, the habit color for fulfilment.

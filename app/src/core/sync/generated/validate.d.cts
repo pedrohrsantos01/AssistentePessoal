@@ -10,3 +10,5 @@ export declare const AccountExport: (data:unknown)=>boolean;
 export declare const AiStatus: (data:unknown)=>boolean;
 export declare const ConsentsResponse: (data:unknown)=>boolean;
 export declare const AiInterpretResponse: (data:unknown)=>boolean;
+export declare const AiProposal: (data:unknown)=>boolean;
+export declare const AiClarify: (data:unknown)=>boolean;

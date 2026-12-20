@@ -12,12 +12,14 @@ import {SyncScheduler,type SyncClock} from '../../src/core/sync/scheduler.ts';
 import {Journey,type AccountActions,type GoogleAgenda,type Runtime} from '../../src/features/journey/journey.ts';
 import {openLocalSession} from '../../src/core/identity/session-opening.ts';
 import {CLIENT} from '../../src/core/sync/client-version.ts';
+import type {AssistantTransport} from '../../src/core/assistant/http-assistant.ts';
 import type {LocalStorage,DatabaseKind} from '../../src/core/db/local-opening.ts';
 import type {Credentials,IdentityTransport,PasswordResetTransport} from '../../src/core/identity/types.ts';
 const id=(n:number)=>'01996300-0000-7000-8000-'+String(n).padStart(12,'0');
 /** `device`, when given, is the zone of the device read by the journey; tests change `zone` to simulate a trip.
- * `agenda`, when given, is the online Google connection (spec/12); `account`, the online account actions (REQ-CTA-011/012). */
-export function fixture(options?:SyncClock|Runtime['notifications'],device?:{zone:string},agenda?:GoogleAgenda,account?:(session:Session)=>AccountActions) {
+ * `agenda`, when given, is the online Google connection (spec/12); `account`, the online account actions (REQ-CTA-011/012);
+ * `assistant`, the online endpoints of the assistant (spec/05). */
+export function fixture(options?:SyncClock|Runtime['notifications'],device?:{zone:string},agenda?:GoogleAgenda,account?:(session:Session)=>AccountActions,assistant?:AssistantTransport) {
  const testClock=options&&'now' in options?options:undefined;
  const notifications=options&&'offerPermission' in options?options:undefined;
  const directory=mkdtempSync(join(tmpdir(),'ritmo-component-')),control=new SQLite(join(directory,'control.db'));
@@ -37,7 +39,7 @@ export function fixture(options?:SyncClock|Runtime['notifications'],device?:{zon
  jest.spyOn(session,'synchronize').mockResolvedValue(undefined);
  const scheduler=new SyncScheduler(session,'http://fixture.invalid',clock);
  const journey=new Journey({session,identity,sync:scheduler,...(notifications?{notifications}:{}),
-  ...(device?{timezone:createDeviceTimezone(()=>installation.timezonePreferences,()=>device.zone)}:{}),...(agenda?{agenda}:{}),...(account?{account:account(session)}:{}),recovery:()=>session.databaseRecovery(),retryDatabase:()=>session.retryDatabase(),close:()=>{}},()=>id(++sequence),clock);
+  ...(device?{timezone:createDeviceTimezone(()=>installation.timezonePreferences,()=>device.zone)}:{}),...(agenda?{agenda}:{}),...(account?{account:account(session)}:{}),...(assistant?{assistant:()=>assistant}:{}),recovery:()=>session.databaseRecovery(),retryDatabase:()=>session.retryDatabase(),close:()=>{}},()=>id(++sequence),clock);
  return {journey,session,scheduler,vault,identity,requireUpdate:()=>requireUpdate(),path:()=>join(directory,id(1)+'.db'),close(){journey.dispose();scheduler.dispose();session.close();control.close();rmSync(directory,{recursive:true,force:true});}};
 }
 
