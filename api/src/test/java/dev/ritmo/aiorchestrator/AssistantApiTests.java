@@ -390,4 +390,24 @@ class AssistantApiTests {
         assertThat(retention.expire(recent.id())).isZero();
         assertThat(actions(recent.id()).get(0).path("transcript").asString()).isEqualTo("conclui o mercado");
     }
+
+    /** Issues assistente/02+03 end to end: the app's own client and local store against this server (app/test/integration/assistant.test.ts). */
+    @Test void theAppConsentsInterpretsExecutesAndReportsThroughTheRealHttpApi() throws Exception {
+        PROVIDER.reply("anthropic/single-call");
+        var log=java.nio.file.Path.of("build/assistant-integration.log");
+        var builder=new ProcessBuilder("node","--import","tsx","--test","test/integration/assistant.test.ts")
+            .directory(java.nio.file.Path.of("../app").toFile()).redirectErrorStream(true).redirectOutput(log.toFile());
+        builder.environment().put("RITMO_TEST_API","http://127.0.0.1:"+port);
+        var process=builder.start();
+        boolean ended=process.waitFor(120,java.util.concurrent.TimeUnit.SECONDS);
+        if(!ended) process.destroyForcibly();
+        String output=java.nio.file.Files.readString(log);
+        if(output.length()>12000) output=output.substring(output.length()-12000);
+        assertThat(ended).as(output).isTrue();
+        assertThat(process.exitValue()).as(output).isZero();
+        // One provider call: the request without consent never left, and the replay came from the stored answer.
+        assertThat(PROVIDER.received).as(output).hasSize(1);
+        assertThat(PROVIDER.last().headers().toString()).doesNotContain("fixture-password");
+        System.out.println(output);
+    }
 }
