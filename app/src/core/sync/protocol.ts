@@ -51,7 +51,19 @@ export type Command = CreateHabit | TaskCommand
   | {type:'profile.setOnboarding';timeContext:TimeContext;completed:boolean;analyticsConsent:boolean}
   /** REQ-AGD-006 (Q143): select or unselect a calendar; LWW by acceptance order. */
   | {type:'calendar.select';calendarId:string;selected:boolean}
-  | {type:'profile.patch';patch:({streaksEnabled:boolean;streakReminderTime?:string|null}|{streaksEnabled?:boolean;streakReminderTime:string|null})};
+  | {type:'profile.patch';patch:ProfilePatch};
+/** REQ-BRF-004 (Q146, Q361): one card of the Briefing order; ids are `modulo.nome` and stay open to modules that arrive later. */
+export type BriefingLayoutItem={card:string;hidden:boolean};
+/** 1–32 items; the first entry of a repeated card wins. Null in the profile = automatic order. */
+export type BriefingLayout=readonly BriefingLayoutItem[];
+/** The preferences of the profile that `profile.patch` changes, each one LWW as a whole field. */
+export type ProfilePreferences={streaksEnabled:boolean;streakReminderTime:string|null;
+  /** REQ-BRF-004 (Q361): null = automatic order. */
+  briefingLayout:BriefingLayout|null;
+  /** REQ-BRF-006 (Q148): `HH:MM` in the profile zone; null = turned off. */
+  briefingTime:string|null};
+/** At least one preference. */
+export type ProfilePatch={[K in keyof ProfilePreferences]:Pick<ProfilePreferences,K>&Partial<ProfilePreferences>}[keyof ProfilePreferences];
 
 export type Operation = {
   operationId:string;deviceId:string;clientSequence:number;occurredAt:string;dependsOn:string[];
@@ -126,7 +138,7 @@ export type Entity =
   | {kind:'tag';value:Tag}
   | {kind:'xpBudget';value:{dayKey:string;module:'habits'|'tasks';consumed:number;dueHabitCount:number;limit:number;revision:string}}
   | {kind:'xpTransition';value:{operationId:string;grantId:string;kind:'grant'|'reverse'|'restore';acceptedAt:string;revision:string}}
-  | {kind:'profile';value:{accountId:string;displayName:string;timeContext:TimeContext;plan:'free';onboardedAt:string|null;analyticsConsentAt:string|null;revision:string;streaksEnabled?:boolean;streakReminderTime?:string|null}}
+  | {kind:'profile';value:{accountId:string;displayName:string;timeContext:TimeContext;plan:'free';onboardedAt:string|null;analyticsConsentAt:string|null;revision:string}&Partial<ProfilePreferences>}
   // Q271 (21/11/2026): a deleted series occurrence keeps its place (optional, additive).
   | {kind:'tombstone';value:{entityKind:'habit'|'task'|'tag';entityId:string;deletedAt:string;revision:string;seriesId?:string;seriesPosition?:number}};
 export type IdentityConflict={kind:'operation'|'sequence';originalOperationId:string;originalOperationHash:string};
