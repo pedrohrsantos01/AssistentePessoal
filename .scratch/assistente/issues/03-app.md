@@ -17,3 +17,23 @@ Blocked by: .scratch/assistente/issues/01-contrato.md
 - `assistantAction.report` com `tapToSavedMs`.
 - Falhas da tabela §6, incluindo offline: tarefa simples por heurística local.
 - Teste `assistant.security.test.ts` com títulos maliciosos.
+
+## Resultado
+
+Concluída no app (20/12/2026), em três commits: regras puras e validação (`e81a00c`), endpoints e revogação local (`ca802f9`), telas e controlador (`0f5f2e1`). Checks em `/app`: typecheck e lint verdes; 599 testes de domínio (598 passam, 1 já era pulado) e 25 suítes/160 testes de componente, sem aviso novo.
+
+Escolhas feitas aqui, sem decisão anterior:
+- Revogação pendente guardada na tabela local `assistant_consent_revocation` (migration 0013, registrada em spec/00).
+- O app espera o `/interpret` por 10 s (o servidor desiste em 8 s); passou disso, mostra `ai_timeout`.
+- `tapToSavedMs` conta do toque no botão do assistente (ou em "Novo pedido") até a gravação local; `query_data` relata `null`.
+- "Semana" em `query_data`: últimos 7 dias para hábitos e XP, próximos 7 para tarefas e agenda.
+- Contexto: só tarefas principais abertas; hábitos arquivados ficam fora.
+- Resposta de hábito negativo e exclusões (tarefa e hábito) ficam retidas 10 s no aparelho; desfazer cancela sem enviar.
+- Desfazer é por item; a tarefa simples criada offline ou à mão também pode ser desfeita.
+- Proposta descartada é relatada como `failed` (`invalid_proposal`) só quando o id dela bate com a derivação.
+- Hábito criado pelo assistente fica sem ícone e cor (o app usa o padrão); concluir tarefa pelo assistente não conclui subtarefas.
+
+Pendente:
+- Ponta a ponta com o servidor Java (issue 02): o app foi testado só com transporte falso; não há teste em `app/test/integration/`, porque exigiria o servidor.
+- Prova visível no Android (emulador não aberto nesta tarefa).
+- `habit.mark` ainda vai com `source` ausente (`manual`); `assistant_text` depende de ampliar o contrato (spec/00 §13.2).
