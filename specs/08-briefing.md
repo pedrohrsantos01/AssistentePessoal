@@ -42,6 +42,8 @@ No M1, a sessão já entrega a projeção local confirmada. Esses providers rend
 
 Q146 (15/11/2026): a ordem e a ocultação são **por conta**, em `users.briefing_layout` — lista ordenada de `{card, hidden}` sincronizada por LWW do campo. Um card novo (de um módulo que chega depois) entra no fim da parte visível.
 
+Q361 (19/12/2026, G281): sem ajuste, a ordem é a automática (`briefing_layout` nulo). Depois que a pessoa reordena, a ordem dela fica fixa e a prioridade só decide se o card aparece. Há "Voltar à ordem automática", que grava nulo. A saudação e os avisos (banner de fuso, reconexão da Agenda, "Bom te ver de volta", proteção de ofensiva, desfazer recaída, notificação negada) ficam sempre no topo, fora da configuração. São configuráveis `agenda.today`, `habits.today`, `tasks.today`, `day.closing` e `day.off`. Ids desconhecidos são ignorados, e o primeiro registro de um card repetido vale. Contrato: `BriefingLayout` (1–32 itens de `{card, hidden}`; `card` no formato `modulo.nome`); V33 em spec/00.
+
 ## 3. Cards da Fase 1
 
 **Recorte aprovado para o primeiro marco (R6-Q27):** saudação, hábitos binários diários acionáveis e XP básico. Ofensivas, níveis, proteções, conquistas, Agenda, tarefas e fechamento do dia chegam nos incrementos correspondentes da Fase 1; não exibir controles de capacidades indisponíveis. O estado vazio oferece uma ação útil de criação de hábito.
@@ -65,7 +67,7 @@ A tabela abaixo descreve o Briefing da Fase 1 completa.
 
 **REQ-BRF-005a — Viradas independentes.** Aceito em R4-Q18: o card de tarefas usa a data civil no fuso do perfil e atualiza seus grupos à meia-noite; hábitos e XP usam o dia lógico configurado. À 00h30, uma tarefa de ontem já pode estar atrasada enquanto o hábito ainda pertence ao dia lógico anterior. Os cards devem respeitar o calendário do próprio domínio, sem aplicar a virada das 04h a todos os dados.
 
-**REQ-BRF-005b — Fechamento do dia.** Q147 (15/11/2026): regra literal — o card aparece após as **21:00 civis no fuso do perfil**, e **somente** se tudo o que era devido no dia foi cumprido. Dia incompleto não mostra o card. O card some na virada do dia lógico.
+**REQ-BRF-005b — Fechamento do dia.** Q147 (15/11/2026): regra literal — o card aparece após as **21:00 civis no fuso do perfil**, e **somente** se tudo o que era devido no dia foi cumprido. Dia incompleto não mostra o card. O card some na virada do dia lógico. Q362 (19/12/2026, G282): "tudo o que era devido" segue a regra do Dia perfeito para hábitos (spec/04: sem `times_per_week`, negativo só com `resisted`, quantitativo com a meta, folgas de agenda fora) e inclui as tarefas com prazo nesse dia; atrasadas de dias anteriores não bloqueiam. As 21:00 contam no dia civil do dia lógico corrente, então o card continua após a meia-noite até a virada. Dia sem nada devido (nenhum hábito devido, nenhuma tarefa aberta com prazo hoje ou atrasada, nenhum evento hoje) mostra o card de folga (`day.off`) no lugar do aviso de "nenhum hábito devido".
 
 **REQ-BRF-005c — Retorno, fuso e consentimento.**
 - Q126: o card "Bom te ver de volta" substitui qualquer tela de retorno; não mostra quantos dias o usuário ficou fora
@@ -93,6 +95,8 @@ Q148 (15/11/2026):
 - O horário fica em `users.briefing_time` (padrão 07:00), sincronizado
 - Ligado por padrão quando a permissão de notificação já existe; desligável
 - O texto é pré-calculado no aparelho com a prioridade evento > tarefas > hábitos, e recalculado a cada abertura do app e a cada sync
+- Q363 (19/12/2026, G283): agenda só a próxima ocorrência do horário, em uma vaga reservada do teto de 64 notificações, reagendada a cada abertura, sync ou mudança local; canal privado na tela de bloqueio (padrão G264); o toque abre o Briefing
+- Q364 (19/12/2026, G284): dia sem evento, tarefa ou hábito devido não gera notificação matinal
 
 **REQ-BRF-007** — Desligável em um toque. Nunca mais de uma por dia. Q116 (15/11/2026): o silêncio noturno (REQ-GAM-021) vale só para lembretes de gamificação e **não** se aplica ao briefing matinal.
 

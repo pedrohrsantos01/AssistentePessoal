@@ -30,7 +30,13 @@ S['ReminderTimes'] = arr(ref('LocalTime'),3)
 # Q134/Q298: archivedAt archives at the client instant; null reactivates, possibly with a new title in the same patch.
 S['MetadataPatch'] = {**obj({'title':text(), 'iconKey':nullable(text(64)), 'colorToken':nullable(text(64)), 'sortOrder':integer(0,1000000), 'reminderTimes':ref('ReminderTimesInput'), 'archivedAt':nullable(ref('Instant'))}, ('title','iconKey','colorToken','sortOrder','reminderTimes','archivedAt')), 'minProperties':1}
 S['OnboardingCommand'] = obj({'type':{'const':'profile.setOnboarding'}, 'timeContext':ref('TimeContext'), 'completed':{'type':'boolean'}, 'analyticsConsent':{'type':'boolean'}})
-S['PatchProfileCommand'] = obj({'type':{'const':'profile.patch'},'patch':{**obj({'streaksEnabled':{'type':'boolean'},'streakReminderTime':nullable(ref('LocalTime'))},('streaksEnabled','streakReminderTime')),'minProperties':1}})
+# Q146/Q361: card ids are open so a module that arrives later needs no contract change; null = automatic order.
+S['BriefingCardId'] = {**text(64), 'pattern':'^[a-z][a-z0-9_]*([.][a-z][a-z0-9_]*)+$'}
+S['BriefingLayoutItem'] = obj({'card':ref('BriefingCardId'),'hidden':{'type':'boolean'}})
+S['BriefingLayout'] = {**arr(ref('BriefingLayoutItem'),32,1), 'description':'Ordered list; the first entry of a repeated card wins.'}
+PROFILE_PREFERENCES = {'streaksEnabled':{'type':'boolean'},'streakReminderTime':nullable(ref('LocalTime')),
+    'briefingLayout':nullable(ref('BriefingLayout')),'briefingTime':nullable(ref('LocalTime'))}
+S['PatchProfileCommand'] = obj({'type':{'const':'profile.patch'},'patch':{**obj(PROFILE_PREFERENCES,tuple(PROFILE_PREFERENCES)),'minProperties':1}})
 S['HabitAmount'] = {'type':'string','pattern':r'^(0\.(?!000)[0-9]{3}|[1-9][0-9]{0,8}\.[0-9]{3})$',
     'description':'Positive numeric(12,3), encoded as a fixed-point decimal string.'}
 DAILY_HABIT = {'scheduleKind':{'const':'daily'}}
@@ -115,7 +121,7 @@ TASK_COMMANDS = ('CreateTaskCommand','PatchTaskCommand','CompleteTaskCommand','U
 S['CalendarSelectCommand'] = obj({'type':{'const':'calendar.select'},'calendarId':ref('Id'),'selected':{'type':'boolean'}})
 S['Command'] = {'oneOf':[ref(x) for x in ('OnboardingCommand','PatchProfileCommand','CreateHabitCommand','PatchHabitCommand','MarkCommand','UnmarkCommand','DeleteHabitCommand','AddHabitContributionCommand','RevertHabitContributionCommand','ProposeHabitRuleCommand','RecordNegativeHabitCommand','CorrectHabitTypeCommand','CalendarSelectCommand')+TASK_COMMANDS]}
 S['Operation'] = obj({'operationId':ref('Id'),'deviceId':ref('Id'),'clientSequence':integer(1,9007199254740991),'occurredAt':ref('Instant'),'dependsOn':arr(ref('Id'),4096,unique=True),'supersedesOperationId':nullable(ref('Id')),'command':ref('Command')},('supersedesOperationId',))
-S['AccountProfile'] = obj({'accountId':ref('Id'),'displayName':text(80),'timeContext':ref('TimeContext'),'plan':{'const':'free'},'onboardedAt':nullable(ref('Instant')),'analyticsConsentAt':nullable(ref('Instant')),'revision':ref('Revision'),'streaksEnabled':{'type':'boolean'},'streakReminderTime':nullable(ref('LocalTime'))},('streaksEnabled','streakReminderTime'))
+S['AccountProfile'] = obj({'accountId':ref('Id'),'displayName':text(80),'timeContext':ref('TimeContext'),'plan':{'const':'free'},'onboardedAt':nullable(ref('Instant')),'analyticsConsentAt':nullable(ref('Instant')),'revision':ref('Revision'),**PROFILE_PREFERENCES},tuple(PROFILE_PREFERENCES))
 HABIT_FIELDS = {'habitId':ref('Id'),'title':text(),'scheduleKind':{'const':'daily'},'startDayKey':ref('Day'),'creationTimeContext':ref('TimeContext'),'iconKey':nullable(text(64)),'colorToken':nullable(text(64)),'sortOrder':integer(0,1000000),'createdAt':ref('Instant'),'updatedAt':ref('Instant'),'deletedAt':nullable(ref('Instant')),'revision':ref('Revision'),'reminderTimes':ref('ReminderTimes')}
 # Q134/Q301: archivedAt is present only while archived; seriesStartDayKey and previousArchivedAt, the archiving it undid,
 # after a reactivation. The days between the two belong to no series.
@@ -329,6 +335,14 @@ example('profile-streaks-disabled','AccountProfile',{**PROFILE,'streaksEnabled':
 for value in ('23:00',None):
     example(f'patch-streak-reminder-{value}','Operation',{**OP,'command':{'type':'profile.patch','patch':{'streakReminderTime':value}}})
 example('reject-streak-reminder-incorrect-time','Operation',{**OP,'command':{'type':'profile.patch','patch':{'streakReminderTime':'24:00'}}},False)
+example('patch-briefing-layout','Operation',{**OP,'command':{'type':'profile.patch','patch':{'briefingLayout':[{'card':'tasks.today','hidden':False},{'card':'agenda.today','hidden':True}]}}})
+example('patch-briefing-layout-automatic','Operation',{**OP,'command':{'type':'profile.patch','patch':{'briefingLayout':None}}})
+example('reject-empty-briefing-layout','Operation',{**OP,'command':{'type':'profile.patch','patch':{'briefingLayout':[]}}},False)
+example('reject-briefing-card-without-module','Operation',{**OP,'command':{'type':'profile.patch','patch':{'briefingLayout':[{'card':'today','hidden':False}]}}},False)
+for value in ('07:00',None):
+    example(f'patch-briefing-time-{value}','Operation',{**OP,'command':{'type':'profile.patch','patch':{'briefingTime':value}}})
+example('reject-briefing-time-with-seconds','Operation',{**OP,'command':{'type':'profile.patch','patch':{'briefingTime':'07:00:00'}}},False)
+example('profile-briefing-preferences','AccountProfile',{**PROFILE,'briefingLayout':[{'card':'habits.today','hidden':False}],'briefingTime':'06:30'})
 example('reject-empty-profile-patch','Operation',{**OP,'command':{'type':'profile.patch','patch':{}}},False)
 example('mark-by-notification','Operation',{**OP,'command':{**OP['command'],'source':'notification'}})
 example('reject-mark-source-outside-notification-slice','Operation',{**OP,'command':{**OP['command'],'source':'assistant_voice'}},False)

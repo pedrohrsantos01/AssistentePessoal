@@ -2222,6 +2222,37 @@
         ],
         "additionalProperties": false
       },
+      "BriefingCardId": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64,
+        "pattern": "^[a-z][a-z0-9_]*([.][a-z][a-z0-9_]*)+$"
+      },
+      "BriefingLayoutItem": {
+        "type": "object",
+        "properties": {
+          "card": {
+            "$ref": "#/components/schemas/BriefingCardId"
+          },
+          "hidden": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "card",
+          "hidden"
+        ],
+        "additionalProperties": false
+      },
+      "BriefingLayout": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/BriefingLayoutItem"
+        },
+        "minItems": 1,
+        "maxItems": 32,
+        "description": "Ordered list; the first entry of a repeated card wins."
+      },
       "PatchProfileCommand": {
         "type": "object",
         "properties": {
@@ -2235,6 +2266,26 @@
                 "type": "boolean"
               },
               "streakReminderTime": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/LocalTime"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "briefingLayout": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/BriefingLayout"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "briefingTime": {
                 "anyOf": [
                   {
                     "$ref": "#/components/schemas/LocalTime"
@@ -3983,6 +4034,26 @@
             "type": "boolean"
           },
           "streakReminderTime": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LocalTime"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "briefingLayout": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BriefingLayout"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "briefingTime": {
             "anyOf": [
               {
                 "$ref": "#/components/schemas/LocalTime"

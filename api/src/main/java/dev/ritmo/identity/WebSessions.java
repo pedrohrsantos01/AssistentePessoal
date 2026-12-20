@@ -214,6 +214,8 @@ public class WebSessions {
         var profile=(tools.jackson.databind.node.ObjectNode)Identity.profile(db,c.path("user_id").asString());
         profile.remove("streaksEnabled");
         profile.remove("streakReminderTime");
+        profile.remove("briefingLayout");
+        profile.remove("briefingTime");
         response.set("profile",profile);return response;
     }
     JsonNode inspect(String id,String secret,String epoch,String tab) {
