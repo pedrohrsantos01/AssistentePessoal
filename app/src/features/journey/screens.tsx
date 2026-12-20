@@ -191,12 +191,17 @@ function HabitsCard({state,journey}:{state:JourneyState;journey:Journey}) {
  </Card>;
 }
 function NoDue() {return <Card><CardTitle/><Type size="tile" semibold header>{pt.noDueTitle}</Type><Type size="context" tone="secondary">{pt.noDueBody}</Type></Card>;}
-/** Spec/08 §7 item 1: the first use suggests creating a habit and adding a task. Q334: the Briefing never invites to connect the Agenda. */
-function Empty({create,addTask}:{create:()=>void;addTask:()=>void}) {
+/**
+ * Spec/08 §7 item 1: the first use offers three actions. Q334: the Briefing never invites to connect the Agenda, so the
+ * third is a ready habit suggestion created in one tap (Pedro, 20/12/2026).
+ */
+const FIRST_USE_SUGGESTION=pt.suggestions.find(suggestion=>suggestion.icon==='water')!;
+function Empty({create,addTask,suggest,writable}:{create:()=>void;addTask:()=>void;suggest:()=>void;writable:boolean}) {
  const t=useTheme();
  return <Card style={{gap:t.space.none,paddingBottom:t.space.compact}}><CardTitle count={pt.ratio(0,0)}/><View style={{gap:t.space.controlGap,paddingTop:t.space.compact,paddingBottom:t.space.inputInset}}>
   <Type size="context" tone="secondary" header>{pt.emptyTitle}</Type>
   <Button secondary label={pt.firstHabitCreate} onPress={create} style={{minHeight:t.metrics.input}}/>
+  <Button secondary label={pt.firstUseSuggestion(FIRST_USE_SUGGESTION.title)} disabled={!writable} onPress={suggest} style={{minHeight:t.metrics.input}}/>
   <Button secondary label={pt.firstUseTask} onPress={addTask} style={{minHeight:t.metrics.input}}/>
  </View></Card>;
 }
@@ -213,7 +218,8 @@ function Dashboard({state,journey,surface}:{state:JourneyState;journey:Journey;s
   render:data=>data.state.local!.habits.length?<HabitsCard state={data.state} journey={journey}/>:
   // Q134: archived habits are not waiting for their start day; with none active the Briefing invites a new one.
   data.state.local!.managementHabits.some(habit=>!habit.archived)?<NoDue/>:
-   <Empty create={data.create} addTask={()=>{journey.clearError();nav.createTask();}}/>};
+   <Empty create={data.create} addTask={()=>{journey.clearError();nav.createTask();}} writable={data.state.writable}
+    suggest={()=>{journey.clearError();journey.create(FIRST_USE_SUGGESTION.title,FIRST_USE_SUGGESTION.icon,'accent',false);}}/>};
  // Q205: the tasks card is always present; it only moves down when nothing is due.
  const tasksProvider:BriefingCardProvider={id:'tasks.today',module:'tasks',priority:data=>tasksCardPriority(data.state.local!.tasks),
   render:data=><TasksCard tasks={data.state.local!.tasks} writable={data.state.writable} status={id=>taskStatus(data.state,id)} create={title=>journey.createTask(title)} toggle={taskToggle(journey,data.state)} open={()=>{journey.clearError();nav.go('tasks');}}/>};
