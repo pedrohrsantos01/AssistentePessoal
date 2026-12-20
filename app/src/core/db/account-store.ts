@@ -219,6 +219,20 @@ export class AccountStore {
       .map(row=>(JSON.parse(row.payload) as Operation).command);
     return calendarChoices(calendars,this.liveCalendarAccount()?.calendarAccountId??null,pending);
   }
+  /** REQ-IA-013 / Q185: the instant of a revocation of the AI consent not yet confirmed by the server; null when there is none. */
+  aiConsentRevocation():string|null {
+    this.guard();
+    return this.db.get<{revoked_at:string}>(sql`select revoked_at from assistant_consent_revocation where account_id=${this.accountId}`)?.revoked_at??null;
+  }
+  /** Revoking offline is valid on this device at once (spec/06 §8); `null` forgets it once the server answered. */
+  setAiConsentRevocation(revokedAt:string|null) {
+    this.guard(true);
+    this.transaction(tx=>{
+      if(revokedAt===null) tx.run(sql`delete from assistant_consent_revocation where account_id=${this.accountId}`);
+      else tx.run(sql`insert into assistant_consent_revocation(account_id,revoked_at) values(${this.accountId},${revokedAt})
+        on conflict(account_id) do update set revoked_at=${revokedAt}`);
+    });
+  }
   profile() {
     this.guard();
     // Inside a write the cache may predate the intents already written by the same transaction.

@@ -623,6 +623,8 @@ Consentimento (Q157, Q164): `users.ai_consent_at`; o consentimento mostra o prov
 
 Provedor consentido (Q184 (15/11/2026)): `users.ai_consent_provider text null`, gravado junto de `ai_consent_at`. Trocar o provedor efetivo zera os dois campos, o que exige novo consentimento. Registro e revogação seguem `PUT /api/v1/me/consents` (Q185, spec/06 §8).
 
+Revogação pendente no app (Q185, 20/12/2026): a migration da conta `0013_assistant_consent.sql` cria `assistant_consent_revocation` (`account_id` PK → `account_storage`, `revoked_at text not null`). A linha existe só enquanto a revogação feita no aparelho ainda não foi confirmada por `PUT /api/v1/me/consents`. Com ela, o app trata o consentimento como desligado, mesmo offline. A linha sai quando o servidor confirma ou quando há novo consentimento. Não é sincronizada nem cria coluna no servidor.
+
 Dia de referência da cota (Q182 (15/11/2026)): `ai_usage_quota.period_day_key` usa o dia lógico do perfil (fuso e início de dia de `users`), não o dia UTC.
 
 Chave de cifragem da BYOK (Q183 (15/11/2026)): chave própria `RITMO_AI_CREDENTIAL_KEY`, em AES-GCM com prefixo de key id no padrão de Q142. Não reutiliza `RITMO_CALENDAR_TOKEN_KEY`.
