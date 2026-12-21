@@ -7,6 +7,7 @@ import {CLIENT} from '../sync/client-version.ts';
 import {createDeviceTimezone} from '../preferences/timezone.ts';
 import {connectGoogle} from '../agenda/consent.ts';
 import {expoConsentBrowser} from '../agenda/expo-consent.ts';
+import {expoRecognizer} from '../voice/expo-recognizer.ts';
 import {expoExportFiles} from '../account/expo-export-files.ts';
 
 // Keep the owner even when installation opening fails; recovery must not need a new UI/runtime.
@@ -25,6 +26,7 @@ export async function openExpoRuntime(origin:string) {
     // REQ-CTA-011/012: online account actions; the session erases a deleted account's local data.
     // REQ-IA-001: the assistant's online endpoints; the local writes stay with the journey.
     assistant:()=>owner.session.assistant(origin),
+    voice:expoRecognizer(),
     account:{download:()=>owner.session.exportAccount(origin),delete:(password:string)=>owner.session.deleteAccount(origin,password),files:expoExportFiles},
     get session(){return owner.session;},
     get identity(){if(!identity) throw new Error('installation_locked');return identity;},

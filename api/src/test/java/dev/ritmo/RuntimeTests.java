@@ -1281,7 +1281,7 @@ class RuntimeTests {
         return dev.ritmo.shared.Json.object().put("type","habit.patchMetadata").put("habitId",habit)
             .set("patch",dev.ritmo.shared.Json.object().set("reminderTimes",reminders));
     }
-    @Test void habitMarkUsesManualByDefaultAndStoresExplicitNotificationOrigin() throws Exception {
+    @Test void habitMarkUsesManualByDefaultAndStoresTheExplicitOrigin() throws Exception {
         var session=account("reminder-origins");
         String token=session.path("accessToken").asString(),habit=dev.ritmo.shared.Json.id();
         post("sync/push",token,batch(operation(dev.ritmo.shared.Json.id(),1,createCommand(habit))),200);
@@ -1296,16 +1296,19 @@ class RuntimeTests {
         assertThat(marked.at("/results/0/receipt/status").asString()).isEqualTo("accepted");
         var replayed=post("sync/push",token,batch(notification),200);
         assertThat(replayed.at("/results/0/replayed").asBoolean()).isTrue();
+        // PRD §4: the requests of the assistant say whether they were typed or spoken.
+        int sequence=4;
+        for(String source:java.util.List.of("assistant_text","assistant_voice"))
+            assertThat(post("sync/push",token,batch(operation(dev.ritmo.shared.Json.id(),sequence++,first.deepCopy().put("source",source))),200)
+                .at("/results/0/receipt/status").asString()).isEqualTo("accepted");
+        post("sync/push",token,batch(operation(dev.ritmo.shared.Json.id(),sequence,first.deepCopy().put("source","assistant"))),400);
         try(var owner=connection(POSTGRES.getUsername(),POSTGRES.getPassword());
-            var query=owner.prepareStatement("""
-                select source from habit_binary_facts where user_id=?::uuid and operation_id in (?::uuid,?::uuid)
-                order by accepted_revision
-                """)) {
+            var query=owner.prepareStatement("select source from habit_binary_facts where user_id=?::uuid order by accepted_revision")) {
             query.setString(1,session.path("accountId").asString());
-            query.setString(2,manualId);query.setString(3,notificationId);
             try(var rows=query.executeQuery()) {
-                assertThat(rows.next()).isTrue();assertThat(rows.getString(1)).isEqualTo("manual");
-                assertThat(rows.next()).isTrue();assertThat(rows.getString(1)).isEqualTo("notification");
+                for(String source:java.util.List.of("manual","notification","assistant_text","assistant_voice")) {
+                    assertThat(rows.next()).isTrue();assertThat(rows.getString(1)).isEqualTo(source);
+                }
                 assertThat(rows.next()).isFalse();
             }
         }

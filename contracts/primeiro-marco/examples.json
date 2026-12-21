@@ -442,7 +442,53 @@
     }
   },
   {
-    "name": "reject-mark-source-outside-notification-slice",
+    "name": "mark-by-assistant-text",
+    "schema": "Operation",
+    "valid": true,
+    "value": {
+      "operationId": "01996300-0000-7000-8000-000000000010",
+      "deviceId": "01996300-0000-7000-8000-000000000002",
+      "clientSequence": 3,
+      "occurredAt": "2026-09-25T13:00:00Z",
+      "dependsOn": [],
+      "command": {
+        "type": "habit.mark",
+        "habitId": "01996300-0000-7000-8000-000000000003",
+        "dayKey": "2026-09-25",
+        "timeContext": {
+          "timezone": "America/Sao_Paulo",
+          "dayStartHour": 4
+        },
+        "observedUndoIds": [],
+        "source": "assistant_text"
+      }
+    }
+  },
+  {
+    "name": "mark-by-assistant-voice",
+    "schema": "Operation",
+    "valid": true,
+    "value": {
+      "operationId": "01996300-0000-7000-8000-000000000010",
+      "deviceId": "01996300-0000-7000-8000-000000000002",
+      "clientSequence": 3,
+      "occurredAt": "2026-09-25T13:00:00Z",
+      "dependsOn": [],
+      "command": {
+        "type": "habit.mark",
+        "habitId": "01996300-0000-7000-8000-000000000003",
+        "dayKey": "2026-09-25",
+        "timeContext": {
+          "timezone": "America/Sao_Paulo",
+          "dayStartHour": 4
+        },
+        "observedUndoIds": [],
+        "source": "assistant_voice"
+      }
+    }
+  },
+  {
+    "name": "reject-mark-unknown-source",
     "schema": "Operation",
     "valid": false,
     "value": {
@@ -460,7 +506,7 @@
           "dayStartHour": 4
         },
         "observedUndoIds": [],
-        "source": "assistant_voice"
+        "source": "assistant"
       }
     }
   },

@@ -8,6 +8,8 @@ import {getDayKey} from '../gamification/domain/day-key.ts';
 import type {JourneyState} from '../journey/journey.ts';
 import type {Assistant,AssistantItem,AssistantView} from './assistant.ts';
 import {answerText,describe,type Lookup} from './present.ts';
+import {VoiceEntry,useVoiceBusy} from './voice-entry.tsx';
+import type {VoiceInput} from './voice.ts';
 import type {AiScreen} from '../../core/sync/protocol.ts';
 
 /** Spec/05 §6: the button tells when there is no internet, and then the text becomes a simple task. */
@@ -76,8 +78,8 @@ function Created({view,assistant}:{view:AssistantView;assistant:Assistant}) {
 }
 
 /** The sheet of the assistant: consent, text, proposals with one confirmation, results with undo, and every failure (spec/05). */
-export function AssistantSheet({assistant,state}:{assistant:Assistant;state:JourneyState}) {
- const view=useSyncExternalStore(assistant.subscribe,assistant.state),t=useTheme();
+export function AssistantSheet({assistant,voice,state}:{assistant:Assistant;voice:VoiceInput;state:JourneyState}) {
+ const view=useSyncExternalStore(assistant.subscribe,assistant.state),t=useTheme(),hearing=useVoiceBusy(voice);
  if(!view.open||!state.local) return null;
  const local=state.local,{timezone,dayStartHour}=local.profile.timeContext,now=new Date(view.now);
  const today=state.day??getDayKey(now,timezone,dayStartHour),civilToday=getDayKey(now,timezone,0),lookup=lookupOf(state);
@@ -108,18 +110,21 @@ export function AssistantSheet({assistant,state}:{assistant:Assistant;state:Jour
   case 'offline': body=<>
    <Type tone="secondary">{pt.assistantOfflineBody}</Type>
    {field(pt.assistantText,state.writable)}
-   <Button label={pt.assistantCreateTask} disabled={!state.writable||!view.text.trim()} onPress={()=>assistant.createTask()}/>
+   {state.writable&&<VoiceEntry voice={voice}/>}
+   <Button label={pt.assistantCreateTask} disabled={!state.writable||hearing||!view.text.trim()} onPress={()=>assistant.createTask()}/>
   </>;break;
   case 'input': case 'sending': body=<>
    {field(pt.assistantText,view.stage==='input')}
-   <Button label={view.stage==='sending'?pt.assistantSending:pt.assistantSend} busy={view.stage==='sending'} disabled={!view.text.trim()||!state.writable} onPress={()=>{void assistant.send();}}/>
-   <Button secondary label={pt.assistantAsTask} disabled={!view.text.trim()||!state.writable||view.stage==='sending'} onPress={()=>assistant.createTask()}/>
+   {view.stage==='input'&&state.writable&&<VoiceEntry voice={voice}/>}
+   <Button label={view.stage==='sending'?pt.assistantSending:pt.assistantSend} busy={view.stage==='sending'} disabled={!view.text.trim()||!state.writable||hearing} onPress={()=>{void assistant.send();}}/>
+   <Button secondary label={pt.assistantAsTask} disabled={!view.text.trim()||!state.writable||view.stage==='sending'||hearing} onPress={()=>assistant.createTask()}/>
   </>;break;
   case 'error': body=<>
    <Banner message={view.error??pt.assistantErrors.failed} error/>
    {field(pt.assistantText,true)}
-   <Button label={pt.assistantRetry} disabled={!view.text.trim()} onPress={()=>{void assistant.send();}}/>
-   <Button secondary label={pt.assistantAsTask} disabled={!view.text.trim()||!state.writable} onPress={()=>assistant.createTask()}/>
+   {state.writable&&<VoiceEntry voice={voice}/>}
+   <Button label={pt.assistantRetry} disabled={!view.text.trim()||hearing} onPress={()=>{void assistant.send();}}/>
+   <Button secondary label={pt.assistantAsTask} disabled={!view.text.trim()||!state.writable||hearing} onPress={()=>assistant.createTask()}/>
   </>;break;
   case 'list': {
    const waiting=view.items.filter(item=>item.status==='proposed').length;

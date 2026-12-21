@@ -31,9 +31,11 @@ import {validLayout} from '../briefing/domain/layout.ts';
 import {briefingLayoutOf,briefingTimeOf} from '../briefing/domain/preferences.ts';
 import {closingOpensAt} from '../briefing/domain/day.ts';
 import type {BriefingAgendaDay} from '../../core/notifications/types.ts';
-import type {AiConsent,AssistantActionReport,BriefingLayout,TimeContext,CreateHabit,HabitSchedule,HabitTypeFields,NegativeStatus,Command,Successor,TaskPatch,TaskPriority,TaskSeries} from '../../core/sync/protocol.ts';
+import type {AiConsent,AssistantActionReport,BriefingLayout,TimeContext,CreateHabit,HabitSchedule,HabitTypeFields,MarkSource,NegativeStatus,Command,Successor,TaskPatch,TaskPriority,TaskSeries} from '../../core/sync/protocol.ts';
 import type {AssistantTransport} from '../../core/assistant/http-assistant.ts';
 import {Assistant} from '../assistant/assistant.ts';
+import {VoiceInput} from '../assistant/voice.ts';
+import type {SpeechRecognizer} from '../../core/voice/recognizer.ts';
 import {activeSeries,checkRule,occurrenceRule,plannedSuccessor} from '../tasks/domain/series.ts';
 import {anchorFor} from '../tasks/domain/rrule.ts';
 import {withdrawnSuccessor} from '../tasks/domain/undo.ts';
@@ -59,7 +61,9 @@ export type AccountActions={download():Promise<unknown>;delete(password:string):
 export type ExportNotice={kind:'shared'}|AccountProblem;
 export type Runtime={readonly session:Session;readonly sync:SyncScheduler;readonly identity?:PasswordResetTransport;readonly notifications?:Notifications;readonly timezone?:DeviceTimezone;readonly agenda?:GoogleAgenda;readonly account?:AccountActions;
  /** REQ-IA-001: the online endpoints of the assistant; absent, the app shows no assistant. */
- readonly assistant?:()=>AssistantTransport;recovery:()=>DatabaseRecovery|null;retryDatabase:()=>Promise<void>;close:()=>void};
+ readonly assistant?:()=>AssistantTransport;
+ /** REQ-IA-009: the speech recognition of the device; absent, the assistant is by text only. */
+ readonly voice?:SpeechRecognizer|undefined;recovery:()=>DatabaseRecovery|null;retryDatabase:()=>Promise<void>;close:()=>void};
 export type JourneyState={gate:'entry'|'database'|'logout'|'initial'|'account';key:string|null;busy:boolean;error:string|null;
   local:ReturnType<AccountStore['presentation']>|null;day:string|null;instant:number;online:boolean;remote:string;writable:boolean;vaultUnavailable:boolean;authenticationRequired:boolean;recovery:DatabaseRecovery|null;operations:ReturnType<AccountStore['operationStates']>;recoveries:RecoveryItem[];sync:SyncState;snapshot:{staged:number}|null;canRetry:boolean;
   /** Q98 / Q238: a task deletion or a "pular esta" inside its 5 s local undo window; nothing is queued yet. */
@@ -100,6 +104,8 @@ export class Journey {
  readonly passwordRecovery:PasswordRecovery;
  /** Spec/05: the text assistant, writing through this journey (REQ-IA-002). */
  readonly assistant:Assistant;
+ /** Spec/05 §3: the voice entry of the assistant's text field. */
+ readonly voice:VoiceInput;
  private listeners=new Set<()=>void>();
  private store:AccountStore|null=null;
  private detachStore:(()=>void)|null=null;
@@ -142,6 +148,10 @@ export class Journey {
  constructor(private runtime:Runtime,private nextId:()=>string,private clock:SyncClock=systemClock) {
   this.passwordRecovery=new PasswordRecovery(()=>runtime.identity,()=>this.snapshot?.online??false,clock);
   this.assistant=new Assistant(this,runtime.assistant,nextId,clock);
+  this.voice=new VoiceInput(runtime.voice,{accepting:()=>this.assistant.acceptsVoice(),online:()=>this.snapshot.online,
+   text:()=>this.assistant.state().text,insert:text=>this.assistant.setSpokenText(text),subscribe:this.assistant.subscribe,
+   onlineNoticeSeen:()=>this.runtime.session.account().voiceOnlineNotice(),
+   rememberOnlineNotice:()=>this.local(store=>store.rememberVoiceOnlineNotice(new Date(this.clock.now()).toISOString()))},clock);
   if(!runtime.recovery()||runtime.recovery()?.scope==='account') {
    this.detach.push(runtime.session.subscribe(()=>this.refresh()),runtime.sync.subscribe(()=>this.refresh()));
   }
@@ -621,7 +631,7 @@ export class Journey {
   return Boolean(habit&&habits.some(item=>item.habitId!==habitId&&!item.archived&&titleKey(item.title)===titleKey(habit.title)));
  }
  /** REQ-HAB-006 / Q136: marks or undoes a binary habit on one of the last 7 logical days, folgas included (Q278). */
- toggleDay(habitId:string,dayKey:string,expectedDone:boolean) {
+ toggleDay(habitId:string,dayKey:string,expectedDone:boolean,source?:MarkSource) {
   return this.local(store=>{
    const context=store.profile().timeContext,today=getDayKey(new Date(this.clock.now()),context.timezone,context.dayStartHour);
    if(dayKey>today||dayKey<shiftDayKey(today,-6)) throw new Error('habit_unavailable');
@@ -632,7 +642,7 @@ export class Journey {
    const done=state==='done'||state==='restDone';
    if(done!==expectedDone) return;
    const command=done?{type:'habit.unmark' as const,habitId,dayKey,timeContext:context}:
-    {type:'habit.mark' as const,habitId,dayKey,timeContext:context,observedUndoIds:store.observedUndoIds(habitId,dayKey)};
+    {type:'habit.mark' as const,habitId,dayKey,timeContext:context,observedUndoIds:store.observedUndoIds(habitId,dayKey),...(source?{source}:{})};
    store.enqueue(command,this.nextId(),new Date(this.clock.now()).toISOString());
   });
  }
@@ -688,6 +698,7 @@ export class Journey {
   * even during another action, in the account it was made in; otherwise its day would turn into one without a relapse.
   */
  leave() {
+  this.voice.leave();
   const relapse=this.relapse;
   if(!relapse||this.stopped) return;
   this.dropRelapse();
@@ -1245,5 +1256,5 @@ export class Journey {
  }
  clearDeletionProblem() {if(!this.deletionProblem) return;this.deletionProblem=null;this.refresh();}
  dismissAccountDeleted() {this.runtime.session.dismissAccountDeleted();}
- dispose() {this.assistant.dispose();this.leave();this.dropDeletion();this.archival?.cancel();this.habitRemoval?.cancel();this.passwordRecovery.dispose();this.stopped=true;this.cancelClock?.();this.cancelCelebration?.();this.detachStore?.();this.detachNotifications?.();this.detach.forEach(unsubscribe=>unsubscribe());this.listeners.clear();this.runtime.close();}
+ dispose() {this.voice.dispose();this.assistant.dispose();this.leave();this.dropDeletion();this.archival?.cancel();this.habitRemoval?.cancel();this.passwordRecovery.dispose();this.stopped=true;this.cancelClock?.();this.cancelCelebration?.();this.detachStore?.();this.detachNotifications?.();this.detach.forEach(unsubscribe=>unsubscribe());this.listeners.clear();this.runtime.close();}
 }

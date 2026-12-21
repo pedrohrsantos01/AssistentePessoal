@@ -556,7 +556,7 @@ A V25 (REQ-HAB-007, Q323–Q326) acrescenta `type_corrected_at`, `type_revision`
 
 `times_per_week` (Q132): extras após a cota não geram XP e nunca contam como folga. Fuso (Q137): "Manter" no banner preserva o fuso do perfil e só afeta registros futuros; `effective_day_key` já gravado não muda.
 
-Origem do registro binário (Q259 (21/11/2026), fatia 8): `habit_binary_facts` (§12.2) ganha `source text not null default 'manual'` com `check (source in ('manual','notification'))` em Flyway V11. O comando `habit.mark` aceita `source` opcional (ausente = `manual`). Os valores `assistant_text`/`assistant_voice` de §3 entram na fatia do assistente, ampliando o CHECK. A ação rápida marca o dia lógico lembrado, dentro da janela retroativa de 7 dias (Q257).
+Origem do registro binário (Q259 (21/11/2026), fatia 8): `habit_binary_facts` (§12.2) ganha `source text not null default 'manual'` com `check (source in ('manual','notification'))` em Flyway V11. O comando `habit.mark` aceita `source` opcional (ausente = `manual`). Os valores `assistant_text`/`assistant_voice` de §3 entram na V38 (issue assistente/06, 21/12/2026), que amplia o CHECK para `('manual','notification','assistant_text','assistant_voice')`: o app envia `assistant_voice` quando o texto do pedido veio da voz, mesmo editado, e `assistant_text` nos demais pedidos ao assistente. Só o registro binário leva origem; `habit.recordNegative` continua `manual`, e contribuições não têm a coluna. Nesses casos a origem é lida em `assistant_actions` (`input_mode` e entidade). A ação rápida marca o dia lógico lembrado, dentro da janela retroativa de 7 dias (Q257).
 
 Marca "Manter fuso" (Q179 (15/11/2026)): fica por instalação, no armazenamento local do aparelho, e guarda o fuso recusado. Não é sincronizada nem cria coluna no servidor. O banner volta quando o aparelho mudar para outro fuso diferente do recusado.
 Físico (REQ-HAB-011, 16/12/2026): a migration da instalação `0003_timezone_prompt.sql` cria `timezone_prompt` (`singleton = 1`, `kept_timezone text null`). Guarda só o último fuso recusado. A marca é apagada quando o aparelho volta ao fuso do perfil (Q328).
@@ -631,6 +631,8 @@ Consentimento (Q157, Q164): `users.ai_consent_at`; o consentimento mostra o prov
 Provedor consentido (Q184 (15/11/2026)): `users.ai_consent_provider text null`, gravado junto de `ai_consent_at`. Trocar o provedor efetivo zera os dois campos, o que exige novo consentimento. Registro e revogação seguem `PUT /api/v1/me/consents` (Q185, spec/06 §8).
 
 Revogação pendente no app (Q185, 20/12/2026): a migration da conta `0013_assistant_consent.sql` cria `assistant_consent_revocation` (`account_id` PK → `account_storage`, `revoked_at text not null`). A linha existe só enquanto a revogação feita no aparelho ainda não foi confirmada por `PUT /api/v1/me/consents`. Com ela, o app trata o consentimento como desligado, mesmo offline. A linha sai quando o servidor confirma ou quando há novo consentimento. Não é sincronizada nem cria coluna no servidor.
+
+Aviso da voz online no app (Q187, 21/12/2026): a migration da conta `0014_voice_online_notice.sql` cria `voice_online_notice` (`account_id` PK → `account_storage`, `accepted_at text not null`). A linha registra que esta conta já leu, neste aparelho, que a voz vai para o Google quando não há modelo pt-BR instalado. Nada do que foi dito fica gravado. Não é sincronizada nem cria coluna no servidor.
 
 Dia de referência da cota (Q182 (15/11/2026)): `ai_usage_quota.period_day_key` usa o dia lógico do perfil (fuso e início de dia de `users`), não o dia UTC.
 

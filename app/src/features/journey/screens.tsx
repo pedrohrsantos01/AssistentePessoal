@@ -330,7 +330,7 @@ export function JourneyView({journey}:{journey:Journey}) {
  const assistantScreen=journey.assistant.available&&sheetsAllowed&&state.gate==='account'&&state.local?.step==='complete'&&
   (surface==='briefing'||surface==='habits'||surface==='tasks'||surface==='agenda')?surface:null;
  return <DialogFocusScope identity={journey} scope={focusScope}><View style={{flex:1}} accessibilityElementsHidden={backgroundHidden} importantForAccessibility={backgroundHidden?'no-hide-descendants':'auto'}>{content}{assistantScreen&&<AssistantFab assistant={journey.assistant} online={state.online} screen={assistantScreen}/>}{!backgroundHidden&&state.celebration&&<CelebrationBanner key={state.celebration.id} message={state.celebration.message} dismissLabel={state.celebration.dismissLabel} dismiss={journey.dismissCelebration}/>}</View>
-  {sheetsAllowed&&state.gate==='account'&&<AssistantSheet assistant={journey.assistant} state={state}/>}
+  {sheetsAllowed&&state.gate==='account'&&<AssistantSheet assistant={journey.assistant} voice={journey.voice} state={state}/>}
   {sheetsAllowed&&<Sheets journey={journey}/>}{sheetsAllowed&&state.local&&!permissionAllowed&&<ParentCompletionDialog journey={journey} state={state}/>}
   {syncAllowed&&<SyncPanel key={state.key} journey={journey} state={state}/ >}{permissionAllowed&&<NotificationPermissionSheet journey={journey}/>}
   {registration?.quantitative&&<HabitContributionSheet key={state.key+':'+registration.habitId}

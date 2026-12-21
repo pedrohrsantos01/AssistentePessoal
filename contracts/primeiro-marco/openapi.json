@@ -3597,7 +3597,9 @@
             "type": "string",
             "enum": [
               "manual",
-              "notification"
+              "notification",
+              "assistant_text",
+              "assistant_voice"
             ]
           }
         },

@@ -233,6 +233,15 @@ export class AccountStore {
         on conflict(account_id) do update set revoked_at=${revokedAt}`);
     });
   }
+  /** REQ-IA-009 / Q187: whether this account already read, here, that the voice goes to Google without a model on the device. */
+  voiceOnlineNotice():boolean {
+    this.guard();
+    return this.db.get(sql`select 1 from voice_online_notice where account_id=${this.accountId}`)!==undefined;
+  }
+  rememberVoiceOnlineNotice(at:string) {
+    this.guard(true);
+    this.transaction(tx=>{tx.run(sql`insert into voice_online_notice(account_id,accepted_at) values(${this.accountId},${at}) on conflict do nothing`);});
+  }
   profile() {
     this.guard();
     // Inside a write the cache may predate the intents already written by the same transaction.

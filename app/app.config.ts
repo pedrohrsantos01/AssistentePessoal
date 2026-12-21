@@ -5,6 +5,8 @@ type AndroidIntentFilter=NonNullable<NonNullable<ExpoConfig['android']>['intentF
 export const productBlockedPermissions=['android.permission.SYSTEM_ALERT_WINDOW','android.permission.READ_EXTERNAL_STORAGE','android.permission.WRITE_EXTERNAL_STORAGE'] as const;
 // Q114: local notifications use inexact alarms in every Android build.
 export const inexactAlarmBlockedPermissions=['android.permission.SCHEDULE_EXACT_ALARM','android.permission.USE_EXACT_ALARM'] as const;
+// REQ-IA-009 / Q187: the only speech services the app declares and uses; the plugin also adds RECORD_AUDIO.
+export const speechServicePackages=['com.google.android.googlequicksearchbox','com.google.android.tts'] as const;
 export const passwordResetPath='/password-reset';
 // The published product only talks to an exact HTTPS origin: no path, query, fragment, credentials or trailing slash.
 export function productOrigin(value:string|undefined):string {
@@ -48,7 +50,7 @@ export function resolveAppConfig(config:ExpoConfig,env:Env):ExpoConfig {
    ...(release&&!preview&&!development&&origin?{intentFilters:[passwordResetIntentFilter(origin)]}:{})},
   ...(release&&projectId?{extra:{...config.extra,eas:{projectId}}}:{}),
   // Listed explicitly so Expo does not auto-apply it: only the development variant gets the exp+ritmo launcher scheme.
-  plugins:[...(config.plugins??[]),['expo-dev-client',{addGeneratedScheme:development}],'expo-router','expo-font','expo-system-ui','expo-notifications','expo-status-bar','expo-web-browser',['./harness/with-performance-probe.cjs',{enabled:performance,detailed:performanceMode==='detailed'}],'./plugins/with-font-licenses.cjs',['./harness/with-http-harness.cjs',{enabled:http||journey}]],
+  plugins:[...(config.plugins??[]),['expo-dev-client',{addGeneratedScheme:development}],'expo-router','expo-font','expo-system-ui','expo-notifications',['expo-speech-recognition',{androidSpeechServicePackages:[...speechServicePackages]}],'expo-status-bar','expo-web-browser',['./harness/with-performance-probe.cjs',{enabled:performance,detailed:performanceMode==='detailed'}],'./plugins/with-font-licenses.cjs',['./harness/with-http-harness.cjs',{enabled:http||journey}]],
  };
 }
 export default ({config}:ConfigContext):ExpoConfig=>resolveAppConfig(config as ExpoConfig,process.env);

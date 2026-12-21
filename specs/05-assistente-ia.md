@@ -101,6 +101,18 @@ No app, essa validação usa os validadores AJV gerados do contrato por `pnpm co
 
 **REQ-IA-011** — Voz é otimizada para **pt-BR**, com números falados ("dois litros") convertidos corretamente.
 
+**Como a voz funciona no app (issue 06, 21/12/2026).**
+
+- **Biblioteca:** `expo-speech-recognition` 58.2.0, atrás da interface `SpeechRecognizer` (`app/src/core/voice/`). Só Android. O app não grava arquivo de áudio e não registra em log o que foi dito.
+- **Botão:** segurar fala, soltar termina. Com leitor de tela, teclado ou outro acionamento sem toque, o mesmo botão começa e para. Um toque rápido não grava e explica como usar.
+- **Texto:** o que está sendo ouvido aparece enquanto a pessoa fala e entra no campo ao terminar, depois do que já estava escrito, até o limite de 2.000 caracteres. Só "Enviar" manda o pedido. Se o reconhecimento falhar no meio ou não mandar o resultado final em 3 s, vale o último texto parcial.
+- **Origem do pedido:** `inputMode` é `voice` se o texto veio da voz, mesmo editado. Apagar tudo e digitar de novo faz dele um pedido escrito.
+- **Microfone:** a permissão é pedida no primeiro toque em falar. Esse toque não grava; depois da resposta, a pessoa segura de novo. Negada em definitivo, o app oferece os ajustes do aparelho.
+- **No aparelho ou online:** com o modelo pt-BR instalado, nada sai do aparelho. Sem ele, o app usa só os serviços de voz do Google declarados no manifesto e, antes do primeiro uso em cada conta e aparelho, avisa que a voz vai para o Google (spec/00 §13.5). Se o aparelho diz ter o modelo mas o recusa, o próximo toque segue o caminho online, com o mesmo aviso.
+- **Sem internet:** a voz só funciona com o modelo instalado, e então também preenche a tarefa simples de §6. Sem o modelo, o app avisa e o texto segue disponível.
+- **Interrupções:** sair do app para a gravação e mantém no campo o que já foi ouvido. Fechar a folha, sair da conta ou trocar de conta para a gravação e descarta a fala.
+- **Sem consentimento de IA** (REQ-IA-013), o modo só de tarefa manual não tem voz.
+
 ## 4. Contexto enviado ao modelo
 
 **REQ-IA-012 — Minimização.** Envia-se apenas: tela ativa, data e fuso do usuário, lista de hábitos ativos (`id` + título) e as 20 tarefas mais relevantes (`id` + título + prazo). **Não** se envia: histórico completo, notas de tarefa, e-mail, nome ou qualquer dado não necessário para resolver a frase. A regra vale igualmente para o provedor padrão e para o provedor da chave própria.
