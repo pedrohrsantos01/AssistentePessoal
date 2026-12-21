@@ -577,6 +577,7 @@ public class Agenda implements DisposableBean {
     /** One refresh per account at a time in this process; the token check covers any other. */
     private final ConcurrentHashMap<String,java.util.concurrent.locks.ReentrantLock> refreshing=new ConcurrentHashMap<>();
     private void synchronize(String user) {
+        transactions.run(user,()->{expire(user);return null;});
         if(!google.configured()||!cipher.available()) return;
         var account=transactions.run(user,()->db.rows("""
             select jsonb_build_object('id',id,'token',encode(refresh_token_ciphertext,'hex')) from calendar_accounts
@@ -797,16 +798,20 @@ public class Agenda implements DisposableBean {
         if(row.path("published").asBoolean()) steps.add(revision->removeEvent(user,id,revision));
         else db.execute("delete from calendar_events where user_id=?::uuid and id=?::uuid",user,id);
     }
-    /**
-     * REQ-AGD-017a: the window moves with time. Events that came within 90 days ahead enter the feed; the cache drops
-     * events ended 60 days ago and removals older than the feed retention.
-     */
-    private void advance(String user) {
+    /** The retention of the cache, also without a connection: a disconnection leaves the events Google never took (REQ-AGD-014). */
+    private void expire(String user) {
         Instant now=clock.instant();
         db.execute("""
             delete from calendar_events where user_id=?::uuid and ((deleted_at is not null and deleted_at<?::timestamptz)
              or (deleted_at is null and sync_status is distinct from 'pending' and coalesce(ends_at,starts_at+interval '1 hour')<?::timestamptz))
             """,user,now.minus(KEEP_REMOVED).toString(),now.minus(KEEP_ENDED).toString());
+    }
+    /**
+     * REQ-AGD-017a: the window moves with time. Events that came within 90 days ahead enter the feed; the cache drops
+     * events ended 60 days ago and removals older than the feed retention.
+     */
+    private void advance(String user) {
+        expire(user);Instant now=clock.instant();
         var steps=new ArrayList<Function<String,Entity>>();
         db.rows("""
             select to_jsonb(id) from calendar_events where user_id=?::uuid and deleted_at is null and revision is null

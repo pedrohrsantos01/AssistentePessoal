@@ -972,6 +972,20 @@ class AgendaConnectionTests {
         assertSync(token,waiting,"google",null);assertSync(token,late,"google",null);
     }
 
+    @Test void anEventThatNeverReachedGoogleLeavesSixtyDaysAfterItsEndEvenWithoutAConnection() throws Exception {
+        var account=register("event-retention");String token=account.path("accessToken").asString(),user=account.path("accountId").asString();
+        String email="prazo-"+Json.id()+"@example.test",id=Json.id(),row=" where user_id='"+user+"' and id='"+id+"'";
+        connect(token,email);push(token,creation(id,"Dentista",later(3)));
+        call("DELETE","agenda/google",token,null,204);
+        sql("update calendar_events set starts_at=now()-interval '59 days 1 hour',ends_at=now()-interval '59 days'"+row);
+        agenda.refresh(user);assertThat(eventRows(row)).isEqualTo(1);
+        sql("update calendar_events set starts_at=now()-interval '60 days 2 hours',ends_at=now()-interval '60 days 1 hour'"+row);
+        agenda.refresh(user);assertThat(eventRows(row)).isZero();
+    }
+    private static int eventRows(String where) throws SQLException {
+        try(var connection=DriverManager.getConnection(POSTGRES.getJdbcUrl(),POSTGRES.getUsername(),POSTGRES.getPassword());var statement=connection.createStatement();
+            var rows=statement.executeQuery("select count(*) from calendar_events"+where)) {rows.next();return rows.getInt(1);}
+    }
     @Test void disconnectingKeepsThePendingEventAndItMayGoToTheNextConnection() throws Exception {
         var account=register("event-disconnect");String token=account.path("accessToken").asString();
         String email="saida-"+Json.id()+"@example.test",next="nova-"+Json.id()+"@example.test",id=Json.id();
