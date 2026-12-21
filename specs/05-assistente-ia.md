@@ -58,10 +58,10 @@ No app, essa validação usa os validadores AJV gerados do contrato por `pnpm co
 | `log_habit` | `habit_id`, `day_key?`, `amount?` | não |
 | `create_habit` | `title`, `type`, `schedule`, `reminder_times?` | **sim** |
 | `query_data` | `intent`, `range`, `date?` (só leitura) | não |
-| `create_event` | `title`, `starts_at`, `ends_at?`, `location?` | **sim, sempre** |
+| `create_event` | `title`, `date`, `start_time`, `end_time?`, `location?` | **sim, sempre** |
 | `delete_entity` | `entity_type`, `entity_id` | **sim** |
 
-**Contrato executável (20/12/2026, spec/13 §24).** Os argumentos usam camelCase (`taskId`, `habitId`, `dueDate`) e espelham os comandos de sync das telas (G278). O prazo de `create_task` e `update_task` é `dueDate` com `dueTime` opcional, no fuso do perfil, como no formulário; o app converte para `dueDate` ou `dueAt`. `log_habit` leva o `habitType` do hábito e, conforme o tipo, `amount` ou `status` (`resisted`/`relapse`). `create_task` não leva etiquetas, porque o contexto de REQ-IA-012 não as envia. `create_event` fica fora do contrato até a issue 04 (REQ-AGD-002a); até lá, pedido de evento vira `clarify` de fora de escopo.
+**Contrato executável (20/12/2026, spec/13 §24).** Os argumentos usam camelCase (`taskId`, `habitId`, `dueDate`) e espelham os comandos de sync das telas (G278). O prazo de `create_task` e `update_task` é `dueDate` com `dueTime` opcional, no fuso do perfil, como no formulário; o app converte para `dueDate` ou `dueAt`. `log_habit` leva o `habitType` do hábito e, conforme o tipo, `amount` ou `status` (`resisted`/`relapse`). `create_task` não leva etiquetas, porque o contexto de REQ-IA-012 não as envia. `create_event` (issue 04, 21/12/2026) leva `date`, `startTime` e `endTime` locais, no fuso do aparelho (Q144), e o app converte para instantes. `endTime` igual ou menor que `startTime` cai no dia seguinte; sem `endTime`, o evento dura 1 hora. Frase sem hora vira `clarify` (`ambiguous`), nunca uma hora inventada. Depois da confirmação o evento fica 10 s no aparelho e "Desfazer" o cancela sem enviar (G279). Sem conta Google conectada nada é gravado, e o app oferece criar uma tarefa com prazo no início do evento.
 
 **REQ-IA-002c — `query_data` (Q154).** Só leitura, respondida **localmente** pelo app a partir do SQLite, com texto montado por template de `src/i18n/pt-BR.ts`; o modelo não redige a resposta.
 

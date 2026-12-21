@@ -28,6 +28,13 @@ Aplicado na issue 01 da Agenda (16/12/2026): como o navegador não leva a creden
 
 **REQ-AGD-002a — Pedido do escopo de escrita (Q192, 15/11/2026).** O escopo de escrita é pedido na primeira confirmação de um `create_event`, não em Ajustes nem na conexão. Enquanto o escopo é pedido, o evento local fica `pending`; se for recusado, o evento fica `failed` com as ações "conceder acesso" e "tentar de novo" (REQ-AGD-014); se for concedido, segue para o Google pelo comando `event.create`. A conta continua `active` com `calendar.readonly` em todos esses casos, e os escopos concedidos chegam ao app pelo kind de pull `calendarAccount` (Q181).
 
+Aplicado na issue 04 do assistente (21/12/2026):
+
+- O escopo é `https://www.googleapis.com/auth/calendar.events.owned`, que só alcança calendários da própria pessoa. O app pede com `POST /agenda/google/connect` e corpo `{"access":"write"}`; o corpo vazio continua pedindo só leitura. O endereço leva `include_granted_scopes=true` e a conta já conectada como sugestão, e o `state` assinado diz que o pedido é de escrita.
+- No `complete`, se a pessoa não marcou a escrita, tirou a leitura ou usou outra conta Google, a resposta é 400 e a conexão fica como estava. A autorização recusada da mesma conta não é revogada, porque revogar derruba também a leitura.
+- Durante a pergunta do Google, os eventos esperam no aparelho por até 10 minutos. Na volta, os 10 segundos de "Desfazer" recomeçam. Recusado, o evento é enviado assim mesmo e o servidor o marca `failed`.
+- "Reconectar" pede só leitura. Depois dele a escrita pode ter de ser dada outra vez, por "Dar acesso".
+
 **REQ-AGD-003 — Sincronização incremental.** Usar `syncToken` da API do Google. Nunca varrer o calendário inteiro a cada ciclo. Quando o Google invalida o token (erro 410), fazer uma carga completa e obter token novo.
 
 Aplicado na issue 03 da Agenda (16/12/2026): só os calendários selecionados são lidos, cada um com o seu `syncToken`. A carga completa usa `singleEvents=true` e `timeMin` de 30 dias atrás; as seguintes usam só o token, também com `singleEvents=true`. O Google é lido fora de transação, e a página só é aplicada se o calendário ainda tiver o token com que foi lida. Assim, duas atualizações da mesma conta nunca aplicam a mesma mudança duas vezes. No 410, a carga completa remove o que o Google não tem mais.
@@ -94,7 +101,7 @@ Aplicado na issue 03 da Agenda (16/12/2026): evento com horário que dura 24 hor
 
 ## 5. Criação de evento pelo assistente
 
-Esta seção é implementada na fatia do assistente (spec/05), não na fatia de leitura da Agenda. Os detalhes de escopo de escrita e de sync abaixo ficam preservados para ela.
+Esta seção é implementada na fatia do assistente (spec/05), não na fatia de leitura da Agenda. Os detalhes de escopo de escrita e de sync abaixo ficam preservados para ela. Implementada na issue 04 do assistente (21/12/2026).
 
 **REQ-AGD-012** — A tool `create_event` (spec/05) exige **confirmação obrigatória**, sempre. Criar compromisso na agenda de alguém sem confirmar é o tipo de erro que destrói confiança no assistente inteiro.
 
@@ -103,6 +110,14 @@ Esta seção é implementada na fatia do assistente (spec/05), não na fatia de 
 **REQ-AGD-014** — Se a criação falhar no Google (escopo insuficiente, conta desconectada), o evento local é marcado como falho, com ação de tentar de novo. Nunca some sem avisar.
 
 **REQ-AGD-014a — Comando de sync e cache (Q192, 15/11/2026).** A criação usa o comando de sync `event.create` (spec/06 §8.1). O evento local tem `origin = local` e `sync_status` `pending` ou `failed` (spec/00 §13.4). O cache somente leitura de REQ-AGD-017a aceita `origin = local` só nesses dois estados; criado no Google, o evento passa a ser a linha do cache com o ID canônico. Recusa do escopo ou falha no Google marca `failed`, com "conceder acesso"/"tentar de novo".
+
+Aplicado na issue 04 do assistente (21/12/2026):
+
+- O evento aparece na aba Agenda e no card logo depois da confirmação, com "Ainda não foi para o Google", mesmo com o calendário principal desmarcado. Criado no Google, segue a seleção de calendários como qualquer outro; a confirmação avisa quando o principal está desligado.
+- O trabalhador da Agenda cria os pendentes no começo de cada atualização da conta. Repetir a criação devolve 409 do Google e conta como criado. Rede, 401, 429, cota e 5xx mantêm `pending` até o próximo ciclo; os outros erros 4xx marcam `failed`.
+- O app pede mais uma sincronização 5 segundos depois de ver um evento `pending` já aceito pelo servidor, para tirar a marca sem esperar o próximo ciclo.
+- Os que falharam e ainda não terminaram ficam num aviso no topo da aba Agenda e no Briefing. Sem o escopo, um "Dar acesso" manda todos; com ele, cada um tem "Tentar de novo" (`event.retry`). Sem conta conectada, o aviso fica só na aba Agenda e pede para conectar.
+- Ainda não há como descartar pelo app um evento que falhou.
 
 ## 6. Relação com Tarefas
 
@@ -131,7 +146,7 @@ Esta seção é implementada na fatia do assistente (spec/05), não na fatia de 
 3. Evento cancelado por outra pessoa → status `cancelled`, some do card, permanece na tela de agenda riscado por 24h
 4. Convite ainda não respondido → aparece com marca de `tentative`; nunca some da visão só por não ter sido aceito
 5. Token revogado na conta Google → REQ-AGD-005
-6. 410 no `syncToken` → carga completa, sem perder eventos locais pendentes
+6. 410 no `syncToken` → carga completa, sem perder eventos locais pendentes nem os que falharam (`origin = local` nunca é removido pela carga)
 7. Canal de `watch` expirado sem renovação → cai para polling de 15 min, sem o usuário perceber. O polling continua com ou sem canal, e um canal que não abre não muda o estado da conta. Uma falha do Google no polling vira `error` com nova tentativa (REQ-AGD-005)
 8. Evento de 3 dias atravessando o dia de hoje → aparece como faixa em todos os dias que atravessa
 9. Calendário com 5.000 eventos futuros → sincronização incremental e janela de leitura limitada a 90 dias à frente

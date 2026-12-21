@@ -1469,7 +1469,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/EmptyRequest"
+                "$ref": "#/components/schemas/CalendarConnectionRequest"
               }
             }
           }
@@ -4254,6 +4254,71 @@
         ],
         "additionalProperties": false
       },
+      "EventCreateCommand": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "const": "event.create"
+          },
+          "calendarEventId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "startsAt": {
+            "$ref": "#/components/schemas/Instant"
+          },
+          "endsAt": {
+            "$ref": "#/components/schemas/Instant"
+          },
+          "timeZone": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "location": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1000
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "calendarEventId",
+          "title",
+          "startsAt",
+          "endsAt",
+          "timeZone",
+          "location"
+        ],
+        "additionalProperties": false
+      },
+      "EventRetryCommand": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "const": "event.retry"
+          },
+          "calendarEventId": {
+            "$ref": "#/components/schemas/Id"
+          }
+        },
+        "required": [
+          "type",
+          "calendarEventId"
+        ],
+        "additionalProperties": false
+      },
       "AssistantActionReportCommand": {
         "type": "object",
         "properties": {
@@ -4280,7 +4345,8 @@
                 "enum": [
                   "task",
                   "habit",
-                  "habitContribution"
+                  "habitContribution",
+                  "calendarEvent"
                 ]
               },
               {
@@ -4396,6 +4462,12 @@
           },
           {
             "$ref": "#/components/schemas/CalendarSelectCommand"
+          },
+          {
+            "$ref": "#/components/schemas/EventCreateCommand"
+          },
+          {
+            "$ref": "#/components/schemas/EventRetryCommand"
           },
           {
             "$ref": "#/components/schemas/AssistantActionReportCommand"
@@ -7824,6 +7896,20 @@
         ],
         "additionalProperties": false
       },
+      "CalendarConnectionRequest": {
+        "type": "object",
+        "properties": {
+          "access": {
+            "type": "string",
+            "enum": [
+              "read",
+              "write"
+            ]
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
       "CalendarConnectionStart": {
         "type": "object",
         "properties": {
@@ -8648,6 +8734,36 @@
           }
         ]
       },
+      "AiCreateEventArgs": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "date": {
+            "$ref": "#/components/schemas/Day"
+          },
+          "startTime": {
+            "$ref": "#/components/schemas/LocalTime"
+          },
+          "endTime": {
+            "$ref": "#/components/schemas/LocalTime"
+          },
+          "location": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "title",
+          "date",
+          "startTime"
+        ],
+        "additionalProperties": false
+      },
       "AiQueryDataArgs": {
         "oneOf": [
           {
@@ -8919,6 +9035,34 @@
               },
               "args": {
                 "$ref": "#/components/schemas/AiDeleteEntityArgs"
+              },
+              "requiresConfirmation": {
+                "const": true
+              }
+            },
+            "required": [
+              "proposalId",
+              "index",
+              "tool",
+              "args",
+              "requiresConfirmation"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "proposalId": {
+                "$ref": "#/components/schemas/Id"
+              },
+              "index": {
+                "$ref": "#/components/schemas/AiProposalIndex"
+              },
+              "tool": {
+                "const": "create_event"
+              },
+              "args": {
+                "$ref": "#/components/schemas/AiCreateEventArgs"
               },
               "requiresConfirmation": {
                 "const": true

@@ -248,7 +248,7 @@ class AssistantApiTests {
         for(var row:audit) {
             assertThat(row.path("status").asString()).isEqualTo("proposed");
             assertThat(row.path("provider").asString()).isEqualTo("anthropic");
-            assertThat(row.path("model").asString()).isEqualTo("assistant-v1:claude-opus-5-5");
+            assertThat(row.path("model").asString()).isEqualTo("assistant-v2:claude-opus-5-5");
             assertThat(row.path("transcript").asString()).isEqualTo(body.path("text").asString());
             assertThat(row.path("tokensIn").asInt()).isEqualTo(1834);
         }

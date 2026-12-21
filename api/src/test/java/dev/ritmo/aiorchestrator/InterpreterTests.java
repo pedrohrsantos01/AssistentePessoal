@@ -126,6 +126,23 @@ class InterpreterTests {
         var batch=run(request("quatro tarefas")).response().path("proposals");
         assertThat(batch).hasSize(4).allSatisfy(p->assertThat(p.path("requiresConfirmation").asBoolean()).isTrue());
     }
+    @Test void anEventAlwaysAsksForConfirmationAndNeedsATimeWhichTheModelAsksFor() {
+        answer(100,call("create_event","{\"title\":\"Dentista\",\"date\":\"2026-12-21\",\"startTime\":\"10:00\"}"),
+            call("create_event","{\"title\":\"Festa\",\"date\":\"2026-12-22\",\"startTime\":\"22:00\",\"endTime\":\"02:00\",\"location\":\"Casa da Ana\"}"));
+        var outcome=run(request("dentista amanhã às 10 e festa na casa da Ana das 22h às 2h"));
+        assertThat(outcome.response().path("proposals")).hasSize(2).allSatisfy(p->assertThat(p.path("requiresConfirmation").asBoolean()).isTrue());
+        assertThat(outcome.response().at("/proposals/1/args/endTime").asString()).isEqualTo("02:00");
+        // Without a time it is outside the schema: one repair, where the model asks instead.
+        answer(100,call("create_event","{\"title\":\"Dentista\",\"date\":\"2026-12-21\"}"));
+        answer(100,call("clarify","{\"reason\":\"ambiguous\",\"message\":\"A que horas é o dentista?\",\"candidates\":[{\"label\":\"Às 10h\",\"tool\":\"create_event\",\"arguments\":\"{\\\"title\\\":\\\"Dentista\\\",\\\"date\\\":\\\"2026-12-21\\\",\\\"startTime\\\":\\\"10:00\\\"}\"}]}"));
+        var asked=run(request("marca dentista amanhã"));
+        assertThat(asked.response().path("proposals")).isEmpty();
+        assertThat(asked.response().at("/clarify/candidates/0/proposal/requiresConfirmation").asBoolean()).isTrue();
+        assertThat(statuses(asked)).contains("rejected:invalid_arguments");
+        var tools=sent.getFirst().tools().stream().map(AssistantModelPort.ToolSpec::name).toList();
+        assertThat(tools).contains("create_event").containsAll(Interpreter.TOOLS);
+        assertThat(sent.getFirst().system()).contains("`create_event`").contains("nunca invente");
+    }
     @Test void proposalIdsDeriveFromTheRequestIdAndStayValidUuids() {
         answer(100,call("create_task","{\"title\":\"A\"}"),call("query_data","{\"intent\":\"xp_summary\",\"range\":\"week\"}"));
         var outcome=run(request("duas"));

@@ -119,15 +119,21 @@ TASK_COMMANDS = ('CreateTaskCommand','PatchTaskCommand','CompleteTaskCommand','U
     'SkipOccurrenceCommand','SplitSeriesCommand','EndSeriesCommand')
 # REQ-AGD-006 (Q143): select or unselect one calendar; LWW by acceptance order.
 S['CalendarSelectCommand'] = obj({'type':{'const':'calendar.select'},'calendarId':ref('Id'),'selected':{'type':'boolean'}})
+# REQ-AGD-002a/014 (Q194): an event created in the Ritmo, sent to the primary calendar of the connection by the server's
+# worker. Always timed, with an end; the app turned the device's local date and time into instants. No series, no guests.
+S['EventCreateCommand'] = obj({'type':{'const':'event.create'},'calendarEventId':ref('Id'),'title':text(500),'startsAt':ref('Instant'),'endsAt':ref('Instant'),
+    'timeZone':text(64),'location':nullable(text(1000))})
+# REQ-AGD-014a: send again an event whose syncStatus is failed. Without effect on any other.
+S['EventRetryCommand'] = obj({'type':{'const':'event.retry'},'calendarEventId':ref('Id')})
 # REQ-IA-004a / G275 (Q355): the outcome on the device of a proposal the server recorded during /ai/interpret.
 # entityType/entityId: what the execution created or changed; error: a short code, never user content;
 # tapToSavedMs: FAB tap to local save (6 s p75 target), operational data only.
 S['AssistantActionReportCommand'] = obj({'type':{'const':'assistantAction.report'},'proposalId':ref('Id'),
-    'outcome':enum('confirmed','executed','rejected','reverted','failed'),'entityType':nullable(enum('task','habit','habitContribution')),
+    'outcome':enum('confirmed','executed','rejected','reverted','failed'),'entityType':nullable(enum('task','habit','habitContribution','calendarEvent')),
     'entityId':nullable(ref('Id')),'error':nullable({**text(64),'pattern':'^[a-z][a-z0-9_]*$'}),'tapToSavedMs':nullable(integer(0,3600000))})
 S['AssistantActionReportCommand'].update({'if':{'properties':{'entityType':{'type':'null'}}},
     'then':{'properties':{'entityId':{'type':'null'}}},'else':{'properties':{'entityId':ref('Id')}}})
-S['Command'] = {'oneOf':[ref(x) for x in ('OnboardingCommand','PatchProfileCommand','CreateHabitCommand','PatchHabitCommand','MarkCommand','UnmarkCommand','DeleteHabitCommand','AddHabitContributionCommand','RevertHabitContributionCommand','ProposeHabitRuleCommand','RecordNegativeHabitCommand','CorrectHabitTypeCommand','CalendarSelectCommand','AssistantActionReportCommand')+TASK_COMMANDS]}
+S['Command'] = {'oneOf':[ref(x) for x in ('OnboardingCommand','PatchProfileCommand','CreateHabitCommand','PatchHabitCommand','MarkCommand','UnmarkCommand','DeleteHabitCommand','AddHabitContributionCommand','RevertHabitContributionCommand','ProposeHabitRuleCommand','RecordNegativeHabitCommand','CorrectHabitTypeCommand','CalendarSelectCommand','EventCreateCommand','EventRetryCommand','AssistantActionReportCommand')+TASK_COMMANDS]}
 S['Operation'] = obj({'operationId':ref('Id'),'deviceId':ref('Id'),'clientSequence':integer(1,9007199254740991),'occurredAt':ref('Instant'),'dependsOn':arr(ref('Id'),4096,unique=True),'supersedesOperationId':nullable(ref('Id')),'command':ref('Command')},('supersedesOperationId',))
 # spec/00 §12.2 / Q184: the AI consent and the provider it was given to, set and cleared together by PUT /me/consents.
 # Optional (additive): profiles of earlier builds and servers omit them; absence means no consent.
@@ -273,6 +279,9 @@ S['AccountDeletionRequest'] = obj({'password':ref('Password'),'confirmation':{'t
 # REQ-CTA-012 (Q168, G272): ritmo-export-v1, the account's entities without Agenda events, tombstones or sync records.
 S['AccountExport'] = obj({'format':{'type':'string','const':'ritmo-export-v1'},'exportedAt':ref('Instant'),'accountId':ref('Id'),'email':ref('Email'),'profile':ref('AccountProfile'),'entities':arr(ref('Entity'),1000000)})
 # REQ-AGD-001a (Q140): the consent address, and the completion by the app with the session that started it.
+# REQ-AGD-002a: 'write' asks, on the first event, for the scope that creates events on top of the read-only one (incremental
+# authorization). An empty body stays the read-only connection of the earlier builds.
+S['CalendarConnectionRequest'] = obj({'access':enum('read','write')},('access',))
 S['CalendarConnectionStart'] = obj({'authorizationUrl':{'type':'string','minLength':1,'maxLength':4096,'pattern':'^https?://'}})
 S['CalendarConnectionCompletion'] = obj({'code':{'type':'string','minLength':1,'maxLength':512,'pattern':'^[!-~]+$'},'state':{'type':'string','minLength':1,'maxLength':1024,'pattern':'^[A-Za-z0-9_.-]+$'}})
 
@@ -321,6 +330,9 @@ S['AiCreateHabitArgs'] = {'oneOf':[obj({**NEW_HABIT,**DAILY_HABIT,'habitType':{'
     obj({**NEW_HABIT,**WEEKLY_HABIT,'habitType':{'const':'binary'}},('reminderTimes',)),
     obj({**NEW_HABIT,**DAILY_HABIT,'habitType':{'const':'quantitative'},'unit':text(20),'targetAmount':ref('HabitAmount')},('reminderTimes',)),
     obj({**NEW_HABIT,**DAILY_HABIT,'habitType':{'const':'negative'}},('reminderTimes',))]}
+# Issue 04 (Q194): local date and times of the device zone (Q144). endTime at or before startTime ends on the next day; without
+# it the event lasts one hour. startTime is required: without a time in the phrase the model asks (clarify).
+S['AiCreateEventArgs'] = obj({'title':text(500),'date':ref('Day'),'startTime':ref('LocalTime'),'endTime':ref('LocalTime'),'location':text(1000)},('endTime','location'))
 # REQ-IA-002c: date only with range=date.
 QUERY = {'intent':enum('habits_status','tasks_due','xp_summary','agenda_day')}
 S['AiQueryDataArgs'] = {'oneOf':[{**obj({**QUERY,'range':enum('today','yesterday','week')}),'not':{'required':['date']}},
@@ -330,7 +342,8 @@ S['AiDeleteEntityArgs'] = obj({'entityType':enum('task','habit'),'entityId':ref(
 # Rodada 28: proposalId = Idempotency-Key with its last two hex digits replaced by index (two lowercase hex digits).
 S['AiProposalIndex'] = integer(0,14)
 AI_TOOLS = [('create_task','AiCreateTaskArgs',False),('complete_task','AiCompleteTaskArgs',False),('update_task','AiUpdateTaskArgs',False),
-    ('log_habit','AiLogHabitArgs',False),('create_habit','AiCreateHabitArgs',True),('query_data','AiQueryDataArgs',False),('delete_entity','AiDeleteEntityArgs',True)]
+    ('log_habit','AiLogHabitArgs',False),('create_habit','AiCreateHabitArgs',True),('query_data','AiQueryDataArgs',False),('delete_entity','AiDeleteEntityArgs',True),
+    ('create_event','AiCreateEventArgs',True)]
 S['AiProposal'] = {'oneOf':[obj({'proposalId':ref('Id'),'index':ref('AiProposalIndex'),'tool':{'const':tool},'args':ref(args),
     'requiresConfirmation':{'const':True} if always else {'type':'boolean'}}) for tool,args,always in AI_TOOLS]}
 S['AiClarifyCandidate'] = obj({'label':text(120),'proposal':ref('AiProposal')},('proposal',))
@@ -363,7 +376,7 @@ add('/sync/pull','get','pull',None,'PullResponse',errors=(409,),parameters=(para
 add('/sync/snapshots','post','createSnapshot','EmptyRequest','SnapshotManifest','201')
 add('/sync/snapshots/{snapshotId}','get','snapshotPage',None,'SnapshotPage',errors=(404,410),parameters=(param('snapshotId','path',ref('Id')),param('cursor','query',ref('Opaque'))))
 add('/sync/receipts','post','receipts','ReceiptsRequest','ReceiptsResponse',errors=(404,410))
-add('/agenda/google/connect','post','startCalendarConnection','EmptyRequest','CalendarConnectionStart')
+add('/agenda/google/connect','post','startCalendarConnection','CalendarConnectionRequest','CalendarConnectionStart')
 add('/agenda/google/complete','post','completeCalendarConnection','CalendarConnectionCompletion',None,'204')
 add('/agenda/google','delete','disconnectCalendar',None,None,'204')
 add('/account/export','get','exportAccount',None,'AccountExport')
@@ -703,6 +716,14 @@ example('push-calendar-select','PushResponse',{'results':[{'receipt':SELECT_RECE
 example('calendar-select','Operation',{**OP,'command':{'type':'calendar.select','calendarId':ID(71),'selected':False}})
 example('reject-calendar-select-without-choice','Operation',{**OP,'command':{'type':'calendar.select','calendarId':ID(71)}},False)
 example('reject-calendar-select-with-color','Operation',{**OP,'command':{'type':'calendar.select','calendarId':ID(71),'selected':True,'color':'#000000'}},False)
+EVENT_CREATE={'type':'event.create','calendarEventId':ID(78),'title':'Dentista','startsAt':'2026-10-01T13:00:00Z','endsAt':'2026-10-01T14:00:00Z','timeZone':'America/Sao_Paulo','location':None}
+example('event-create','Operation',{**OP,'command':EVENT_CREATE})
+example('event-create-with-location','Operation',{**OP,'command':{**EVENT_CREATE,'location':'Rua das Flores, 10'}})
+example('event-retry','Operation',{**OP,'command':{'type':'event.retry','calendarEventId':ID(78)}})
+for name,command in [('without-end',{k:v for k,v in EVENT_CREATE.items() if k!='endsAt'}),('empty-title',{**EVENT_CREATE,'title':''}),('title-501',{**EVENT_CREATE,'title':'a'*501}),
+        ('with-calendar',{**EVENT_CREATE,'calendarId':ID(71)}),('with-local-time',{**EVENT_CREATE,'startsAt':'2026-10-01T10:00'}),('with-guests',{**EVENT_CREATE,'attendees':['person@example.test']}),
+        ('retry-with-content',{'type':'event.retry','calendarEventId':ID(78),'title':'Outro'})]:
+    example('reject-event-'+name,'Operation',{**OP,'command':command},False)
 example('reject-calendar-bad-color','Calendar',{**CALENDAR,'color':'red'},False)
 EVENT={'calendarEventId':ID(73),'calendarId':ID(71),'title':'Daily','description':None,'location':'Sala 2','allDay':False,
     'startsAt':'2026-12-16T13:00:00.000Z','endsAt':'2026-12-16T13:30:00.000Z','startDate':None,'endDate':None,'timeZone':'America/Sao_Paulo',
@@ -719,6 +740,12 @@ example('reject-calendar-event-with-google-id','CalendarEvent',{**EVENT,'externa
 example('reject-calendar-event-all-day-with-instant','CalendarEvent',{**ALL_DAY,'startsAt':'2026-12-15T00:00:00.000Z'},False)
 example('reject-calendar-event-timed-without-start','CalendarEvent',{**EVENT,'startsAt':None},False)
 example('reject-calendar-event-unknown-status','CalendarEvent',{**EVENT,'status':'declined'},False)
+example('calendar-event-local-pending','CalendarEvent',{**EVENT,'title':'Dentista','location':None,'origin':'local','syncStatus':'pending'})
+example('calendar-event-local-failed','CalendarEvent',{**EVENT,'title':'Dentista','location':None,'origin':'local','syncStatus':'failed'})
+example('reject-calendar-event-unknown-sync-status','CalendarEvent',{**EVENT,'origin':'local','syncStatus':'sending'},False)
+example('calendar-connection-read','CalendarConnectionRequest',{})
+example('calendar-connection-write','CalendarConnectionRequest',{'access':'write'})
+example('reject-calendar-connection-scope','CalendarConnectionRequest',{'scope':'https://www.googleapis.com/auth/calendar'},False)
 example('calendar-connection-start','CalendarConnectionStart',{'authorizationUrl':'https://accounts.google.com/o/oauth2/v2/auth?state=fixture'})
 example('calendar-connection-completion','CalendarConnectionCompletion',{'code':'4/fixture-code','state':'eyJmaXh0dXJlIjp0cnVlfQ.c2lnbmF0dXJl'})
 example('reject-calendar-completion-without-state','CalendarConnectionCompletion',{'code':'4/fixture-code'},False)
@@ -798,15 +825,17 @@ TOOL_CASES=[
     ('query-today','query_data',{'intent':'habits_status','range':'today'},False),
     ('query-date','query_data',{'intent':'agenda_day','range':'date','date':'2026-09-30'},False),
     ('delete-task','delete_entity',{'entityType':'task','entityId':ID(40)},True),
-    ('delete-habit','delete_entity',{'entityType':'habit','entityId':ID(3)},True)]
+    ('delete-habit','delete_entity',{'entityType':'habit','entityId':ID(3)},True),
+    ('create-event','create_event',{'title':'Dentista','date':'2026-10-01','startTime':'10:00'},True),
+    ('create-event-overnight','create_event',{'title':'Festa','date':'2026-10-03','startTime':'22:00','endTime':'02:00','location':'Casa da Ana'},True)]
 for name,tool,args,confirm in TOOL_CASES: example('ai-proposal-'+name,'AiProposal',proposal(0,tool,args,confirm))
 example('ai-interpret-multi','AiInterpretResponse',interpreted([proposal(0,'log_habit',{'habitId':ID(82),'habitType':'quantitative','amount':'2.000'}),
     proposal(1,'create_task',{'title':'Ligar pro João','dueDate':'2026-09-26','dueTime':'15:00'})]))
 example('ai-interpret-ambiguous','AiInterpretResponse',interpreted([],{'reason':'ambiguous','message':'Qual academia você marcou?','candidates':[
     {'label':'Academia manhã','proposal':proposal(0,'log_habit',{'habitId':ID(3),'habitType':'binary'})},
     {'label':'Academia noite','proposal':proposal(1,'log_habit',{'habitId':ID(81),'habitType':'binary'})}]}))
-example('ai-interpret-event-out-of-scope','AiInterpretResponse',interpreted([],{'reason':'out_of_scope','message':'Ainda não consigo criar eventos na agenda. Quer que eu crie uma tarefa?','candidates':[
-    {'label':'Criar tarefa','proposal':proposal(0,'create_task',{'title':'Dentista','dueDate':'2026-10-01','dueTime':'10:00'})},{'label':'Não, obrigado'}]}))
+example('ai-interpret-event-without-time','AiInterpretResponse',interpreted([],{'reason':'ambiguous','message':'A que horas é o dentista?','candidates':[
+    {'label':'Criar tarefa para o dia','proposal':proposal(0,'create_task',{'title':'Dentista','dueDate':'2026-10-01'})}]}))
 example('ai-interpret-partial-out-of-scope','AiInterpretResponse',interpreted([proposal(0,'create_task',{'title':'Dentista','dueDate':'2026-10-01','dueTime':'10:00'})],
     {'reason':'unsupported','message':'Finanças ainda não existem no Ritmo.','candidates':[]}))
 example('ai-interpret-ten-proposals','AiInterpretResponse',interpreted([proposal(i,'create_task',{'title':f'Tarefa {i}'},True) for i in range(10)]))
@@ -816,7 +845,10 @@ example('reject-ai-interpret-6-candidates','AiInterpretResponse',interpreted([],
 example('reject-ai-interpret-unknown-reason','AiInterpretResponse',interpreted([],{'reason':'low_confidence','message':'Qual?','candidates':[]}),False)
 example('reject-ai-interpret-without-usage','AiInterpretResponse',{k:v for k,v in interpreted([proposal(0,'complete_task',{'taskId':ID(40)})]).items() if k!='usage'},False)
 REJECTED_TOOLS=[
-    ('create-event-before-issue-04','create_event',{'title':'Dentista','startsAt':'2026-10-01T13:00:00Z'},True),
+    ('create-event-with-instant','create_event',{'title':'Dentista','startsAt':'2026-10-01T13:00:00Z'},True),
+    ('create-event-without-time','create_event',{'title':'Dentista','date':'2026-10-01'},True),
+    ('create-event-without-confirmation','create_event',{'title':'Dentista','date':'2026-10-01','startTime':'10:00'},False),
+    ('create-event-with-guests','create_event',{'title':'Dentista','date':'2026-10-01','startTime':'10:00','attendees':['person@example.test']},True),
     ('unknown-tool','send_email',{'to':'person@example.test'},True),
     ('create-task-time-without-date','create_task',{'title':'Ligar','dueTime':'15:00'},False),
     ('create-task-instant-deadline','create_task',{'title':'Ligar','dueAt':'2026-09-26T18:00:00Z'},False),
@@ -858,6 +890,7 @@ for name,command in [('assistant-report-executed',REPORT),
         ('assistant-report-rejected',{**REPORT,'outcome':'rejected','entityType':None,'entityId':None,'tapToSavedMs':None}),
         ('assistant-report-reverted',{**REPORT,'outcome':'reverted','tapToSavedMs':None}),
         ('assistant-report-contribution',{**REPORT,'entityType':'habitContribution','entityId':ID(87)}),
+        ('assistant-report-event',{**REPORT,'entityType':'calendarEvent','entityId':ID(78)}),
         ('assistant-report-failed',{**REPORT,'outcome':'failed','entityType':None,'entityId':None,'error':'title_unavailable','tapToSavedMs':None})]:
     example(name,'Operation',{**OP,'command':command})
 for name,command in [('reject-assistant-report-proposed',{**REPORT,'outcome':'proposed'}),

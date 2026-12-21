@@ -6464,6 +6464,210 @@
     }
   },
   {
+    "name": "event-create",
+    "schema": "Operation",
+    "valid": true,
+    "value": {
+      "operationId": "01996300-0000-7000-8000-000000000010",
+      "deviceId": "01996300-0000-7000-8000-000000000002",
+      "clientSequence": 3,
+      "occurredAt": "2026-09-25T13:00:00Z",
+      "dependsOn": [],
+      "command": {
+        "type": "event.create",
+        "calendarEventId": "01996300-0000-7000-8000-000000000078",
+        "title": "Dentista",
+        "startsAt": "2026-10-01T13:00:00Z",
+        "endsAt": "2026-10-01T14:00:00Z",
+        "timeZone": "America/Sao_Paulo",
+        "location": null
+      }
+    }
+  },
+  {
+    "name": "event-create-with-location",
+    "schema": "Operation",
+    "valid": true,
+    "value": {
+      "operationId": "01996300-0000-7000-8000-000000000010",
+      "deviceId": "01996300-0000-7000-8000-000000000002",
+      "clientSequence": 3,
+      "occurredAt": "2026-09-25T13:00:00Z",
+      "dependsOn": [],
+      "command": {
+        "type": "event.create",
+        "calendarEventId": "01996300-0000-7000-8000-000000000078",
+        "title": "Dentista",
+        "startsAt": "2026-10-01T13:00:00Z",
+        "endsAt": "2026-10-01T14:00:00Z",
+        "timeZone": "America/Sao_Paulo",
+        "location": "Rua das Flores, 10"
+      }
+    }
+  },
+  {
+    "name": "event-retry",
+    "schema": "Operation",
+    "valid": true,
+    "value": {
+      "operationId": "01996300-0000-7000-8000-000000000010",
+      "deviceId": "01996300-0000-7000-8000-000000000002",
+      "clientSequence": 3,
+      "occurredAt": "2026-09-25T13:00:00Z",
+      "dependsOn": [],
+      "command": {
+        "type": "event.retry",
+        "calendarEventId": "01996300-0000-7000-8000-000000000078"
+      }
+    }
+  },
+  {
+    "name": "reject-event-without-end",
+    "schema": "Operation",
+    "valid": false,
+    "value": {
+      "operationId": "01996300-0000-7000-8000-000000000010",
+      "deviceId": "01996300-0000-7000-8000-000000000002",
+      "clientSequence": 3,
+      "occurredAt": "2026-09-25T13:00:00Z",
+      "dependsOn": [],
+      "command": {
+        "type": "event.create",
+        "calendarEventId": "01996300-0000-7000-8000-000000000078",
+        "title": "Dentista",
+        "startsAt": "2026-10-01T13:00:00Z",
+        "timeZone": "America/Sao_Paulo",
+        "location": null
+      }
+    }
+  },
+  {
+    "name": "reject-event-empty-title",
+    "schema": "Operation",
+    "valid": false,
+    "value": {
+      "operationId": "01996300-0000-7000-8000-000000000010",
+      "deviceId": "01996300-0000-7000-8000-000000000002",
+      "clientSequence": 3,
+      "occurredAt": "2026-09-25T13:00:00Z",
+      "dependsOn": [],
+      "command": {
+        "type": "event.create",
+        "calendarEventId": "01996300-0000-7000-8000-000000000078",
+        "title": "",
+        "startsAt": "2026-10-01T13:00:00Z",
+        "endsAt": "2026-10-01T14:00:00Z",
+        "timeZone": "America/Sao_Paulo",
+        "location": null
+      }
+    }
+  },
+  {
+    "name": "reject-event-title-501",
+    "schema": "Operation",
+    "valid": false,
+    "value": {
+      "operationId": "01996300-0000-7000-8000-000000000010",
+      "deviceId": "01996300-0000-7000-8000-000000000002",
+      "clientSequence": 3,
+      "occurredAt": "2026-09-25T13:00:00Z",
+      "dependsOn": [],
+      "command": {
+        "type": "event.create",
+        "calendarEventId": "01996300-0000-7000-8000-000000000078",
+        "title": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "startsAt": "2026-10-01T13:00:00Z",
+        "endsAt": "2026-10-01T14:00:00Z",
+        "timeZone": "America/Sao_Paulo",
+        "location": null
+      }
+    }
+  },
+  {
+    "name": "reject-event-with-calendar",
+    "schema": "Operation",
+    "valid": false,
+    "value": {
+      "operationId": "01996300-0000-7000-8000-000000000010",
+      "deviceId": "01996300-0000-7000-8000-000000000002",
+      "clientSequence": 3,
+      "occurredAt": "2026-09-25T13:00:00Z",
+      "dependsOn": [],
+      "command": {
+        "type": "event.create",
+        "calendarEventId": "01996300-0000-7000-8000-000000000078",
+        "title": "Dentista",
+        "startsAt": "2026-10-01T13:00:00Z",
+        "endsAt": "2026-10-01T14:00:00Z",
+        "timeZone": "America/Sao_Paulo",
+        "location": null,
+        "calendarId": "01996300-0000-7000-8000-000000000071"
+      }
+    }
+  },
+  {
+    "name": "reject-event-with-local-time",
+    "schema": "Operation",
+    "valid": false,
+    "value": {
+      "operationId": "01996300-0000-7000-8000-000000000010",
+      "deviceId": "01996300-0000-7000-8000-000000000002",
+      "clientSequence": 3,
+      "occurredAt": "2026-09-25T13:00:00Z",
+      "dependsOn": [],
+      "command": {
+        "type": "event.create",
+        "calendarEventId": "01996300-0000-7000-8000-000000000078",
+        "title": "Dentista",
+        "startsAt": "2026-10-01T10:00",
+        "endsAt": "2026-10-01T14:00:00Z",
+        "timeZone": "America/Sao_Paulo",
+        "location": null
+      }
+    }
+  },
+  {
+    "name": "reject-event-with-guests",
+    "schema": "Operation",
+    "valid": false,
+    "value": {
+      "operationId": "01996300-0000-7000-8000-000000000010",
+      "deviceId": "01996300-0000-7000-8000-000000000002",
+      "clientSequence": 3,
+      "occurredAt": "2026-09-25T13:00:00Z",
+      "dependsOn": [],
+      "command": {
+        "type": "event.create",
+        "calendarEventId": "01996300-0000-7000-8000-000000000078",
+        "title": "Dentista",
+        "startsAt": "2026-10-01T13:00:00Z",
+        "endsAt": "2026-10-01T14:00:00Z",
+        "timeZone": "America/Sao_Paulo",
+        "location": null,
+        "attendees": [
+          "person@example.test"
+        ]
+      }
+    }
+  },
+  {
+    "name": "reject-event-retry-with-content",
+    "schema": "Operation",
+    "valid": false,
+    "value": {
+      "operationId": "01996300-0000-7000-8000-000000000010",
+      "deviceId": "01996300-0000-7000-8000-000000000002",
+      "clientSequence": 3,
+      "occurredAt": "2026-09-25T13:00:00Z",
+      "dependsOn": [],
+      "command": {
+        "type": "event.retry",
+        "calendarEventId": "01996300-0000-7000-8000-000000000078",
+        "title": "Outro"
+      }
+    }
+  },
+  {
     "name": "reject-calendar-bad-color",
     "schema": "Calendar",
     "valid": false,
@@ -6702,6 +6906,100 @@
       "syncStatus": null,
       "deletedAt": null,
       "revision": "10"
+    }
+  },
+  {
+    "name": "calendar-event-local-pending",
+    "schema": "CalendarEvent",
+    "valid": true,
+    "value": {
+      "calendarEventId": "01996300-0000-7000-8000-000000000073",
+      "calendarId": "01996300-0000-7000-8000-000000000071",
+      "title": "Dentista",
+      "description": null,
+      "location": null,
+      "allDay": false,
+      "startsAt": "2026-12-16T13:00:00.000Z",
+      "endsAt": "2026-12-16T13:30:00.000Z",
+      "startDate": null,
+      "endDate": null,
+      "timeZone": "America/Sao_Paulo",
+      "status": "confirmed",
+      "cancelledAt": null,
+      "origin": "local",
+      "syncStatus": "pending",
+      "deletedAt": null,
+      "revision": "10"
+    }
+  },
+  {
+    "name": "calendar-event-local-failed",
+    "schema": "CalendarEvent",
+    "valid": true,
+    "value": {
+      "calendarEventId": "01996300-0000-7000-8000-000000000073",
+      "calendarId": "01996300-0000-7000-8000-000000000071",
+      "title": "Dentista",
+      "description": null,
+      "location": null,
+      "allDay": false,
+      "startsAt": "2026-12-16T13:00:00.000Z",
+      "endsAt": "2026-12-16T13:30:00.000Z",
+      "startDate": null,
+      "endDate": null,
+      "timeZone": "America/Sao_Paulo",
+      "status": "confirmed",
+      "cancelledAt": null,
+      "origin": "local",
+      "syncStatus": "failed",
+      "deletedAt": null,
+      "revision": "10"
+    }
+  },
+  {
+    "name": "reject-calendar-event-unknown-sync-status",
+    "schema": "CalendarEvent",
+    "valid": false,
+    "value": {
+      "calendarEventId": "01996300-0000-7000-8000-000000000073",
+      "calendarId": "01996300-0000-7000-8000-000000000071",
+      "title": "Daily",
+      "description": null,
+      "location": "Sala 2",
+      "allDay": false,
+      "startsAt": "2026-12-16T13:00:00.000Z",
+      "endsAt": "2026-12-16T13:30:00.000Z",
+      "startDate": null,
+      "endDate": null,
+      "timeZone": "America/Sao_Paulo",
+      "status": "confirmed",
+      "cancelledAt": null,
+      "origin": "local",
+      "syncStatus": "sending",
+      "deletedAt": null,
+      "revision": "10"
+    }
+  },
+  {
+    "name": "calendar-connection-read",
+    "schema": "CalendarConnectionRequest",
+    "valid": true,
+    "value": {}
+  },
+  {
+    "name": "calendar-connection-write",
+    "schema": "CalendarConnectionRequest",
+    "valid": true,
+    "value": {
+      "access": "write"
+    }
+  },
+  {
+    "name": "reject-calendar-connection-scope",
+    "schema": "CalendarConnectionRequest",
+    "valid": false,
+    "value": {
+      "scope": "https://www.googleapis.com/auth/calendar"
     }
   },
   {
@@ -8946,6 +9244,40 @@
     }
   },
   {
+    "name": "ai-proposal-create-event",
+    "schema": "AiProposal",
+    "valid": true,
+    "value": {
+      "proposalId": "01996300-0000-7000-8000-000000000000",
+      "index": 0,
+      "tool": "create_event",
+      "args": {
+        "title": "Dentista",
+        "date": "2026-10-01",
+        "startTime": "10:00"
+      },
+      "requiresConfirmation": true
+    }
+  },
+  {
+    "name": "ai-proposal-create-event-overnight",
+    "schema": "AiProposal",
+    "valid": true,
+    "value": {
+      "proposalId": "01996300-0000-7000-8000-000000000000",
+      "index": 0,
+      "tool": "create_event",
+      "args": {
+        "title": "Festa",
+        "date": "2026-10-03",
+        "startTime": "22:00",
+        "endTime": "02:00",
+        "location": "Casa da Ana"
+      },
+      "requiresConfirmation": true
+    }
+  },
+  {
     "name": "ai-interpret-multi",
     "schema": "AiInterpretResponse",
     "valid": true,
@@ -9030,32 +9362,28 @@
     }
   },
   {
-    "name": "ai-interpret-event-out-of-scope",
+    "name": "ai-interpret-event-without-time",
     "schema": "AiInterpretResponse",
     "valid": true,
     "value": {
       "requestId": "01996300-0000-7000-8000-000000000080",
       "proposals": [],
       "clarify": {
-        "reason": "out_of_scope",
-        "message": "Ainda não consigo criar eventos na agenda. Quer que eu crie uma tarefa?",
+        "reason": "ambiguous",
+        "message": "A que horas é o dentista?",
         "candidates": [
           {
-            "label": "Criar tarefa",
+            "label": "Criar tarefa para o dia",
             "proposal": {
               "proposalId": "01996300-0000-7000-8000-000000000000",
               "index": 0,
               "tool": "create_task",
               "args": {
                 "title": "Dentista",
-                "dueDate": "2026-10-01",
-                "dueTime": "10:00"
+                "dueDate": "2026-10-01"
               },
               "requiresConfirmation": false
             }
-          },
-          {
-            "label": "Não, obrigado"
           }
         ]
       },
@@ -9411,7 +9739,7 @@
     }
   },
   {
-    "name": "reject-ai-proposal-create-event-before-issue-04",
+    "name": "reject-ai-proposal-create-event-with-instant",
     "schema": "AiProposal",
     "valid": false,
     "value": {
@@ -9421,6 +9749,56 @@
       "args": {
         "title": "Dentista",
         "startsAt": "2026-10-01T13:00:00Z"
+      },
+      "requiresConfirmation": true
+    }
+  },
+  {
+    "name": "reject-ai-proposal-create-event-without-time",
+    "schema": "AiProposal",
+    "valid": false,
+    "value": {
+      "proposalId": "01996300-0000-7000-8000-000000000000",
+      "index": 0,
+      "tool": "create_event",
+      "args": {
+        "title": "Dentista",
+        "date": "2026-10-01"
+      },
+      "requiresConfirmation": true
+    }
+  },
+  {
+    "name": "reject-ai-proposal-create-event-without-confirmation",
+    "schema": "AiProposal",
+    "valid": false,
+    "value": {
+      "proposalId": "01996300-0000-7000-8000-000000000000",
+      "index": 0,
+      "tool": "create_event",
+      "args": {
+        "title": "Dentista",
+        "date": "2026-10-01",
+        "startTime": "10:00"
+      },
+      "requiresConfirmation": false
+    }
+  },
+  {
+    "name": "reject-ai-proposal-create-event-with-guests",
+    "schema": "AiProposal",
+    "valid": false,
+    "value": {
+      "proposalId": "01996300-0000-7000-8000-000000000000",
+      "index": 0,
+      "tool": "create_event",
+      "args": {
+        "title": "Dentista",
+        "date": "2026-10-01",
+        "startTime": "10:00",
+        "attendees": [
+          "person@example.test"
+        ]
       },
       "requiresConfirmation": true
     }
@@ -10071,6 +10449,27 @@
         "outcome": "executed",
         "entityType": "habitContribution",
         "entityId": "01996300-0000-7000-8000-000000000087",
+        "error": null,
+        "tapToSavedMs": 4210
+      }
+    }
+  },
+  {
+    "name": "assistant-report-event",
+    "schema": "Operation",
+    "valid": true,
+    "value": {
+      "operationId": "01996300-0000-7000-8000-000000000010",
+      "deviceId": "01996300-0000-7000-8000-000000000002",
+      "clientSequence": 3,
+      "occurredAt": "2026-09-25T13:00:00Z",
+      "dependsOn": [],
+      "command": {
+        "type": "assistantAction.report",
+        "proposalId": "01996300-0000-7000-8000-000000000001",
+        "outcome": "executed",
+        "entityType": "calendarEvent",
+        "entityId": "01996300-0000-7000-8000-000000000078",
         "error": null,
         "tapToSavedMs": 4210
       }

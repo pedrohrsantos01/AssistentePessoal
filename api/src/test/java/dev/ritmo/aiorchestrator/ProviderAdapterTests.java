@@ -63,7 +63,7 @@ class ProviderAdapterTests {
         // No prefill: one user message, the system prompt apart.
         assertThat(body.path("messages").size()).isOne();assertThat(body.at("/messages/0/role").asString()).isEqualTo("user");
         assertThat(body.path("system").asString()).contains("<contexto>");
-        assertThat(body.path("tools").size()).isEqualTo(8);
+        assertThat(body.path("tools").size()).isEqualTo(9);
         for(var tool:body.path("tools")) {
             assertThat(tool.path("strict").asBoolean()).as(tool.path("name").asString()).isTrue();
             assertThat(tool.at("/input_schema/additionalProperties").asBoolean(true)).isFalse();
@@ -128,7 +128,7 @@ class ProviderAdapterTests {
         assertThat(body.path("reasoning_effort").asString()).isEqualTo("low");
         assertThat(body.at("/messages/0/role").asString()).isEqualTo("system");assertThat(body.at("/messages/1/role").asString()).isEqualTo("user");
         assertThat(body.path("messages").size()).isEqualTo(2);
-        assertThat(body.path("tools").size()).isEqualTo(8);
+        assertThat(body.path("tools").size()).isEqualTo(9);
         assertThat(body.at("/tools/0/type").asString()).isEqualTo("function");
         assertThat(body.at("/tools/0/function/parameters/type").asString()).isEqualTo("object");
         assertThat(body.has("provider")).isFalse();

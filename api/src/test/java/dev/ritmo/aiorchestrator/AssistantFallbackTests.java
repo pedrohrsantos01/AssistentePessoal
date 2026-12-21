@@ -176,7 +176,7 @@ class AssistantFallbackTests {
         assertThat(MAIN.received).hasSize(1);assertThat(FALLBACK.received).hasSize(1);
         var audit=actions(account.id()).get(0);
         assertThat(audit.path("provider").asString()).isEqualTo("openai");
-        assertThat(audit.path("model").asString()).isEqualTo("assistant-v1:gpt-5-mini");
+        assertThat(audit.path("model").asString()).isEqualTo("assistant-v2:gpt-5-mini");
         // The main one rests: the next request goes straight to the fallback.
         FALLBACK.reply("openai/single-call");
         interpreted(account,Json.id(),request("cria comprar leite"));

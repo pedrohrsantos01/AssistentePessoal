@@ -48,7 +48,8 @@ Menu **Google Auth Platform → Branding**:
 ## 4. Data Access
 
 1. **Adicionar ou remover escopos**. Em "Adicionar escopos manualmente", informe `https://www.googleapis.com/auth/calendar.readonly` e clique em **Atualizar**.
-2. Confira na tabela que é o **único** escopo além dos básicos. O escopo de escrita não entra agora (REQ-AGD-002/002a). A tabela mostra a classificação do escopo, que deve ser "sensível": é o que exige a tela de app não verificado.
+2. Do mesmo jeito, acrescente `https://www.googleapis.com/auth/calendar.events.owned` e clique em **Atualizar** e em **Salvar**. É o que deixa o assistente criar eventos nos calendários da própria pessoa (REQ-AGD-002a). O Ritmo só o pede quando a pessoa confirma o primeiro evento; conectar a agenda continua pedindo só leitura.
+3. Confira na tabela que esses são os **únicos** dois escopos além dos básicos, e veja a classificação que o Google dá a cada um. Se algum aparecer como "restrito", pare e avise antes de seguir: as regras de verificação são outras.
 
 ## 5. Clients
 
@@ -96,7 +97,13 @@ No aparelho ou no emulador, com o APK de teste interno ou `preview` apontado par
 4. Crie, mude e cancele um evento no Google Agenda. A mudança chega ao app no ciclo seguinte.
 5. Em <https://myaccount.google.com/permissions>, remova o acesso do Ritmo. No ciclo seguinte, o card sai do Briefing e aparece "Reconectar". Reconecte e confira que a seleção foi mantida.
 6. Desconecte em Ajustes. O Ritmo some da página de permissões da conta Google, e os eventos somem do app.
-7. Depois de ligar o webhook: conecte de novo, crie um evento no Google Agenda e espere um minuto, traga o app para a frente e confira que o evento já está lá, sem esperar o ciclo de 15 minutos. Nos logs da API não deve aparecer `agenda channel not opened` para o calendário principal.
+7. Conecte de novo e, no assistente, peça "dentista amanhã às 14h" e confirme:
+   - o Google pede a permissão de criar eventos; permita, com a mesma conta;
+   - o evento aparece na Agenda com "Ainda não foi para o Google" e, passados os 10 segundos e a sincronização, sem a marca;
+   - no Google Agenda ele está no calendário principal, uma vez só.
+8. Peça outro evento e toque em "Desfazer" antes dos 10 segundos: nada chega ao Google.
+9. Teste a recusa: desconecte e conecte de novo, peça um evento e recuse a permissão. O aviso oferece "Dar acesso", e a leitura da agenda continua. Dê o acesso: o evento vai sozinho.
+10. Depois de ligar o webhook: conecte de novo, crie um evento no Google Agenda e espere um minuto, traga o app para a frente e confira que o evento já está lá, sem esperar o ciclo de 15 minutos. Nos logs da API não deve aparecer `agenda channel not opened` para o calendário principal.
 
 Pedro devolve só o resultado de cada passo, sem e-mail, IDs, tokens ou prints com dados da conta.
 
@@ -105,4 +112,4 @@ Pedro devolve só o resultado de cada passo, sem e-mail, IDs, tokens ou prints c
 - [Configurar a tela de consentimento](https://developers.google.com/workspace/guides/configure-oauth-consent) e [criar credenciais](https://developers.google.com/workspace/guides/create-credentials)
 - Ajuda do Google Auth Platform: [Branding](https://support.google.com/cloud/answer/15549049), [Audience](https://support.google.com/cloud/answer/15549945), [Data Access](https://support.google.com/cloud/answer/15549135), [Clients](https://support.google.com/cloud/answer/15549257) e [verificação](https://support.google.com/cloud/answer/9110914)
 - [OAuth 2.0 para aplicativos de servidor web](https://developers.google.com/identity/protocols/oauth2/web-server)
-- [Notificações push da Calendar API](https://developers.google.com/workspace/calendar/api/guides/push), [events.watch](https://developers.google.com/workspace/calendar/api/v3/reference/events/watch) e [channels.stop](https://developers.google.com/workspace/calendar/api/v3/reference/channels/stop)
+- [Notificações push da Calendar API](https://developers.google.com/workspace/calendar/api/guides/push), [events.insert](https://developers.google.com/workspace/calendar/api/v3/reference/events/insert), [events.watch](https://developers.google.com/workspace/calendar/api/v3/reference/events/watch) e [channels.stop](https://developers.google.com/workspace/calendar/api/v3/reference/channels/stop)

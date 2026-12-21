@@ -60,7 +60,7 @@ Um id fora dessa lista impede o start da API, com a lista válida na mensagem. P
 
 ## O que o servidor guarda
 
-- `assistant_actions`: uma linha por proposta (e por chamada descartada, com `status = rejected` e o motivo em `error`), com provedor, versão do prompt e modelo (`assistant-v1:<modelo>`), tokens e latência. O texto pedido e os argumentos saem depois de 90 dias (G280), pela mesma rotina diária da [retenção do feed](sync-retention.md); tempo, custo e resultado ficam.
+- `assistant_actions`: uma linha por proposta (e por chamada descartada, com `status = rejected` e o motivo em `error`), com provedor, versão do prompt e modelo (`assistant-v2:<modelo>`), tokens e latência. O texto pedido e os argumentos saem depois de 90 dias (G280), pela mesma rotina diária da [retenção do feed](sync-retention.md); tempo, custo e resultado ficam.
 - `ai_usage_quota`: pedidos e tokens por conta e dia lógico.
 - `ai_interpret_requests`: a resposta guardada por `Idempotency-Key`, para repetir o mesmo pedido sem chamar o modelo nem gastar cota. Também sai depois de 90 dias.
 - A chave do provedor só existe na variável de ambiente. O log registra o id do provedor e o tipo de erro, nunca a chave nem o texto do provedor.

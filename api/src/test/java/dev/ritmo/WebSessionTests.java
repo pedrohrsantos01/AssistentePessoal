@@ -371,6 +371,16 @@ class WebSessionTests {
         error(call(a.path("sync/push"),Json.object().set("operations",Json.array().add(((ObjectNode)createOperation(a.install())).put("clientSequence",9).set("command",correction))),
             a.cookies(),headers),400,"invalid_request");
 
+        // Issue 04 of the assistant: nor an event, whose failure this client could not show.
+        var retry=Json.object().put("type","event.retry").put("calendarEventId",Json.id());
+        var creation=Json.object().put("type","event.create").put("calendarEventId",Json.id()).put("title","Dentista").put("startsAt","2026-12-22T17:00:00Z")
+            .put("endsAt","2026-12-22T18:00:00Z").put("timeZone","America/Sao_Paulo").putNull("location");
+        for(var event:java.util.List.of(retry,creation)) {
+            headers.put("Idempotency-Key",Json.id());
+            error(call(a.path("sync/push"),Json.object().set("operations",Json.array().add(((ObjectNode)createOperation(a.install())).put("clientSequence",10).set("command",event))),
+                a.cookies(),headers),400,"invalid_request");
+        }
+
         var legacyPull=ok(call(a.path("sync/pull"),Json.object().put("cursor",updatedPage.path("pullCursor").asString()).put("limit",4),a.cookies(),headers),200);
         sessions.validateWeb("PullResponse",legacyPull);
         assertThat(legacyPull.path("changes").size()).isEqualTo(4);

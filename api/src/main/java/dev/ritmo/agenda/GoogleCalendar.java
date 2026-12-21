@@ -25,7 +25,11 @@ interface GoogleCalendar {
         Failure(boolean rejected) {super(rejected?"google_rejected":"google_unavailable",null,false,false);this.rejected=rejected;}
     }
     boolean configured();
-    String authorizationUrl(String state,String challenge);
+    /**
+     * The consent address. {@code write}: incremental authorization of the event scope on top of the read-only one
+     * (REQ-AGD-002a), for the Google account {@code email} when there is a connection.
+     */
+    String authorizationUrl(String state,String challenge,boolean write,String email);
     Tokens exchange(String code,String verifier);
     /** The calendar list of the account, readable with calendar.readonly alone (REQ-AGD-006). */
     List<CalendarEntry> calendars(String accessToken);
@@ -33,6 +37,12 @@ interface GoogleCalendar {
     String accessToken(String refreshToken);
     /** REQ-AGD-003: incremental with {@code syncToken}; without it, a full load of the events that end after {@code since}. */
     EventPage events(String accessToken,String calendarId,String syncToken,Instant since);
+    /** An event created in the Ritmo (Q194): always timed; the id is the caller's, so a repetition never creates another. */
+    record NewEvent(String id,String title,String location,Instant startsAt,Instant endsAt,String timeZone) {}
+    /** CREATED also when Google already had the id (409). NO_ACCESS: the grant lacks the write scope. REFUSED: Google will not take this event. */
+    enum Creation {CREATED,NO_ACCESS,REFUSED}
+    /** Creates the event in one calendar. Google out of reach or over quota is a {@link Failure}: the event may be sent again. */
+    Creation create(String accessToken,String calendarId,NewEvent event);
     /** REQ-AGD-004: a push channel opened on the events of one calendar, as Google identifies it and until when it lives. */
     record Channel(String resourceId,Instant expiresAt) {}
     /**

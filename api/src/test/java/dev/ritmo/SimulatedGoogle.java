@@ -102,6 +102,36 @@ final class SimulatedGoogle {
         channels.remove(channel.id());stopped.add(channel.id());
         exchange.sendResponseHeaders(204,-1);exchange.close();
     }
+    /** What each access and refresh token may do; creating an event needs {@code calendar.events.owned} (REQ-AGD-002a). */
+    final Map<String,List<String>> accessScopes=new ConcurrentHashMap<>(),refreshScopes=new ConcurrentHashMap<>();
+    static final String WRITE="https://www.googleapis.com/auth/calendar.events.owned";
+    /** Event creations: out of service, answer lost after creating, or refused with this status and reason. */
+    volatile boolean creationUnavailable,creationAnswerLost;
+    volatile String creationRefusal;
+    /** Every body Google was asked to create, with its calendar. */
+    final List<JsonNode> creations=new CopyOnWriteArrayList<>();
+    private void create(HttpExchange exchange,String calendar,String access) throws IOException {
+        var event=(tools.jackson.databind.node.ObjectNode)Json.read(new String(exchange.getRequestBody().readAllBytes(),StandardCharsets.UTF_8));
+        creations.add(Json.object().put("calendar",calendar).set("event",event));
+        if(creationUnavailable) {answer(exchange,503,"{}");return;}
+        if(!accessScopes.getOrDefault(access,List.of()).contains(WRITE)) {
+            answer(exchange,403,"{\"error\":{\"code\":403,\"status\":\"PERMISSION_DENIED\",\"errors\":[{\"domain\":\"global\",\"reason\":\"insufficientPermissions\"}]}}");return;
+        }
+        if(creationRefusal!=null) {
+            var refusal=creationRefusal.split(" ");
+            answer(exchange,Integer.parseInt(refusal[0]),"{\"error\":{\"errors\":[{\"reason\":\""+refusal[1]+"\"}]}}");return;
+        }
+        String id=event.path("id").asString();
+        // Google takes ids in base32hex only: a-v and 0-9, 5 to 1024 characters.
+        if(!id.matches("[a-v0-9]{5,1024}")) {answer(exchange,400,"{}");return;}
+        synchronized(this) {
+            var list=events.computeIfAbsent(calendar,k->new Events());
+            if(list.items.stream().anyMatch(e->e.path("id").asString().equals(id))) {answer(exchange,409,"{\"error\":{\"code\":409,\"errors\":[{\"reason\":\"duplicate\"}]}}");return;}
+            put(calendar,event.put("status","confirmed"));
+        }
+        if(creationAnswerLost) {answer(exchange,503,"{}");return;}
+        answer(exchange,200,event.toString());
+    }
     private void events(HttpExchange exchange) throws IOException {
         if(unavailable) {answer(exchange,503,"{}");return;}
         String caller=accessEmails.get(exchange.getRequestHeaders().getFirst("Authorization").substring(7));
@@ -112,6 +142,7 @@ final class SimulatedGoogle {
             return;
         }
         String calendar=URLDecoder.decode(path.substring("/calendar/v3/calendars/".length(),path.length()-"/events".length()),StandardCharsets.UTF_8);
+        if(exchange.getRequestMethod().equals("POST")) {create(exchange,calendar,exchange.getRequestHeaders().getFirst("Authorization").substring(7));return;}
         var query=decode(exchange.getRequestURI().getRawQuery());
         eventRequests.add(calendar+"?"+exchange.getRequestURI().getRawQuery());
         var body=Json.object();var items=Json.array();
@@ -243,13 +274,14 @@ final class SimulatedGoogle {
             String email=refreshEmails.get(form.get("refresh_token"));
             if(email==null) {answer(exchange,400,"{\"error\":\"invalid_grant\"}");return;}
             String access="access-"+sequence.incrementAndGet();accessEmails.put(access,email);
+            accessScopes.put(access,refreshScopes.getOrDefault(form.get("refresh_token"),List.of()));
             answer(exchange,200,Json.object().put("access_token",access).put("expires_in",3599).put("token_type","Bearer").toString());
             return;
         }
         var grant=codes.remove(form.get("code"));
         if(grant==null||!form.get("client_secret").equals("fixture-client-secret")||!challenge(form.get("code_verifier")).equals(grant.challenge())) {answer(exchange,400,"{\"error\":\"invalid_grant\"}");return;}
         int n=sequence.incrementAndGet();String access="access-"+n;accessEmails.put(access,grant.email());
-        refreshEmails.put("refresh-secret-"+n,grant.email());latestRefresh.put(grant.email(),"refresh-secret-"+n);
+        accessScopes.put(access,grant.scopes());refreshScopes.put("refresh-secret-"+n,grant.scopes());refreshEmails.put("refresh-secret-"+n,grant.email());latestRefresh.put(grant.email(),"refresh-secret-"+n);
         answer(exchange,200,Json.object().put("access_token",access).put("refresh_token","refresh-secret-"+n).put("expires_in",3599)
             .put("scope",String.join(" ",grant.scopes())).put("token_type","Bearer").toString());
     }

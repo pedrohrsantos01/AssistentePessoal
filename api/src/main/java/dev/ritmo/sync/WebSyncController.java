@@ -24,7 +24,7 @@ class WebSyncController {
             String type=command.path("type").asString();
             if(type.equals("habit.addContribution")||type.equals("habit.revertContribution")||type.equals("habit.proposeRule")||type.equals("habit.recordNegative")||type.equals("habit.correctType")||
                 // spec/13 §24: the web session does not expose the assistant in this slice.
-                type.equals("assistantAction.report")||
+                type.equals("event.create")||type.equals("event.retry")||type.equals("assistantAction.report")||
                 type.equals("habit.create")&&Sync.expandedHabitShape("habit",command)||
                 type.equals("habit.patchMetadata")&&command.path("patch").has("archivedAt"))
                 throw new HttpFailure(400,"invalid_request");
