@@ -73,7 +73,7 @@ PROPOSE_HABIT_RULE = {'type':{'const':'habit.proposeRule'},'habitId':ref('Id')}
 S['ProposeHabitRuleCommand'] = {'oneOf':[
     obj({**PROPOSE_HABIT_RULE,'targetAmount':ref('HabitAmount')}),
     obj({**PROPOSE_HABIT_RULE,'schedule':ref('HabitSchedule')})]}
-S['MarkCommand'] = obj({'type':{'const':'habit.mark'},'habitId':ref('Id'),'dayKey':ref('Day'),'timeContext':ref('TimeContext'),'observedUndoIds':arr(ref('Id'),4096,unique=True),'source':enum('manual','notification')}, ('source',))
+S['MarkCommand'] = obj({'type':{'const':'habit.mark'},'habitId':ref('Id'),'dayKey':ref('Day'),'timeContext':ref('TimeContext'),'observedUndoIds':arr(ref('Id'),4096,unique=True),'source':enum('manual','notification','assistant_text','assistant_voice')}, ('source',))
 S['UnmarkCommand'] = obj({'type':{'const':'habit.unmark'},'habitId':ref('Id'),'dayKey':ref('Day'),'timeContext':ref('TimeContext')})
 # Q133 / Q312: the two explicit records of a negative habit's day are exclusive; the last accepted one prevails.
 S['NegativeHabitStatus'] = enum('resisted','relapse')
@@ -432,7 +432,9 @@ example('reject-briefing-time-with-seconds','Operation',{**OP,'command':{'type':
 example('profile-briefing-preferences','AccountProfile',{**PROFILE,'briefingLayout':[{'card':'habits.today','hidden':False}],'briefingTime':'06:30'})
 example('reject-empty-profile-patch','Operation',{**OP,'command':{'type':'profile.patch','patch':{}}},False)
 example('mark-by-notification','Operation',{**OP,'command':{**OP['command'],'source':'notification'}})
-example('reject-mark-source-outside-notification-slice','Operation',{**OP,'command':{**OP['command'],'source':'assistant_voice'}},False)
+for value in ('assistant_text','assistant_voice'):
+    example('mark-by-'+value.replace('_','-'),'Operation',{**OP,'command':{**OP['command'],'source':value}})
+example('reject-mark-unknown-source','Operation',{**OP,'command':{**OP['command'],'source':'assistant'}},False)
 example('ack','PushResponse',{'results':[{'receipt':RECEIPT,'replayed':False,'projections':ENTITIES}],'serverTime':TIME})
 example('retry','PushResponse',{'results':[{'receipt':RECEIPT,'replayed':True,'projections':ENTITIES}],'serverTime':TIME})
 for code in ('title_unavailable','dependency_rejected','id_content_conflict','successor_in_use','habit_type_locked','habit_type_changed'):

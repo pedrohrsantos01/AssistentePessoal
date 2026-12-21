@@ -37,9 +37,11 @@ export type TaskCommand=CreateTask
   | {type:'tag.create';tagId:string;name:string;colorToken:string|null}
   | {type:'tag.patch';tagId:string;patch:{name?:string;colorToken?:string|null}}
   | {type:'tag.delete';tagId:string};
+/** Q259, spec/00 §13.2: where a mark came from; absent means `manual`. The assistant tells typed and spoken requests apart (PRD §4). */
+export type MarkSource='manual'|'notification'|'assistant_text'|'assistant_voice';
 export type Command = CreateHabit | TaskCommand
   | {type:'habit.delete';habitId:string}
-  | {type:'habit.mark';habitId:string;dayKey:string;timeContext:TimeContext;observedUndoIds:string[];source?:'manual'|'notification'}
+  | {type:'habit.mark';habitId:string;dayKey:string;timeContext:TimeContext;observedUndoIds:string[];source?:MarkSource}
   | {type:'habit.unmark';habitId:string;dayKey:string;timeContext:TimeContext}
   | {type:'habit.recordNegative';habitId:string;dayKey:string;timeContext:TimeContext;status:NegativeStatus}
   | ({type:'habit.addContribution';amount:string}&ContributionContext)

@@ -92,7 +92,7 @@ class TasksMigrationTests {
                 assertThat(snapshot.path("entityCount").asInt()).isEqualTo(7);
             }
             try(var connection=DriverManager.getConnection(db.getJdbcUrl(),db.getUsername(),db.getPassword());var statement=connection.createStatement()) {
-                try(var rows=statement.executeQuery("select string_agg(version,',' order by installed_rank) from flyway_schema_history where success and installed_rank>(select installed_rank from flyway_schema_history where version='6')")) {rows.next();assertThat(rows.getString(1)).isEqualTo("7,7.1,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35");}
+                try(var rows=statement.executeQuery("select string_agg(version,',' order by installed_rank) from flyway_schema_history where success and installed_rank>(select installed_rank from flyway_schema_history where version='6')")) {rows.next();assertThat(rows.getString(1)).isEqualTo("7,7.1,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,38");}
                 try(var rows=statement.executeQuery("select count(*) from sync_operation_receipts where affected_keys @> '[\"xpBudget:2026-09-25:habits\"]'")) {rows.next();assertThat(rows.getInt(1)).isEqualTo(1);}
                 try(var rows=statement.executeQuery("select count(*) from xp_events where active")) {rows.next();assertThat(rows.getInt(1)).isEqualTo(1);}
                 try(var rows=statement.executeQuery("select relforcerowsecurity from pg_class where relname='sync_operation_receipts'")) {rows.next();assertThat(rows.getBoolean(1)).isTrue();}
@@ -245,6 +245,13 @@ class TasksMigrationTests {
                 statement.execute(fact.formatted(user,Json.id(),recorded,"resisted"));
                 statement.execute(fact.formatted(user,Json.id(),recorded,"relapse"));
                 assertThatThrownBy(()->statement.execute(fact.formatted(user,Json.id(),recorded,"other"))).hasMessageContaining("habit_binary_facts_kind_check");
+                // V38 (spec/00 §13.2): the origins of the assistant enter the CHECK and the existing marks stay as they were.
+                String origin=fact.replace("'manual'","'%s'");
+                assertThatThrownBy(()->statement.execute(origin.formatted(user,Json.id(),day,"mark","assistant_voice"))).hasMessageContaining("habit_binary_facts_source_check");
+                config.target("38").load().migrate();
+                try(var rows=statement.executeQuery("select source from habit_binary_facts where operation_id='"+operation+"'")) {rows.next();assertThat(rows.getString(1)).isEqualTo("manual");}
+                for(String source:java.util.List.of("notification","assistant_text","assistant_voice")) statement.execute(origin.formatted(user,Json.id(),day,"mark",source));
+                assertThatThrownBy(()->statement.execute(origin.formatted(user,Json.id(),day,"mark","assistant"))).hasMessageContaining("habit_binary_facts_source_check");
             }
         }
     }
