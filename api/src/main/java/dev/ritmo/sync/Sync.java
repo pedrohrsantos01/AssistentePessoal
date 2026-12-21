@@ -70,7 +70,7 @@ public class Sync {
         add.accept(identity.projections(user));add.accept(habits.projections(user,revision));
         if(Tasks.handles(type)) all.addAll(tasks.projections(user,revision));
         add.accept(xp.projections(user,revision));
-        if(Agenda.handles(type)) add.accept(agenda.selection(user));
+        if(Agenda.handles(type)) {add.accept(agenda.selection(user));all.addAll(agenda.events(user,revision));}
         return all;
     }
     private void lock(String user) {

@@ -53,12 +53,16 @@ export type Command = CreateHabit | TaskCommand
   | {type:'profile.setOnboarding';timeContext:TimeContext;completed:boolean;analyticsConsent:boolean}
   /** REQ-AGD-006 (Q143): select or unselect a calendar; LWW by acceptance order. */
   | {type:'calendar.select';calendarId:string;selected:boolean}
+  /** Issue 04 of the assistant (Q194): an event for the primary Google calendar; the server creates it there after the push. */
+  | {type:'event.create';calendarEventId:string;title:string;startsAt:string;endsAt:string;timeZone:string;location:string|null}
+  /** REQ-AGD-014a: sends again an event Google did not take. */
+  | {type:'event.retry';calendarEventId:string}
   | {type:'profile.patch';patch:ProfilePatch}
   /** REQ-IA-004a (G275): the outcome of one assistant proposal on this device; never pulled back (Q155). */
   | AssistantActionReport;
 /** REQ-IA-004a (spec/13 §24): `error` is a short code, never text written by the person; `tapToSavedMs` only on `executed`. */
 export type AssistantActionReport={type:'assistantAction.report';proposalId:string;outcome:AssistantOutcome;
-  entityType:'task'|'habit'|'habitContribution'|null;entityId:string|null;error:string|null;tapToSavedMs:number|null};
+  entityType:'task'|'habit'|'habitContribution'|'calendarEvent'|null;entityId:string|null;error:string|null;tapToSavedMs:number|null};
 export type AssistantOutcome='confirmed'|'executed'|'rejected'|'reverted'|'failed';
 /** REQ-BRF-004 (Q146, Q361): one card of the Briefing order; ids are `modulo.nome` and stay open to modules that arrive later. */
 export type BriefingLayoutItem={card:string;hidden:boolean};
@@ -207,12 +211,14 @@ export type AiCreateTaskArgs={title:string;notes?:string;priority?:TaskPriority;
 export type AiTaskPatch={title?:string;notes?:string|null;status?:'todo'|'doing'|'canceled';priority?:TaskPriority;dueDate?:string|null;dueTime?:string|null};
 export type AiLogHabitArgs={habitId:string;dayKey?:string}&({habitType:'binary'}|{habitType:'quantitative';amount:string}|{habitType:'negative';status:NegativeStatus});
 export type AiCreateHabitArgs={title:string;reminderTimes?:string[]}&(({habitType:'binary'}&HabitSchedule)|{habitType:'quantitative';scheduleKind:'daily';unit:string;targetAmount:string}|{habitType:'negative';scheduleKind:'daily'});
+/** Date and times in the device's zone (Q144); an end at or before the start is on the next day; without one, one hour. */
+export type AiCreateEventArgs={title:string;date:string;startTime:string;endTime?:string;location?:string};
 export type AiQueryIntent='habits_status'|'tasks_due'|'xp_summary'|'agenda_day';
 export type AiQueryDataArgs={intent:AiQueryIntent;range:'today'|'yesterday'|'week'}|{intent:AiQueryIntent;range:'date';date:string};
 type ProposalOf<T extends string,A>={proposalId:string;index:number;tool:T;args:A;requiresConfirmation:boolean};
 export type AiProposal=ProposalOf<'create_task',AiCreateTaskArgs>|ProposalOf<'complete_task',{taskId:string}>
   |ProposalOf<'update_task',{taskId:string;patch:AiTaskPatch}>|ProposalOf<'log_habit',AiLogHabitArgs>
   |ProposalOf<'create_habit',AiCreateHabitArgs>|ProposalOf<'query_data',AiQueryDataArgs>
-  |ProposalOf<'delete_entity',{entityType:'task'|'habit';entityId:string}>;
+  |ProposalOf<'delete_entity',{entityType:'task'|'habit';entityId:string}>|ProposalOf<'create_event',AiCreateEventArgs>;
 export type AiClarifyReason='ambiguous'|'out_of_scope'|'unsupported';
 export type AiClarify={reason:AiClarifyReason;message:string;candidates:{label:string;proposal?:AiProposal}[]};

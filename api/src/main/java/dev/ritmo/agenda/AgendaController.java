@@ -26,8 +26,8 @@ class AgendaController {
         return session;
     }
     @PostMapping("/connect") JsonNode connect(@AuthenticationPrincipal Jwt jwt,@RequestBody String raw) {
-        contract.validate("EmptyRequest",Json.read(raw));
-        return Json.object().put("authorizationUrl",agenda.connect(jwt.getSubject(),session(jwt)));
+        var body=Json.read(raw);contract.validate("CalendarConnectionRequest",body);
+        return Json.object().put("authorizationUrl",agenda.connect(jwt.getSubject(),session(jwt),body.path("access").asString("read").equals("write")));
     }
     /** Google returns here through the browser; the app receives the code and completes with its session. */
     @GetMapping("/callback") ResponseEntity<Void> callback(@RequestParam(required=false) String code,@RequestParam(required=false) String state,

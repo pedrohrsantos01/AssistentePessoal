@@ -5,7 +5,7 @@ import {startExpoSync} from '../sync/start-expo-sync.ts';
 import {createExpoNotificationRuntime} from '../notifications/expo-scheduler.ts';
 import {CLIENT} from '../sync/client-version.ts';
 import {createDeviceTimezone} from '../preferences/timezone.ts';
-import {connectGoogle} from '../agenda/consent.ts';
+import {connectGoogle,type ConnectionAccess} from '../agenda/consent.ts';
 import {expoConsentBrowser} from '../agenda/expo-consent.ts';
 import {expoRecognizer} from '../voice/expo-recognizer.ts';
 import {expoExportFiles} from '../account/expo-export-files.ts';
@@ -22,7 +22,7 @@ export async function openExpoRuntime(origin:string) {
   return {
     notifications,
     timezone:createDeviceTimezone(()=>owner.timezonePreferences),
-    agenda:{connect:()=>connectGoogle(owner.session.agenda(origin),expoConsentBrowser),disconnect:()=>owner.session.agenda(origin).disconnect()},
+    agenda:{connect:(access?:ConnectionAccess)=>connectGoogle(owner.session.agenda(origin),expoConsentBrowser,access),disconnect:()=>owner.session.agenda(origin).disconnect()},
     // REQ-CTA-011/012: online account actions; the session erases a deleted account's local data.
     // REQ-IA-001: the assistant's online endpoints; the local writes stay with the journey.
     assistant:()=>owner.session.assistant(origin),

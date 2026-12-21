@@ -28,8 +28,9 @@ export function AssistantFab({assistant,online,screen}:{assistant:Assistant;onli
 }
 
 function lookupOf(state:JourneyState):Lookup {
- const local=state.local;
+ const local=state.local,agenda=state.agenda;
  return {
+  ...(agenda?{agenda:{timezone:agenda.timezone,today:agenda.today,hidden:agenda.calendars.some(calendar=>calendar.isPrimary&&!calendar.isSelected)}}:{}),
   taskTitle:taskId=>local?.taskDetails.tasks.find(task=>task.taskId===taskId)?.title??null,
   habit:habitId=>{const habit=local?.managementHabits.find(item=>item.habitId===habitId);return habit?{title:habit.title,unit:habit.quantitative?.unit??null}:null;},
  };
@@ -41,7 +42,7 @@ function ItemRow({item,index,view,assistant,lookup,timezone,today,civilToday,age
  lookup:Lookup;timezone:string;today:string;civilToday:string;agendaToday:string}) {
  const t=useTheme(),{summary,details}=describe(item.proposal,lookup,timezone,{civil:civilToday,logical:today});
  const canUndo=item.undoUntil!==null&&view.now<=item.undoUntil&&(item.status==='executed'||item.status==='held');
- const status=item.status==='failed'?[pt.assistantFailedPrefix,item.error].filter(Boolean).join(pt.symbols.separator):statusText[item.status];
+ const status=item.status==='failed'?[pt.assistantFailedPrefix,item.error].filter(Boolean).join(pt.symbols.separator):item.status==='held'&&item.proposal.tool==='create_event'?item.error?null:pt.assistantEventHeld:statusText[item.status];
  return <View testID={'assistant-item-'+index} style={{gap:t.space.tiny,paddingVertical:t.space.compact,borderTopWidth:index?t.metrics.border:t.space.none,borderTopColor:t.border.decorative}}>
   <Type>{summary}</Type>
   {details.map(detail=><Type key={detail} size="status" tone="secondary">{detail}</Type>)}
@@ -50,6 +51,7 @@ function ItemRow({item,index,view,assistant,lookup,timezone,today,civilToday,age
   {item.status!=='failed'&&item.error&&<Type size="caption" mono tone="error">{item.error}</Type>}
   {(canUndo||item.status==='failed')&&<View style={{flexDirection:'row',flexWrap:'wrap',gap:t.space.small}}>
    {canUndo&&<Button compact secondary label={pt.assistantUndoLabel(summary)} displayLabel={pt.assistantUndo} onPress={()=>assistant.undo(index)}/>}
+   {item.taskInstead&&<Button compact label={pt.assistantEventAsTaskLabel(summary)} displayLabel={pt.assistantCreateTask} onPress={()=>assistant.createTaskInstead(index)}/>}
    {item.status==='failed'&&<Button compact secondary label={pt.assistantRetryLabel(summary)} displayLabel={pt.assistantRetry} onPress={()=>assistant.retry(index)}/>}
   </View>}
  </View>;

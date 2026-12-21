@@ -18,14 +18,14 @@ import tools.jackson.databind.JsonNode;
  * serialized as JSON with every angle bracket escaped, so no title can close the block or open another.
  */
 final class AssistantPrompt {
-    static final String VERSION="assistant-v1";
+    static final String VERSION="assistant-v2";
     final String system;
     final List<AssistantModelPort.ToolSpec> tools;
 
     AssistantPrompt() {
         system=resource("/prompts/"+VERSION+".md");
         var list=new ArrayList<AssistantModelPort.ToolSpec>();
-        for(var tool:Json.read(resource("/prompts/assistant-tools-v1.json")))
+        for(var tool:Json.read(resource("/prompts/assistant-tools-v2.json")))
             list.add(new AssistantModelPort.ToolSpec(tool.path("name").asString(),tool.path("description").asString(),tool.path("schema")));
         tools=List.copyOf(list);
     }

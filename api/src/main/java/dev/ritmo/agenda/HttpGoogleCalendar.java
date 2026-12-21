@@ -28,6 +28,8 @@ import tools.jackson.databind.JsonNode;
 @Component
 class HttpGoogleCalendar implements GoogleCalendar {
     static final String SCOPE="https://www.googleapis.com/auth/calendar.readonly";
+    /** REQ-AGD-002a (Q194): events of the calendars the person owns, the narrowest scope Google accepts to create one in the primary calendar. */
+    static final String WRITE_SCOPE="https://www.googleapis.com/auth/calendar.events.owned";
     private final HttpClient http=HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).followRedirects(HttpClient.Redirect.NEVER).build();
     private final String clientId,clientSecret,redirectUri,authorizationUrl,tokenUrl,revocationUrl,calendarUrl;
     HttpGoogleCalendar(@Value("${ritmo.google.client-id:}") String clientId,@Value("${ritmo.google.client-secret:}") String clientSecret,
@@ -43,11 +45,14 @@ class HttpGoogleCalendar implements GoogleCalendar {
     private static String form(Map<String,String> values) {
         return values.entrySet().stream().map(e->e.getKey()+"="+URLEncoder.encode(e.getValue(),StandardCharsets.UTF_8)).collect(Collectors.joining("&"));
     }
-    @Override public String authorizationUrl(String state,String challenge) {
+    @Override public String authorizationUrl(String state,String challenge,boolean write,String email) {
         var query=new LinkedHashMap<String,String>();
         query.put("client_id",clientId);query.put("redirect_uri",redirectUri);query.put("response_type","code");
-        // REQ-AGD-002: read-only in this phase. Offline access with consent always yields a refresh token.
-        query.put("scope",SCOPE);query.put("access_type","offline");query.put("prompt","consent");
+        // REQ-AGD-002: the connection is read-only; the write scope is asked only when the first event is created (002a).
+        // Offline access with consent always yields a refresh token.
+        query.put("scope",write?SCOPE+" "+WRITE_SCOPE:SCOPE);query.put("access_type","offline");query.put("prompt","consent");
+        if(write) query.put("include_granted_scopes","true");
+        if(email!=null) query.put("login_hint",email);
         query.put("state",state);query.put("code_challenge",challenge);query.put("code_challenge_method","S256");
         return authorizationUrl+"?"+form(query);
     }
@@ -184,6 +189,37 @@ class HttpGoogleCalendar implements GoogleCalendar {
     private HttpResponse<String> postJson(String url,String accessToken,JsonNode body) {
         return send(HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(10)).header("Authorization","Bearer "+accessToken)
             .header("Content-Type","application/json").POST(HttpRequest.BodyPublishers.ofString(body.toString())).build());
+    }
+    @Override public Creation create(String accessToken,String calendarId,NewEvent event) {
+        var body=Json.object().put("id",event.id()).put("summary",event.title());
+        if(event.location()!=null) body.put("location",event.location());
+        body.set("start",moment(event.startsAt(),event.timeZone()));body.set("end",moment(event.endsAt(),event.timeZone()));
+        var response=postJson(calendarUrl+"/calendars/"+encode(calendarId)+"/events",accessToken,body);
+        int status=response.statusCode();
+        // 409: the id exists, so an earlier attempt whose answer was lost did create it.
+        if(status/100==2||status==409) return Creation.CREATED;
+        if(status==401||status==429||status>=500) throw new Failure(false);
+        if(status==403) {
+            var reasons=reasons(response.body());
+            if(reasons.contains("insufficientPermissions")||reasons.contains("ACCESS_TOKEN_SCOPE_INSUFFICIENT")) return Creation.NO_ACCESS;
+            if(reasons.stream().anyMatch(QUOTA::contains)) throw new Failure(false);
+        }
+        return Creation.REFUSED;
+    }
+    private static final java.util.Set<String> QUOTA=java.util.Set.of("rateLimitExceeded","userRateLimitExceeded","quotaExceeded");
+    private static JsonNode moment(Instant instant,String zone) {
+        var moment=Json.object().put("dateTime",instant.toString());
+        // Optional for a single event. A device zone outside the IANA list ("GMT-03:00") would make Google refuse it.
+        if(zone!=null&&ZoneId.getAvailableZoneIds().contains(zone)) moment.put("timeZone",zone);
+        return moment;
+    }
+    private static java.util.Set<String> reasons(String body) {
+        var reasons=new java.util.HashSet<String>();
+        try {
+            var error=Json.read(body).path("error");
+            for(String list:List.of("errors","details")) for(var item:error.path(list)) reasons.add(item.path("reason").asString(""));
+        } catch(RuntimeException e) {return java.util.Set.of();}
+        return reasons;
     }
     @Override public Channel watch(String accessToken,String calendarId,String channelId,String secret,String address) {
         // No ttl: Google's default (7 days) or its own limit, whichever is shorter; the expiration it answers is what counts.

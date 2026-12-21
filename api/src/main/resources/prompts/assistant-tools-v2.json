@@ -52,13 +52,21 @@
      "entityType":{"type":"string","enum":["task","habit"]},
      "entityId":{"type":"string","format":"uuid"}},
      "required":["entityType","entityId"],"additionalProperties":false}},
+  {"name":"create_event","description":"Cria um evento com hora marcada na agenda Google da pessoa. Sem hora na frase, use clarify.",
+   "schema":{"type":"object","properties":{
+     "title":{"type":"string","description":"Título curto, 1 a 500 caracteres, sem data nem hora."},
+     "date":{"type":"string","format":"date","description":"Dia em que começa, AAAA-MM-DD."},
+     "startTime":{"type":"string","description":"HH:MM, 24 h, hora local."},
+     "endTime":{"type":"string","description":"HH:MM, 24 h. Só se a pessoa disse o fim ou a duração. Menor que startTime termina no dia seguinte."},
+     "location":{"type":"string","description":"Só se a pessoa disse o lugar."}},
+     "required":["title","date","startTime"],"additionalProperties":false}},
   {"name":"clarify","description":"Pergunta ou recusa: pedido ambíguo, fora do escopo do Ritmo ou não suportado pelo assistente. Até 5 candidatos.",
    "schema":{"type":"object","properties":{
      "reason":{"type":"string","enum":["ambiguous","out_of_scope","unsupported"]},
      "message":{"type":"string","description":"Uma ou duas frases em português do Brasil, até 500 caracteres."},
      "candidates":{"type":"array","items":{"type":"object","properties":{
        "label":{"type":"string","description":"Rótulo do botão, até 120 caracteres."},
-       "tool":{"type":"string","enum":["create_task","complete_task","update_task","log_habit","create_habit","query_data","delete_entity"]},
+       "tool":{"type":"string","enum":["create_task","complete_task","update_task","log_habit","create_habit","query_data","delete_entity","create_event"]},
        "arguments":{"type":"string","description":"Argumentos da ferramenta em JSON, como texto."}},
        "required":["label"],"additionalProperties":false}}},
      "required":["reason","message","candidates"],"additionalProperties":false}}

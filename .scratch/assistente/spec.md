@@ -25,4 +25,4 @@ Fonte canônica: `specs/05-assistente-ia.md`, ADR-023 (adapter de provedores), s
 | 07 | Política de privacidade: provedores e países (rascunho para Pedro) | 02 |
 | 08 | Provedor reserva quando o principal está fora (REQ-IA-023, pedido de 21/12/2026) | 02, 03 |
 
-Em 20/12/2026 entraram as issues 01–03; em 21/12/2026, Pedro pediu para seguir com as próximas e deixar um provedor reserva. A tool `create_event` fica fora até a issue 04: o servidor não a oferece ao modelo, e um pedido de evento vira `clarify` de fora de escopo, com a opção de criar tarefa.
+Em 20/12/2026 entraram as issues 01–03; em 21/12/2026, Pedro pediu para seguir com as próximas e deixar um provedor reserva. As issues 04, 05, 06 e 08 foram concluídas e juntadas na branch nesse dia; a 07 é um rascunho que espera a aprovação de Pedro. Nenhum provedor de IA nem o Google reais foram chamados, e a voz ainda precisa de prova em aparelho.

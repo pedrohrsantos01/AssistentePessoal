@@ -16,7 +16,8 @@ import javax.crypto.spec.SecretKeySpec;
  * it expires in 10 minutes and needs no table. The PKCE verifier is derived from its nonce, so nothing is stored either.
  */
 final class OAuthState {
-    record Claims(String user,String session,String nonce) {}
+    /** {@code write}: this consent asked for the scope that creates events (REQ-AGD-002a). */
+    record Claims(String user,String session,String nonce,boolean write) {}
     private static final Base64.Encoder ENCODE=Base64.getUrlEncoder().withoutPadding();
     private static final long LIFETIME_SECONDS=600;
     private final byte[] key;private final Clock clock;private final SecureRandom random=new SecureRandom();
@@ -27,10 +28,11 @@ final class OAuthState {
             return mac.doFinal(text.getBytes(StandardCharsets.UTF_8));
         } catch(GeneralSecurityException e) {throw new IllegalStateException(e);}
     }
-    String issue(String user,String session) {
+    String issue(String user,String session,boolean write) {
         byte[] nonce=new byte[16];random.nextBytes(nonce);
         var payload=Json.object().put("u",user).put("s",session).put("n",ENCODE.encodeToString(nonce))
             .put("e",clock.instant().plusSeconds(LIFETIME_SECONDS).getEpochSecond());
+        if(write) payload.put("w",true);
         String body=ENCODE.encodeToString(payload.toString().getBytes(StandardCharsets.UTF_8));
         return body+"."+ENCODE.encodeToString(mac(key,body));
     }
@@ -46,7 +48,7 @@ final class OAuthState {
         if(!MessageDigest.isEqual(given,mac(key,body))) throw new HttpFailure(400,"invalid_request");
         var payload=Json.read(new String(Base64.getUrlDecoder().decode(body),StandardCharsets.UTF_8));
         if(!clock.instant().isBefore(Instant.ofEpochSecond(payload.path("e").asLong()))) throw new HttpFailure(400,"invalid_request");
-        return new Claims(payload.path("u").asString(),payload.path("s").asString(),payload.path("n").asString());
+        return new Claims(payload.path("u").asString(),payload.path("s").asString(),payload.path("n").asString(),payload.path("w").asBoolean(false));
     }
     String verifier(String nonce) {return ENCODE.encodeToString(mac(key,"pkce:"+nonce));}
     static String challenge(String verifier) {

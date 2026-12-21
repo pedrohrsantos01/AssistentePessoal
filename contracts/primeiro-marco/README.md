@@ -169,3 +169,9 @@ Rotas `GET /ai/status`, `PUT /me/consents` e `POST /ai/interpret`. Esquemas `AiS
 Chave própria (issue 05, 21/12/2026): `GET`, `PUT` e `DELETE /ai/credential` respondem `AiCredentialState`, e `POST /ai/credential/models` responde `AiModelsResponse`. Entradas `AiCredentialRequest` e `AiModelsRequest`; `key` é `writeOnly` e não existe em nenhuma resposta. Códigos novos em `ApiError`: `ai_key_rejected`, `ai_key_quota`, `ai_model_unsupported`, `ai_key_required` e `ai_key_unavailable`. Os 389 exemplos foram verificados com Ajv 2020, sem divergência.
 
 Sem `pip`, `validation-result.json` continua sem regeneração. Os 365 exemplos foram verificados com Ajv 2020 e `ajv-formats` do app, contra os esquemas completos, sem divergência. Com o `additionalProperties` removido, como faz o gerador do app, todo exemplo válido continua válido, e só os negativos que dependem de campo extra deixam de ser recusados.
+
+## Criação de evento pelo assistente — spec/12 §5 (21/12/2026)
+
+Aditivo: a tool `create_event` (`AiCreateEventArgs`, sempre com `requiresConfirmation: true`), os comandos `event.create` e `event.retry`, `calendarEvent` em `assistantAction.report` e o corpo opcional `access` (`read` | `write`) em `POST /agenda/google/connect` (`CalendarConnectionRequest`). O corpo vazio continua valendo como leitura, então o app anterior não muda. Fim depois do início, fuso válido e o par de data e hora real não cabem em JSON Schema e são conferidos pelo servidor e pelo app.
+
+`validation-result.json` continua sem regeneração. Os 391 exemplos foram verificados com Ajv 2020 e `ajv-formats` do app, contra os esquemas completos, sem divergência.

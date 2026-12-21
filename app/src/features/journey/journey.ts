@@ -11,12 +11,12 @@ import {applyHabitAction} from '../../core/notifications/response.ts';
 import {systemClock} from '../../core/sync/scheduler.ts';
 import {IdentityHttpError} from '../../core/identity/http-identity.ts';
 import {failureKind} from '../../core/sync/retry.ts';
-import type {ConnectionOutcome} from '../../core/agenda/consent.ts';
+import type {ConnectionAccess,ConnectionOutcome} from '../../core/agenda/consent.ts';
 import {exportAccount,exportFileName,type ExportFiles} from '../../core/account/export.ts';
 import {accountProblem,type AccountProblem} from '../../core/account/failure.ts';
 import {DELETION_CONFIRMATION} from '../../core/account/http-account.ts';
 import type {CalendarChoice} from '../agenda/domain/calendars.ts';
-import {agendaDays,agendaEntries,type AgendaDay} from '../agenda/domain/events.ts';
+import {agendaDays,agendaEntries,failedEntries,type AgendaDay,type AgendaEntry} from '../agenda/domain/events.ts';
 import {agendaCard,agendaCardChange,type AgendaCard} from '../agenda/domain/briefing.ts';
 import {getDayKey,nextLogicalDayAt} from '../gamification/domain/day-key.ts';
 import {shiftDayKey} from '../gamification/domain/streak.ts';
@@ -31,7 +31,7 @@ import {validLayout} from '../briefing/domain/layout.ts';
 import {briefingLayoutOf,briefingTimeOf} from '../briefing/domain/preferences.ts';
 import {closingOpensAt} from '../briefing/domain/day.ts';
 import type {BriefingAgendaDay} from '../../core/notifications/types.ts';
-import type {AiConsent,AssistantActionReport,BriefingLayout,TimeContext,CreateHabit,HabitSchedule,HabitTypeFields,MarkSource,NegativeStatus,Command,Successor,TaskPatch,TaskPriority,TaskSeries} from '../../core/sync/protocol.ts';
+import type {AiConsent,AssistantActionReport,BriefingLayout,CalendarEvent,TimeContext,CreateHabit,HabitSchedule,HabitTypeFields,MarkSource,NegativeStatus,Command,Successor,TaskPatch,TaskPriority,TaskSeries} from '../../core/sync/protocol.ts';
 import type {AssistantTransport} from '../../core/assistant/http-assistant.ts';
 import {Assistant} from '../assistant/assistant.ts';
 import {VoiceInput} from '../assistant/voice.ts';
@@ -54,8 +54,8 @@ export type HabitDraft={title:string;iconKey:string|null;colorToken:string|null;
 export type HabitTypeChange={habitType:'binary';schedule:HabitSchedule}|{habitType:'negative'}|{habitType:'quantitative';targetAmount:string;unit:string};
 type Notifications=Pick<NotificationRuntime,'state'|'subscribe'|'refreshPermission'|'offerPermission'|'resolvePrompt'|'dismissDeniedNotice'|'openSettings'|'update'|'subscribeTap'>;
 /** Spec/12 (REQ-AGD-001a, 005a): the online Google connection, outside the local write path (tokens never reach the app). */
-export type GoogleAgenda={connect():Promise<ConnectionOutcome>;disconnect():Promise<void>};
-export type AgendaNotice='connected'|'denied'|'cancelled'|'failed'|'offline'|'unavailable'|'disconnected';
+export type GoogleAgenda={connect(access?:ConnectionAccess):Promise<ConnectionOutcome>;disconnect():Promise<void>};
+export type AgendaNotice='connected'|'denied'|'cancelled'|'failed'|'offline'|'unavailable'|'disconnected'|'access'|'accessRefused';
 /** REQ-CTA-011/012: the online account actions, outside the local write path (the server answers; nothing is queued). */
 export type AccountActions={download():Promise<unknown>;delete(password:string):Promise<void>;readonly files:ExportFiles};
 export type ExportNotice={kind:'shared'}|AccountProblem;
@@ -81,7 +81,9 @@ export type JourneyState={gate:'entry'|'database'|'logout'|'initial'|'account';k
   agenda?:{connection:{email:string;status:'active'|'disconnected'|'error'}|null;calendars:CalendarChoice[];busy:boolean;notice:AgendaNotice|null;
    today:string;days:AgendaDay[];timezone:string;
    /** REQ-AGD-008: the Briefing card, null when there is nothing today; `changesAt` is when it must be redrawn. */
-   card:AgendaCard|null;changesAt:number};
+   card:AgendaCard|null;changesAt:number;
+   /** REQ-AGD-002a/014a: whether the Ritmo may create events at Google, and the ones it did not take. */
+   writable:boolean;failed:AgendaEntry[]};
   notificationPermission:NotificationPermission;notificationPrompt:boolean;notificationOfferPending:boolean;notificationDeniedNotice:boolean;
   /** REQ-CTA-012: the export of the account in use; REQ-CTA-011: its deletion, with what stopped it. */
   accountData?:{exporting:boolean;exportNotice:ExportNotice|null;deleting:boolean;deletionProblem:AccountProblem|{kind:'confirmation'}|null};
@@ -100,6 +102,8 @@ export type TaskDraft={title:string;notes:string;status:'todo'|'doing'|'done'|'c
 export type SeriesScope='this'|'following';
 type SeriesPlan=Pick<TaskSeries,'rrule'|'anchorDate'|'endedAt'|'templateSubtasks'>;
 export const TASK_UNDO_WINDOW_MS=5000;
+/** Issue 04: the server creates an event right after the push; one more synchronization then clears its mark. */
+export const EVENT_FOLLOW_UP_MS=5000;
 export class Journey {
  readonly passwordRecovery:PasswordRecovery;
  /** Spec/05: the text assistant, writing through this journey (REQ-IA-002). */
@@ -135,6 +139,10 @@ export class Journey {
  private keptZone:string|null=null;
  private timezoneUpdated=false;
  private agendaBusy=false;
+ /** Issue 04: when the next held event may go, and the ones a synchronization was already asked for. */
+ private heldUntil:number|null=null;
+ private followed=new Set<string>();
+ private followUps=new Set<()=>void>();
  private agendaNotice:AgendaNotice|null=null;
  private exporting=false;
  private exportNotice:ExportNotice|null=null;
@@ -202,11 +210,12 @@ export class Journey {
      // REQ-AGD-005: with the access revoked at Google the cache stops following it, so the card leaves the Briefing.
      const revoked=connection?.status==='disconnected';
      const agenda=performanceSpan('refresh.agenda',()=>{
-      const entries=agendaEntries(store.calendarEvents(),calendars,state.instant,timezone);
-      return {...agendaDays(entries,state.instant,timezone),card:revoked?null:agendaCard(entries,state.instant,timezone),
-       changesAt:revoked?Infinity:agendaCardChange(entries,state.instant,timezone)};
+      const events=store.calendarEvents(),entries=agendaEntries(events,calendars,state.instant,timezone);
+      if(state.online) this.followEvents(events);
+      return {...agendaDays(entries,state.instant,timezone),card:revoked||!connection?null:agendaCard(entries,state.instant,timezone),
+       changesAt:revoked||!connection?Infinity:agendaCardChange(entries,state.instant,timezone),failed:failedEntries(entries,state.instant)};
      });
-     state.agenda={connection,calendars,busy:this.agendaBusy,notice:this.agendaNotice,timezone,...agenda};
+     state.agenda={connection,calendars,busy:this.agendaBusy,notice:this.agendaNotice,timezone,writable:store.calendarWritable(),...agenda};
     }
     if(this.runtime.account) state.accountData={exporting:this.exporting,exportNotice:this.exportNotice,deleting:this.deleting,deletionProblem:this.deletionProblem};
     performanceSpan('refresh.status',()=>{state.operations=store.operationStates();state.recoveries=store.recovery();state.snapshot=store.snapshotProgress();state.sync=scheduler.status().sync;});
@@ -233,10 +242,11 @@ export class Journey {
    // REQ-AGD-011 (Q144): the Agenda's today turns at the device's midnight.
    // REQ-AGD-008: and the Briefing card changes when an event nears, starts or ends, or the countdown loses a minute.
    const agendaBoundary=state.agenda?Math.min(nextGroupBoundaryAt(state.instant,state.agenda.timezone),state.agenda.changesAt):Infinity;
+   const heldBoundary=this.store?.nextHeldEvent(state.instant)??Infinity;
    const retryBoundary=state.sync.nextAttemptAt!==null&&state.sync.nextAttemptAt>state.instant?state.sync.nextAttemptAt:Infinity;
    // REQ-BRF-005b: the closing card can appear at 21:00 civil of the profile.
    const closing=closingOpensAt(state.instant,state.local.profile.timeContext),closingBoundary=closing>state.instant?closing:Infinity;
-   this.cancelClock=this.clock.schedule(Math.min(dayBoundary,civilBoundary,agendaBoundary,retryBoundary,closingBoundary)-state.instant,()=>{
+   this.cancelClock=this.clock.schedule(Math.min(dayBoundary,civilBoundary,agendaBoundary,heldBoundary,retryBoundary,closingBoundary)-state.instant,()=>{
     const previous=this.snapshot.day;
     this.refresh();
     if(previous&&this.snapshot.day!==previous&&this.snapshot.gate==='account') this.runtime.sync.requestSync();
@@ -253,7 +263,24 @@ export class Journey {
   this.updateCelebration(state);
   this.snapshot=state;performanceMark('refresh.published');for(const listener of this.listeners) listener();performanceMark('refresh.finished');
   this.reconcileNotifications();
+  this.releaseHeldEvents(state.instant);
  };
+ /** Issue 04: the undo window of an event closed, here or before the app was closed; the queue goes now. */
+ private releaseHeldEvents(now:number) {
+  const ended=this.heldUntil!==null&&this.heldUntil<=now;
+  this.heldUntil=this.snapshot.local?this.store?.nextHeldEvent(now)??null:null;
+  if(ended&&this.snapshot.local) this.runtime.sync.requestSync();
+ }
+ private followEvents(events:readonly CalendarEvent[]) {
+  for(const event of events) {
+   const key=event.calendarEventId+':'+event.revision;
+   // Revision 0 is still in this device's queue; its own push comes first.
+   if(event.syncStatus!=='pending'||event.revision==='0'||this.followed.has(key)) continue;
+   this.followed.add(key);
+   const cancel=this.clock.schedule(EVENT_FOLLOW_UP_MS,()=>{this.followUps.delete(cancel);if(this.snapshot.gate==='account') this.runtime.sync.requestSync();});
+   this.followUps.add(cancel);
+  }
+ }
  private updateCelebration(state:JourneyState) {
   const before=this.snapshot;
   if(!before?.local||!state.local||before.key!==state.key||before.gate!=='account'||state.gate!=='account') {
@@ -344,8 +371,17 @@ export class Journey {
  connectGoogle() {return this.agendaAction(agenda=>agenda.connect());}
  /** REQ-AGD-005a (Q334): revoke at Google and forget the connection; the removal arrives by pull. */
  disconnectGoogle() {return this.agendaAction(async agenda=>{await agenda.disconnect();return 'disconnected';});}
+ /**
+  * REQ-AGD-002a: the permission to create events, asked to Google on the first one or by "Dar acesso". The connection for
+  * reading stays as it is when the person refuses. With the permission, the events that failed go again.
+  */
+ async giveEventAccess() {
+  const given=await this.agendaAction(async agenda=>await agenda.connect('write')==='connected'?'access':'accessRefused','accessRefused');
+  if(given) for(const entry of this.snapshot.agenda?.failed??[]) this.retryEvent(entry.eventId);
+  return given;
+ }
  dismissAgendaNotice() {this.agendaNotice=null;this.refresh();}
- private async agendaAction(action:(agenda:GoogleAgenda)=>Promise<AgendaNotice>) {
+ private async agendaAction(action:(agenda:GoogleAgenda)=>Promise<AgendaNotice>,refused:AgendaNotice='failed') {
   const agenda=this.runtime.agenda,key=this.snapshot.key;
   if(!agenda||this.agendaBusy||this.snapshot.gate!=='account') return false;
   if(!this.snapshot.online) {this.agendaNotice='offline';this.refresh();return false;}
@@ -355,13 +391,14 @@ export class Journey {
   catch(error) {
    const status=error instanceof Error&&'status' in error&&typeof error.status==='number'?error.status:null;
    const unreadable=error instanceof Error&&error.message==='invalid_response';
-   notice=failureKind(error)!=='retry'?'failed':status===null&&!unreadable?'offline':'unavailable';
+   notice=failureKind(error)!=='retry'?refused:status===null&&!unreadable?'offline':'unavailable';
   }
+  const changed=notice==='connected'||notice==='disconnected'||notice==='access';
   this.agendaBusy=false;
   // The answer belongs to the account that asked; another account never sees it.
-  if(this.snapshot.key===key) {this.agendaNotice=notice;if(notice==='connected'||notice==='disconnected') this.runtime.sync.requestSync();}
+  if(this.snapshot.key===key) {this.agendaNotice=notice;if(changed) this.runtime.sync.requestSync();}
   this.refresh();
-  return notice==='connected'||notice==='disconnected';
+  return changed&&this.snapshot.key===key;
  }
  refreshNotificationPermission() {
   const notifications=this.runtime.notifications;
@@ -422,6 +459,9 @@ export class Journey {
   if(error instanceof Error&&error.message==='subtask_limit') return pt.subtaskLimit;
   if(error instanceof Error&&error.message==='duplicate_tag') return pt.tagNameTaken;
   if(error instanceof Error&&error.message==='tag_unavailable') return pt.tagUnavailable;
+  if(error instanceof Error&&error.message==='google_not_connected') return pt.assistantFailures.google_not_connected!;
+  if(error instanceof Error&&error.message==='event_sent') return pt.eventAlreadySent;
+  if(error instanceof Error&&error.message==='event_unavailable') return pt.eventUnavailable;
   if(error instanceof Error&&error.message==='vault_unavailable') return this.snapshot.gate==='logout'?pt.logoutVault:this.snapshot.local?pt.vault:pt.vaultLocked;
   return local?pt.localFailure:pt.genericError;
  }
@@ -1131,6 +1171,37 @@ export class Journey {
   if(this.relapse?.habitId!==habitId||this.relapse.dayKey!==dayKey) return false;
   this.dropRelapse();this.refresh();return true;
  }
+ /**
+  * Issue 04 (Q194, G279): an event for the primary Google calendar. Creating it has no inverse on the server, so it waits in
+  * the local queue for `window` ms; it is already shown in the Agenda, marked. Returns its id (null when nothing was saved).
+  */
+ holdNewEvent(fields:Omit<Extract<Command,{type:'event.create'}>,'type'|'calendarEventId'>,window:number):string|null {
+  const title=fields.title.normalize('NFC').trim(),location=fields.location?.normalize('NFC').trim()||null;
+  let calendarEventId:string|null=null;
+  const saved=this.local(store=>{
+   if(!store.calendarConnection()) throw new Error('google_not_connected');
+   if(!title) throw new Error('event_unavailable');
+   const now=this.clock.now();
+   store.enqueueHeld({type:'event.create',...fields,title,location,calendarEventId:calendarEventId=this.nextId()},this.nextId(),new Date(now).toISOString(),now+window);
+   this.refresh();
+  });
+  return saved?calendarEventId:null;
+ }
+ /** Moves the end of the wait of an event still here, while the person answers Google's consent. */
+ extendHeldEvent(calendarEventId:string,until:number) {return this.local(store=>{if(store.holdEvent(calendarEventId,until)) this.refresh();});}
+ undoHeldEvent(calendarEventId:string) {return this.local(store=>{if(!store.cancelHeldEvent(calendarEventId)) throw new Error('event_sent');});}
+ /** REQ-AGD-014a: "Tentar de novo". A creation the server refused goes again whole; one Google did not take, by its id. */
+ retryEvent(calendarEventId:string) {
+  return this.local(store=>{
+   const at=new Date(this.clock.now()).toISOString();
+   const refused=store.recovery().find(({operation:{command},resolution})=>!resolution&&command.type==='event.create'&&command.calendarEventId===calendarEventId);
+   if(refused) {store.correct([{operationId:refused.operation.operationId,replacementId:this.nextId()}]);return;}
+   const event=store.calendarEvents().find(item=>item.calendarEventId===calendarEventId);
+   if(!event) throw new Error('event_unavailable');
+   // Another device may have sent it already; asking twice from here changes nothing either.
+   if(event.syncStatus==='failed') store.enqueue({type:'event.retry',calendarEventId},this.nextId(),at);
+  });
+ }
  /** REQ-IA-004a (G275): the outcome of a proposal goes through the normal sync queue, so it also works offline. */
  reportAssistantAction(report:Omit<AssistantActionReport,'type'>) {
   return this.local(store=>store.enqueue({type:'assistantAction.report',...report},this.nextId(),new Date(this.clock.now()).toISOString()));
@@ -1174,7 +1245,7 @@ export class Journey {
   const invalidSchedule=command.type==='habit.proposeRule'?command.schedule&&!validHabitSchedule(command.schedule)?command.schedule:undefined:
    command.type==='habit.create'&&!validHabitSchedule(command)?command:undefined;
   if(invalidSchedule) {this.error=pt.invalidHabitSchedule(invalidSchedule.scheduleKind);this.refresh();return false;}
-  if('title' in command) {
+  if('title' in command&&command.type!=='event.create') {
    const title=command.title.normalize('NFC').trim();
    if(!title||Array.from(title).length>120||Array.from(title).some(c=>/^[\uD800-\uDFFF]$/.test(c))) {this.error=pt.invalidHabit;this.refresh();return false;}
    command={...command,title};
@@ -1256,5 +1327,5 @@ export class Journey {
  }
  clearDeletionProblem() {if(!this.deletionProblem) return;this.deletionProblem=null;this.refresh();}
  dismissAccountDeleted() {this.runtime.session.dismissAccountDeleted();}
- dispose() {this.voice.dispose();this.assistant.dispose();this.leave();this.dropDeletion();this.archival?.cancel();this.habitRemoval?.cancel();this.passwordRecovery.dispose();this.stopped=true;this.cancelClock?.();this.cancelCelebration?.();this.detachStore?.();this.detachNotifications?.();this.detach.forEach(unsubscribe=>unsubscribe());this.listeners.clear();this.runtime.close();}
+ dispose() {this.voice.dispose();this.assistant.dispose();this.leave();this.dropDeletion();this.archival?.cancel();this.habitRemoval?.cancel();this.followUps.forEach(cancel=>cancel());this.passwordRecovery.dispose();this.stopped=true;this.cancelClock?.();this.cancelCelebration?.();this.detachStore?.();this.detachNotifications?.();this.detach.forEach(unsubscribe=>unsubscribe());this.listeners.clear();this.runtime.close();}
 }

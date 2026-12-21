@@ -3,13 +3,16 @@ import {pt} from '../../i18n/pt-BR.ts';
 import {formatCivilDate,wallDeadline} from '../tasks/domain/deadline.ts';
 import {civilPlus} from '../tasks/domain/deadline.ts';
 import {clockTime} from '../agenda/format.ts';
+import {endClock,eventTimes} from '../agenda/domain/local-events.ts';
 import {habitScheduleLabel} from '../habits/schedule-controls.tsx';
 import {confirmationReason} from './domain/confirmation.ts';
 import {deadlineOf,type Deadline} from './domain/actions.ts';
 import type {QueryAnswer} from './domain/query.ts';
 // What the person reads about each proposal: written by the app from the local copy, never by the model (REQ-IA-014).
 
-export type Lookup={taskTitle(taskId:string):string|null;habit(habitId:string):{title:string;unit:string|null}|null};
+export type Lookup={taskTitle(taskId:string):string|null;habit(habitId:string):{title:string;unit:string|null}|null;
+  /** Issue 04: an event is written in the device's zone; `hidden` when its calendar is not shown in the Ritmo. */
+  agenda?:{timezone:string;today:string;hidden:boolean}};
 type Today={civil:string;logical:string};
 
 /** A civil date close to today by name ("hoje", "amanhã"); others as DD/MM, with the year when it is another one. */
@@ -67,6 +70,13 @@ export function describe(proposal:AiProposal,lookup:Lookup,timezone:string,today
     }
     case 'delete_entity': return {summary:proposal.args.entityType==='task'?pt.assistantItems.deleteTask(task(proposal.args.entityId)):
       pt.assistantItems.deleteHabit(habit(proposal.args.entityId)),details:why};
+    case 'create_event': {
+      const args=proposal.args,zone=lookup.agenda?.timezone??timezone,times=eventTimes(args,zone);
+      const details=times?[pt.assistantEventWhen(dateText(args.date,lookup.agenda?.today??today.civil),args.startTime,endClock(times.endsAt,zone),args.endTime!==undefined&&args.endTime<=args.startTime)]:[];
+      if(args.location) details.push(pt.assistantEventWhere(args.location));
+      if(lookup.agenda?.hidden) details.push(pt.assistantEventHidden);
+      return {summary:pt.assistantItems.createEvent(args.title),details:[...details,...why]};
+    }
     case 'query_data': return {summary:pt.assistantItems.query,details:[]};
   }
 }

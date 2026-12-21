@@ -34,7 +34,7 @@ import tools.jackson.databind.node.ObjectNode;
  * Discarded calls become rejected rows of the audit trail.
  */
 final class Interpreter {
-    static final Set<String> TOOLS=Set.of("create_task","complete_task","update_task","log_habit","create_habit","query_data","delete_entity");
+    static final Set<String> TOOLS=Set.of("create_task","complete_task","update_task","log_habit","create_habit","query_data","delete_entity","create_event");
     static final String CLARIFY="clarify";
     /** Placeholder id while a proposal is checked alone, before indices exist. */
     private static final String CHECK_ID="00000000-0000-7000-8000-000000000000";
@@ -177,8 +177,8 @@ final class Interpreter {
             default -> null;
         };
     }
-    private static boolean alwaysConfirmed(String tool) {return tool.equals("create_habit")||tool.equals("delete_entity");}
-    /** REQ-IA-003, never the model's call: deletion, recurring creation, a batch above 3 items, a date more than 7 days away. */
+    private static boolean alwaysConfirmed(String tool) {return tool.equals("create_habit")||tool.equals("delete_entity")||tool.equals("create_event");}
+    /** REQ-IA-003, never the model's call: deletion, recurring creation, an event (written to Google), a batch above 3 items, a date more than 7 days away. */
     private static boolean confirmation(Proposal proposal,boolean batch,Context known) {
         if(batch||alwaysConfirmed(proposal.tool)) return true;
         return switch(proposal.tool) {
