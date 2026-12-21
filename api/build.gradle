@@ -11,6 +11,9 @@ dependencies {
     // CVE scan 18/12/2026: Boot 4.1.4 still manages Jackson 3.1.9; cve.now matches 3.1.10 against
     // CVE-2026-142546/-150521 advisories, 3.3.1 is the fixed release of the current 3.x line.
     implementation platform('tools.jackson:jackson-bom:3.3.1')
+    // CVE scan 21/12/2026: Boot 4.1.4 manages Jackson 2 (used by the Anthropic/OpenAI SDKs) at 2.21.9;
+    // 2.21.10 fixes CVE-2026-142547, CVE-2026-142546 and CVE-2026-150521.
+    implementation platform('com.fasterxml.jackson:jackson-bom:2.21.10')
     implementation platform('org.springframework.modulith:spring-modulith-bom:2.1.1')
     implementation 'org.springframework.boot:spring-boot-starter-webmvc'
     implementation 'org.springframework.boot:spring-boot-starter-jdbc'
