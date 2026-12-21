@@ -5,14 +5,15 @@ import {useTheme} from '../../theme/theme.tsx';
 import {habitPickerColors} from '../../theme/tokens.ts';
 import {Button,Card,Page,Sheet,Touch,Type} from '../../ui/primitives.tsx';
 import type {JourneyState} from '../journey/journey.ts';
-import {AgendaHealth,AgendaNoticeLine} from './connection-notice.tsx';
+import {AgendaFailures,AgendaHealth,AgendaNoticeLine,type FailureActions} from './connection-notice.tsx';
 import type {AgendaDay,AgendaEntry} from './domain/events.ts';
 import {dayLabel,eventStatus,eventWhen,plainText} from './format.ts';
 
-type Actions={connect:()=>void;dismiss:()=>void;openSettings:()=>void};
+type Actions=FailureActions&{connect:()=>void;openSettings:()=>void};
 /**
  * REQ-AGD-009/009a/010/011 (Q333, Q334, Q336): the Agenda tab. A read-only list by day in the device's time zone, from
- * today to 90 days ahead and, on request, the 30 days before; works offline from the local cache.
+ * today to 90 days ahead and, on request, the 30 days before; works offline from the local cache. An event created in the
+ * Ritmo is shown at once, marked until Google has it (REQ-AGD-014).
  */
 export function AgendaScreen({state,footer,notice,actions}:{state:JourneyState;footer:ReactNode;notice:ReactNode;actions:Actions}) {
  const t=useTheme(),agenda=state.agenda,[earlier,setEarlier]=useState(false),[open,setOpen]=useState<AgendaEntry|null>(null);
@@ -23,7 +24,8 @@ export function AgendaScreen({state,footer,notice,actions}:{state:JourneyState;f
   {agenda.notice&&<AgendaNoticeLine notice={agenda.notice} dismiss={actions.dismiss}/>}
   <Button label={pt.agendaConnect} busy={agenda.busy} disabled={agenda.busy} onPress={actions.connect}/>
  </Card>;
- else if(agenda&&!agenda.calendars.some(calendar=>calendar.isSelected)) body=<Card decorated={false} style={{gap:t.space.medium}}>
+ // An event created here is listed even with every calendar off, until Google has it.
+ else if(agenda&&!agenda.calendars.some(calendar=>calendar.isSelected)&&!agenda.days.some(day=>[...day.bands,...day.timed].some(entry=>entry.sync))) body=<Card decorated={false} style={{gap:t.space.medium}}>
   <Type size="lead" semibold header>{pt.agendaNoCalendars}</Type>
   <Type tone="secondary">{pt.agendaNoCalendarsBody}</Type>
   <Button secondary label={pt.agendaOpenSettings} onPress={actions.openSettings}/>
@@ -40,6 +42,8 @@ export function AgendaScreen({state,footer,notice,actions}:{state:JourneyState;f
   <Type size="title" semibold header style={{paddingTop:t.space.micro,paddingHorizontal:t.space.tiny}}>{pt.agenda}</Type>
   {/* REQ-AGD-005: the cache stays readable; the state of the connection is said above it. */}
   {agenda?.connection&&agenda.connection.status!=='active'&&<Card decorated={false}><AgendaHealth agenda={agenda} reconnect={actions.connect} dismiss={actions.dismiss}/></Card>}
+  {agenda&&agenda.failed.length>0?<Card decorated={false}><AgendaFailures agenda={agenda} giveAccess={actions.giveAccess} retry={actions.retry} dismiss={actions.dismiss}/></Card>:
+   agenda?.connection&&(agenda.notice==='access'||agenda.notice==='accessRefused')&&<Card decorated={false}><AgendaNoticeLine notice={agenda.notice} dismiss={actions.dismiss}/></Card>}
   {body}
   {open&&agenda&&<EventSheet entry={open} timezone={agenda.timezone} close={()=>setOpen(null)}/>}
  </Page>;
@@ -85,7 +89,7 @@ function EventSheet({entry,timezone,close}:{entry:AgendaEntry;timezone:string;cl
   {entry.location&&<Detail label={pt.agendaWhere} value={entry.location}/>}
   <Detail label={pt.agendaCalendar} value={entry.primaryCalendar?pt.agendaPrimaryName:entry.calendarName}/>
   {entry.description&&<Detail label={pt.agendaDescription} value={plainText(entry.description)}/>}
-  <Type size="caption" tone="secondary">{pt.agendaReadOnly}</Type>
+  <Type size="caption" tone="secondary">{entry.sync==='pending'?pt.agendaPendingHelp:entry.sync==='failed'?pt.agendaFailedHelp:pt.agendaReadOnly}</Type>
   <Button secondary label={pt.agendaCloseEvent} displayLabel={pt.close} onPress={close} style={{marginTop:t.space.small}}/>
  </Sheet>;
 }

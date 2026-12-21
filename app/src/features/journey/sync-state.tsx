@@ -12,7 +12,7 @@ import {HabitScheduleFields,habitScheduleDraft,parseHabitSchedule,type ScheduleD
 import {DAILY_HABIT} from '../habits/domain/schedule.ts';
 import {parseHabitAmount} from '../habits/domain/quantitative.ts';
 export function operationLabel(operation:Operation,state:JourneyState) {
- const c=operation.command,title=c.type==='habit.create'||c.type==='task.create'?c.title:'taskId' in c?[...state.local?.tasks.groups.flatMap(g=>g.tasks)??[],...state.local?.tasks.done??[]].find(task=>task.taskId===c.taskId)?.title:c.type==='habit.patchMetadata'&&c.patch.title!==undefined?c.patch.title:'habitId' in c?state.local?.managementHabits.find(h=>h.habitId===c.habitId)?.title:undefined;
+ const c=operation.command,title=c.type==='habit.create'||c.type==='task.create'||c.type==='event.create'?c.title:'taskId' in c?[...state.local?.tasks.groups.flatMap(g=>g.tasks)??[],...state.local?.tasks.done??[]].find(task=>task.taskId===c.taskId)?.title:c.type==='habit.patchMetadata'&&c.patch.title!==undefined?c.patch.title:'habitId' in c?state.local?.managementHabits.find(h=>h.habitId===c.habitId)?.title:undefined;
  const name=c.type==='habit.proposeRule'&&c.schedule?pt.changeHabitSchedule:pt.operationNames[c.type];
  return name+(title?pt.symbols.separator+title:'')+('dayKey' in c?pt.symbols.separator+c.dayKey:'');
 }

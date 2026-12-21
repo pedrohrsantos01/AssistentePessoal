@@ -1,4 +1,5 @@
 import type {AiCreateHabitArgs,AiProposal,AiQueryDataArgs,HabitSchedule,NegativeStatus,TaskPriority} from '../../../core/sync/protocol.ts';
+import {eventTimes} from '../../agenda/domain/local-events.ts';
 import {formatCivilDate,parseDeadline} from '../../tasks/domain/deadline.ts';
 // REQ-IA-002 (G278): each tool becomes the intent of a screen, and each executed intent has its inverse (REQ-IA-004, G279). Pure.
 
@@ -16,6 +17,7 @@ export type Intent=
   |{kind:'createHabit';title:string;type:HabitType;reminderTimes:string[]}
   |{kind:'deleteTask';taskId:string}
   |{kind:'deleteHabit';habitId:string}
+  |{kind:'createEvent';title:string;startsAt:string;endsAt:string;timeZone:string;location:string|null}
   |{kind:'query';args:AiQueryDataArgs};
 
 /**
@@ -37,8 +39,11 @@ function habitType(args:AiCreateHabitArgs):HabitType {
   return {habitType:'binary',schedule};
 }
 
-/** The intent of a valid proposal, built only from known fields; an unparseable deadline is a failure of that proposal. */
-export function intentOf(proposal:AiProposal,timezone:string):{ok:true;intent:Intent}|{ok:false;error:'invalid_deadline'} {
+/**
+ * The intent of a valid proposal, built only from known fields; an unparseable deadline is a failure of that proposal.
+ * Tasks use the profile zone; an event, the device's (`eventZone`, Q144).
+ */
+export function intentOf(proposal:AiProposal,timezone:string,eventZone:string=timezone):{ok:true;intent:Intent}|{ok:false;error:'invalid_deadline'} {
   switch(proposal.tool) {
     case 'create_task': {
       const {title,notes,priority,dueDate,dueTime}=proposal.args,deadline=deadlineOf(dueDate,dueTime,timezone);
@@ -67,6 +72,10 @@ export function intentOf(proposal:AiProposal,timezone:string):{ok:true;intent:In
     }
     case 'create_habit': return {ok:true,intent:{kind:'createHabit',title:proposal.args.title,type:habitType(proposal.args),reminderTimes:[...(proposal.args.reminderTimes??[])]}};
     case 'delete_entity': return {ok:true,intent:proposal.args.entityType==='task'?{kind:'deleteTask',taskId:proposal.args.entityId}:{kind:'deleteHabit',habitId:proposal.args.entityId}};
+    case 'create_event': {
+      const {title,location}=proposal.args,times=eventTimes(proposal.args,eventZone);
+      return times?{ok:true,intent:{kind:'createEvent',title,...times,timeZone:eventZone,location:location??null}}:{ok:false,error:'invalid_deadline'};
+    }
     case 'query_data': return {ok:true,intent:{kind:'query',args:proposal.args}};
   }
 }
@@ -85,6 +94,7 @@ export type Executed=
   |{kind:'heldTaskDeletion';taskId:string}
   |{kind:'heldHabitDeletion';habitId:string}
   |{kind:'heldNegative';habitId:string;dayKey:string}
+  |{kind:'heldEvent';calendarEventId:string}
   |{kind:'answered'};
 export type Inverse=
   |{kind:'deleteTask';taskId:string}
@@ -95,7 +105,8 @@ export type Inverse=
   |{kind:'deleteHabit';habitId:string}
   |{kind:'cancelTaskDeletion';taskId:string}
   |{kind:'cancelHabitDeletion';habitId:string}
-  |{kind:'cancelNegative';habitId:string;dayKey:string};
+  |{kind:'cancelNegative';habitId:string;dayKey:string}
+  |{kind:'cancelEvent';calendarEventId:string};
 
 /**
  * REQ-IA-004 (Q155): undoing never restores a snapshot; it emits the inverse domain command through the screens' path:
@@ -113,16 +124,18 @@ export function inverseOf(executed:Executed):Inverse|null {
     case 'heldTaskDeletion': return {kind:'cancelTaskDeletion',taskId:executed.taskId};
     case 'heldHabitDeletion': return {kind:'cancelHabitDeletion',habitId:executed.habitId};
     case 'heldNegative': return {kind:'cancelNegative',habitId:executed.habitId,dayKey:executed.dayKey};
+    case 'heldEvent': return {kind:'cancelEvent',calendarEventId:executed.calendarEventId};
     case 'answered': return null;
   }
 }
 
 /** The entity of the report (REQ-IA-004a): a contribution is its own entity; a query touches none. */
-export function reportedEntity(executed:Executed):{entityType:'task'|'habit'|'habitContribution'|null;entityId:string|null} {
+export function reportedEntity(executed:Executed):{entityType:'task'|'habit'|'habitContribution'|'calendarEvent'|null;entityId:string|null} {
   switch(executed.kind) {
     case 'createTask': case 'completeTask': case 'updateTask': case 'heldTaskDeletion': return {entityType:'task',entityId:executed.taskId};
     case 'addAmount': return {entityType:'habitContribution',entityId:executed.contributionId};
     case 'markHabit': case 'createHabit': case 'heldHabitDeletion': case 'heldNegative': return {entityType:'habit',entityId:executed.habitId};
+    case 'heldEvent': return {entityType:'calendarEvent',entityId:executed.calendarEventId};
     case 'answered': return {entityType:null,entityId:null};
   }
 }

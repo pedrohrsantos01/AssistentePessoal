@@ -18,9 +18,11 @@ function datesOf(proposal:AiProposal):{civil:string[];logical:string[]} {
 }
 
 /** Why one proposal asks for confirmation on its own, or null. `query_data` only reads, so its date never asks. */
-export function confirmationReason(proposal:AiProposal,today:{civil:string;logical:string}):'delete'|'habit'|'distant'|null {
+export function confirmationReason(proposal:AiProposal,today:{civil:string;logical:string}):'delete'|'habit'|'event'|'distant'|null {
   if(proposal.tool==='delete_entity') return 'delete';
   if(proposal.tool==='create_habit') return 'habit';
+  // Issue 04: an event leaves the Ritmo for the person's Google calendar.
+  if(proposal.tool==='create_event') return 'event';
   const {civil,logical}=datesOf(proposal);
   // A date that is not a real calendar day cannot be checked, so it asks too.
   const far=(date:string,base:string)=>{try {return Math.abs(civilDistance(date,base))>DISTANT_DAYS;} catch {return true;}};
@@ -28,7 +30,7 @@ export function confirmationReason(proposal:AiProposal,today:{civil:string;logic
 }
 
 /**
- * The app recomputes the rules of the server and never relaxes what came: any flag of the server, any deletion, any habit,
+ * The app recomputes the rules of the server and never relaxes what came: any flag of the server, any deletion, any habit, any event,
  * any date more than 7 days away, or more than 3 items. One item that asks makes the whole list ask (REQ-IA-002a).
  */
 export function needsConfirmation(proposals:readonly AiProposal[],today:{civil:string;logical:string}):boolean {

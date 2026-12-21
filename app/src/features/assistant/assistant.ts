@@ -18,9 +18,13 @@ import {answerAgenda,answerHabits,answerTasks,queryDays,type QueryAnswer} from '
 export const ASSISTANT_UNDO_WINDOW_MS=10000;
 /** A pending revocation is sent again at most this often while the server keeps failing. */
 const REVOCATION_RETRY_MS=30000;
+/** Issue 04: while the person answers Google, the event waits here at most this long, then it goes as it is. */
+export const ACCESS_WINDOW_MS=600000;
 
 export type ItemStatus='proposed'|'executed'|'held'|'answered'|'failed'|'undone'|'rejected';
-export type AssistantItem={proposal:AiProposal;status:ItemStatus;error:string|null;undoUntil:number|null;answer:QueryAnswer|null};
+export type AssistantItem={proposal:AiProposal;status:ItemStatus;error:string|null;undoUntil:number|null;answer:QueryAnswer|null;
+  /** Issue 04: an event without a Google account may become a task. */
+  taskInstead:boolean};
 export type AssistantStage='checking'|'consent'|'manual'|'offline'|'input'|'sending'|'list'|'error';
 export type AssistantView={
   open:boolean;stage:AssistantStage;screen:AiScreen;text:string;busy:boolean;
@@ -68,7 +72,7 @@ export class Assistant {
       awaitingConfirmation:false,created:null,now:this.clock.now()};
   }
   private publish(patch:Partial<AssistantView>={}) {
-    const items=this.items.map(({proposal,status,error,undoUntil,answer}):AssistantItem=>({proposal,status,error,undoUntil,answer}));
+    const items=this.items.map(({proposal,status,error,undoUntil,answer,taskInstead}):AssistantItem=>({proposal,status,error,undoUntil,answer,taskInstead}));
     this.view={...this.view,...patch,items,awaitingConfirmation:items.some(item=>item.status==='proposed'),now:this.clock.now()};
     for(const listener of this.listeners) listener();
   }
@@ -228,7 +232,7 @@ export class Assistant {
     // A discarded proposal is reported as failed when its id is the one the server derived for its position.
     for(const {position,proposalId} of interpretation.discarded)
       if(position<=MAX_PROPOSAL_INDEX&&proposalId===proposalIdOf(requestId,position)) this.report(proposalId,'failed',null,'invalid_proposal');
-    this.items=interpretation.proposals.map(proposal=>({proposal,status:'proposed',error:null,undoUntil:null,answer:null,executed:null}));
+    this.items=interpretation.proposals.map(proposal=>({proposal,status:'proposed',error:null,undoUntil:null,answer:null,taskInstead:false,executed:null}));
     this.publish({stage:'list',clarify:interpretation.clarify,discarded:interpretation.discarded.length});
     if(this.items.length&&!this.confirmationNeeded(this.items.map(item=>item.proposal))) this.executeWaiting(false);
   }
@@ -276,13 +280,13 @@ export class Assistant {
       if(confirmed) this.report(item.proposal.proposalId,'confirmed',null,null);
       this.execute(item);
     }
-    this.publish();
+    this.publish();void this.askEventAccess();
   }
   /** REQ-IA-002b: only the failed one runs again. */
   retry(index:number) {
     const item=this.items[index];
     if(!item||item.status!=='failed') return;
-    this.execute(item);this.publish();
+    this.execute(item);this.publish();void this.askEventAccess();
   }
   private execute(item:Item) {
     const state=this.journeyState();
@@ -293,11 +297,11 @@ export class Assistant {
       item.answer=answer;result=answer?{kind:'answered'}:this.fail('local_failure');
     } else result=this.run(item.proposal);
     if('code' in result) {
-      item.status='failed';item.error=result.message;item.executed=null;item.undoUntil=null;
+      item.status='failed';item.error=result.message;item.taskInstead=result.code==='google_not_connected';item.executed=null;item.undoUntil=null;
       this.report(item.proposal.proposalId,'failed',null,result.code);return;
     }
     const savedAt=this.clock.now();
-    item.executed=result;item.error=null;
+    item.executed=result;item.error=null;item.taskInstead=false;
     item.status=result.kind==='answered'?'answered':result.kind.startsWith('held')?'held':'executed';
     item.undoUntil=inverseOf(result)?savedAt+ASSISTANT_UNDO_WINDOW_MS:null;
     if(item.undoUntil!==null) this.schedule(item.undoUntil);
@@ -308,7 +312,7 @@ export class Assistant {
   private failure():Failure {return this.journey.takeFailure();}
   private run(proposal:AiProposal):Executed|Failure {
     const state=this.journeyState(),local=state.local!,timezone=local.profile.timeContext.timezone;
-    const converted=intentOf(proposal,timezone);
+    const converted=intentOf(proposal,timezone,state.agenda?.timezone);
     if(!converted.ok) return this.fail(converted.error);
     return this.apply(converted.intent,state);
   }
@@ -379,9 +383,36 @@ export class Assistant {
         if(!state.local?.managementHabits.some(habit=>habit.habitId===intent.habitId)) return this.fail('habit_missing');
         return this.journey.holdHabitDeletion(intent.habitId,ASSISTANT_UNDO_WINDOW_MS)?{kind:'heldHabitDeletion',habitId:intent.habitId}:this.failure();
       }
+      case 'createEvent': {
+        // Never written without a Google account to go to; the person may keep it as a task instead.
+        if(!state.agenda?.connection) return this.fail('google_not_connected');
+        const {title,startsAt,endsAt,timeZone,location}=intent;
+        const calendarEventId=this.journey.holdNewEvent({title,startsAt,endsAt,timeZone,location},ASSISTANT_UNDO_WINDOW_MS);
+        return calendarEventId?{kind:'heldEvent',calendarEventId}:this.failure();
+      }
       // Answered in `execute`, before any write path.
       case 'query': return {kind:'answered'};
     }
+  }
+  /**
+   * REQ-AGD-002a: the first event asks Google for the permission to write, once for the whole list. The events wait here
+   * meanwhile and the 10 seconds start again when the person returns. Refused, they go anyway: the server keeps them marked
+   * and the Agenda offers "Dar acesso".
+   */
+  private async askEventAccess() {
+    const state=this.journeyState(),waiting=this.items.filter(item=>item.status==='held'&&item.executed?.kind==='heldEvent');
+    if(!waiting.length||!state.agenda||state.agenda.writable||state.agenda.busy||!state.online) return;
+    const ids=waiting.flatMap(item=>item.executed?.kind==='heldEvent'?[item.executed.calendarEventId]:[]);
+    const hold=(until:number)=>{
+      for(const id of ids) this.journey.extendHeldEvent(id,until);
+      for(const item of waiting) if(item.status==='held') {item.undoUntil=until;this.schedule(until);}
+    };
+    hold(this.clock.now()+ACCESS_WINDOW_MS);this.publish();
+    const key=this.key,given=await this.journey.giveEventAccess();
+    if(this.key!==key) return;
+    hold(this.clock.now()+ASSISTANT_UNDO_WINDOW_MS);
+    if(!given) for(const item of waiting) if(item.status==='held') item.error=pt.assistantEventNoAccess;
+    if(this.view.open) this.publish();
   }
   /** REQ-IA-002c: habits, tasks and XP by the logical day of the profile; the agenda by the device's zone (Q144). */
   private answer(args:Extract<Intent,{kind:'query'}>['args'],state:JourneyState):QueryAnswer|null {
@@ -420,6 +451,7 @@ export class Assistant {
       case 'deleteHabit': done=this.journey.delete(inverse.habitId);break;
       case 'cancelTaskDeletion': done=this.journey.undoTaskDeletion(inverse.taskId);break;
       case 'cancelHabitDeletion': done=this.journey.undoHabitDeletion(inverse.habitId);break;
+      case 'cancelEvent': done=this.journey.undoHeldEvent(inverse.calendarEventId);break;
       case 'cancelNegative': done=this.journey.undoHeldNegative(inverse.habitId,inverse.dayKey);break;
     }
     if(!done) {item.error=this.failure().message;this.publish();return;}
@@ -436,13 +468,13 @@ export class Assistant {
     for(const other of clarify.candidates) if(other!==candidate&&other.proposal) this.report(other.proposal.proposalId,'rejected',null,null);
     this.view={...this.view,clarify:null};
     if(candidate.proposal) {
-      const item:Item={proposal:candidate.proposal,status:'proposed',error:null,undoUntil:null,answer:null,executed:null};
+      const item:Item={proposal:candidate.proposal,status:'proposed',error:null,undoUntil:null,answer:null,taskInstead:false,executed:null};
       this.items.push(item);
       // A choice by button still follows REQ-IA-003: a deletion or a habit is confirmed on the app's own description.
       if(this.confirmationNeeded([candidate.proposal])) {this.publish({stage:'list'});return;}
       this.execute(item);
     }
-    this.publish({stage:this.items.length?'list':'input'});
+    this.publish({stage:this.items.length?'list':'input'});void this.askEventAccess();
   }
   /** "Nenhuma dessas": closes the question; every candidate is rejected. */
   dismissClarify() {
@@ -465,6 +497,19 @@ export class Assistant {
     if(!taskId) {this.publish({error:this.failure().message});return;}
     const undoUntil=this.clock.now()+ASSISTANT_UNDO_WINDOW_MS;this.schedule(undoUntil);
     this.publish({text:'',error:null,notice:pt.assistantTaskCreated(title),created:{taskId,title,undoUntil}});
+  }
+  /** Issue 04: without a Google account, the event becomes a task due at its start, undoable like any task created here. */
+  createTaskInstead(index:number) {
+    const item=this.items[index];
+    if(!item?.taskInstead||item.proposal.tool!=='create_event') return;
+    const {title,location}=item.proposal.args,state=this.journeyState();
+    const converted=intentOf(item.proposal,state.agenda?.timezone??state.local!.profile.timeContext.timezone);
+    if(!converted.ok||converted.intent.kind!=='createEvent') return;
+    const taskId=this.journey.createTaskWith({title,notes:location??null,priority:'none',dueDate:null,dueAt:converted.intent.startsAt});
+    if(!taskId) {this.publish({error:this.failure().message});return;}
+    item.taskInstead=false;
+    const undoUntil=this.clock.now()+ASSISTANT_UNDO_WINDOW_MS;this.schedule(undoUntil);
+    this.publish({error:null,notice:pt.assistantTaskCreated(title),created:{taskId,title,undoUntil}});
   }
   undoCreated() {
     const created=this.view.created;
