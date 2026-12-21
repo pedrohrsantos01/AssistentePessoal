@@ -232,7 +232,7 @@ class OwnKeyApiTests {
         assertThat(row("select to_jsonb(count(*)) from ai_usage_quota where user_id=?::uuid",account.id()).asInt()).isZero();
         var audit=actions(account.id());
         assertThat(audit).hasSize(3).allSatisfy(r->{
-            assertThat(r.path("provider").asString()).isEqualTo("openrouter");assertThat(r.path("model").asString()).isEqualTo("assistant-v1:anthropic/claude-opus-5-5");
+            assertThat(r.path("provider").asString()).isEqualTo("openrouter");assertThat(r.path("model").asString()).isEqualTo("assistant-v2:anthropic/claude-opus-5-5");
         });
 
         // Nowhere: answers, export, snapshot, the database in clear text, the log.
