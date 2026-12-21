@@ -66,7 +66,7 @@ A política CSP de scripts ainda precisa ser fechada com o bundle da jornada, po
 
 ## 5. Reprodução local finita
 
-Na raiz, Docker Desktop ativo, Node24.22.1+ (24.x)/pnpm10.32.1 e Java21:
+Na raiz, Docker Desktop ativo, Node24.22.1+ (24.x)/pnpm10.34.10 e Java21:
 
 ```powershell
 $env:JAVA_HOME='C:/Program Files/Android/Android Studio/jbr'
