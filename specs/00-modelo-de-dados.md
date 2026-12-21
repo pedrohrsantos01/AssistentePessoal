@@ -632,6 +632,8 @@ Provedor consentido (Q184 (15/11/2026)): `users.ai_consent_provider text null`, 
 
 Revogação pendente no app (Q185, 20/12/2026): a migration da conta `0013_assistant_consent.sql` cria `assistant_consent_revocation` (`account_id` PK → `account_storage`, `revoked_at text not null`). A linha existe só enquanto a revogação feita no aparelho ainda não foi confirmada por `PUT /api/v1/me/consents`. Com ela, o app trata o consentimento como desligado, mesmo offline. A linha sai quando o servidor confirma ou quando há novo consentimento. Não é sincronizada nem cria coluna no servidor.
 
+Aviso da voz online no app (Q187, 21/12/2026): a migration da conta `0014_voice_online_notice.sql` cria `voice_online_notice` (`account_id` PK → `account_storage`, `accepted_at text not null`). A linha registra que esta conta já leu, neste aparelho, que a voz vai para o Google quando não há modelo pt-BR instalado. Nada do que foi dito fica gravado. Não é sincronizada nem cria coluna no servidor.
+
 Dia de referência da cota (Q182 (15/11/2026)): `ai_usage_quota.period_day_key` usa o dia lógico do perfil (fuso e início de dia de `users`), não o dia UTC.
 
 **Físico aplicado — Flyway V34 (issue assistente/02, 20/12/2026).**

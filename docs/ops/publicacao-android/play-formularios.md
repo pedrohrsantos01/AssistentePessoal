@@ -67,5 +67,5 @@ Resultado esperado: classificação livre/mínima em todos os sistemas. A confir
 ## 4. Coerência
 
 - Com a política (issue 04): mesmos dados, fornecedores, retenção de 7 dias dos backups e canal `privacidade@phsdev.com`.
-- Com o manifesto (issue 01): sem permissões de localização, armazenamento, câmera ou microfone.
+- Com o manifesto (issue 01): sem permissões de localização, armazenamento ou câmera. A partir do build com a entrada por voz (assistente, issue 06, 21/12/2026), o manifesto tem `RECORD_AUDIO`; antes desse build, rever as respostas sobre áudio, IA e permissões das seções 1.2 e 3.
 - Mudou fornecedor, permissão ou dado coletado em uma fatia nova? Revisar este rascunho e a política antes do build.

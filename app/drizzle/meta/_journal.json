@@ -99,6 +99,13 @@
       "when": 1797811200000,
       "tag": "0013_assistant_consent",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "6",
+      "when": 1797897600000,
+      "tag": "0014_voice_online_notice",
+      "breakpoints": true
     }
   ]
 }

@@ -1,5 +1,5 @@
 import type {AssistantTransport} from '../../core/assistant/http-assistant.ts';
-import type {AiClarify,AiProposal,AiScreen,AiStatus,AssistantOutcome} from '../../core/sync/protocol.ts';
+import type {AiClarify,AiInterpretRequest,AiProposal,AiScreen,AiStatus,AssistantOutcome} from '../../core/sync/protocol.ts';
 import type {SyncClock} from '../../core/sync/scheduler.ts';
 import {failureKind} from '../../core/sync/retry.ts';
 import {pt} from '../../i18n/pt-BR.ts';
@@ -47,6 +47,10 @@ export class Assistant {
   private items:Item[]=[];
   private requestId:string|null=null;
   private tapAt=0;
+  /** Whether the text of the field came from the voice, even if edited later (issue 06). */
+  private spoken=false;
+  /** How the request of the current items was made: it is the origin of the marks (spec/00 §13.2, PRD §4). */
+  private inputMode:AiInterpretRequest['inputMode']='text';
   private status:AiStatus|null=null;
   /** The answer of PUT /me/consents, valid until the profile brings a newer revision. */
   private override:{key:string|null;revision:string;value:{at:string;provider:string}|null}|null=null;
@@ -107,7 +111,7 @@ export class Assistant {
   /** The tap on the FAB starts the clock of REQ-IA-004a (G275): from here to the record saved on the device. */
   open(screen:AiScreen) {
     if(!this.available) return;
-    this.tapAt=this.clock.now();this.cancelTimers();this.items=[];this.requestId=null;
+    this.tapAt=this.clock.now();this.cancelTimers();this.items=[];this.requestId=null;this.spoken=false;
     this.view=this.blank(true,screen);
     const state=this.journeyState();
     if(!state.online) {this.publish({stage:'offline'});return;}
@@ -120,7 +124,12 @@ export class Assistant {
     this.cancelTimers();this.items=[];this.requestId=null;
     this.view=this.blank(false,this.view.screen);this.publish();
   }
-  setText(text:string) {this.publish({text});}
+  /** Typing into an empty field starts a written request; editing what was spoken does not change its origin. */
+  setText(text:string) {if(!this.view.text.trim()) this.spoken=false;this.publish({text});}
+  /** REQ-IA-008: the speech arrives as text of the field, to be read and edited before "Enviar". */
+  setSpokenText(text:string) {this.spoken=true;this.publish({text});}
+  /** Whether the text field is on the screen and may receive the speech; without consent (`manual`) there is no voice. */
+  acceptsVoice() {return this.view.open&&(this.view.stage==='input'||this.view.stage==='error'||this.view.stage==='offline')&&this.journeyState().writable;}
   /** "Novo pedido": the clock starts again from this tap. */
   newCommand() {
     this.rejectWaiting();this.cancelTimers();this.items=[];this.requestId=null;this.tapAt=this.clock.now();
@@ -213,13 +222,13 @@ export class Assistant {
     if(!state.online) {this.publish({stage:'offline'});return;}
     if(!this.consent()) {void this.loadConsent(null);return;}
     if(!local||!api) {this.publish({stage:'error',error:pt.assistantErrors.failed});return;}
-    const requestId=this.nextId();this.requestId=requestId;this.items=[];
+    const requestId=this.nextId(),inputMode=this.spoken?'voice':'text';this.requestId=requestId;this.inputMode=inputMode;this.items=[];
     this.publish({stage:'sending',error:null,notice:null,clarify:null,discarded:0,created:null});
     const context=assistantContext({screen:this.view.screen,now:this.clock.now(),timeContext:local.profile.timeContext,
       habits:local.managementHabits.map(habit=>({habitId:habit.habitId,title:habit.title,archived:Boolean(habit.archived),
         quantitative:habit.quantitative?{unit:habit.quantitative.unit}:null,negative:habit.negative})),tasks:local.taskDetails.tasks});
     let body:unknown;
-    try {body=await api.interpret(requestId,{text:Array.from(text).slice(0,2000).join(''),inputMode:'text',context});}
+    try {body=await api.interpret(requestId,{text:Array.from(text).slice(0,2000).join(''),inputMode,context});}
     catch(error) {if(this.requestId===requestId&&this.key===key&&this.view.open) await this.failed(error);return;}
     if(this.requestId!==requestId||this.key!==key||!this.view.open) return;
     let interpretation;
@@ -365,7 +374,7 @@ export class Assistant {
           return this.journey.recordNegative(intent.habitId,intent.status,day,ASSISTANT_UNDO_WINDOW_MS)?{kind:'heldNegative',habitId:intent.habitId,dayKey}:this.failure();
         }
         if(current==='done'||current==='restDone') return this.fail('already_done');
-        return this.journey.toggleDay(intent.habitId,dayKey,false)?{kind:'markHabit',habitId:intent.habitId,dayKey}:this.failure();
+        return this.journey.toggleDay(intent.habitId,dayKey,false,this.inputMode==='voice'?'assistant_voice':'assistant_text')?{kind:'markHabit',habitId:intent.habitId,dayKey}:this.failure();
       }
       case 'createHabit': {
         const habitId=this.journey.createHabitWith(intent.title,intent.type,intent.reminderTimes.length?intent.reminderTimes:undefined);
