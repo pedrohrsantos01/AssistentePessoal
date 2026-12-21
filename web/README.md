@@ -4,7 +4,7 @@ Ensaio sintético da tarefa [PWA01](../.scratch/pwa-m1/issues/01-provar-portabil
 
 ## Reprodução finita no Windows
 
-Node24.22.1 ou mais novo, dentro da 24.x, pnpm10.32.1, Google Chrome instalado. Instalar também as dependências fixadas de `app/`: o build copia os mesmos arquivos de fontes licenciadas do aplicativo nativo, sem carregar Expo no navegador.
+Node24.22.1 ou mais novo, dentro da 24.x, pnpm10.34.10, Google Chrome instalado. Instalar também as dependências fixadas de `app/`: o build copia os mesmos arquivos de fontes licenciadas do aplicativo nativo, sem carregar Expo no navegador.
 
 ```powershell
 pnpm --dir app install --frozen-lockfile
