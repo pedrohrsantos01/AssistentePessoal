@@ -142,6 +142,8 @@ Mitigações obrigatórias:
 - Sem chave própria, vale o provedor padrão do servidor.
 - A política de treino passa a ser a da conta do próprio usuário no provedor; a tela BYOK avisa isso explicitamente (Q171).
 - Excluir a conta apaga a chave (spec/01 REQ-CTA-011).
+- Aplicado na issue 05 (21/12/2026), com rotas próprias e online (spec/13 §24). O endereço é sempre o do provedor escolhido; a pessoa não informa URL. Se o servidor não consegue abrir a chave gravada, o assistente fica indisponível para aquela conta até ela remover ou trocar a chave, sem usar a chave do servidor.
+- Se o modelo recusa o esforço de raciocínio ou o esquema estrito do preset, o servidor repete o pedido uma vez, com o mesmo modelo e sem essas opções, dentro dos mesmos 8 s.
 
 **REQ-IA-023 — Provedor reserva (pedido de Pedro, 21/12/2026).** O servidor pode ter um segundo provedor, configurado por ambiente (`RITMO_AI_FALLBACK_*`; padrão OpenAI, desligado sem chave). Ele responde ao mesmo pedido quando o principal está fora: indisponível, sem crédito, com chave recusada ou com modelo inexistente.
 - O tempo total continua em 8 s (Q163): o reserva usa o que sobrou, e com menos de 1 s não é chamado.
@@ -151,7 +153,7 @@ Mitigações obrigatórias:
 - Com chave própria não há reserva: vale a regra do §6, sem troca silenciosa.
 - `assistant_actions` registra o provedor e o modelo que de fato responderam. O pedido conta uma vez na cota.
 
-**REQ-IA-020 — Lista de modelos (Q162).** A lista vem do `GET /models` do provedor escolhido, filtrada por suporte a tool calling. Ao salvar, o backend executa um teste de tools; modelo que falha é recusado com mensagem clara.
+**REQ-IA-020 — Lista de modelos (Q162).** A lista vem do `GET /models` do provedor escolhido, filtrada por suporte a tool calling. Ao salvar, o backend executa um teste de tools; modelo que falha é recusado com mensagem clara. Hoje só a OpenRouter informa quais modelos aceitam tools; nos outros a lista vem inteira, e o teste ao salvar é que decide. O teste usa uma tool de mentira, sem dado da pessoa, e por isso não depende do consentimento. A lista da OpenRouter é pública: nela, uma chave errada só aparece ao salvar.
 
 **REQ-IA-021 — Privacidade por provedor (Q164).** A política de privacidade lista todos os provedores possíveis com país de processamento (spec/07 §5). OpenRouter é chamado com `data_collection: "deny"` por padrão. DeepSeek exige aviso explícito, na escolha e no consentimento, de que o processamento ocorre na China.
 

@@ -3,6 +3,7 @@ import type {Compatibility} from '../sync/compatibility.ts';
 import {SyncHttpError} from '../sync/synchronize.ts';
 import * as validate from '../sync/generated/validate.cjs';
 import {apiErrorCode} from '../identity/account-deleted.ts';
+import {httpOwnKey,type OwnKeyTransport} from './http-own-key.ts';
 import type {AiConsent,AiConsentChange,AiInterpretRequest,AiStatus} from '../sync/protocol.ts';
 
 /**
@@ -12,18 +13,21 @@ import type {AiConsent,AiConsentChange,AiInterpretRequest,AiStatus} from '../syn
 export const INTERPRET_TIMEOUT_MS=10000;
 
 /**
- * REQ-IA-001/013 (spec/13 §24): the online endpoints of the assistant, with the bearer of the session. No key of a provider
- * exists here, and nothing goes through the local queue: the interpretation only proposes, the app writes.
+ * REQ-IA-001/013 (spec/13 §24): the online endpoints of the assistant, with the bearer of the session. No key of the server's
+ * provider exists here (the person's own only passes by, see http-own-key.ts), and nothing goes through the local queue: the interpretation only proposes, the app writes.
  */
 export type AssistantTransport={
   status():Promise<AiStatus>;
   consent(change:AiConsentChange):Promise<AiConsent>;
   /** The body is returned as received; each proposal is validated on its own by the assistant (REQ-IA-001b). */
   interpret(requestId:string,request:AiInterpretRequest):Promise<unknown>;
+  /** REQ-IA-019: the own key of Ajustes → Assistente; absent, the app does not offer it. */
+  readonly ownKey?:OwnKeyTransport;
 };
 
 export class HttpAssistant implements AssistantTransport {
   constructor(private origin:string,private token:(force:boolean)=>Promise<string>,private compatibility?:Compatibility) {}
+  readonly ownKey:OwnKeyTransport=httpOwnKey((path,method,body)=>this.request(path,method,body,15000));
   private async request(path:string,method:string,body:unknown,timeout:number,extra:Record<string,string>={}):Promise<unknown> {
     const current=this.compatibility?.captureRequest()??(()=>{});
     const client=this.compatibility?.client??CLIENT;

@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
 /**
@@ -179,6 +180,33 @@ class ProviderAdapterTests {
     @Test void openAiPastTheBudgetIsATimeout() {
         provider.reply(200,"openai/tool-calls",3000);
         assertThat(failure(compatible("deepseek","deepseek-chat",null),request(Duration.ofMillis(600))).kind).isEqualTo(FailureKind.TIMEOUT);
+    }
+
+    // ---------------------------------------------------------------- credit and models (issue assistente/05)
+
+    @Test void noCreditIsTheProvidersQuotaInBothProtocols() {
+        provider.reply(400,"anthropic/error-400-credit").reply(402,"openai/error-402");
+        assertThat(failure(anthropic(),request()).kind).isEqualTo(FailureKind.PROVIDER_QUOTA);
+        assertThat(failure(compatible("openrouter","openai/gpt-5-mini","low"),request()).kind).isEqualTo(FailureKind.PROVIDER_QUOTA);
+    }
+    @Test void theModelListComesFromTheProviderAndDropsTheOnesDeclaredWithoutTools() {
+        var catalog=new ModelCatalog();var budget=Duration.ofSeconds(4);
+        provider.reply("openai/models-openrouter").reply("openai/models").reply("anthropic/models");
+        assertThat(catalog.list(ProviderPreset.of("openrouter").orElseThrow(),provider.origin()+"/v1",KEY,budget)).containsExactly(
+            new ModelCatalog.Model("anthropic/claude-opus-5-5","Anthropic: Claude Opus 5.5"),new ModelCatalog.Model("openai/gpt-5-mini","OpenAI: GPT-5 Mini"));
+        assertThat(provider.last().path()).isEqualTo("/v1/models");assertThat(provider.last().headers().get("authorization")).isEqualTo("Bearer "+KEY);
+        // OpenAI declares nothing about tools: every model stays, and the test at saving decides.
+        assertThat(catalog.list(ProviderPreset.of("openai").orElseThrow(),provider.origin()+"/v1",KEY,budget)).extracting(ModelCatalog.Model::label).containsExactly("gpt-5-mini","gpt-4o-mini");
+        assertThat(catalog.list(ProviderPreset.of("anthropic").orElseThrow(),provider.origin(),KEY,budget)).extracting(ModelCatalog.Model::label).containsExactly("Claude Opus 5.5","Claude Haiku 5.5");
+        assertThat(provider.last().path()).isEqualTo("/v1/models");assertThat(provider.last().headers().get("x-api-key")).isEqualTo(KEY);
+        assertThat(provider.last().headers()).containsKey("anthropic-version").doesNotContainKey("authorization");
+    }
+    @Test void theModelListFailuresAreTypedAndNeverFollowARedirect() {
+        var catalog=new ModelCatalog();var openai=ProviderPreset.of("openai").orElseThrow();
+        provider.reply(401,"openai/error-401").reply(402,"openai/error-402").reply(500,"openai/error-500").reply(302,"openai/models").reply(200,"openai/models",3000);
+        for(var kind:java.util.List.of(FailureKind.INVALID_KEY,FailureKind.PROVIDER_QUOTA,FailureKind.UNAVAILABLE,FailureKind.UNAVAILABLE,FailureKind.TIMEOUT))
+            assertThatThrownBy(()->catalog.list(openai,provider.origin()+"/v1",KEY,Duration.ofMillis(600))).isInstanceOfSatisfying(AssistantModelPort.Failure.class,failure->assertThat(failure.kind).isEqualTo(kind));
+        assertThat(provider.received).hasSize(5);
     }
 
     // ---------------------------------------------------------------- presets

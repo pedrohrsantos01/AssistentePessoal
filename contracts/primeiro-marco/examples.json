@@ -1351,6 +1351,71 @@
     }
   },
   {
+    "name": "ai_key_rejected",
+    "schema": "ApiError",
+    "valid": true,
+    "value": {
+      "error": {
+        "code": "ai_key_rejected",
+        "requestId": "01996300-0000-7000-8000-000000000030",
+        "fields": [],
+        "retryAfterSeconds": null
+      }
+    }
+  },
+  {
+    "name": "ai_key_quota",
+    "schema": "ApiError",
+    "valid": true,
+    "value": {
+      "error": {
+        "code": "ai_key_quota",
+        "requestId": "01996300-0000-7000-8000-000000000030",
+        "fields": [],
+        "retryAfterSeconds": null
+      }
+    }
+  },
+  {
+    "name": "ai_model_unsupported",
+    "schema": "ApiError",
+    "valid": true,
+    "value": {
+      "error": {
+        "code": "ai_model_unsupported",
+        "requestId": "01996300-0000-7000-8000-000000000030",
+        "fields": [],
+        "retryAfterSeconds": null
+      }
+    }
+  },
+  {
+    "name": "ai_key_required",
+    "schema": "ApiError",
+    "valid": true,
+    "value": {
+      "error": {
+        "code": "ai_key_required",
+        "requestId": "01996300-0000-7000-8000-000000000030",
+        "fields": [],
+        "retryAfterSeconds": null
+      }
+    }
+  },
+  {
+    "name": "ai_key_unavailable",
+    "schema": "ApiError",
+    "valid": true,
+    "value": {
+      "error": {
+        "code": "ai_key_unavailable",
+        "requestId": "01996300-0000-7000-8000-000000000030",
+        "fields": [],
+        "retryAfterSeconds": null
+      }
+    }
+  },
+  {
     "name": "delete",
     "schema": "Operation",
     "valid": true,
@@ -7175,6 +7240,294 @@
     "value": {
       "aiConsentAt": null,
       "aiConsentProvider": "anthropic"
+    }
+  },
+  {
+    "name": "ai-credential-saved",
+    "schema": "AiCredentialState",
+    "valid": true,
+    "value": {
+      "available": true,
+      "providers": [
+        {
+          "id": "openrouter",
+          "label": "OpenRouter",
+          "country": "US"
+        },
+        {
+          "id": "anthropic",
+          "label": "Anthropic",
+          "country": "US"
+        },
+        {
+          "id": "openai",
+          "label": "OpenAI",
+          "country": "US"
+        },
+        {
+          "id": "deepseek",
+          "label": "DeepSeek",
+          "country": "CN"
+        }
+      ],
+      "credential": {
+        "provider": {
+          "id": "openrouter",
+          "label": "OpenRouter",
+          "country": "US"
+        },
+        "model": "anthropic/claude-opus-5-5",
+        "keyLast4": "9xYz",
+        "updatedAt": "2026-09-25T13:00:00Z"
+      }
+    }
+  },
+  {
+    "name": "ai-credential-none",
+    "schema": "AiCredentialState",
+    "valid": true,
+    "value": {
+      "available": true,
+      "providers": [
+        {
+          "id": "openrouter",
+          "label": "OpenRouter",
+          "country": "US"
+        },
+        {
+          "id": "anthropic",
+          "label": "Anthropic",
+          "country": "US"
+        },
+        {
+          "id": "openai",
+          "label": "OpenAI",
+          "country": "US"
+        },
+        {
+          "id": "deepseek",
+          "label": "DeepSeek",
+          "country": "CN"
+        }
+      ],
+      "credential": null
+    }
+  },
+  {
+    "name": "ai-credential-off",
+    "schema": "AiCredentialState",
+    "valid": true,
+    "value": {
+      "available": false,
+      "providers": [
+        {
+          "id": "openrouter",
+          "label": "OpenRouter",
+          "country": "US"
+        },
+        {
+          "id": "anthropic",
+          "label": "Anthropic",
+          "country": "US"
+        },
+        {
+          "id": "openai",
+          "label": "OpenAI",
+          "country": "US"
+        },
+        {
+          "id": "deepseek",
+          "label": "DeepSeek",
+          "country": "CN"
+        }
+      ],
+      "credential": null
+    }
+  },
+  {
+    "name": "reject-ai-credential-with-key",
+    "schema": "AiCredentialState",
+    "valid": false,
+    "value": {
+      "available": true,
+      "providers": [
+        {
+          "id": "openrouter",
+          "label": "OpenRouter",
+          "country": "US"
+        },
+        {
+          "id": "anthropic",
+          "label": "Anthropic",
+          "country": "US"
+        },
+        {
+          "id": "openai",
+          "label": "OpenAI",
+          "country": "US"
+        },
+        {
+          "id": "deepseek",
+          "label": "DeepSeek",
+          "country": "CN"
+        }
+      ],
+      "credential": {
+        "provider": {
+          "id": "openrouter",
+          "label": "OpenRouter",
+          "country": "US"
+        },
+        "model": "anthropic/claude-opus-5-5",
+        "keyLast4": "9xYz",
+        "updatedAt": "2026-09-25T13:00:00Z",
+        "key": "sk-or-v1-fixture-0000000000009xYz"
+      }
+    }
+  },
+  {
+    "name": "reject-ai-credential-long-last4",
+    "schema": "AiCredentialState",
+    "valid": false,
+    "value": {
+      "available": true,
+      "providers": [
+        {
+          "id": "openrouter",
+          "label": "OpenRouter",
+          "country": "US"
+        },
+        {
+          "id": "anthropic",
+          "label": "Anthropic",
+          "country": "US"
+        },
+        {
+          "id": "openai",
+          "label": "OpenAI",
+          "country": "US"
+        },
+        {
+          "id": "deepseek",
+          "label": "DeepSeek",
+          "country": "CN"
+        }
+      ],
+      "credential": {
+        "provider": {
+          "id": "openrouter",
+          "label": "OpenRouter",
+          "country": "US"
+        },
+        "model": "anthropic/claude-opus-5-5",
+        "keyLast4": "sk-or-v1-fixture-0000000000009xYz",
+        "updatedAt": "2026-09-25T13:00:00Z"
+      }
+    }
+  },
+  {
+    "name": "ai-credential-request",
+    "schema": "AiCredentialRequest",
+    "valid": true,
+    "value": {
+      "provider": "openrouter",
+      "model": "anthropic/claude-opus-5-5",
+      "key": "sk-or-v1-fixture-0000000000009xYz"
+    }
+  },
+  {
+    "name": "ai-credential-request-only-model",
+    "schema": "AiCredentialRequest",
+    "valid": true,
+    "value": {
+      "provider": "openrouter",
+      "model": "openai/gpt-5-mini"
+    }
+  },
+  {
+    "name": "reject-ai-credential-request-address",
+    "schema": "AiCredentialRequest",
+    "valid": false,
+    "value": {
+      "provider": "openrouter",
+      "model": "openai/gpt-5-mini",
+      "baseUrl": "https://example.test"
+    }
+  },
+  {
+    "name": "reject-ai-credential-request-without-model",
+    "schema": "AiCredentialRequest",
+    "valid": false,
+    "value": {
+      "provider": "openrouter",
+      "key": "sk-or-v1-fixture-0000000000009xYz"
+    }
+  },
+  {
+    "name": "reject-ai-credential-request-key-with-space",
+    "schema": "AiCredentialRequest",
+    "valid": false,
+    "value": {
+      "provider": "openrouter",
+      "model": "openai/gpt-5-mini",
+      "key": "sk-or-v1-fixture-0000000000009xYz x"
+    }
+  },
+  {
+    "name": "reject-ai-credential-request-short-key",
+    "schema": "AiCredentialRequest",
+    "valid": false,
+    "value": {
+      "provider": "openrouter",
+      "model": "openai/gpt-5-mini",
+      "key": "sk-curta"
+    }
+  },
+  {
+    "name": "ai-models-request",
+    "schema": "AiModelsRequest",
+    "valid": true,
+    "value": {
+      "provider": "openrouter",
+      "key": "sk-or-v1-fixture-0000000000009xYz"
+    }
+  },
+  {
+    "name": "ai-models-request-stored-key",
+    "schema": "AiModelsRequest",
+    "valid": true,
+    "value": {
+      "provider": "openrouter"
+    }
+  },
+  {
+    "name": "ai-models-response",
+    "schema": "AiModelsResponse",
+    "valid": true,
+    "value": {
+      "models": [
+        {
+          "id": "anthropic/claude-opus-5-5",
+          "label": "Anthropic: Claude Opus 5.5"
+        },
+        {
+          "id": "openai/gpt-5-mini",
+          "label": "OpenAI: GPT-5 Mini"
+        }
+      ]
+    }
+  },
+  {
+    "name": "reject-ai-models-response-id-with-space",
+    "schema": "AiModelsResponse",
+    "valid": false,
+    "value": {
+      "models": [
+        {
+          "id": "gpt 5",
+          "label": "GPT"
+        }
+      ]
     }
   },
   {

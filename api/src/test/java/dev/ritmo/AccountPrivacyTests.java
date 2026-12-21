@@ -241,6 +241,12 @@ class AccountPrivacyTests {
         }
         return found;
     }
+    private static void ownKey(String user) throws SQLException {
+        sql("""
+            insert into ai_provider_credentials(user_id,provider,model,key_ciphertext,key_last4,created_at,updated_at)
+            values(?::uuid,'openrouter','openai/gpt-5-mini',decode(repeat('0a',60),'hex'),'9xYz',now(),now())
+            """,user);
+    }
     private void drain() {
         for(int run=0;run<200;run++) if(purge.run().status().equals("complete")) return;
         throw new AssertionError("purge did not drain");
@@ -368,16 +374,21 @@ class AccountPrivacyTests {
         sql("insert into ai_interpret_requests(user_id,id,payload_hash,response,created_at) values(?::uuid,?::uuid,sha256(convert_to(?,'UTF8')),jsonb_build_object('title',?),now())",
             a.id(),conversation,random(),seedA.label());
         sql("update users set ai_consent_at=now(),ai_consent_provider='anthropic',ai_consent_fallback='openai' where id=?::uuid",a.id());
+        // The person's own AI key (issue assistente/05).
+        ownKey(a.id());ownKey(b.id());
         var before=rowsOf(a.id());
         // The fixture reaches every module: otherwise an empty table would pass for a purged one.
         assertThat(before.entrySet().stream().filter(e->e.getValue()>0).map(Map.Entry::getKey).toList()).contains(
             "habits","habit_day_states","habit_binary_facts","habit_rules","habit_contributions","xp_events","xp_award_decisions","xp_transitions",
             "xp_daily_budgets","tasks","task_series","tags","task_tags","calendar_accounts","calendars","calendar_events","sync_account_state",
             "sync_operation_receipts","sync_batches","sync_changes","sync_deleted_ids","sync_snapshots","sync_snapshot_items",
-            "identity_sessions","identity_refresh_tokens","identity_password_resets","assistant_actions","ai_usage_quota","ai_interpret_requests");
+            "identity_sessions","identity_refresh_tokens","identity_password_resets","assistant_actions","ai_usage_quota","ai_interpret_requests","ai_provider_credentials");
         var otherBefore=rowsOf(b.id());
 
         deleted(a);
+        // REQ-CTA-011: the own AI key goes with the confirmation, before any purge.
+        assertThat(count("select count(*) from ai_provider_credentials where user_id=?::uuid",a.id())).isZero();
+        assertThat(count("select count(*) from ai_provider_credentials where user_id=?::uuid",b.id())).isOne();
         drain();
 
         var after=rowsOf(a.id());

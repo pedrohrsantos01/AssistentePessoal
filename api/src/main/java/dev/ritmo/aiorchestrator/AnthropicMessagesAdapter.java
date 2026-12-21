@@ -53,6 +53,7 @@ final class AnthropicMessagesAdapter implements AssistantModelPort {
     }
     static Object plain(JsonNode node) {return Json.MAPPER.treeToValue(node,Object.class);}
 
+    @Override public void close() {client.close();}
     @Override public Result call(Request request) {
         var params=MessageCreateParams.builder().model(model).maxTokens(maxTokens).system(request.system())
             .addUserMessage(request.user()).toolChoice(ToolChoiceAuto.builder().build());
@@ -84,9 +85,11 @@ final class AnthropicMessagesAdapter implements AssistantModelPort {
         try {throw failure;}
         catch(UnauthorizedException|PermissionDeniedException e) {return FailureKind.INVALID_KEY;}
         catch(RateLimitException e) {return FailureKind.PROVIDER_QUOTA;}
-        catch(NotFoundException|BadRequestException e) {return FailureKind.MODEL_UNSUPPORTED;}
+        // An account without credit is a 400 here, told apart only by its text (which stays in this method).
+        catch(BadRequestException e) {return e.apiMessage().filter(text->text.contains("credit balance")).isPresent()?FailureKind.PROVIDER_QUOTA:FailureKind.MODEL_UNSUPPORTED;}
+        catch(NotFoundException e) {return FailureKind.MODEL_UNSUPPORTED;}
         catch(RequestTimeoutException|GatewayTimeoutException e) {return FailureKind.TIMEOUT;}
-        catch(AnthropicServiceException e) {return FailureKind.UNAVAILABLE;}
+        catch(AnthropicServiceException e) {return e.statusCode()==402?FailureKind.PROVIDER_QUOTA:FailureKind.UNAVAILABLE;}
         catch(AnthropicIoException e) {return outOfTime||timedOut(e)?FailureKind.TIMEOUT:FailureKind.UNAVAILABLE;}
         catch(AnthropicInvalidDataException e) {return FailureKind.INVALID_OUTPUT;}
         catch(AnthropicException e) {return outOfTime?FailureKind.TIMEOUT:FailureKind.UNAVAILABLE;}

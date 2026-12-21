@@ -9,8 +9,10 @@ import tools.jackson.databind.JsonNode;
  * (anthropic-messages, openai-compatible) translates this normalized contract to its provider; nothing specific to a
  * provider crosses it. The model only proposes tool calls; the assistant validates every one of them.
  */
-interface AssistantModelPort {
+interface AssistantModelPort extends AutoCloseable {
     Result call(Request request);
+    /** Releases the connections of an adapter made for one request (the person's own key); the server's adapters stay open. */
+    @Override default void close() {}
 
     /** A versioned system prompt, the user message with the person's data already delimited, and the tools offered. */
     record Request(String system,String user,List<ToolSpec> tools,Duration timeout) {
@@ -37,7 +39,7 @@ interface AssistantModelPort {
     enum FailureKind {
         /** Provider down, unreachable or answering 5xx. */ UNAVAILABLE,
         /** Past the time budget (8 s, Q163). */ TIMEOUT,
-        /** The provider's own rate limit or credit (429). */ PROVIDER_QUOTA,
+        /** The provider's own rate limit or credit (429/402). */ PROVIDER_QUOTA,
         /** Key rejected (401/403). */ INVALID_KEY,
         /** Model unknown, or the request it cannot serve (tools, parameters): 400/404. */ MODEL_UNSUPPORTED,
         /** Unreadable or truncated answer (max tokens). */ INVALID_OUTPUT,

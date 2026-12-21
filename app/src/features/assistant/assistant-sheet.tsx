@@ -1,4 +1,4 @@
-import {useEffect,useSyncExternalStore} from 'react';
+import {useEffect,useSyncExternalStore,type ReactNode} from 'react';
 import {View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {pt} from '../../i18n/pt-BR.ts';
@@ -149,12 +149,13 @@ export function AssistantSheet({assistant,state}:{assistant:Assistant;state:Jour
  </Sheet>;
 }
 
-/** Ajustes → Assistente: who processes the requests, and the revocation that is valid here at once (REQ-IA-013, Q185). */
-export function AssistantSettings({assistant,state}:{assistant:Assistant;state:JourneyState}) {
+/** Ajustes → Assistente: who processes the requests, and the revocation that is valid here at once (REQ-IA-013, Q185).
+ * `children` are the other parts of the section, like the own key (REQ-IA-019). */
+export function AssistantSettings({assistant,state,children}:{assistant:Assistant;state:JourneyState;children?:ReactNode}) {
  const t=useTheme();
  useSyncExternalStore(assistant.subscribe,assistant.state);
  const consent=assistant.consent(),online=state.online;
- useEffect(()=>{if(consent&&online) void assistant.loadProvider();},[assistant,consent,online]);
+ useEffect(()=>{if(online) void assistant.refreshStatus();},[assistant,online]);
  if(!assistant.available) return null;
  const known=(consent&&assistant.providers())||[];
  const [main,second]=known.map(item=>pt.assistantProviderLabel(item.label,pt.countries[item.country]??item.country));
@@ -170,5 +171,6 @@ export function AssistantSettings({assistant,state}:{assistant:Assistant;state:J
     <Type size="status" tone="secondary">{pt.assistantRevokeHelp}</Type>
    </>}
   </Card>
+  {children}
  </View>;
 }

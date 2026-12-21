@@ -190,7 +190,9 @@ export class Session {
       catch(error) {if(failureKind(error)==='update_required') this.compatibility.requireUpdate();throw error;}
     });
     return {status:()=>watched(()=>http.status()),consent:change=>watched(()=>http.consent(change)),
-      interpret:(requestId,request)=>watched(()=>http.interpret(requestId,request))};
+      interpret:(requestId,request)=>watched(()=>http.interpret(requestId,request)),
+      ownKey:{state:()=>watched(()=>http.ownKey.state()),models:request=>watched(()=>http.ownKey.models(request)),
+        save:request=>watched(()=>http.ownKey.save(request)),remove:()=>watched(()=>http.ownKey.remove())}};
   }
   private accountApi(origin:string) {
     this.assertVault();this.compatibility.assertRequestAllowed();

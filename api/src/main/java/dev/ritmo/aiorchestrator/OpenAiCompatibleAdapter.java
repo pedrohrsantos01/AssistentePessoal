@@ -38,6 +38,7 @@ final class OpenAiCompatibleAdapter implements AssistantModelPort {
         this.preset=preset;this.model=model;this.effort=effort;this.maxTokens=maxTokens;
     }
 
+    @Override public void close() {client.close();}
     @Override public Result call(Request request) {
         var params=ChatCompletionCreateParams.builder().model(model).addSystemMessage(request.system()).addUserMessage(request.user())
             .toolChoice(ChatCompletionToolChoiceOption.Auto.AUTO);
@@ -80,7 +81,11 @@ final class OpenAiCompatibleAdapter implements AssistantModelPort {
         catch(UnauthorizedException|PermissionDeniedException e) {return FailureKind.INVALID_KEY;}
         catch(RateLimitException e) {return FailureKind.PROVIDER_QUOTA;}
         catch(NotFoundException|BadRequestException|UnprocessableEntityException e) {return FailureKind.MODEL_UNSUPPORTED;}
-        catch(OpenAIServiceException e) {return e.statusCode()==408||e.statusCode()==504?FailureKind.TIMEOUT:FailureKind.UNAVAILABLE;}
+        catch(OpenAIServiceException e) {
+            // 402 is no credit at OpenRouter and DeepSeek; OpenAI answers 429 for it.
+            if(e.statusCode()==402) return FailureKind.PROVIDER_QUOTA;
+            return e.statusCode()==408||e.statusCode()==504?FailureKind.TIMEOUT:FailureKind.UNAVAILABLE;
+        }
         catch(OpenAIIoException e) {return outOfTime||AnthropicMessagesAdapter.timedOut(e)?FailureKind.TIMEOUT:FailureKind.UNAVAILABLE;}
         catch(OpenAIInvalidDataException e) {return FailureKind.INVALID_OUTPUT;}
         catch(OpenAIException e) {return outOfTime?FailureKind.TIMEOUT:FailureKind.UNAVAILABLE;}
