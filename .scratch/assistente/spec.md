@@ -23,5 +23,6 @@ Fonte canônica: `specs/05-assistente-ia.md`, ADR-023 (adapter de provedores), s
 | 05 | Chave própria (BYOK) em Ajustes → Assistente | 02, 03 |
 | 06 | Voz (STT nativo, `expo-speech-recognition`) | 03 |
 | 07 | Política de privacidade: provedores e países (rascunho para Pedro) | 02 |
+| 08 | Provedor reserva quando o principal está fora (REQ-IA-023, pedido de 21/12/2026) | 02, 03 |
 
-Nesta rodada entram as issues 01–03. A tool `create_event` fica fora até a issue 04: o servidor não a oferece ao modelo, e um pedido de evento vira `clarify` de fora de escopo, com a opção de criar tarefa.
+Em 20/12/2026 entraram as issues 01–03; em 21/12/2026, Pedro pediu para seguir com as próximas e deixar um provedor reserva. A tool `create_event` fica fora até a issue 04: o servidor não a oferece ao modelo, e um pedido de evento vira `clarify` de fora de escopo, com a opção de criar tarefa.

@@ -51,7 +51,7 @@ public class AccountDeletion {
             identity.execute("""
                 update users set email=%1$s,email_key=%1$s,password_hash='!',display_name='Conta excluída',timezone='UTC',day_start_hour=4,
                 onboarded_at=null,analytics_consent_at=null,streaks_enabled=true,streak_reminder_time=null,briefing_layout=null,briefing_time=null,
-                ai_consent_at=null,ai_consent_provider=null,deleted_at=now(),updated_at=now()
+                ai_consent_at=null,ai_consent_provider=null,ai_consent_fallback=null,deleted_at=now(),updated_at=now()
                 where id=?::uuid and deleted_at is null
                 """.formatted(HASHED),user);
             identity.execute("update identity_sessions set revoked_at=coalesce(revoked_at,now()) where user_id=?::uuid",user);

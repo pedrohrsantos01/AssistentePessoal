@@ -186,8 +186,9 @@ export function entityKey(entity:Entity):string {
 export type AiConsent={aiConsentAt:string|null;aiConsentProvider:string|null};
 /** The effective provider: an open id (a new preset needs no new contract), a label and the ISO country of processing. */
 export type AiProvider={id:string;label:string;country:string};
-export type AiStatus=AiConsent&{provider:AiProvider;quota:{dayKey:string;limit:number;used:number}|null;available:boolean};
-export type AiConsentChange={granted:true;provider:string}|{granted:false};
+/** `fallback` may receive a request when the main provider is out (REQ-IA-023); the consent shows and names both. */
+export type AiStatus=AiConsent&{provider:AiProvider;fallback:AiProvider|null;quota:{dayKey:string;limit:number;used:number}|null;available:boolean};
+export type AiConsentChange={granted:true;provider:string;fallback:string|null}|{granted:false};
 export type AiScreen='briefing'|'habits'|'tasks'|'agenda'|'settings'|'other';
 export type AiContextHabit={habitId:string;title:string;habitType:'binary'|'quantitative'|'negative';unit:string|null};
 export type AiContextTask={taskId:string;title:string;dueDate:string|null;dueAt:string|null};

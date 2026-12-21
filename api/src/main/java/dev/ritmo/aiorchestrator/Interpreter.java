@@ -1,6 +1,7 @@
 package dev.ritmo.aiorchestrator;
 
 import dev.ritmo.aiorchestrator.AssistantModelPort.Failure;
+import dev.ritmo.aiorchestrator.AssistantModelPort.Source;
 import dev.ritmo.aiorchestrator.AssistantModelPort.ToolCall;
 import dev.ritmo.aiorchestrator.AssistantModelPort.Usage;
 import dev.ritmo.shared.Contract;
@@ -47,8 +48,8 @@ final class Interpreter {
 
     /** One audit row; index 0-14 for what the app receives, 128-255 for what the server discarded. */
     record Row(String id,int index,String tool,JsonNode args,String status,String error) {}
-    /** response is null when nothing valid remained (502 ai_invalid_output); the rows are recorded anyway. */
-    record Outcome(ObjectNode response,List<Row> rows,Usage usage) {}
+    /** response is null when nothing valid remained (502 ai_invalid_output); the rows are recorded anyway, with the last provider that answered. */
+    record Outcome(ObjectNode response,List<Row> rows,Usage usage,Source source) {}
 
     private record Proposal(String tool,ObjectNode args) {}
     private record Candidate(String label,Proposal proposal) {}
@@ -76,14 +77,14 @@ final class Interpreter {
         long started=System.nanoTime();
         String user=prompt.user(body,now.atZone(zone).toLocalDateTime(),logical);
         var first=port.call(new AssistantModelPort.Request(prompt.system,user,prompt.tools,budget));
-        Usage usage=first.usage();
+        Usage usage=first.usage();Source source=first.source();
         var evaluation=evaluate(first.calls(),known);
         long left=budget.toMillis()-(System.nanoTime()-started)/1_000_000;
         if(evaluation.repairable()&&left>=MIN_REPAIR_MS) {
             var problems=evaluation.problems.isEmpty()?List.of("Nenhuma chamada de ferramenta válida."):evaluation.problems;
             try {
                 var second=port.call(new AssistantModelPort.Request(prompt.system,prompt.repair(user,problems),prompt.tools,Duration.ofMillis(left)));
-                usage=usage.plus(second.usage());
+                usage=usage.plus(second.usage());source=second.source();
                 var repaired=evaluate(second.calls(),known);
                 // Every discarded call of both attempts stays in the audit, whichever answer is used.
                 var discarded=new ArrayList<Rejected>(evaluation.rejected);discarded.addAll(repaired.rejected);
@@ -91,7 +92,7 @@ final class Interpreter {
                 evaluation.rejected.clear();evaluation.rejected.addAll(discarded);
             } catch(Failure failure) {usage=usage.plus(failure.usage);}
         }
-        return assemble(requestId,evaluation,known,usage);
+        return assemble(requestId,evaluation,known,usage,source);
     }
 
     private Evaluation evaluate(List<ToolCall> calls,Context known) {
@@ -191,7 +192,7 @@ final class Interpreter {
         return day.isString()&&Math.abs(ChronoUnit.DAYS.between(today,LocalDate.parse(day.asString())))>7;
     }
 
-    private Outcome assemble(String requestId,Evaluation evaluation,Context known,Usage usage) {
+    private Outcome assemble(String requestId,Evaluation evaluation,Context known,Usage usage,Source source) {
         var rows=new ArrayList<Row>();
         var response=Json.object().put("requestId",requestId);
         var proposals=Json.array();
@@ -220,7 +221,7 @@ final class Interpreter {
         }
         boolean valid=evaluation.useful()&&contract.accepts("AiInterpretResponse",response);
         if(evaluation.useful()&&!valid) org.slf4j.LoggerFactory.getLogger(Interpreter.class).error("assistant_response_outside_contract");
-        return new Outcome(valid?response:null,rows,usage);
+        return new Outcome(valid?response:null,rows,usage,source);
     }
     private ObjectNode proposal(String requestId,int index,Proposal proposal,boolean confirmation,List<Row> rows) {
         String id=id(requestId,index);

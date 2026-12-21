@@ -16,7 +16,7 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 class AssistantLiveTests {
     @Test void theEffectiveProviderTurnsASentenceIntoAValidProposal() throws Exception {
         String provider=System.getenv().getOrDefault("RITMO_AI_LIVE_PROVIDER","anthropic");
-        var effective=new AssistantProvider(provider,System.getenv("RITMO_AI_LIVE_KEY"),System.getenv().getOrDefault("RITMO_AI_LIVE_MODEL",""),"","",4096,8000,50);
+        var effective=new AssistantProvider(provider,System.getenv("RITMO_AI_LIVE_KEY"),System.getenv().getOrDefault("RITMO_AI_LIVE_MODEL",""),"","","openai","","","","",4096,8000,50);
         var interpreter=new Interpreter(effective.port().orElseThrow(),new AssistantPrompt(),new Contract(),effective.budget);
         var outcome=interpreter.interpret("01996500-0000-7000-8000-000000000000",request("cria a tarefa comprar pão amanhã às 3"));
         assertThat(outcome.response()).as(outcome.rows().toString()).isNotNull();

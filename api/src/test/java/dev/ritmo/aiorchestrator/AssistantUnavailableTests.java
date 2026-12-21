@@ -73,7 +73,7 @@ class AssistantUnavailableTests {
         assertThat(contract.accepts("AiStatus",status)).as(status.toString()).isTrue();
         assertThat(status.path("available").asBoolean()).isFalse();
         assertThat(status.path("provider")).isEqualTo(Json.read("{\"id\":\"deepseek\",\"label\":\"DeepSeek\",\"country\":\"CN\"}"));
-        var consent=send("PUT","me/consents",token,"{\"ai\":{\"granted\":true,\"provider\":\"deepseek\"}}",Map.of());
+        var consent=send("PUT","me/consents",token,"{\"ai\":{\"granted\":true,\"provider\":\"deepseek\",\"fallback\":null}}",Map.of());
         assertThat(consent.statusCode()).isEqualTo(200);
         var refused=send("POST","ai/interpret",token,request("cria comprar pão").toString(),Map.of("Idempotency-Key",Json.id()));
         assertThat(refused.statusCode()).isEqualTo(503);

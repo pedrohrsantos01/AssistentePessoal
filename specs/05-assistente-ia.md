@@ -124,7 +124,7 @@ Mitigações obrigatórias:
 | Falha | Comportamento |
 |---|---|
 | Sem internet | FAB indica modo offline; entrada por texto cria tarefa simples sem IA (heurística local de título) |
-| API de LLM fora do ar | Mensagem clara + fallback para formulário |
+| API de LLM fora do ar | Provedor reserva, se houver (REQ-IA-023); senão, mensagem clara + fallback para formulário |
 | Timeout > 8 s | Cancela, avisa e oferece entrada manual (Q163) |
 | Modelo retorna JSON inválido | Uma tentativa de reparo; na segunda falha, fallback manual (Q163) |
 | Tool desconhecida no retorno | Descarta, registra em `assistant_actions` com `status=rejected`, log de telemetria |
@@ -142,6 +142,14 @@ Mitigações obrigatórias:
 - Sem chave própria, vale o provedor padrão do servidor.
 - A política de treino passa a ser a da conta do próprio usuário no provedor; a tela BYOK avisa isso explicitamente (Q171).
 - Excluir a conta apaga a chave (spec/01 REQ-CTA-011).
+
+**REQ-IA-023 — Provedor reserva (pedido de Pedro, 21/12/2026).** O servidor pode ter um segundo provedor, configurado por ambiente (`RITMO_AI_FALLBACK_*`; padrão OpenAI, desligado sem chave). Ele responde ao mesmo pedido quando o principal está fora: indisponível, sem crédito, com chave recusada ou com modelo inexistente.
+- O tempo total continua em 8 s (Q163): o reserva usa o que sobrou, e com menos de 1 s não é chamado.
+- O provedor que falhou descansa 30 s. Nesse tempo o reserva atende primeiro, com o tempo inteiro. Assim, uma queda que só aparece como demora custa um pedido, não todos.
+- Recusa do modelo e resposta inválida **não** vão para o reserva: são respostas, não queda.
+- O consentimento mostra e registra os dois (REQ-IA-013). Entrar uma empresa nova pede o consentimento de novo; tirar o reserva ou inverter os dois não pede.
+- Com chave própria não há reserva: vale a regra do §6, sem troca silenciosa.
+- `assistant_actions` registra o provedor e o modelo que de fato responderam. O pedido conta uma vez na cota.
 
 **REQ-IA-020 — Lista de modelos (Q162).** A lista vem do `GET /models` do provedor escolhido, filtrada por suporte a tool calling. Ao salvar, o backend executa um teste de tools; modelo que falha é recusado com mensagem clara.
 

@@ -6,9 +6,24 @@ O assistente por texto conversa com um modelo de linguagem só pelo servidor. Qu
 
 1. No Coolify, no serviço da API, mude `RITMO_AI_PROVIDER` para o novo provedor (`anthropic`, `openai`, `deepseek` ou `openrouter`).
 2. Troque `RITMO_AI_API_KEY` pela chave desse provedor, pelo canal privado de segredos. Deixe `RITMO_AI_MODEL` e `RITMO_AI_BASE_URL` vazios para usar o padrão da tabela abaixo.
-3. Reinicie a API. No log de início aparece `assistant provider=<id> protocol=<protocolo> model=<modelo> available=true`; a chave nunca aparece.
+3. Reinicie a API. No log de início aparece `assistant main provider=<id> protocol=<protocolo> model=<modelo> available=true`; a chave nunca aparece.
 
 Depois da troca, o consentimento dado ao provedor anterior deixa de valer (Q184): na próxima vez que o app consultar `/ai/status` ou pedir uma interpretação, o servidor apaga o consentimento antigo e publica o perfil no feed. O app mostra a tela de consentimento de novo, já com o nome e o país do novo provedor.
+
+## Provedor reserva
+
+O reserva responde quando o principal está fora do ar, sem crédito, com a chave recusada ou com um modelo que não existe mais. Para ligar:
+
+1. No Coolify, coloque a chave dele em `RITMO_AI_FALLBACK_API_KEY`. O provedor padrão é a OpenAI; para outro, mude `RITMO_AI_FALLBACK_PROVIDER`.
+2. Reinicie a API. No log de início aparecem duas linhas, `assistant main provider=…` e `assistant fallback provider=…`, as duas com `available=true`.
+
+Para desligar, apague a chave e reinicie.
+
+- **Consentimento.** A tela mostra os dois provedores. Ligar um reserva de outra empresa pede o consentimento de novo a todos; desligar ou inverter os dois não pede.
+- **Tempo.** O total continua em 8 s. O reserva usa o que sobrou do principal. Se o principal só demora, sem dar erro, o primeiro pedido estoura o tempo; o principal então descansa 30 s e o reserva atende os seguintes com o tempo inteiro.
+- **O que não vai para o reserva.** Recusa do modelo e resposta inválida. Também não há reserva para quem usa a própria chave.
+- **Outro modelo da mesma empresa.** Funciona: por exemplo, os dois como `anthropic`, com a mesma chave nas duas variáveis e `RITMO_AI_FALLBACK_MODEL=claude-haiku-5-5` (se o modelo escolhido não aceitar esforço, use `RITMO_AI_FALLBACK_EFFORT=off`). Cobre modelo sobrecarregado, não queda da empresa, e não pede consentimento novo.
+- **Como saber se está sendo usado.** O log registra `assistant_provider_failure provider=<id> kind=<motivo>` a cada falha, e `assistant_actions.provider` guarda quem respondeu.
 
 ## Provedores conhecidos
 
@@ -22,7 +37,7 @@ Depois da troca, o consentimento dado ao provedor anterior deixa de valer (Q184)
 - **DeepSeek** processa os dados na China. O app avisa disso antes do consentimento (REQ-IA-021), a partir do país que `/ai/status` informa.
 - **OpenRouter** recebe sempre `provider: {"data_collection": "deny"}`, para só rotear a provedores que não guardam os dados para treino.
 - Com o Claude Opus 5.5 o raciocínio fica sempre ligado; o servidor nunca manda `thinking` e controla a profundidade só pelo esforço. A escolha de ferramenta é `auto`, porque a escolha forçada é recusada por esse modelo.
-- Uma recusa do modelo (`stop_reason: refusal` na Anthropic; `refusal` ou `content_filter` nos compatíveis com OpenAI) vira `502 ai_invalid_output`. O servidor não tenta outro modelo sozinho.
+- Uma recusa do modelo (`stop_reason: refusal` na Anthropic; `refusal` ou `content_filter` nos compatíveis com OpenAI) vira `502 ai_invalid_output`. Não vai para o provedor reserva.
 
 Um id fora dessa lista impede o start da API, com a lista válida na mensagem. Para outro serviço compatível com a API da OpenAI, use um desses ids com `RITMO_AI_BASE_URL` e `RITMO_AI_MODEL` próprios; o país mostrado continua sendo o do preset, então prefira acrescentar um preset em `ProviderPreset.java`.
 
@@ -35,6 +50,9 @@ Um id fora dessa lista impede o start da API, com a lista válida na mensagem. P
 | `RITMO_AI_MODEL` | do preset | Outro modelo do mesmo provedor. |
 | `RITMO_AI_BASE_URL` | do preset | Outro endereço; precisa ser `https://` (só os testes usam `http://127.0.0.1`). |
 | `RITMO_AI_EFFORT` | do preset | `none`, `minimal`, `low`, `medium`, `high`, `xhigh` ou `max`; `off` não manda esforço. |
+| `RITMO_AI_FALLBACK_PROVIDER` | `openai` | Provedor reserva. |
+| `RITMO_AI_FALLBACK_API_KEY` | vazio | Chave do reserva. Vazia: sem reserva. Se só ela existir, o reserva vira o provedor efetivo. |
+| `RITMO_AI_FALLBACK_MODEL` / `_BASE_URL` / `_EFFORT` | do preset | Como as do principal. |
 | `RITMO_AI_MAX_TOKENS` | 4096 | Limite de saída por chamada (256 a 32.000). |
 | `RITMO_AI_TIMEOUT_MS` | 8000 | Tempo total de um pedido, já com a única correção de JSON (Q163); 1000 a 8000. Estourou: `504 ai_timeout`. |
 | `RITMO_AI_DAILY_QUOTA` | 50 | Pedidos por dia lógico do perfil, por conta (Q182). Passou: `429 ai_quota_exceeded`. |

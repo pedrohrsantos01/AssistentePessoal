@@ -367,7 +367,7 @@ class AccountPrivacyTests {
         sql("insert into ai_usage_quota(user_id,period_day_key,requests_count,tokens_total,updated_at) values(?::uuid,current_date,1,15,now())",a.id());
         sql("insert into ai_interpret_requests(user_id,id,payload_hash,response,created_at) values(?::uuid,?::uuid,sha256(convert_to(?,'UTF8')),jsonb_build_object('title',?),now())",
             a.id(),conversation,random(),seedA.label());
-        sql("update users set ai_consent_at=now(),ai_consent_provider='anthropic' where id=?::uuid",a.id());
+        sql("update users set ai_consent_at=now(),ai_consent_provider='anthropic',ai_consent_fallback='openai' where id=?::uuid",a.id());
         var before=rowsOf(a.id());
         // The fixture reaches every module: otherwise an empty table would pass for a purged one.
         assertThat(before.entrySet().stream().filter(e->e.getValue()>0).map(Map.Entry::getKey).toList()).contains(
@@ -390,7 +390,7 @@ class AccountPrivacyTests {
         assertThat(count("select count(*) from identity_web_installations where installation_id=?::uuid",installation)).isZero();
         // Nothing anywhere still holds the account's e-mail, name, titles or Google account.
         for(String value:List.of(a.email(),a.name(),seedA.label(),googleA)) assertThat(mentions(value)).as(value).isEmpty();
-        var tombstone=row("select jsonb_build_object('email',email,'name',display_name,'tz',timezone,'onboarded',onboarded_at,'purged',purged_at is not null,'consent',ai_consent_at is not null or ai_consent_provider is not null) from users where id=?::uuid",a.id());
+        var tombstone=row("select jsonb_build_object('email',email,'name',display_name,'tz',timezone,'onboarded',onboarded_at,'purged',purged_at is not null,'consent',ai_consent_at is not null or ai_consent_provider is not null or ai_consent_fallback is not null) from users where id=?::uuid",a.id());
         assertThat(tombstone.path("consent").asBoolean()).isFalse();
         assertThat(tombstone.path("email").asString()).startsWith("deleted:");
         assertThat(tombstone.path("name").asString()).isEqualTo("Conta excluída");

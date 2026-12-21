@@ -10,6 +10,7 @@ import {SyncHttpError,HttpSync,synchronize} from '../../src/core/sync/synchroniz
 import {assistantContext} from '../../src/features/assistant/domain/context.ts';
 import {intentOf} from '../../src/features/assistant/domain/actions.ts';
 import {proposalIdOf,readInterpretation} from '../../src/features/assistant/domain/interpretation.ts';
+import {getDayKey} from '../../src/features/gamification/domain/day-key.ts';
 import {openTestStore} from '../support/store.ts';
 
 // Issue assistente/02+03 end to end: the app's HTTP client and local store against the real API, whose model provider is the
@@ -52,8 +53,8 @@ test('REQ-IA-002/004a/013: consent, interpretation, local execution, sync and th
  assert.equal((await refusal(assistant.interpret(id(),request))).code,'ai_consent_required');
 
  // Q184/Q185: a consent naming a provider other than the effective one is refused; the right one reaches the profile feed.
- assert.equal((await refusal(assistant.consent({granted:true,provider:'deepseek'}))).code,'ai_provider_changed');
- const consent=await assistant.consent({granted:true,provider:status.provider.id});
+ assert.equal((await refusal(assistant.consent({granted:true,provider:'deepseek',fallback:null}))).code,'ai_provider_changed');
+ const consent=await assistant.consent({granted:true,provider:status.provider.id,fallback:status.fallback?.id??null});
  assert.equal(consent.aiConsentProvider,'anthropic');
  await synchronize(store,api);
  assert.equal(store.profile().aiConsentProvider,'anthropic','the consent arrives by pull');
@@ -73,7 +74,7 @@ test('REQ-IA-002/004a/013: consent, interpretation, local execution, sync and th
  assert.deepEqual(await assistant.interpret(requestId,request),body);
 
  // The app writes through the same local command as the screen, then reports the outcome by sync (REQ-IA-004a, G275).
- const at=new Date().toISOString(),day=at.slice(0,10);
+ const at=new Date().toISOString(),day=getDayKey(new Date(at),timeContext.timezone,timeContext.dayStartHour);
  store.enqueue({type:'task.complete',taskId:MARKET_TASK,completedAt:at,dayKey:day,timeContext},id(),at);
  store.enqueue({type:'assistantAction.report',proposalId:proposal.proposalId,outcome:'executed',entityType:'task',
   entityId:MARKET_TASK,error:null,tapToSavedMs:1800},id(),at);

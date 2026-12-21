@@ -643,6 +643,8 @@ Dia de referência da cota (Q182 (15/11/2026)): `ai_usage_quota.period_day_key` 
 - As três tabelas com RLS/FORCE (`account_isolation` sobre `app.user_id`), `REVOKE ALL FROM PUBLIC` e SELECT/INSERT/UPDATE/DELETE para `ritmo_domain`. Nenhuma entra no pull, feed, snapshot ou exportação.
 - Retenção (G280): a rotina diária de retenção, por conta e em lotes de `ritmo.sync-retention.batch-records`, anula `transcript` e `tool_args` com mais de 90 dias e apaga `ai_interpret_requests` da mesma idade. `ai_provider_credentials` fica para a issue 05.
 
+**Físico aplicado — Flyway V35 (issue assistente/08, 21/12/2026).** `users.ai_consent_fallback text null`: o provedor reserva mostrado no consentimento (REQ-IA-023), com CHECK do id e CHECK de que só existe junto de `ai_consent_provider`; SELECT/UPDATE para `ritmo_domain`. É gravado e apagado com o consentimento, e zerado na exclusão da conta. Privado do servidor: não entra no `AccountProfile`. O consentimento vale enquanto todo provedor efetivo estiver entre os dois gravados.
+
 Chave de cifragem da BYOK (Q183 (15/11/2026)): chave própria `RITMO_AI_CREDENTIAL_KEY`, em AES-GCM com prefixo de key id no padrão de Q142. Não reutiliza `RITMO_CALENDAR_TOKEN_KEY`.
 
 ### 13.6 Perfil e briefing

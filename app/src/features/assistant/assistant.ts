@@ -24,8 +24,8 @@ export type AssistantItem={proposal:AiProposal;status:ItemStatus;error:string|nu
 export type AssistantStage='checking'|'consent'|'manual'|'offline'|'input'|'sending'|'list'|'error';
 export type AssistantView={
   open:boolean;stage:AssistantStage;screen:AiScreen;text:string;busy:boolean;
-  /** The effective provider shown in the consent (REQ-IA-013). */
-  provider:AiStatus['provider']|null;
+  /** The effective provider and the one that answers when it is out, both shown in the consent (REQ-IA-013, REQ-IA-023). */
+  provider:AiStatus['provider']|null;fallback:AiStatus['fallback'];
   notice:string|null;error:string|null;
   items:AssistantItem[];discarded:number;clarify:AiClarify|null;
   /** One explicit confirmation for every proposal still waiting (REQ-IA-002a). */
@@ -64,7 +64,7 @@ export class Assistant {
   subscribe=(listener:()=>void)=>{this.listeners.add(listener);return ()=>{this.listeners.delete(listener);};};
   state=()=>this.view;
   private blank(open:boolean,screen:AiScreen):AssistantView {
-    return {open,stage:'input',screen,text:'',busy:false,provider:null,notice:null,error:null,items:[],discarded:0,clarify:null,
+    return {open,stage:'input',screen,text:'',busy:false,provider:null,fallback:null,notice:null,error:null,items:[],discarded:0,clarify:null,
       awaitingConfirmation:false,created:null,now:this.clock.now()};
   }
   private publish(patch:Partial<AssistantView>={}) {
@@ -81,8 +81,11 @@ export class Assistant {
     if(override&&override.key===state.key&&override.revision===local.profile.revision) return override.value;
     return state.aiConsent??null;
   }
-  /** The provider known for the settings: the label of the last status when it is the consented one. */
-  providerOf(id:string):AiStatus['provider']|null {return this.status?.provider.id===id?this.status.provider:null;}
+  /** Who may process the requests, for the settings: the providers of the last status, or null while it is unknown. */
+  providers():AiStatus['provider'][]|null {
+    const status=this.status;
+    return status?[status.provider,...(status.fallback?[status.fallback]:[])]:null;
+  }
   private observe() {
     const state=this.journeyState();
     if(state.key!==this.key) {
@@ -140,20 +143,21 @@ export class Assistant {
     if(!this.view.open||this.key!==key) return;
     this.status=status;
     const state=this.journeyState();
-    // A consent already given to this provider (on another device) counts, unless it was revoked here.
-    if(!state.aiConsentRevocationPending&&status.aiConsentAt&&status.aiConsentProvider===status.provider.id&&state.local) {
+    // A consent already given (on another device) counts, unless it was revoked here. The server answers it only while it covers
+    // every effective provider; after a swap of the two, the recorded one may be the fallback.
+    if(!state.aiConsentRevocationPending&&status.aiConsentAt&&status.aiConsentProvider&&state.local) {
       this.override={key:state.key,revision:state.local.profile.revision,value:{at:status.aiConsentAt,provider:status.aiConsentProvider}};
-      this.publish({stage:'input',provider:status.provider,notice:null});return;
+      this.publish({stage:'input',provider:status.provider,fallback:status.fallback,notice:null});return;
     }
-    this.publish({stage:'consent',provider:status.provider});
+    this.publish({stage:'consent',provider:status.provider,fallback:status.fallback});
   }
-  /** "Aceitar" registers the provider shown; another effective provider answers 409 and is shown again (REQ-IA-013). */
+  /** "Aceitar" registers the providers shown; another effective pair answers 409 and is shown again (REQ-IA-013). */
   async accept() {
-    const api=this.api(),provider=this.view.provider,key=this.key;
+    const api=this.api(),{provider,fallback}=this.view,key=this.key;
     if(!api||!provider||this.view.busy) return;
     this.publish({busy:true,notice:null});
     try {
-      const result=await api.consent({granted:true,provider:provider.id});
+      const result=await api.consent({granted:true,provider:provider.id,fallback:fallback?.id??null});
       if(this.key!==key) return;
       this.journey.forgetAiConsentRevocation();
       const state=this.journeyState();

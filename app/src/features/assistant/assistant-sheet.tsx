@@ -87,11 +87,12 @@ export function AssistantSheet({assistant,state}:{assistant:Assistant;state:Jour
  switch(view.stage) {
   case 'checking': body=<View accessibilityRole="progressbar" accessibilityLabel={pt.assistantChecking}><Type tone="secondary">{pt.assistantChecking}</Type></View>;break;
   case 'consent': {
-   const provider=view.provider,country=provider?pt.countries[provider.country]??provider.country:'';
+   const {provider,fallback}=view,country=(code:string)=>pt.countries[code]??code;
    body=<>
     <Type style={{lineHeight:t.typeSize.body*t.line.onboarding}}>{pt.assistantConsentBody}</Type>
-    {provider&&<Type semibold>{pt.assistantConsentProvider(provider.label,country)}</Type>}
-    {provider?.country==='CN'&&<Banner message={pt.assistantConsentChina}/>}
+    {provider&&<Type semibold>{pt.assistantConsentProvider(provider.label,country(provider.country))}</Type>}
+    {fallback&&<Type semibold>{pt.assistantConsentFallback(fallback.label,country(fallback.country))}</Type>}
+    {[provider,fallback].filter(item=>item?.country==='CN').map(item=><Banner key={item!.id} message={pt.assistantConsentChina(item!.label)}/>)}
     <Type size="status" tone="secondary">{pt.assistantConsentRevocable}</Type>
     <Button label={pt.assistantAccept} busy={view.busy} disabled={!provider} onPress={()=>{void assistant.accept();}}/>
     <Button secondary label={pt.assistantDecline} onPress={()=>assistant.decline()}/>
@@ -155,8 +156,9 @@ export function AssistantSettings({assistant,state}:{assistant:Assistant;state:J
  const consent=assistant.consent(),online=state.online;
  useEffect(()=>{if(consent&&online) void assistant.loadProvider();},[assistant,consent,online]);
  if(!assistant.available) return null;
- const provider=consent?assistant.providerOf(consent.provider):null;
- const providerLabel=provider?pt.assistantProviderLabel(provider.label,pt.countries[provider.country]??provider.country):consent?.provider??'';
+ const known=(consent&&assistant.providers())||[];
+ const [main,second]=known.map(item=>pt.assistantProviderLabel(item.label,pt.countries[item.country]??item.country));
+ const providerLabel=main?second?pt.assistantProviderWithFallback(main,second):main:consent?.provider??'';
  return <View style={{gap:t.space.small}}>
   <Type size="caption" mono medium header tone="secondary" style={{letterSpacing:t.metrics.sectionLetter,marginHorizontal:t.space.micro}}>{pt.assistantSection}</Type>
   <Card decorated={false} style={{paddingHorizontal:t.space.inputInset,paddingVertical:t.space.small,gap:t.space.small}}>

@@ -25,8 +25,12 @@ interface AssistantModelPort {
         static final Usage NONE=new Usage(0,0,0);
         Usage plus(Usage other) {return new Usage(tokensIn+other.tokensIn,tokensOut+other.tokensOut,latencyMs+other.latencyMs);}
     }
-    record Result(List<ToolCall> calls,Usage usage) {
+    /** Who answered: the provider id and the model, recorded in the audit (REQ-IA-018). */
+    record Source(String provider,String model) {}
+    /** The adapters leave the source null; the router fills it with the provider that answered. */
+    record Result(List<ToolCall> calls,Usage usage,Source source) {
         public Result {calls=List.copyOf(calls);}
+        Result(List<ToolCall> calls,Usage usage) {this(calls,usage,null);}
     }
 
     /** Typed errors of the normalized contract. The message is the kind only: never provider text, never the key. */

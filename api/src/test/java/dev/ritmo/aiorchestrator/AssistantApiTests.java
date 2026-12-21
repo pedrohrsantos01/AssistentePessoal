@@ -100,7 +100,7 @@ class AssistantApiTests {
         if(expected==200) assertThat(contract.accepts("ConsentsResponse",answer)).as(answer.toString()).isTrue();
         return answer;
     }
-    private void grant(Account account) throws Exception {consent(account,"{\"ai\":{\"granted\":true,\"provider\":\"anthropic\"}}",200);}
+    private void grant(Account account) throws Exception {consent(account,"{\"ai\":{\"granted\":true,\"provider\":\"anthropic\",\"fallback\":null}}",200);}
     private HttpResponse<String> interpret(Account account,String key,JsonNode body) throws Exception {
         return send("POST","ai/interpret",account.token(),body.toString(),Map.of("Idempotency-Key",key));
     }
@@ -170,16 +170,16 @@ class AssistantApiTests {
         var account=register("consent");
         String cursor=pullCursor(account);
         // Q185: the app showed another provider; nothing is recorded.
-        var changed=send("PUT","me/consents",account.token(),"{\"ai\":{\"granted\":true,\"provider\":\"deepseek\"}}",Map.of());
+        var changed=send("PUT","me/consents",account.token(),"{\"ai\":{\"granted\":true,\"provider\":\"deepseek\",\"fallback\":null}}",Map.of());
         assertThat(changed.statusCode()).isEqualTo(409);assertThat(error(changed)).isEqualTo("ai_provider_changed");
         assertThat(send("PUT","me/consents",account.token(),"{}",Map.of()).statusCode()).isEqualTo(400);
         assertThat(pull(account,cursor)).isEmpty();
 
-        var granted=consent(account,"{\"ai\":{\"granted\":true,\"provider\":\"anthropic\"}}",200);
+        var granted=consent(account,"{\"ai\":{\"granted\":true,\"provider\":\"anthropic\",\"fallback\":null}}",200);
         assertThat(granted.path("aiConsentProvider").asString()).isEqualTo("anthropic");
         assertThat(granted.path("aiConsentAt").asString()).endsWith("Z");
         // Granting again keeps the first record and publishes nothing new.
-        assertThat(consent(account,"{\"ai\":{\"granted\":true,\"provider\":\"anthropic\"}}",200)).isEqualTo(granted);
+        assertThat(consent(account,"{\"ai\":{\"granted\":true,\"provider\":\"anthropic\",\"fallback\":null}}",200)).isEqualTo(granted);
         var changes=pull(account,cursor);
         assertThat(changes).hasSize(1);
         var envelope=changes.getFirst();

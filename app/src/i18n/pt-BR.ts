@@ -360,7 +360,8 @@ export const pt={
  assistantChecking:'Só um instante…',
  assistantConsentBody:'Para entender o que você escreve, o Ritmo envia à IA só o necessário: o seu pedido, a tela aberta, a data e o fuso, os nomes dos seus hábitos ativos e das tarefas mais próximas. Notas, e-mail e nome não vão.',
  assistantConsentProvider:(label:string,country:string)=>`Quem processa: ${label}, em ${country}.`,
- assistantConsentChina:'Atenção: com este provedor, seus pedidos são processados na China.',
+ assistantConsentFallback:(label:string,country:string)=>`Se esse serviço estiver fora do ar, o pedido vai para: ${label}, em ${country}.`,
+ assistantConsentChina:(label:string)=>`Atenção: o que vai para ${label} é processado na China.`,
  assistantConsentRevocable:'Você pode desligar quando quiser em Ajustes, na parte Assistente.',
  assistantAccept:'Aceitar',assistantDecline:'Agora não',
  assistantProviderChanged:'O provedor do assistente mudou. Confira quem vai processar seus pedidos agora.',
@@ -438,6 +439,7 @@ export const pt={
  assistantRevoke:'Desligar o assistente',
  assistantRevokeHelp:'Vale na hora, mesmo sem internet.',
  assistantProviderLabel:(label:string,country:string)=>`${label}, em ${country}`,
+ assistantProviderWithFallback:(main:string,fallback:string)=>`${main}. Se estiver fora do ar: ${fallback}`,
  // REQ-IA-002c: answers of query_data, written by the app from the local copy.
  assistantRanges:{today:'Hoje',yesterday:'Ontem',week:'Nesta semana',date:(date:string)=>`Em ${date}`},
  assistantHabitsAnswer:(when:string,done:number,due:number)=>due===0?`${when}: nenhum hábito para fazer.`:`${when}: ${done} de ${due} ${due===1?'hábito feito':'hábitos feitos'}.`,

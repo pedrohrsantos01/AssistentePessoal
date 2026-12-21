@@ -18,10 +18,10 @@ function fakeTransport(consented=true) {
  const calls={status:0,consent:[] as AiConsentChange[],interpret:[] as {requestId:string;request:AiInterpretRequest}[]};
  let consent:{at:string|null;provider:string|null}=consented?{at:'2026-09-20T12:00:00.000Z',provider:provider.id}:{at:null,provider:null};
  const replies:Reply[]=[],consentErrors:Error[]=[];
- let current:AiStatus['provider']=provider;
+ let current:AiStatus['provider']=provider,fallback:AiStatus['fallback']=null;
  const quota:AiStatus['quota']={dayKey:'2026-09-25',limit:20,used:3};
  const transport:AssistantTransport={
-  async status() {calls.status++;return {provider:current,aiConsentAt:consent.at,aiConsentProvider:consent.provider,quota,available:true};},
+  async status() {calls.status++;return {provider:current,fallback,aiConsentAt:consent.at,aiConsentProvider:consent.provider,quota,available:true};},
   async consent(change) {
    calls.consent.push(change);
    const error=consentErrors.shift();if(error) throw error;
@@ -30,7 +30,7 @@ function fakeTransport(consented=true) {
   },
   async interpret(requestId,request) {calls.interpret.push({requestId,request});const reply=replies.shift();if(!reply) throw new Error('no_reply');return reply(requestId,request);},
  };
- return {transport,calls,replies,consentErrors,forget() {consent={at:null,provider:null};},setProvider(value:AiStatus['provider']) {current=value;}};
+ return {transport,calls,replies,consentErrors,forget() {consent={at:null,provider:null};},setProvider(value:AiStatus['provider'],second:AiStatus['fallback']=null) {current=value;fallback=second;}};
 }
 function setup(consented=true) {
  const f=fixture(),clock=new Clock(),scheduler=new SyncScheduler(f.session,'http://fixture.invalid',clock),fake=fakeTransport(consented);
@@ -59,6 +59,29 @@ async function ask(s:ReturnType<typeof setup>,text:string,answer:Reply) {
  s.fake.replies.push(answer);s.assistant.setText(text);await s.assistant.send();await settle();
 }
 
+test('the consent names the fallback too, and one recorded before a swap of the two still counts (REQ-IA-023)',async()=>{
+ const s=setup(false),second={id:'anthropic',label:'Anthropic',country:'US'};
+ try {
+  await ready(s);
+  s.fake.setProvider(provider,second);
+  s.assistant.open('tasks');await settle();
+  assert.equal(s.assistant.state().stage,'consent');
+  assert.deepEqual(s.assistant.state().fallback,second);
+  await s.assistant.accept();await settle();
+  assert.deepEqual(s.fake.calls.consent,[{granted:true,provider:'openai',fallback:'anthropic'}]);
+  assert.deepEqual(s.assistant.providers()?.map(item=>item.id),['openai','anthropic']);
+ } finally {s.close();}
+ const swapped=setup(true);
+ try {
+  await ready(swapped);
+  // The server keeps the consent: it covers both. The device has not pulled the profile yet and reads it from the status.
+  swapped.fake.setProvider(second,provider);
+  swapped.assistant.open('tasks');await settle();
+  assert.equal(swapped.assistant.state().stage,'input');
+  assert.equal(swapped.fake.calls.consent.length,0);
+ } finally {swapped.close();}
+});
+
 test('the consent shows the effective provider; a 409 shows the new one and "Aceitar" registers what was shown (REQ-IA-013)',async()=>{
  const s=setup(false);
  try {
@@ -75,7 +98,7 @@ test('the consent shows the effective provider; a 409 shows the new one and "Ace
   assert.equal(s.assistant.state().provider?.id,'openai');
   await s.assistant.accept();await settle();
   assert.equal(s.assistant.state().stage,'input');
-  assert.deepEqual(s.fake.calls.consent,[{granted:true,provider:'deepseek'},{granted:true,provider:'openai'}]);
+  assert.deepEqual(s.fake.calls.consent,[{granted:true,provider:'deepseek',fallback:null},{granted:true,provider:'openai',fallback:null}]);
   assert.equal(s.assistant.consent()?.provider,'openai');
  } finally {s.close();}
 });

@@ -283,10 +283,11 @@ S['AiProviderId'] = {**text(40),'pattern':'^[a-z][a-z0-9_-]*$'}
 S['AiProvider'] = obj({'id':ref('AiProviderId'),'label':text(80),'country':{'type':'string','pattern':'^[A-Z]{2}$','description':'ISO 3166-1 alpha-2 country of processing.'}})
 S['AiQuota'] = obj({'dayKey':ref('Day'),'limit':integer(1,10000),'used':integer(0,10000)})
 # quota is null with the person's own key (REQ-IA-015); available=false when no provider is usable right now.
-S['AiStatus'] = {**obj({'provider':ref('AiProvider'),**AI_CONSENT,'quota':nullable(ref('AiQuota')),'available':{'type':'boolean'}}),**AI_CONSENT_PAIRED}
-# Q185: one online endpoint for the consents. Granting names the provider the person saw; a different effective provider is
+# fallback is the second provider that may receive a request when the first is down (REQ-IA-023), or null; the consent shows both.
+S['AiStatus'] = {**obj({'provider':ref('AiProvider'),'fallback':nullable(ref('AiProvider')),**AI_CONSENT,'quota':nullable(ref('AiQuota')),'available':{'type':'boolean'}}),**AI_CONSENT_PAIRED}
+# Q185: one online endpoint for the consents. Granting names the provider and the fallback the person saw; another effective pair is
 # 409 ai_provider_changed. The analytics consent joins this object in the Telemetry slice (additive property).
-S['AiConsentChange'] = {'oneOf':[obj({'granted':{'const':True},'provider':ref('AiProviderId')}),obj({'granted':{'const':False}})]}
+S['AiConsentChange'] = {'oneOf':[obj({'granted':{'const':True},'provider':ref('AiProviderId'),'fallback':nullable(ref('AiProviderId'))}),obj({'granted':{'const':False}})]}
 S['ConsentsRequest'] = {**obj({'ai':ref('AiConsentChange')},('ai',)),'minProperties':1}
 S['ConsentsResponse'] = {**obj(AI_CONSENT),**AI_CONSENT_PAIRED}
 S['AiScreen'] = enum('briefing','habits','tasks','agenda','settings','other')
@@ -732,18 +733,23 @@ example('pull-profile-consent','PullResponse',{'changes':[{'revision':'11','oper
     'nextCursor':'fixture_cursor_after_11','hasMore':False,'highWaterRevision':'11','serverTime':TIME})
 example('reject-server-profile-envelope-with-habit','ChangeEnvelope',{'revision':'11','operationResults':[],'entities':[{'kind':'profile','value':{**PROFILE,'revision':'11'}},{'kind':'habit','value':{**HABIT,'revision':'11'}}]},False)
 PROVIDER={'id':'anthropic','label':'Anthropic','country':'US'}
-example('ai-status-server-provider','AiStatus',{'provider':PROVIDER,'aiConsentAt':None,'aiConsentProvider':None,'quota':{'dayKey':'2026-09-25','limit':50,'used':3},'available':True})
-example('ai-status-own-key','AiStatus',{'provider':{'id':'openrouter','label':'OpenRouter','country':'US'},**CONSENTED,'aiConsentProvider':'openrouter','quota':None,'available':True})
-example('ai-status-unavailable','AiStatus',{'provider':PROVIDER,**CONSENTED,'quota':{'dayKey':'2026-09-25','limit':50,'used':50},'available':False})
-example('reject-ai-status-country-name','AiStatus',{'provider':{**PROVIDER,'country':'Estados Unidos'},'aiConsentAt':None,'aiConsentProvider':None,'quota':None,'available':True},False)
-example('reject-ai-status-without-consent-fields','AiStatus',{'provider':PROVIDER,'quota':None,'available':True},False)
-example('reject-ai-status-uppercase-provider','AiStatus',{'provider':{**PROVIDER,'id':'Anthropic'},'aiConsentAt':None,'aiConsentProvider':None,'quota':None,'available':True},False)
-example('consents-grant-ai','ConsentsRequest',{'ai':{'granted':True,'provider':'anthropic'}})
+FALLBACK={'id':'openai','label':'OpenAI','country':'US'}
+example('ai-status-server-provider','AiStatus',{'provider':PROVIDER,'fallback':None,'aiConsentAt':None,'aiConsentProvider':None,'quota':{'dayKey':'2026-09-25','limit':50,'used':3},'available':True})
+example('ai-status-own-key','AiStatus',{'provider':{'id':'openrouter','label':'OpenRouter','country':'US'},'fallback':None,**CONSENTED,'aiConsentProvider':'openrouter','quota':None,'available':True})
+example('ai-status-unavailable','AiStatus',{'provider':PROVIDER,'fallback':None,**CONSENTED,'quota':{'dayKey':'2026-09-25','limit':50,'used':50},'available':False})
+example('reject-ai-status-country-name','AiStatus',{'provider':{**PROVIDER,'country':'Estados Unidos'},'fallback':None,'aiConsentAt':None,'aiConsentProvider':None,'quota':None,'available':True},False)
+example('reject-ai-status-without-consent-fields','AiStatus',{'provider':PROVIDER,'fallback':None,'quota':None,'available':True},False)
+example('reject-ai-status-uppercase-provider','AiStatus',{'provider':{**PROVIDER,'id':'Anthropic'},'fallback':None,'aiConsentAt':None,'aiConsentProvider':None,'quota':None,'available':True},False)
+example('ai-status-with-fallback','AiStatus',{'provider':PROVIDER,'fallback':FALLBACK,'aiConsentAt':None,'aiConsentProvider':None,'quota':{'dayKey':'2026-09-25','limit':50,'used':3},'available':True})
+example('reject-ai-status-without-fallback-field','AiStatus',{'provider':PROVIDER,'aiConsentAt':None,'aiConsentProvider':None,'quota':None,'available':True},False)
+example('consents-grant-ai','ConsentsRequest',{'ai':{'granted':True,'provider':'anthropic','fallback':None}})
+example('consents-grant-ai-with-fallback','ConsentsRequest',{'ai':{'granted':True,'provider':'anthropic','fallback':'openai'}})
+example('reject-consents-grant-without-fallback','ConsentsRequest',{'ai':{'granted':True,'provider':'anthropic'}},False)
 example('consents-revoke-ai','ConsentsRequest',{'ai':{'granted':False}})
 example('reject-consents-empty','ConsentsRequest',{},False)
 example('reject-consents-grant-without-provider','ConsentsRequest',{'ai':{'granted':True}},False)
 example('reject-consents-revoke-with-provider','ConsentsRequest',{'ai':{'granted':False,'provider':'anthropic'}},False)
-example('reject-consents-client-instant','ConsentsRequest',{'ai':{'granted':True,'provider':'anthropic','consentAt':TIME}},False)
+example('reject-consents-client-instant','ConsentsRequest',{'ai':{'granted':True,'provider':'anthropic','fallback':None,'consentAt':TIME}},False)
 example('reject-consents-analytics-before-telemetry','ConsentsRequest',{'analytics':{'granted':True}},False)
 example('consents-response-granted','ConsentsResponse',CONSENTED)
 example('consents-response-revoked','ConsentsResponse',{'aiConsentAt':None,'aiConsentProvider':None})

@@ -23,12 +23,12 @@ afterEach(()=>{jest.useRealTimers();});
 const flush=()=>act(async()=>{for(let i=0;i<6;i++) await Promise.resolve();});
 
 type Answer=(requestId:string)=>unknown;
-function fake(initial:{provider?:AiStatus['provider'];consented?:boolean}={}) {
+function fake(initial:{provider?:AiStatus['provider'];fallback?:AiStatus['provider'];consented?:boolean}={}) {
  let provider=initial.provider??{id:'openai',label:'OpenAI',country:'US'};
  let consent:{at:string|null;provider:string|null}=initial.consented===false?{at:null,provider:null}:{at:'2026-10-01T12:00:00.000Z',provider:provider.id};
  const answers:Answer[]=[],consents:AiConsentChange[]=[];
  const transport:AssistantTransport={
-  async status() {return {provider,aiConsentAt:consent.at,aiConsentProvider:consent.provider,quota:{dayKey:'2026-10-09',limit:20,used:20},available:true};},
+  async status() {return {provider,fallback:initial.fallback??null,aiConsentAt:consent.at,aiConsentProvider:consent.provider,quota:{dayKey:'2026-10-09',limit:20,used:20},available:true};},
   async consent(change) {consents.push(change);consent=change.granted?{at:'2026-10-09T13:00:00.000Z',provider:change.provider}:{at:null,provider:null};return {aiConsentAt:consent.at,aiConsentProvider:consent.provider};},
   async interpret(requestId) {const answer=answers.shift();if(!answer) throw new Error('no_answer');return answer(requestId);},
  };
@@ -75,19 +75,20 @@ test('the button opens the assistant on the Briefing and the tabs, with a large 
  } finally {f.close();}
 });
 
-test('the consent names the provider and warns about China; "Aceitar" opens the text field (REQ-IA-013)',async()=>{
- const api=fake({provider:{id:'deepseek',label:'DeepSeek',country:'CN'},consented:false}),f=await start(api);
+test('the consent names the provider and the fallback, and warns about China; "Aceitar" opens the text field (REQ-IA-013)',async()=>{
+ const api=fake({provider:{id:'anthropic',label:'Anthropic',country:'US'},fallback:{id:'deepseek',label:'DeepSeek',country:'CN'},consented:false}),f=await start(api);
  try {
   await fireEvent.press(screen.getByRole('button',{name:pt.assistantOpen}));await flush();
   expect(screen.getByText(pt.assistantConsentBody)).toBeOnTheScreen();
-  expect(screen.getByText(pt.assistantConsentProvider('DeepSeek','China'))).toBeOnTheScreen();
-  expect(screen.getByText(pt.assistantConsentChina)).toBeOnTheScreen();
+  expect(screen.getByText(pt.assistantConsentProvider('Anthropic','Estados Unidos'))).toBeOnTheScreen();
+  expect(screen.getByText(pt.assistantConsentFallback('DeepSeek','China'))).toBeOnTheScreen();
+  expect(screen.getByText(pt.assistantConsentChina('DeepSeek'))).toBeOnTheScreen();
   await fireEvent.press(screen.getByRole('button',{name:pt.assistantDecline}));
   expect(screen.getByText(pt.assistantManualBody)).toBeOnTheScreen();
   expect(screen.queryByRole('button',{name:pt.assistantSend})).toBeNull();
   await fireEvent.press(screen.getByRole('button',{name:pt.assistantReconsent}));await flush();
   await fireEvent.press(screen.getByRole('button',{name:pt.assistantAccept}));await flush();
-  expect(api.consents).toEqual([{granted:true,provider:'deepseek'}]);
+  expect(api.consents).toEqual([{granted:true,provider:'anthropic',fallback:'deepseek'}]);
   expect(screen.getByLabelText(pt.assistantText)).toBeOnTheScreen();
   expect(screen.getByRole('button',{name:pt.assistantSend})).toBeDisabled();
  } finally {f.close();}

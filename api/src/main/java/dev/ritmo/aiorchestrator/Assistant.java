@@ -12,6 +12,7 @@ import dev.ritmo.shared.Sql;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Objects;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -25,9 +26,10 @@ import tools.jackson.databind.node.ObjectNode;
  * outcome reports that arrive by sync. It orchestrates; the domain rules stay in the app's local layer (REQ-IA-002). Every
  * query filters by user_id and runs in a tenant transaction under RLS.
  *
- * <p>Consent and provider (Q184): the consent is valid only for the effective provider. When the effective provider is no
- * longer the one recorded, the first read that notices it (status or interpret) clears both fields and publishes the
- * profile, so the profile converges without a sweep over every account at start-up.
+ * <p>Consent and providers (Q184, REQ-IA-023): the consent covers the providers the person saw, the main one and the fallback.
+ * It is valid while every effective provider is among them: removing the fallback or swapping the two keeps it. When a new
+ * company enters, the first read that notices it (status or interpret) clears the consent and publishes the profile, so the
+ * profile converges without a sweep over every account at start-up.
  */
 @Service
 public class Assistant {
@@ -50,7 +52,8 @@ public class Assistant {
         return transactions.run(user,()->{
             lock(user);
             var status=Json.object();
-            status.set("provider",Json.object().put("id",provider.preset.id()).put("label",provider.preset.label()).put("country",provider.preset.country()));
+            status.set("provider",shown(provider.preset));
+            if(provider.fallback==null) status.putNull("fallback"); else status.set("fallback",shown(provider.fallback));
             status.setAll((ObjectNode)consent(user));
             String day=today(user).toString();
             int used=db.rows("select to_jsonb(requests_count) from ai_usage_quota where user_id=?::uuid and period_day_key=?::date",user,day)
@@ -60,28 +63,31 @@ public class Assistant {
             return status;
         });
     }
-    /** Q185: grant names the provider the person saw; another effective provider is 409 without recording anything. */
+    private static ObjectNode shown(ProviderPreset preset) {
+        return Json.object().put("id",preset.id()).put("label",preset.label()).put("country",preset.country());
+    }
+    /** Q185: grant names the providers the person saw; another effective pair is 409 without recording anything. */
     JsonNode consents(String user,JsonNode body) {
         var ai=body.path("ai");boolean granted=ai.path("granted").asBoolean();
-        if(granted&&!ai.path("provider").asString().equals(provider.preset.id())) throw new HttpFailure(409,"ai_provider_changed");
+        String fallback=provider.fallback==null?null:provider.fallback.id();
+        if(granted&&!(ai.path("provider").asString().equals(provider.preset.id())&&Objects.equals(ai.path("fallback").asString(null),fallback))) throw new HttpFailure(409,"ai_provider_changed");
         return transactions.run(user,()->{
             lock(user);
-            String current=identity.aiConsent(user).path("aiConsentProvider").asString(null);
-            // Granting again to the same provider keeps the first record; revoking twice changes nothing.
-            if(granted&&!provider.preset.id().equals(current)) change(user,provider.preset.id());
-            else if(!granted&&current!=null) change(user,null);
+            var current=identity.aiConsentProviders(user);
+            // Granting again to the same providers keeps the first record; revoking twice changes nothing.
+            if(granted&&!current.containsAll(provider.recipients())) change(user,provider.preset.id(),fallback);
+            else if(!granted&&!current.isEmpty()) change(user,null,null);
             return identity.aiConsent(user);
         });
     }
-    /** The recorded consent, cleared first when it was given to a provider that is no longer the effective one (Q184). */
+    /** The recorded consent, cleared first when it does not cover every effective provider (Q184, REQ-IA-023). */
     private JsonNode consent(String user) {
-        var consent=identity.aiConsent(user);
-        String recorded=consent.path("aiConsentProvider").asString(null);
-        if(recorded!=null&&!recorded.equals(provider.preset.id())) {change(user,null);return identity.aiConsent(user);}
-        return consent;
+        var recorded=identity.aiConsentProviders(user);
+        if(!recorded.isEmpty()&&!recorded.containsAll(provider.recipients())) change(user,null,null);
+        return identity.aiConsent(user);
     }
-    private void change(String user,String consentProvider) {
-        events.publishEvent(new AssistantChange(user,revision->{identity.setAiConsent(user,consentProvider,revision);return identity.projections(user);}));
+    private void change(String user,String consentProvider,String consentFallback) {
+        events.publishEvent(new AssistantChange(user,revision->{identity.setAiConsent(user,consentProvider,consentFallback,revision);return identity.projections(user);}));
     }
     /** Takes the account lock of the feed (account row, then sync state) before reading; consumes no revision. */
     private void lock(String user) {events.publishEvent(new AssistantChange(user,revision->List.<Entity>of()));}
@@ -112,7 +118,7 @@ public class Assistant {
         Interpreter.Outcome outcome;
         try {outcome=interpreter.interpret(requestId,body);}
         catch(AssistantModelPort.Failure failure) {
-            LOG.warn("assistant_model_failure provider={} kind={}",provider.preset.id(),failure.kind);
+            LOG.warn("assistant_model_failure kind={}",failure.kind);
             transactions.run(user,()->{spent(user,day,failure.usage);return null;});
             throw switch(failure.kind) {
                 case TIMEOUT -> new HttpFailure(504,"ai_timeout");
@@ -122,7 +128,7 @@ public class Assistant {
         }
         var result=outcome;
         var response=transactions.run(user,()->{
-            for(var row:result.rows()) record(user,requestId,body,row,result.usage());
+            for(var row:result.rows()) record(user,requestId,body,row,result);
             spent(user,day,result.usage());
             if(result.response()==null) return null;
             var inserted=db.rows("""
@@ -133,7 +139,7 @@ public class Assistant {
             return inserted.isEmpty()?replay(stored(user,requestId).getFirst(),hash):result.response();
         });
         if(response==null) {
-            LOG.warn("assistant_invalid_output provider={} discarded={}",provider.preset.id(),result.rows().size());
+            LOG.warn("assistant_invalid_output provider={} discarded={}",result.source().provider(),result.rows().size());
             throw new HttpFailure(502,"ai_invalid_output");
         }
         return response;
@@ -149,14 +155,15 @@ public class Assistant {
         db.execute("update ai_usage_quota set tokens_total=tokens_total+?::bigint,updated_at=now() where user_id=?::uuid and period_day_key=?::date",
             Long.toString(usage.tokensIn()+usage.tokensOut()),user,day);
     }
-    private void record(String user,String requestId,JsonNode body,Interpreter.Row row,AssistantModelPort.Usage usage) {
+    private void record(String user,String requestId,JsonNode body,Interpreter.Row row,Interpreter.Outcome outcome) {
+        var usage=outcome.usage();
         db.execute("""
             insert into assistant_actions(user_id,id,conversation_id,proposal_index,input_mode,transcript,tool_name,tool_args,status,error,
              provider,model,tokens_in,tokens_out,latency_ms,created_at,updated_at)
             values(?::uuid,?::uuid,?::uuid,?::smallint,?,?,?,?::jsonb,?,?,?,?,?::int,?::int,?::int,now(),now())
             on conflict do nothing
             """,user,row.id(),requestId,Integer.toString(row.index()),body.path("inputMode").asString(),body.path("text").asString(),row.tool(),
-            row.args()==null?null:row.args().toString(),row.status(),row.error(),provider.preset.id(),provider.modelRecord(),
+            row.args()==null?null:row.args().toString(),row.status(),row.error(),outcome.source().provider(),AssistantPrompt.VERSION+":"+outcome.source().model(),
             Long.toString(Math.min(usage.tokensIn(),Integer.MAX_VALUE)),Long.toString(Math.min(usage.tokensOut(),Integer.MAX_VALUE)),
             Long.toString(Math.min(usage.latencyMs(),Integer.MAX_VALUE)));
     }

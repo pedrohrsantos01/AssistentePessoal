@@ -6916,6 +6916,7 @@
         "label": "Anthropic",
         "country": "US"
       },
+      "fallback": null,
       "aiConsentAt": null,
       "aiConsentProvider": null,
       "quota": {
@@ -6936,6 +6937,7 @@
         "label": "OpenRouter",
         "country": "US"
       },
+      "fallback": null,
       "aiConsentAt": "2026-09-25T13:00:00Z",
       "aiConsentProvider": "openrouter",
       "quota": null,
@@ -6952,6 +6954,7 @@
         "label": "Anthropic",
         "country": "US"
       },
+      "fallback": null,
       "aiConsentAt": "2026-09-25T13:00:00Z",
       "aiConsentProvider": "anthropic",
       "quota": {
@@ -6972,6 +6975,7 @@
         "label": "Anthropic",
         "country": "Estados Unidos"
       },
+      "fallback": null,
       "aiConsentAt": null,
       "aiConsentProvider": null,
       "quota": null,
@@ -6988,6 +6992,7 @@
         "label": "Anthropic",
         "country": "US"
       },
+      "fallback": null,
       "quota": null,
       "available": true
     }
@@ -7002,6 +7007,48 @@
         "label": "Anthropic",
         "country": "US"
       },
+      "fallback": null,
+      "aiConsentAt": null,
+      "aiConsentProvider": null,
+      "quota": null,
+      "available": true
+    }
+  },
+  {
+    "name": "ai-status-with-fallback",
+    "schema": "AiStatus",
+    "valid": true,
+    "value": {
+      "provider": {
+        "id": "anthropic",
+        "label": "Anthropic",
+        "country": "US"
+      },
+      "fallback": {
+        "id": "openai",
+        "label": "OpenAI",
+        "country": "US"
+      },
+      "aiConsentAt": null,
+      "aiConsentProvider": null,
+      "quota": {
+        "dayKey": "2026-09-25",
+        "limit": 50,
+        "used": 3
+      },
+      "available": true
+    }
+  },
+  {
+    "name": "reject-ai-status-without-fallback-field",
+    "schema": "AiStatus",
+    "valid": false,
+    "value": {
+      "provider": {
+        "id": "anthropic",
+        "label": "Anthropic",
+        "country": "US"
+      },
       "aiConsentAt": null,
       "aiConsentProvider": null,
       "quota": null,
@@ -7012,6 +7059,30 @@
     "name": "consents-grant-ai",
     "schema": "ConsentsRequest",
     "valid": true,
+    "value": {
+      "ai": {
+        "granted": true,
+        "provider": "anthropic",
+        "fallback": null
+      }
+    }
+  },
+  {
+    "name": "consents-grant-ai-with-fallback",
+    "schema": "ConsentsRequest",
+    "valid": true,
+    "value": {
+      "ai": {
+        "granted": true,
+        "provider": "anthropic",
+        "fallback": "openai"
+      }
+    }
+  },
+  {
+    "name": "reject-consents-grant-without-fallback",
+    "schema": "ConsentsRequest",
+    "valid": false,
     "value": {
       "ai": {
         "granted": true,
@@ -7064,6 +7135,7 @@
       "ai": {
         "granted": true,
         "provider": "anthropic",
+        "fallback": null,
         "consentAt": "2026-09-25T13:00:00Z"
       }
     }

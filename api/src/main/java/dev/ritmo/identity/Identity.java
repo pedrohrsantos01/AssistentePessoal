@@ -5,6 +5,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Locale;
 import java.util.Base64;
+import java.util.Set;
 import java.security.SecureRandom;
 import java.text.Normalizer;
 import org.springframework.stereotype.Service;
@@ -193,15 +194,22 @@ public class Identity {
         consent.set("aiConsentAt",profile.path("aiConsentAt"));consent.set("aiConsentProvider",profile.path("aiConsentProvider"));
         return consent;
     }
+    /** Q184 / REQ-IA-023: every provider the recorded consent covers, the main one and the fallback; empty without consent. */
+    public Set<String> aiConsentProviders(String user) {
+        var row=domain.one("select jsonb_build_array(ai_consent_provider,ai_consent_fallback) from users where id=?::uuid and deleted_at is null",user);
+        var providers=new java.util.HashSet<String>();
+        row.forEach(id->{if(id.isString()) providers.add(id.asString());});
+        return providers;
+    }
     /**
-     * Q185: records the consent with the server's clock and the effective provider, or clears both (provider null), under
-     * the revision the feed allocated. The caller publishes the profile.
+     * Q185: records the consent with the server's clock, the effective provider and its fallback (or null), or clears them
+     * (provider null), under the revision the feed allocated. The caller publishes the profile.
      */
-    public void setAiConsent(String user,String provider,String revision) {
+    public void setAiConsent(String user,String provider,String fallback,String revision) {
         domain.execute("""
-            update users set ai_consent_at=case when ?::text is null then null else now() end,ai_consent_provider=?::text,
+            update users set ai_consent_at=case when ?::text is null then null else now() end,ai_consent_provider=?::text,ai_consent_fallback=?::text,
             updated_at=now(),revision=?::bigint where id=?::uuid and deleted_at is null
-            """,provider,provider,revision,user);
+            """,provider,provider,fallback,revision,user);
     }
     /** REQ-AGD-001a: an online flow bound to a session is refused once the session is revoked or expired. */
     public boolean sessionActive(String user,String session) {
