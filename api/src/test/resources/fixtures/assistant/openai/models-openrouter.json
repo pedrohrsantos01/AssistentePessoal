@@ -1,0 +1,41 @@
+{
+ "data": [
+  {
+   "id": "anthropic/claude-opus-5-5",
+   "name": "Anthropic: Claude Opus 5.5",
+   "created": 1766000000,
+   "supported_parameters": [
+    "max_tokens",
+    "reasoning",
+    "tool_choice",
+    "tools"
+   ]
+  },
+  {
+   "id": "exemplo/so-texto",
+   "name": "Exemplo: Só texto",
+   "created": 1766000000,
+   "supported_parameters": [
+    "max_tokens",
+    "temperature"
+   ]
+  },
+  {
+   "id": "openai/gpt-5-mini",
+   "name": "OpenAI: GPT-5 Mini",
+   "created": 1766000000,
+   "supported_parameters": [
+    "max_tokens",
+    "tools"
+   ]
+  },
+  {
+   "id": "id com espaço",
+   "name": "Fora do formato",
+   "created": 1766000000,
+   "supported_parameters": [
+    "tools"
+   ]
+  }
+ ]
+}

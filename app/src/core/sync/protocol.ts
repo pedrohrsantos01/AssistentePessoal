@@ -190,6 +190,12 @@ export type AiConsent={aiConsentAt:string|null;aiConsentProvider:string|null};
 export type AiProvider={id:string;label:string;country:string};
 /** `fallback` may receive a request when the main provider is out (REQ-IA-023); the consent shows and names both. */
 export type AiStatus=AiConsent&{provider:AiProvider;fallback:AiProvider|null;quota:{dayKey:string;limit:number;used:number}|null;available:boolean};
+/** REQ-IA-019/020: the person's own key. It only goes up, in the two requests; the state answers with its last 4 characters. */
+export type AiCredentialState={available:boolean;providers:AiProvider[];credential:{provider:AiProvider;model:string;keyLast4:string;updatedAt:string}|null};
+export type AiModel={id:string;label:string};
+/** Without `key`, the server uses the one already saved for the same provider. */
+export type AiModelsRequest={provider:string;key?:string};
+export type AiCredentialRequest=AiModelsRequest&{model:string};
 export type AiConsentChange={granted:true;provider:string;fallback:string|null}|{granted:false};
 export type AiScreen='briefing'|'habits'|'tasks'|'agenda'|'settings'|'other';
 export type AiContextHabit={habitId:string;title:string;habitType:'binary'|'quantitative'|'negative';unit:string|null};

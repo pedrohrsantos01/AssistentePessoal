@@ -1,4 +1,4 @@
-Status: ready-for-agent
+Status: done
 Blocked by: .scratch/assistente/issues/02-servidor.md, .scratch/assistente/issues/03-app.md, .scratch/assistente/issues/08-provedor-reserva.md
 
 # 05 — Chave própria (BYOK) e uso do dia em Ajustes
@@ -20,3 +20,28 @@ Specs: spec/05 REQ-IA-019, 020, 021 e 015, §6 e §10 (itens 10 e 11), spec/00 �
 Migration reservada: V36.
 
 Atualize: contrato e exemplos, specs 00/05/13, `api/ops/assistente-provedor.md` e `api/deploy/.env.example`.
+
+## Resultado
+
+Concluída em 21/12/2026, no contrato, no servidor e no app. Checks: 126 testes da API nas classes afetadas (mais 1 pulado, o que chama provedor real); no app, typecheck, lint, 604 testes de domínio (mais 1 já pulado) e 164 de componente. O `./gradlew check` completo fica para depois do merge.
+
+- **Contrato:** `GET`, `PUT` e `DELETE /ai/credential`, `POST /ai/credential/models` e cinco códigos de erro novos (spec/13 §24).
+- **Servidor:** V36 com `ai_provider_credentials`; cifra extraída para `shared/SecretCipher`, com a Agenda igual; provedor da pessoa sem cota, sem reserva e sem a chave do servidor; chave apagada na exclusão da conta.
+- **App:** Ajustes → Assistente mostra o uso do dia e abre a tela "Chave própria". A chave digitada só existe no campo da tela e some depois de salvar ou ao sair.
+
+Escolhas feitas aqui, sem decisão anterior:
+- Com a chave já salva, dá para trocar só o modelo sem colar a chave de novo.
+- A chave digitada vai no pedido da lista de modelos e de novo ao salvar; o servidor só a guarda depois do teste.
+- Conta sem saldo e limite do provedor são o mesmo erro (`ai_key_quota`), porque os provedores nem sempre distinguem.
+- O teste ao salvar usa uma tool de mentira, sem dado da pessoa, e não exige consentimento.
+- Se o modelo recusa o esforço ou o esquema estrito do preset, o servidor repete uma vez sem essas opções, com o mesmo modelo e no mesmo tempo total.
+- Chave gravada que o servidor não consegue abrir deixa o assistente indisponível para a conta, até a pessoa remover ou trocar a chave.
+- Com chave própria, a tela não mostra contagem de uso, porque não há limite diário.
+- Falta de crédito (HTTP 402, ou o 400 de saldo da Anthropic) também passou a contar como falta de crédito no provedor do servidor, que então cede ao reserva.
+- A lista mostra até 30 modelos por vez, com busca por nome.
+
+Pendente:
+- Chamada a provedor real, com chave de verdade, nos quatro provedores.
+- Prova visual no Android (emulador não aberto nesta tarefa).
+- `RITMO_AI_CREDENTIAL_KEY` no Coolify, por Pedro (roteiro em `api/ops/assistente-provedor.md`).
+- `validation-result.json` do contrato sem regeneração, como nas issues anteriores.

@@ -19,7 +19,7 @@ Cada prefixo recebe `_CAPACITY` e `_PERIOD_SECONDS`. O período é em segundos; 
 | `RITMO_RATE_GOOGLE_NOTIFICATIONS` | 120 | 60 | Avisos do Google Agenda (`POST /api/v1/agenda/google/notifications`, REQ-AGD-004a) por IP |
 | `RITMO_RATE_ACCOUNT_DELETION` | 5 | 900 | Tentativas de senha da exclusão de conta (`POST /api/v1/account/delete`, REQ-CTA-011) por conta |
 | `RITMO_RATE_ACCOUNT_EXPORT` | 3 | 900 | Exportação da conta (`GET /api/v1/account/export`, REQ-CTA-012) por conta |
-| `RITMO_RATE_ASSISTANT` | 30 | 60 | Assistente (`POST /api/v1/ai/interpret`, REQ-IA-015/Q161) por conta, antes da cota diária de 50 pedidos; ver [assistente-provedor](assistente-provedor.md) |
+| `RITMO_RATE_ASSISTANT` | 30 | 60 | Assistente (`POST /api/v1/ai/interpret`, e também listar modelos e salvar em `/api/v1/ai/credential`; REQ-IA-015/Q161) por conta, antes da cota diária de 50 pedidos; ver [assistente-provedor](assistente-provedor.md) |
 
 Exemplo: `RITMO_RATE_LOGIN_CAPACITY=10`, `RITMO_RATE_LOGIN_PERIOD_SECONDS=60`. Capacidades válidas: 1 a 1.000.000; períodos: 1 a 86.400. Zero não desliga a proteção; configuração inválida impede o start.
 

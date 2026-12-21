@@ -5,6 +5,7 @@ import dev.ritmo.shared.Database.TenantTransactions;
 import dev.ritmo.shared.BusinessFailure;
 import dev.ritmo.shared.Entity;
 import dev.ritmo.shared.HttpFailure;
+import dev.ritmo.shared.SecretCipher;
 import dev.ritmo.shared.Sql;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
@@ -47,14 +48,14 @@ import tools.jackson.databind.JsonNode;
 public class Agenda implements DisposableBean {
     private static final Logger LOG=LoggerFactory.getLogger(Agenda.class);
     private final Sql db;private final TenantTransactions transactions;private final Identity identity;private final GoogleCalendar google;
-    private final ApplicationEventPublisher events;private final Clock clock;private final TokenCipher cipher;private final OAuthState states;
+    private final ApplicationEventPublisher events;private final Clock clock;private final SecretCipher cipher;private final OAuthState states;
     /** REQ-AGD-004a: the public HTTPS address of the notifications route; empty (the default) keeps channels off. */
     private final String webhook;
     Agenda(@Qualifier("domainSql") Sql db,TenantTransactions transactions,Identity identity,GoogleCalendar google,ApplicationEventPublisher events,Clock clock,
         @Value("${ritmo.calendar.token-key:}") String tokenKey,@Value("${ritmo.signing-key}") String signingKey,
         @Value("${ritmo.agenda.webhook-url:}") String webhook) {
         this.db=db;this.transactions=transactions;this.identity=identity;this.google=google;this.events=events;this.clock=clock;
-        this.cipher=new TokenCipher(tokenKey);this.states=new OAuthState(Base64.getDecoder().decode(signingKey),clock);
+        this.cipher=new SecretCipher("calendar_token",tokenKey);this.states=new OAuthState(Base64.getDecoder().decode(signingKey),clock);
         // Google posts only to HTTPS with a valid certificate; any other address would fail every channel.
         this.webhook=webhook.strip();
         if(!this.webhook.isEmpty()&&!this.webhook.startsWith("https://")) throw new IllegalStateException("ritmo.agenda.webhook-url must be an https address");
@@ -330,7 +331,7 @@ public class Agenda implements DisposableBean {
             .stream().findFirst();
     }
     private Optional<String> token(String user,JsonNode account) {
-        try {return Optional.of(cipher.open(user,HexFormat.of().parseHex(account.path("token").asString())).token());}
+        try {return Optional.of(cipher.open(user,HexFormat.of().parseHex(account.path("token").asString())).secret());}
         catch(IllegalStateException e) {LOG.warn("calendar token of a removed connection could not be opened: {}",e.getMessage());return Optional.empty();}
     }
     private Entity remove(String user,String id,String revision) {
@@ -487,13 +488,13 @@ public class Agenda implements DisposableBean {
             """,user).stream().findFirst());
         if(account.isEmpty()) return;
         String accountId=account.get().path("id").asString(),sealed=account.get().path("token").asString();
-        TokenCipher.Opened opened;
+        SecretCipher.Opened opened;
         try {opened=cipher.open(user,HexFormat.of().parseHex(sealed));}
         catch(IllegalStateException e) {LOG.warn("calendar token could not be opened: {}",e.getMessage());status(user,accountId,"error");return;}
-        if(opened.stale()) reseal(user,accountId,sealed,opened.token());
+        if(opened.stale()) reseal(user,accountId,sealed,opened.secret());
         String access;List<GoogleCalendar.CalendarEntry> calendars;
         // REQ-AGD-005: every cycle renews the access token. A revoked grant disconnects; anything else is retried.
-        try {access=google.accessToken(opened.token());}
+        try {access=google.accessToken(opened.secret());}
         catch(GoogleCalendar.Failure failure) {
             LOG.warn("agenda access renewal failed: {}",failure.getMessage());
             status(user,accountId,failure.rejected?"disconnected":"error");

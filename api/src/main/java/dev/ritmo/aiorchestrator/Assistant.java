@@ -13,6 +13,7 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -30,31 +31,45 @@ import tools.jackson.databind.node.ObjectNode;
  * It is valid while every effective provider is among them: removing the fallback or swapping the two keeps it. When a new
  * company enters, the first read that notices it (status or interpret) clears the consent and publishes the profile, so the
  * profile converges without a sweep over every account at start-up.
+ *
+ * <p>Own key (REQ-IA-019): an account with one has that provider alone, without the daily quota, the fallback or the server's
+ * provider. Every decision of a request reads the same {@link Effective}, in the transaction that checks the consent.
  */
 @Service
 public class Assistant {
     private static final Logger LOG=LoggerFactory.getLogger(Assistant.class);
     private final Sql db;private final TenantTransactions transactions;private final Identity identity;
     private final ApplicationEventPublisher events;private final Clock clock;private final AssistantProvider provider;private final Interpreter interpreter;
+    private final OwnKeys ownKeys;private final AssistantPrompt prompt=new AssistantPrompt();private final Contract contract;
 
     Assistant(@Qualifier("domainSql") Sql db,TenantTransactions transactions,Identity identity,Contract contract,ApplicationEventPublisher events,
-        Clock clock,AssistantProvider provider) {
-        this.db=db;this.transactions=transactions;this.identity=identity;this.events=events;this.clock=clock;this.provider=provider;
-        this.interpreter=provider.port().map(port->new Interpreter(port,new AssistantPrompt(),contract,provider.budget)).orElse(null);
+        Clock clock,AssistantProvider provider,OwnKeys ownKeys) {
+        this.db=db;this.transactions=transactions;this.identity=identity;this.events=events;this.clock=clock;this.provider=provider;this.ownKeys=ownKeys;this.contract=contract;
+        this.interpreter=provider.port().map(port->new Interpreter(port,prompt,contract,provider.budget)).orElse(null);
     }
 
     /** REQ-IA-004a: the sync command this module executes. */
     public static boolean handles(String type) {return type.equals("assistantAction.report");}
+
+    /** Who may receive this account's requests now: the person's own provider alone (own set), or the server's. */
+    private record Effective(ProviderPreset preset,ProviderPreset fallback,OwnKeys.Stored own) {
+        String fallbackId() {return fallback==null?null:fallback.id();}
+        Set<String> recipients() {return AssistantProvider.recipients(preset,fallback);}
+    }
+    private Effective effective(String user) {
+        return ownKeys.find(user).map(own->new Effective(own.preset(),null,own)).orElseGet(()->new Effective(provider.preset,provider.fallback,null));
+    }
 
     // ---------------------------------------------------------------- status and consent
 
     JsonNode status(String user) {
         return transactions.run(user,()->{
             lock(user);
-            var status=Json.object();
-            status.set("provider",shown(provider.preset));
-            if(provider.fallback==null) status.putNull("fallback"); else status.set("fallback",shown(provider.fallback));
+            var status=Json.object();var effective=effective(user);
+            status.set("provider",shown(effective.preset));
+            if(effective.fallback==null) status.putNull("fallback"); else status.set("fallback",shown(effective.fallback));
             status.setAll((ObjectNode)consent(user));
+            if(effective.own!=null) return status.putNull("quota").put("available",ownKeys.usable(user,effective.own));
             String day=today(user).toString();
             int used=db.rows("select to_jsonb(requests_count) from ai_usage_quota where user_id=?::uuid and period_day_key=?::date",user,day)
                 .stream().findFirst().map(JsonNode::asInt).orElse(0);
@@ -63,34 +78,34 @@ public class Assistant {
             return status;
         });
     }
-    private static ObjectNode shown(ProviderPreset preset) {
+    static ObjectNode shown(ProviderPreset preset) {
         return Json.object().put("id",preset.id()).put("label",preset.label()).put("country",preset.country());
     }
     /** Q185: grant names the providers the person saw; another effective pair is 409 without recording anything. */
     JsonNode consents(String user,JsonNode body) {
         var ai=body.path("ai");boolean granted=ai.path("granted").asBoolean();
-        String fallback=provider.fallback==null?null:provider.fallback.id();
-        if(granted&&!(ai.path("provider").asString().equals(provider.preset.id())&&Objects.equals(ai.path("fallback").asString(null),fallback))) throw new HttpFailure(409,"ai_provider_changed");
         return transactions.run(user,()->{
             lock(user);
+            var effective=effective(user);String fallback=effective.fallbackId();
+            if(granted&&!(ai.path("provider").asString().equals(effective.preset.id())&&Objects.equals(ai.path("fallback").asString(null),fallback))) throw new HttpFailure(409,"ai_provider_changed");
             var current=identity.aiConsentProviders(user);
             // Granting again to the same providers keeps the first record; revoking twice changes nothing.
-            if(granted&&!current.containsAll(provider.recipients())) change(user,provider.preset.id(),fallback);
+            if(granted&&!current.containsAll(effective.recipients())) change(user,effective.preset.id(),fallback);
             else if(!granted&&!current.isEmpty()) change(user,null,null);
             return identity.aiConsent(user);
         });
     }
     /** The recorded consent, cleared first when it does not cover every effective provider (Q184, REQ-IA-023). */
-    private JsonNode consent(String user) {
+    JsonNode consent(String user) {
         var recorded=identity.aiConsentProviders(user);
-        if(!recorded.isEmpty()&&!recorded.containsAll(provider.recipients())) change(user,null,null);
+        if(!recorded.isEmpty()&&!recorded.containsAll(effective(user).recipients())) change(user,null,null);
         return identity.aiConsent(user);
     }
     private void change(String user,String consentProvider,String consentFallback) {
         events.publishEvent(new AssistantChange(user,revision->{identity.setAiConsent(user,consentProvider,consentFallback,revision);return identity.projections(user);}));
     }
     /** Takes the account lock of the feed (account row, then sync state) before reading; consumes no revision. */
-    private void lock(String user) {events.publishEvent(new AssistantChange(user,revision->List.<Entity>of()));}
+    void lock(String user) {events.publishEvent(new AssistantChange(user,revision->List.<Entity>of()));}
     private LocalDate today(String user) {
         return LogicalDay.of(clock.instant(),identity.projections(user).getFirst().value().path("timeContext"));
     }
@@ -101,11 +116,36 @@ public class Assistant {
         String hash=Json.canonicalHash(body);
         var stored=transactions.run(user,()->stored(user,requestId));
         if(!stored.isEmpty()) return replay(stored.getFirst(),hash);
-        if(interpreter==null) throw new HttpFailure(503,"ai_unavailable");
-        // Committed on its own: a consent cleared for a changed provider stays cleared after the 403.
-        boolean consented=transactions.run(user,()->{lock(user);return consent(user).path("aiConsentProvider").isString();});
-        if(!consented) throw new HttpFailure(403,"ai_consent_required");
-        // Q156/Q182: one request of the logical day is reserved before the model runs; a failure of the model still counts.
+        // Committed on its own: a consent cleared for a changed provider stays cleared after the 403. Null without consent.
+        var route=transactions.run(user,()->{
+            lock(user);
+            var effective=effective(user);
+            if(effective.own==null&&interpreter==null) throw new HttpFailure(503,"ai_unavailable");
+            return consent(user).path("aiConsentProvider").isString()?effective:null;
+        });
+        if(route==null) throw new HttpFailure(403,"ai_consent_required");
+        // REQ-IA-015 (Q161): the daily quota is the server's provider's; with the own key only the abuse limit applies.
+        String day=route.own==null?reserve(user):null;
+        Interpreter.Outcome outcome;
+        try {outcome=route.own==null?interpreter.interpret(requestId,body):interpretOwn(user,route.own,requestId,body);}
+        catch(AssistantModelPort.Failure failure) {
+            LOG.warn("assistant_model_failure own={} kind={}",route.own!=null,failure.kind);
+            if(route.own!=null) throw OwnKeys.failure(failure.kind);
+            transactions.run(user,()->{spent(user,day,failure.usage);return null;});
+            throw switch(failure.kind) {
+                case TIMEOUT -> new HttpFailure(504,"ai_timeout");
+                case INVALID_OUTPUT,REFUSED -> new HttpFailure(502,"ai_invalid_output");
+                default -> new HttpFailure(503,"ai_unavailable");
+            };
+        }
+        return answered(user,requestId,hash,body,day,outcome);
+    }
+    /** Spec/05 §6: the person's provider alone. Its failures never reach the server's provider nor the fallback. */
+    private Interpreter.Outcome interpretOwn(String user,OwnKeys.Stored own,String requestId,JsonNode body) {
+        return ownKeys.call(own.preset(),own.model(),ownKeys.open(user,own),port->new Interpreter(port,prompt,contract,provider.budget).interpret(requestId,body));
+    }
+    /** Q156/Q182: one request of the logical day is reserved before the model runs; a failure of the model still counts. */
+    private String reserve(String user) {
         String day=transactions.run(user,()->{
             String key=today(user).toString();
             return db.rows("""
@@ -115,21 +155,13 @@ public class Assistant {
                 """,user,key,Integer.toString(provider.dailyQuota)).isEmpty()?null:key;
         });
         if(day==null) throw new HttpFailure(429,"ai_quota_exceeded");
-        Interpreter.Outcome outcome;
-        try {outcome=interpreter.interpret(requestId,body);}
-        catch(AssistantModelPort.Failure failure) {
-            LOG.warn("assistant_model_failure kind={}",failure.kind);
-            transactions.run(user,()->{spent(user,day,failure.usage);return null;});
-            throw switch(failure.kind) {
-                case TIMEOUT -> new HttpFailure(504,"ai_timeout");
-                case INVALID_OUTPUT,REFUSED -> new HttpFailure(502,"ai_invalid_output");
-                default -> new HttpFailure(503,"ai_unavailable");
-            };
-        }
-        var result=outcome;
+        return day;
+    }
+    /** Records the audit and the usage and stores the answer for a replay; day is null with the own key (no quota). */
+    private JsonNode answered(String user,String requestId,String hash,JsonNode body,String day,Interpreter.Outcome result) {
         var response=transactions.run(user,()->{
             for(var row:result.rows()) record(user,requestId,body,row,result);
-            spent(user,day,result.usage());
+            if(day!=null) spent(user,day,result.usage());
             if(result.response()==null) return null;
             var inserted=db.rows("""
                 insert into ai_interpret_requests(user_id,id,payload_hash,response,created_at) values(?::uuid,?::uuid,decode(?,'hex'),?::jsonb,now())
@@ -190,6 +222,6 @@ public class Assistant {
     }
     /** REQ-CTA-011 (Q350): erases every assistant row of a deleted account, inside the purge's tenant transaction. */
     public void purge(String user) {
-        for(String table:List.of("assistant_actions","ai_usage_quota","ai_interpret_requests")) db.execute("delete from "+table+" where user_id=?::uuid",user);
+        for(String table:List.of("assistant_actions","ai_usage_quota","ai_interpret_requests","ai_provider_credentials")) db.execute("delete from "+table+" where user_id=?::uuid",user);
     }
 }

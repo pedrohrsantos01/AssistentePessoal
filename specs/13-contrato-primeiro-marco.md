@@ -484,8 +484,12 @@ REQ-IA-001 a REQ-IA-006, REQ-IA-012, REQ-IA-013 e REQ-IA-015; G275, G277–G280;
 | `GET /ai/status` | — | `AiStatus` | — |
 | `PUT /me/consents` | `ConsentsRequest` | `ConsentsResponse` | `409 ai_provider_changed` |
 | `POST /ai/interpret` | `AiInterpretRequest` + `Idempotency-Key` | `AiInterpretResponse` | tabela abaixo |
+| `GET /ai/credential` | — | `AiCredentialState` | — |
+| `POST /ai/credential/models` | `AiModelsRequest` | `AiModelsResponse` | os da chave própria, abaixo |
+| `PUT /ai/credential` | `AiCredentialRequest` | `AiCredentialState` | os da chave própria, abaixo |
+| `DELETE /ai/credential` | — | `AiCredentialState` | — |
 
-As três rotas são autenticadas pelo bearer nativo e levam os cabeçalhos de protocolo de sempre. A sessão web não as expõe nesta fatia.
+Todas as rotas são autenticadas pelo bearer nativo e levam os cabeçalhos de protocolo de sempre. A sessão web não as expõe nesta fatia.
 
 **Status.** `provider` é o provedor efetivo: `id`, `label` para exibição e `country` (ISO 3166-1 alfa-2) do processamento. O `id` é aberto (`^[a-z][a-z0-9_-]*$`), como os ids de card do Briefing, para que um preset novo de provedor entre por configuração sem mudar o contrato. `fallback` é o provedor reserva, no mesmo formato, ou nulo (REQ-IA-023, 21/12/2026); outro modelo da mesma empresa como reserva também é nulo, porque ninguém novo recebe o pedido. `aiConsentAt` e `aiConsentProvider` são o consentimento gravado: os dois nulos ou os dois preenchidos. O servidor só devolve o consentimento enquanto ele cobre todos os provedores efetivos; depois de inverter os dois, `aiConsentProvider` pode ser o reserva. `quota` traz `dayKey` (dia lógico do perfil, Q182), `limit` e `used`, e é nula com chave própria (REQ-IA-015). `available` é falso quando nenhum provedor pode ser chamado agora, por exemplo sem chave configurada no servidor ou com a cota esgotada.
 
@@ -506,6 +510,16 @@ As três rotas são autenticadas pelo bearer nativo e levam os cabeçalhos de pr
 | `ai_unavailable` | 503 | provedor fora do ar ou sem configuração | mensagem e formulário |
 | `ai_timeout` | 504 | modelo passou de 8 s | cancela e oferece entrada manual |
 | `ai_invalid_output` | 502 | JSON inválido depois de uma tentativa de reparo, ou nenhuma proposta válida | entrada manual |
+| `ai_key_rejected`, `ai_key_quota`, `ai_model_unsupported` | 422 | só com chave própria: chave recusada, conta sem saldo ou no limite, modelo inexistente ou sem tools | mensagem que aponta Ajustes → Assistente e entrada manual |
+| `ai_key_unavailable` | 503 | só com chave própria: o servidor não consegue abrir a chave gravada | idem |
+
+**Chave própria (REQ-IA-019 e REQ-IA-020, issue 05, 21/12/2026).** Rotas sempre online, nunca pela fila de sync.
+
+- `AiCredentialState` traz `available` (falso sem `RITMO_AI_CREDENTIAL_KEY` no servidor), `providers` na ordem da escolha (o primeiro é o padrão, OpenRouter) e `credential`, nulo ou `{provider, model, keyLast4, updatedAt}`. A chave não existe em nenhuma resposta.
+- `key` é opcional em `AiModelsRequest` e `AiCredentialRequest`. Sem ela, o servidor usa a que já está gravada para o mesmo provedor, o que permite trocar só o modelo. Sem chave gravada para aquele provedor, a resposta é `409 ai_key_required`.
+- Salvar faz antes um pedido de teste, em que o modelo precisa chamar uma tool. Se falhar, nada muda e o erro diz se foi a chave (`ai_key_rejected`, `ai_key_quota`) ou o modelo (`ai_model_unsupported`); `ai_timeout` e `ai_unavailable` também são possíveis.
+- Listar e salvar passam pelo limite de abuso do assistente (`rate_limited`). Sem a chave de cifra no servidor, respondem `503 ai_key_unavailable`. Ler e remover continuam funcionando.
+- Com chave própria, `AiStatus` mostra o provedor dela, com `fallback` e `quota` nulos. Salvar ou remover confere o consentimento na mesma transação: ele sai quando deixa de cobrir o provedor efetivo.
 
 **Resposta.** `requestId` (o mesmo da chave), `proposals` (lista ordenada, de 0 a 10), `clarify` (nulo ou objeto) e `usage` (`tokensIn`, `tokensOut`, `latencyMs` do contrato normalizado). As duas partes nunca vêm vazias juntas. Podem vir juntas: numa frase com uma ação válida e outra fora de escopo, as válidas vêm em `proposals` e o aviso vem em `clarify` (spec/05 §10, item 6a).
 

@@ -9,7 +9,9 @@ export type Surface='welcome'|'register'|'login'|'briefing'|'agenda'|'tasks'|'ta
  // REQ-CTA-011: the account deletion, opened from Ajustes.
  |'deleteAccount'
  // REQ-BRF-004: "Organizar cards", opened from Ajustes.
- |'briefingCards';
+ |'briefingCards'
+ // REQ-IA-019: the person's own AI key, opened from Ajustes → Assistente.
+ |'assistantKey';
 export const useNavigation=create<{key:string|null;gate:JourneyState['gate']|null;surface:Surface;syncFrom:'briefing'|'settings';privacy:boolean;logout:boolean;draft:string;editingId:string|null;formFrom:'briefing'|'habits';edit:(id:string)=>void;create:()=>void;go:(surface:Surface)=>void;bind:(key:string|null,gate:JourneyState['gate'])=>void;setPrivacy:(value:boolean)=>void;setLogout:(value:boolean)=>void;setDraft:(value:string)=>void;
  editingTaskId:string|null;taskFrom:'tasks'|'tasksDone'|'briefing';editTask:(id:string)=>void;
  quantityHabitId:string|null;openQuantity:(id:string)=>void;closeQuantity:()=>void;detailHabitId:string|null;openDetail:(id:string)=>void;

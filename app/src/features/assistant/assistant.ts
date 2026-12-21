@@ -1,5 +1,6 @@
 import type {AssistantTransport} from '../../core/assistant/http-assistant.ts';
 import type {AiClarify,AiInterpretRequest,AiProposal,AiScreen,AiStatus,AssistantOutcome} from '../../core/sync/protocol.ts';
+import {OwnKey} from './own-key.ts';
 import type {SyncClock} from '../../core/sync/scheduler.ts';
 import {failureKind} from '../../core/sync/retry.ts';
 import {pt} from '../../i18n/pt-BR.ts';
@@ -59,8 +60,11 @@ export class Assistant {
   private revocationAt=0;
   private timers=new Set<()=>void>();
   private detach:()=>void;
+  /** REQ-IA-019: the person's own key, in Ajustes → Assistente. */
+  readonly ownKey:OwnKey;
   constructor(private journey:Journey,private transport:(()=>AssistantTransport)|undefined,private nextId:()=>string,private clock:SyncClock) {
     this.view=this.blank(false,'other');
+    this.ownKey=new OwnKey(()=>this.api()?.ownKey??null,()=>{const state=this.journeyState();return {key:state.key,online:state.online};},()=>this.refreshStatus());
     this.detach=journey.subscribe(()=>this.observe());
   }
   /** Without the online endpoints (tests of other screens, the reader) there is no assistant at all. */
@@ -90,11 +94,13 @@ export class Assistant {
     const status=this.status;
     return status?[status.provider,...(status.fallback?[status.fallback]:[])]:null;
   }
+  /** REQ-IA-015: the requests of the day with the Ritmo's provider; null with the own key, or while unknown. */
+  usage():{limit:number;used:number}|null {return this.status?.quota??null;}
   private observe() {
     const state=this.journeyState();
     if(state.key!==this.key) {
       // Everything of the assistant belongs to the account it was opened in.
-      this.key=state.key;this.override=null;this.status=null;this.cancelTimers();this.items=[];this.requestId=null;
+      this.key=state.key;this.override=null;this.status=null;this.ownKey.reset();this.cancelTimers();this.items=[];this.requestId=null;
       if(this.view.open) {this.view=this.blank(false,this.view.screen);this.publish();}
     }
     if(state.aiConsentRevocationPending&&state.online) void this.flushRevocation();
@@ -207,11 +213,22 @@ export class Assistant {
     } catch {/* Kept for the next time the network is back; the consent stays off here meanwhile. */}
     finally {this.revoking=false;}
   }
-  /** Settings show the provider by name; the status is read once while online. */
-  async loadProvider() {
-    if(this.status||!this.journeyState().online) return;
-    const api=this.api(),key=this.key;if(!api) return;
-    try {const status=await api.status();if(this.key===key) {this.status=status;this.publish();}} catch {/* The id is shown instead. */}
+  /**
+   * Settings show who processes and the use of the day: read each time they open, and after the own key changes. The server is
+   * the one that knows whether the consent still covers the providers (REQ-IA-013, REQ-IA-019).
+   */
+  async refreshStatus() {
+    if(!this.journeyState().online) return;
+    const api=this.api(),key=this.key,before=this.override;if(!api) return;
+    try {
+      const status=await api.status(),state=this.journeyState();
+      if(this.key!==key) return;
+      this.status=status;
+      // An answer that crossed a consent or a revocation made here says nothing about it.
+      if(state.local&&!state.aiConsentRevocationPending&&this.override===before) this.override={key,revision:state.local.profile.revision,
+        value:status.aiConsentAt&&status.aiConsentProvider?{at:status.aiConsentAt,provider:status.aiConsentProvider}:null};
+      this.publish();
+    } catch {/* What is already shown stays. */}
   }
 
   // ---- Interpretation (REQ-IA-001, REQ-IA-012) ----
@@ -256,6 +273,8 @@ export class Assistant {
       await this.loadConsent(pt.assistantErrors.ai_consent_required);return;
     }
     if(code==='ai_quota_exceeded') {this.publish({stage:'error',error:pt.assistantQuota(this.status?.quota?.limit??null)});return;}
+    const own=code?pt.ownKey.requestErrors[code]:undefined;
+    if(own) {this.publish({stage:'error',error:own});return;}
     if(code==='ai_unavailable'||code==='ai_timeout'||code==='ai_invalid_output'||code==='rate_limited') {this.publish({stage:'error',error:pt.assistantErrors[code]});return;}
     const named=error instanceof Error&&(error.name==='TimeoutError'||error.name==='AbortError');
     this.publish({stage:'error',error:named?pt.assistantErrors.ai_timeout:this.problem(error)??pt.assistantErrors.failed});

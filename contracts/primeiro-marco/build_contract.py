@@ -257,7 +257,10 @@ S['ReceiptsRequest'] = obj({'snapshotId':ref('Id'),'operationIds':arr(ref('Id'),
 S['ReceiptsResponse'] = obj({'snapshotId':ref('Id'),'highWaterRevision':ref('Revision'),'results':arr({'oneOf':[ref('Receipt'),ref('RejectedReceipt'),obj({'operationId':ref('Id'),'status':{'const':'notProcessedAtH'}})]},50,1)})
 HTTP_CODES = ('invalid_request','invalid_credentials','email_unavailable','session_invalid','reset_invalid','rate_limited','unsupported_version','idempotency_key_conflict','payload_too_large','resync_required','snapshot_expired','temporarily_unavailable','resource_inaccessible','account_deleted',
     # Assistant (spec/05, spec/13 §24): consent, quota and model failures of /ai/interpret; a stale provider in PUT /me/consents.
-    'ai_consent_required','ai_quota_exceeded','ai_unavailable','ai_timeout','ai_invalid_output','ai_provider_changed')
+    'ai_consent_required','ai_quota_exceeded','ai_unavailable','ai_timeout','ai_invalid_output','ai_provider_changed',
+    # REQ-IA-019 (spec/05 §6): the person's own key. Refused, without credit or past its limit, a model that cannot call tools, no
+    # key to use, and own keys off (or unreadable) on this server.
+    'ai_key_rejected','ai_key_quota','ai_model_unsupported','ai_key_required','ai_key_unavailable')
 S['ApiError'] = obj({'error':obj({'code':enum(*HTTP_CODES),'requestId':ref('Id'),'fields':arr(ref('FieldError'),50),'retryAfterSeconds':nullable(integer(1,300))})})
 S['RegisterRequest'] = obj({'email':ref('Email'),'password':ref('Password'),'displayName':text(80),'deviceId':ref('Id')})
 S['LoginRequest'] = obj({'email':ref('Email'),'password':ref('Password'),'deviceId':ref('Id')})
@@ -290,6 +293,17 @@ S['AiStatus'] = {**obj({'provider':ref('AiProvider'),'fallback':nullable(ref('Ai
 S['AiConsentChange'] = {'oneOf':[obj({'granted':{'const':True},'provider':ref('AiProviderId'),'fallback':nullable(ref('AiProviderId'))}),obj({'granted':{'const':False}})]}
 S['ConsentsRequest'] = {**obj({'ai':ref('AiConsentChange')},('ai',)),'minProperties':1}
 S['ConsentsResponse'] = {**obj(AI_CONSENT),**AI_CONSENT_PAIRED}
+# REQ-IA-019/020 (spec/00 §13.5): the person's own key. It enters by AiCredentialRequest and never comes back: only the last 4.
+S['AiKey'] = {**text(512,20),'pattern':'^[!-~]+$','writeOnly':True,'description':'Credential, never log. Fixtures use fake values.'}
+S['AiModelId'] = {**text(150),'pattern':'^[A-Za-z0-9._:/@-]+$'}
+S['AiCredential'] = obj({'provider':ref('AiProvider'),'model':ref('AiModelId'),'keyLast4':{'type':'string','pattern':'^[!-~]{4}$'},'updatedAt':ref('Instant')})
+# available=false when this server has no RITMO_AI_CREDENTIAL_KEY. providers in the order of the choice; the first is the default.
+S['AiCredentialState'] = obj({'available':{'type':'boolean'},'providers':arr(ref('AiProvider'),20,1),'credential':nullable(ref('AiCredential'))})
+# Without key, the stored one of the same provider is used (changing only the model); 409 ai_key_required when there is none.
+S['AiModelsRequest'] = obj({'provider':ref('AiProviderId'),'key':ref('AiKey')},('key',))
+S['AiModel'] = obj({'id':ref('AiModelId'),'label':text(120)})
+S['AiModelsResponse'] = obj({'models':arr(ref('AiModel'),1000)})
+S['AiCredentialRequest'] = obj({'provider':ref('AiProviderId'),'model':ref('AiModelId'),'key':ref('AiKey')},('key',))
 S['AiScreen'] = enum('briefing','habits','tasks','agenda','settings','other')
 S['HabitType'] = enum('binary','quantitative','negative')
 S['AiContextHabit'] = obj({'habitId':ref('Id'),'title':text(),'habitType':ref('HabitType'),'unit':nullable(text(20))})
@@ -370,7 +384,12 @@ add('/account/export','get','exportAccount',None,'AccountExport')
 add('/account/delete','post','deleteAccount','AccountDeletionRequest',None,'204',errors=(403,))
 add('/ai/status','get','assistantStatus',None,'AiStatus')
 add('/me/consents','put','updateConsents','ConsentsRequest','ConsentsResponse',errors=(409,))
-add('/ai/interpret','post','interpret','AiInterpretRequest','AiInterpretResponse',errors=(403,409,502,504),parameters=(param('Idempotency-Key','header',ref('Id')),))
+add('/ai/interpret','post','interpret','AiInterpretRequest','AiInterpretResponse',errors=(403,409,422,502,504),parameters=(param('Idempotency-Key','header',ref('Id')),))
+add('/ai/credential','get','assistantCredential',None,'AiCredentialState')
+OWN_KEY_ERRORS=(409,422,504)
+paths['/ai/credential']['put']=endpoint('saveAssistantCredential','AiCredentialRequest','AiCredentialState',errors=OWN_KEY_ERRORS)
+paths['/ai/credential']['delete']=endpoint('removeAssistantCredential',None,'AiCredentialState')
+add('/ai/credential/models','post','listAssistantModels','AiModelsRequest','AiModelsResponse',errors=OWN_KEY_ERRORS)
 for path,method in [('/sync/pull','get'),('/sync/snapshots','post'),('/sync/snapshots/{snapshotId}','get')]:
     paths[path][method]['parameters'].append(param('X-Ritmo-Streak-Protections','header',{'type':'string','const':'1'},False))
     # Spec/12: the client stores the Agenda kinds; without it the Agenda stream is withheld.
@@ -756,6 +775,25 @@ example('reject-consents-analytics-before-telemetry','ConsentsRequest',{'analyti
 example('consents-response-granted','ConsentsResponse',CONSENTED)
 example('consents-response-revoked','ConsentsResponse',{'aiConsentAt':None,'aiConsentProvider':None})
 example('reject-consents-response-half','ConsentsResponse',{'aiConsentAt':None,'aiConsentProvider':'anthropic'},False)
+OPENROUTER={'id':'openrouter','label':'OpenRouter','country':'US'}
+OWN_KEY={'provider':OPENROUTER,'model':'anthropic/claude-opus-5-5','keyLast4':'9xYz','updatedAt':TIME}
+OWN_KEY_PROVIDERS=[OPENROUTER,PROVIDER,FALLBACK,{'id':'deepseek','label':'DeepSeek','country':'CN'}]
+FAKE_KEY='sk-or-v1-fixture-0000000000009xYz'
+example('ai-credential-saved','AiCredentialState',{'available':True,'providers':OWN_KEY_PROVIDERS,'credential':OWN_KEY})
+example('ai-credential-none','AiCredentialState',{'available':True,'providers':OWN_KEY_PROVIDERS,'credential':None})
+example('ai-credential-off','AiCredentialState',{'available':False,'providers':OWN_KEY_PROVIDERS,'credential':None})
+example('reject-ai-credential-with-key','AiCredentialState',{'available':True,'providers':OWN_KEY_PROVIDERS,'credential':{**OWN_KEY,'key':FAKE_KEY}},False)
+example('reject-ai-credential-long-last4','AiCredentialState',{'available':True,'providers':OWN_KEY_PROVIDERS,'credential':{**OWN_KEY,'keyLast4':FAKE_KEY}},False)
+example('ai-credential-request','AiCredentialRequest',{'provider':'openrouter','model':'anthropic/claude-opus-5-5','key':FAKE_KEY})
+example('ai-credential-request-only-model','AiCredentialRequest',{'provider':'openrouter','model':'openai/gpt-5-mini'})
+example('reject-ai-credential-request-address','AiCredentialRequest',{'provider':'openrouter','model':'openai/gpt-5-mini','baseUrl':'https://example.test'},False)
+example('reject-ai-credential-request-without-model','AiCredentialRequest',{'provider':'openrouter','key':FAKE_KEY},False)
+example('reject-ai-credential-request-key-with-space','AiCredentialRequest',{'provider':'openrouter','model':'openai/gpt-5-mini','key':FAKE_KEY+' x'},False)
+example('reject-ai-credential-request-short-key','AiCredentialRequest',{'provider':'openrouter','model':'openai/gpt-5-mini','key':'sk-curta'},False)
+example('ai-models-request','AiModelsRequest',{'provider':'openrouter','key':FAKE_KEY})
+example('ai-models-request-stored-key','AiModelsRequest',{'provider':'openrouter'})
+example('ai-models-response','AiModelsResponse',{'models':[{'id':'anthropic/claude-opus-5-5','label':'Anthropic: Claude Opus 5.5'},{'id':'openai/gpt-5-mini','label':'OpenAI: GPT-5 Mini'}]})
+example('reject-ai-models-response-id-with-space','AiModelsResponse',{'models':[{'id':'gpt 5','label':'GPT'}]},False)
 AI_CONTEXT={'screen':'briefing','now':TIME,'timeContext':TC,
     'habits':[{'habitId':ID(3),'title':'Academia manhã','habitType':'binary','unit':None},{'habitId':ID(81),'title':'Academia noite','habitType':'binary','unit':None},
         {'habitId':ID(82),'title':'Beber água','habitType':'quantitative','unit':'L'},{'habitId':ID(83),'title':'Fumar','habitType':'negative','unit':None}],

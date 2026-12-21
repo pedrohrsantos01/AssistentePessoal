@@ -25,7 +25,7 @@ class AssistantProvider {
     final ProviderPreset preset;
     /** The other company that may receive a request, or null; null too when the fallback is another model of the same one. */
     final ProviderPreset fallback;
-    final Duration budget;final int dailyQuota;
+    final Duration budget;final int dailyQuota;final int maxTokens;
     private final AssistantModelPort port;
 
     private record Configured(ProviderPreset preset,ModelRouter.Endpoint endpoint) {}
@@ -40,7 +40,7 @@ class AssistantProvider {
         if(maxTokens<256||maxTokens>32000) throw new IllegalStateException("ritmo.ai.max-tokens must be between 256 and 32000");
         if(timeout<1000||timeout>8000) throw new IllegalStateException("ritmo.ai.timeout-ms must be between 1000 and 8000");
         if(dailyQuota<1||dailyQuota>10000) throw new IllegalStateException("ritmo.ai.daily-quota must be between 1 and 10000");
-        this.budget=Duration.ofMillis(timeout);this.dailyQuota=dailyQuota;
+        this.budget=Duration.ofMillis(timeout);this.dailyQuota=dailyQuota;this.maxTokens=maxTokens;
         var main=configured("ritmo.ai",provider,apiKey,model,baseUrl,effort,maxTokens);
         var second=configured("ritmo.ai.fallback",fallbackProvider,fallbackKey,fallbackModel,fallbackBaseUrl,fallbackEffort,maxTokens);
         var usable=new ArrayList<Configured>();
@@ -64,17 +64,22 @@ class AssistantProvider {
         LOG.info("assistant {} provider={} protocol={} model={} available={}",prefix.endsWith("fallback")?"fallback":"main",
             preset.id(),preset.protocol().wire,chosenModel,!key.isEmpty());
         if(key.isEmpty()) return new Configured(preset,null);
-        AssistantModelPort adapter=switch(preset.protocol()) {
-            case ANTHROPIC_MESSAGES -> new AnthropicMessagesAdapter(url,key,chosenModel,chosenEffort,maxTokens,preset.strictTools());
-            case OPENAI_COMPATIBLE -> new OpenAiCompatibleAdapter(preset,url,key,chosenModel,chosenEffort,maxTokens);
-        };
+        var adapter=adapter(preset,url,key,chosenModel,chosenEffort,maxTokens,preset.strictTools());
         return new Configured(preset,new ModelRouter.Endpoint(new AssistantModelPort.Source(preset.id(),chosenModel),adapter));
+    }
+    /** The adapter of the preset's protocol, for the server's key and for a person's own (REQ-IA-019). */
+    static AssistantModelPort adapter(ProviderPreset preset,String url,String key,String model,String effort,int maxTokens,boolean strictTools) {
+        return switch(preset.protocol()) {
+            case ANTHROPIC_MESSAGES -> new AnthropicMessagesAdapter(url,key,model,effort,maxTokens,strictTools);
+            case OPENAI_COMPATIBLE -> new OpenAiCompatibleAdapter(preset,url,key,model,effort,maxTokens);
+        };
     }
     /** Empty while no key is configured: /ai/status says unavailable and /ai/interpret answers 503 ai_unavailable. */
     Optional<AssistantModelPort> port() {return Optional.ofNullable(port);}
-    /** Every company that may receive a request: the consent must cover all of them (Q184, REQ-IA-023). */
-    Set<String> recipients() {
-        var ids=new LinkedHashSet<String>(List.of(preset.id()));
+    /** Every company of the server that may receive a request: the consent must cover all of them (Q184, REQ-IA-023). */
+    Set<String> recipients() {return recipients(preset,fallback);}
+    static Set<String> recipients(ProviderPreset main,ProviderPreset fallback) {
+        var ids=new LinkedHashSet<String>(List.of(main.id()));
         if(fallback!=null) ids.add(fallback.id());
         return ids;
     }
