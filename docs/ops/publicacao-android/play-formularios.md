@@ -30,6 +30,20 @@ Endereço IP: usado apenas em memória para limitar tentativas (`api/.../shared/
 
 Não coletados (declarar "não"): localização, contatos, fotos/vídeos, áudio, arquivos, agenda, mensagens, saúde/fitness, informações financeiras, histórico de navegação, IDs de publicidade, analytics de uso (sem PostHog, Q93), conteúdo enviado a IA.
 
+#### Mudanças para a versão com assistente, voz e Agenda (rascunho de 21/12/2026)
+
+Valem só para o AAB que incluir as issues 04, 05 e 06 do assistente. Trocam as respostas correspondentes acima:
+
+| Item | Resposta proposta | Fonte |
+|---|---|---|
+| Agenda: eventos | Coletado, opcional, funcionalidade do app | `calendar_events`; conexão com o Google por escolha da pessoa |
+| Outro conteúdo gerado pelo usuário | Inclui o texto dos pedidos ao assistente; opcional | `assistant_actions`, `ai_interpret_requests` (texto por 90 dias) |
+| Áudio: gravações de voz | A confirmar no Console. O Ritmo não recebe áudio; sem modelo no aparelho, o reconhecimento é do serviço do Google | REQ-IA-009, Q187 |
+| Compartilhamento | A confirmar: empresas de IA e Google agem a pedido da pessoa e com consentimento mostrado antes, exceções que a Play descreve | tela de consentimento, REQ-IA-013 |
+| Conteúdo gerado por IA | O assistente propõe ações e perguntas curtas, sem gerar mídia. Conferir se a declaração de apps de IA se aplica | spec/05 |
+| Exclusão no app | Sim, em Ajustes, além da URL | REQ-CTA-011 |
+| Permissões | Entra `RECORD_AUDIO`; conferir no manifesto do AAB | issue assistente/06 |
+
 ### 1.3 Práticas de segurança
 
 - Criptografia em trânsito: sim (HTTPS obrigatório).

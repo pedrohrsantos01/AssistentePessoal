@@ -34,6 +34,7 @@ Para desligar, apague a chave e reinicie.
 | `deepseek` | `openai-compatible` | `https://api.deepseek.com` | `deepseek-chat` | nenhum | CN |
 | `openrouter` | `openai-compatible` | `https://openrouter.ai/api/v1` | `anthropic/claude-opus-5-5` | `low` | US |
 
+- **DeepSeek como provedor do servidor: não use por enquanto, nem como reserva.** Em 21/12/2026, os termos da API não diziam que o conteúdo fica fora do treinamento, e o REQ-NFR-001 exige isso. Só mude depois de uma confirmação por escrito deles. Com a chave da própria pessoa, vale a conta dela, e o app avisa.
 - **DeepSeek** processa os dados na China. O app avisa disso antes do consentimento (REQ-IA-021), a partir do país que `/ai/status` informa.
 - **OpenRouter** recebe sempre `provider: {"data_collection": "deny"}`, para só rotear a provedores que não guardam os dados para treino.
 - Com o Claude Opus 5.5 o raciocínio fica sempre ligado; o servidor nunca manda `thinking` e controla a profundidade só pelo esforço. A escolha de ferramenta é `auto`, porque a escolha forçada é recusada por esse modelo.
