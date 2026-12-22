@@ -37,9 +37,11 @@ export type TaskCommand=CreateTask
   | {type:'tag.create';tagId:string;name:string;colorToken:string|null}
   | {type:'tag.patch';tagId:string;patch:{name?:string;colorToken?:string|null}}
   | {type:'tag.delete';tagId:string};
+/** Q259, spec/00 §13.2: where a mark came from; absent means `manual`. The assistant tells typed and spoken requests apart (PRD §4). */
+export type MarkSource='manual'|'notification'|'assistant_text'|'assistant_voice';
 export type Command = CreateHabit | TaskCommand
   | {type:'habit.delete';habitId:string}
-  | {type:'habit.mark';habitId:string;dayKey:string;timeContext:TimeContext;observedUndoIds:string[];source?:'manual'|'notification'}
+  | {type:'habit.mark';habitId:string;dayKey:string;timeContext:TimeContext;observedUndoIds:string[];source?:MarkSource}
   | {type:'habit.unmark';habitId:string;dayKey:string;timeContext:TimeContext}
   | {type:'habit.recordNegative';habitId:string;dayKey:string;timeContext:TimeContext;status:NegativeStatus}
   | ({type:'habit.addContribution';amount:string}&ContributionContext)
@@ -51,7 +53,17 @@ export type Command = CreateHabit | TaskCommand
   | {type:'profile.setOnboarding';timeContext:TimeContext;completed:boolean;analyticsConsent:boolean}
   /** REQ-AGD-006 (Q143): select or unselect a calendar; LWW by acceptance order. */
   | {type:'calendar.select';calendarId:string;selected:boolean}
-  | {type:'profile.patch';patch:ProfilePatch};
+  /** Issue 04 of the assistant (Q194): an event for the primary Google calendar; the server creates it there after the push. */
+  | {type:'event.create';calendarEventId:string;title:string;startsAt:string;endsAt:string;timeZone:string;location:string|null}
+  /** REQ-AGD-014a: sends again an event Google did not take. */
+  | {type:'event.retry';calendarEventId:string}
+  | {type:'profile.patch';patch:ProfilePatch}
+  /** REQ-IA-004a (G275): the outcome of one assistant proposal on this device; never pulled back (Q155). */
+  | AssistantActionReport;
+/** REQ-IA-004a (spec/13 §24): `error` is a short code, never text written by the person; `tapToSavedMs` only on `executed`. */
+export type AssistantActionReport={type:'assistantAction.report';proposalId:string;outcome:AssistantOutcome;
+  entityType:'task'|'habit'|'habitContribution'|'calendarEvent'|null;entityId:string|null;error:string|null;tapToSavedMs:number|null};
+export type AssistantOutcome='confirmed'|'executed'|'rejected'|'reverted'|'failed';
 /** REQ-BRF-004 (Q146, Q361): one card of the Briefing order; ids are `modulo.nome` and stay open to modules that arrive later. */
 export type BriefingLayoutItem={card:string;hidden:boolean};
 /** 1–32 items; the first entry of a repeated card wins. Null in the profile = automatic order. */
@@ -138,7 +150,7 @@ export type Entity =
   | {kind:'tag';value:Tag}
   | {kind:'xpBudget';value:{dayKey:string;module:'habits'|'tasks';consumed:number;dueHabitCount:number;limit:number;revision:string}}
   | {kind:'xpTransition';value:{operationId:string;grantId:string;kind:'grant'|'reverse'|'restore';acceptedAt:string;revision:string}}
-  | {kind:'profile';value:{accountId:string;displayName:string;timeContext:TimeContext;plan:'free';onboardedAt:string|null;analyticsConsentAt:string|null;revision:string}&Partial<ProfilePreferences>}
+  | {kind:'profile';value:{accountId:string;displayName:string;timeContext:TimeContext;plan:'free';onboardedAt:string|null;analyticsConsentAt:string|null;revision:string}&Partial<ProfilePreferences>&Partial<AiConsent>}
   // Q271 (21/11/2026): a deleted series occurrence keeps its place (optional, additive).
   | {kind:'tombstone';value:{entityKind:'habit'|'task'|'tag';entityId:string;deletedAt:string;revision:string;seriesId?:string;seriesPosition?:number}};
 export type IdentityConflict={kind:'operation'|'sequence';originalOperationId:string;originalOperationHash:string};
@@ -174,3 +186,39 @@ export function entityKey(entity:Entity):string {
     case 'tombstone': return value.entityId;
   }
 }
+
+// ---- Assistant (spec/05, spec/13 §24): online endpoints, outside the sync queue. ----
+/** REQ-IA-013 (Q184): both null or both set; absent in an older profile means no consent. */
+export type AiConsent={aiConsentAt:string|null;aiConsentProvider:string|null};
+/** The effective provider: an open id (a new preset needs no new contract), a label and the ISO country of processing. */
+export type AiProvider={id:string;label:string;country:string};
+/** `fallback` may receive a request when the main provider is out (REQ-IA-023); the consent shows and names both. */
+export type AiStatus=AiConsent&{provider:AiProvider;fallback:AiProvider|null;quota:{dayKey:string;limit:number;used:number}|null;available:boolean};
+/** REQ-IA-019/020: the person's own key. It only goes up, in the two requests; the state answers with its last 4 characters. */
+export type AiCredentialState={available:boolean;providers:AiProvider[];credential:{provider:AiProvider;model:string;keyLast4:string;updatedAt:string}|null};
+export type AiModel={id:string;label:string};
+/** Without `key`, the server uses the one already saved for the same provider. */
+export type AiModelsRequest={provider:string;key?:string};
+export type AiCredentialRequest=AiModelsRequest&{model:string};
+export type AiConsentChange={granted:true;provider:string;fallback:string|null}|{granted:false};
+export type AiScreen='briefing'|'habits'|'tasks'|'agenda'|'settings'|'other';
+export type AiContextHabit={habitId:string;title:string;habitType:'binary'|'quantitative'|'negative';unit:string|null};
+export type AiContextTask={taskId:string;title:string;dueDate:string|null;dueAt:string|null};
+/** REQ-IA-012: nothing else fits; notes, tags, history, name and e-mail never travel. */
+export type AiContext={screen:AiScreen;now:string;timeContext:TimeContext;habits:AiContextHabit[];tasks:AiContextTask[]};
+export type AiInterpretRequest={text:string;inputMode:'text'|'voice';context:AiContext};
+export type AiCreateTaskArgs={title:string;notes?:string;priority?:TaskPriority;dueDate?:string;dueTime?:string};
+export type AiTaskPatch={title?:string;notes?:string|null;status?:'todo'|'doing'|'canceled';priority?:TaskPriority;dueDate?:string|null;dueTime?:string|null};
+export type AiLogHabitArgs={habitId:string;dayKey?:string}&({habitType:'binary'}|{habitType:'quantitative';amount:string}|{habitType:'negative';status:NegativeStatus});
+export type AiCreateHabitArgs={title:string;reminderTimes?:string[]}&(({habitType:'binary'}&HabitSchedule)|{habitType:'quantitative';scheduleKind:'daily';unit:string;targetAmount:string}|{habitType:'negative';scheduleKind:'daily'});
+/** Date and times in the device's zone (Q144); an end at or before the start is on the next day; without one, one hour. */
+export type AiCreateEventArgs={title:string;date:string;startTime:string;endTime?:string;location?:string};
+export type AiQueryIntent='habits_status'|'tasks_due'|'xp_summary'|'agenda_day';
+export type AiQueryDataArgs={intent:AiQueryIntent;range:'today'|'yesterday'|'week'}|{intent:AiQueryIntent;range:'date';date:string};
+type ProposalOf<T extends string,A>={proposalId:string;index:number;tool:T;args:A;requiresConfirmation:boolean};
+export type AiProposal=ProposalOf<'create_task',AiCreateTaskArgs>|ProposalOf<'complete_task',{taskId:string}>
+  |ProposalOf<'update_task',{taskId:string;patch:AiTaskPatch}>|ProposalOf<'log_habit',AiLogHabitArgs>
+  |ProposalOf<'create_habit',AiCreateHabitArgs>|ProposalOf<'query_data',AiQueryDataArgs>
+  |ProposalOf<'delete_entity',{entityType:'task'|'habit';entityId:string}>|ProposalOf<'create_event',AiCreateEventArgs>;
+export type AiClarifyReason='ambiguous'|'out_of_scope'|'unsupported';
+export type AiClarify={reason:AiClarifyReason;message:string;candidates:{label:string;proposal?:AiProposal}[]};

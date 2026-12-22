@@ -16,6 +16,9 @@ function wallAt(instant:number,formatter:Intl.DateTimeFormat):{date:string;time:
   return {date,time,utc:Date.parse(`${date}T${time}:00Z`)};
 }
 
+/** The local time (HH:MM) of an instant in `timezone`. */
+export function clockIn(instant:number,timezone:string):string {return wallAt(instant,wallFormatter(timezone)).time;}
+
 /** `DD/MM/AAAA` to `YYYY-MM-DD`, or null when it is not a real calendar date. */
 export function parseCivilDate(input:string):string|null {
   const match=DATE.exec(input.trim());

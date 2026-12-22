@@ -19,7 +19,7 @@ Status: **proposta para aprovação de Pedro**. Revisão de 06/12/2026 para o pr
 | Identificadores de sessão e aparelho | `identity_sessions.device_id`, `identity_refresh_tokens` (V1) |
 | IP só em memória para limitar tentativas, não gravado | `api/.../shared/RateLimits.java` (mapa em memória); nenhuma coluna de IP nas migrations V1–V6 |
 | Sem coleta de localização, contatos, fotos, áudio ou dados de módulos de saúde e finanças | escopo publicado (Q283), `app/app.config.ts` e inspeção do manifesto final na issue 17 |
-| Sem IA, anúncios, analytics ou relatórios de erro próprios | `app/package.json` sem Sentry/PostHog/IA (Q93) |
+| Sem anúncios, analytics ou relatórios de erro próprios | `app/package.json` sem Sentry/PostHog (Q93) |
 | Banco local no aparelho; credenciais no armazenamento seguro | `expo-sqlite` e `expo-secure-store` (`app/app.json`) |
 | HTTPS obrigatório, sem conexão sem criptografia | `productOrigin` em `app/app.config.ts`; sem `networkSecurityConfig` no produto |
 | Hostinger, VPS no Brasil (Campinas) | consulta somente leitura da API Hostinger em 16/11/2026: data center `cam` (BR) |
@@ -33,6 +33,24 @@ Status: **proposta para aprovação de Pedro**. Revisão de 06/12/2026 para o pr
 | Ambiente de teste, dados podem ser apagados | Q175; banner da issue 08 |
 | `/password-reset` não lê o fragmento | Q217; página sem `<script>` |
 
+### Revisão de 21/12/2026: IA, voz e Agenda (proposta, aguarda aprovação de Pedro)
+
+| Afirmação | Fonte |
+|---|---|
+| O que vai para a IA; notas, histórico, nome, e-mail e Agenda não vão | REQ-IA-012; esquema `AiInterpretRequest`; `app/src/features/assistant/domain/context.ts` |
+| Consentimento mostra a empresa, a reserva e o país; empresa nova pergunta de novo | REQ-IA-013, REQ-IA-023; `AssistantFallbackTests` |
+| A IA só propõe; confirmações | REQ-IA-002, REQ-IA-003 |
+| Voz no aparelho ou pelo Google; sem áudio no servidor | REQ-IA-009, Q187; issue assistente/06 |
+| Anthropic não treina com conteúdo da API | [termos comerciais](https://www.anthropic.com/legal/commercial-terms), consultado por busca em 21/12/2026 |
+| OpenAI não treina por padrão com dados da API | [dados na API](https://developers.openai.com/api/docs/guides/your-data), idem |
+| OpenRouter só encaminha a quem declara não coletar | `ProviderPreset` (`data_collection: deny`); [registro por provedor](https://openrouter.ai/docs/guides/privacy/provider-logging) |
+| DeepSeek não garante com clareza | [termos da plataforma](https://cdn.deepseek.com/policies/en-US/deepseek-open-platform-terms-of-service.html); nenhuma cláusula sobre treino encontrada nas buscas |
+| Texto e ações apagados em 90 dias | G280; `AssistantRetention` |
+| Eventos saem 60 dias após o fim | `Agenda.KEEP_ENDED` |
+| Desconectar apaga e revoga | REQ-AGD-005a; `Agenda.disconnect` |
+| Uso Limitado do Google | [política de dados das APIs do Google](https://developers.google.com/terms/api-services-user-data-policy) |
+| Chave própria cifrada, só os últimos 4 | REQ-IA-019; issue assistente/05 |
+
 ## Decisões aplicadas e pontos ainda abertos
 
 Rodada 15 de `lacunas.md` (G146–G149 = Q226–Q229), respondida por Pedro em 16/11/2026:
@@ -45,4 +63,4 @@ Rodada 15 de `lacunas.md` (G146–G149 = Q226–Q229), respondida por Pedro em 1
 
 ## Fora do texto, de propósito
 
-Fornecedores e recursos futuros (IA, voz, agenda, Sentry, PostHog, Google Calendar) não aparecem: a política é revista a cada fatia que trouxer subprocessador novo (spec/07 §5).
+Fornecedores e recursos futuros (Sentry, PostHog) não aparecem: a política é revista a cada fatia que trouxer subprocessador novo (spec/07 §5).

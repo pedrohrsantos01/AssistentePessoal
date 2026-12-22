@@ -1,6 +1,7 @@
 package dev.ritmo.sync;
 
 import dev.ritmo.agenda.Agenda;
+import dev.ritmo.aiorchestrator.Assistant;
 import dev.ritmo.gamification.Gamification;
 import dev.ritmo.habits.Habits;
 import dev.ritmo.identity.AccountDeletion;
@@ -29,12 +30,12 @@ public class AccountPurge {
     /** status: complete (nothing left in this batch), pending (a full batch, more may wait), failed (some account failed) or quarantined. */
     public record Result(String status,int purged,int failed,int sessionsRemoved) {}
     private final AccountDeletion accounts;private final TenantTransactions transactions;private final Sql db;
-    private final Gamification xp;private final Habits habits;private final Tasks tasks;private final Agenda agenda;
+    private final Gamification xp;private final Habits habits;private final Tasks tasks;private final Agenda agenda;private final Assistant assistant;
     private final int batch;private final boolean quarantined;
-    AccountPurge(AccountDeletion accounts,TenantTransactions transactions,@Qualifier("domainSql") Sql db,Gamification xp,Habits habits,Tasks tasks,Agenda agenda,
+    AccountPurge(AccountDeletion accounts,TenantTransactions transactions,@Qualifier("domainSql") Sql db,Gamification xp,Habits habits,Tasks tasks,Agenda agenda,Assistant assistant,
         @Value("${ritmo.account-purge.accounts:10}") int batch,@Value("${ritmo.operations.quarantined:false}") boolean quarantined) {
         if(batch<1||batch>100) throw new IllegalArgumentException("Invalid account purge batch");
-        this.accounts=accounts;this.transactions=transactions;this.db=db;this.xp=xp;this.habits=habits;this.tasks=tasks;this.agenda=agenda;
+        this.accounts=accounts;this.transactions=transactions;this.db=db;this.xp=xp;this.habits=habits;this.tasks=tasks;this.agenda=agenda;this.assistant=assistant;
         this.batch=batch;this.quarantined=quarantined;
     }
     /** One bounded batch: at most {@code accounts} deleted accounts, then the expired sessions of purged ones. */
@@ -56,7 +57,7 @@ public class AccountPurge {
         transactions.run(user,()->{
             db.one("select jsonb_build_array(set_config('statement_timeout','60000',true),set_config('lock_timeout','5000',true))");
             // Gamification first: habit_streaks references habits without cascade.
-            xp.purge(user);habits.purge(user);tasks.purge(user);agenda.purge(user);
+            xp.purge(user);habits.purge(user);tasks.purge(user);agenda.purge(user);assistant.purge(user);
             for(String table:SYNC_TABLES) db.execute("delete from "+table+" where user_id=?::uuid",user);
             return null;
         });

@@ -371,6 +371,24 @@ class WebSessionTests {
         error(call(a.path("sync/push"),Json.object().set("operations",Json.array().add(((ObjectNode)createOperation(a.install())).put("clientSequence",9).set("command",correction))),
             a.cookies(),headers),400,"invalid_request");
 
+        // Spec/13 §24: the web session does not expose the assistant, so no mark comes from it.
+        for(String source:List.of("assistant_text","assistant_voice")) {
+            var mark=Json.object().put("type","habit.mark").put("habitId",reminder.path("habitId").asString()).put("dayKey",negativeCommand.path("startDayKey").asString()).put("source",source);
+            mark.set("timeContext",negativeCommand.path("timeContext"));mark.set("observedUndoIds",Json.array());
+            headers.put("Idempotency-Key",Json.id());
+            error(call(a.path("sync/push"),Json.object().set("operations",Json.array().add(((ObjectNode)createOperation(a.install())).put("clientSequence",9).set("command",mark))),
+                a.cookies(),headers),400,"invalid_request");
+        }
+        // Issue 04 of the assistant: nor an event, whose failure this client could not show.
+        var retry=Json.object().put("type","event.retry").put("calendarEventId",Json.id());
+        var creation=Json.object().put("type","event.create").put("calendarEventId",Json.id()).put("title","Dentista").put("startsAt","2026-12-22T17:00:00Z")
+            .put("endsAt","2026-12-22T18:00:00Z").put("timeZone","America/Sao_Paulo").putNull("location");
+        for(var event:java.util.List.of(retry,creation)) {
+            headers.put("Idempotency-Key",Json.id());
+            error(call(a.path("sync/push"),Json.object().set("operations",Json.array().add(((ObjectNode)createOperation(a.install())).put("clientSequence",10).set("command",event))),
+                a.cookies(),headers),400,"invalid_request");
+        }
+
         var legacyPull=ok(call(a.path("sync/pull"),Json.object().put("cursor",updatedPage.path("pullCursor").asString()).put("limit",4),a.cookies(),headers),200);
         sessions.validateWeb("PullResponse",legacyPull);
         assertThat(legacyPull.path("changes").size()).isEqualTo(4);

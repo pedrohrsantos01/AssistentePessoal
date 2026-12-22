@@ -799,4 +799,236 @@ class AgendaConnectionTests {
             rows.next();assertThat(rows.getInt(1)).isZero();
         }
     }
+
+    // ---------------------------------------------------------------- Issue 04 of the assistant (Q194): events created in the Ritmo
+
+    /** The incremental consent of the first event, answered with {@code scopes}; returns the status of the completion. */
+    private int giveAccess(String token,String email,List<String> scopes) throws Exception {
+        String url=call("POST","agenda/google/connect",token,"{\"access\":\"write\"}",200).path("authorizationUrl").asString();
+        var link=callback(GOOGLE.consent(url,email,scopes),SimulatedGoogle.query(url).get("state"));
+        int status=send("POST","agenda/google/complete",token,Json.object().put("code",link.get("code")).put("state",link.get("state")).toString(),Map.of()).statusCode();
+        agenda.awaitRefreshes();return status;
+    }
+    private static final List<String> WRITING=List.of(READONLY,SimulatedGoogle.WRITE);
+    private JsonNode push(String token,JsonNode command) throws Exception {
+        var operation=Json.object().put("operationId",Json.id()).put("deviceId","01996300-0000-7000-8000-000000000002").put("clientSequence",sequence.incrementAndGet()).put("occurredAt","2026-12-16T12:00:00Z");
+        operation.set("dependsOn",Json.array());operation.set("command",command);
+        return pushed(token,operation);
+    }
+    private JsonNode pushed(String token,JsonNode operation) throws Exception {
+        var body=Json.object();body.set("operations",Json.array().add(operation));
+        var response=send("POST","sync/push",token,body.toString(),Map.of("Idempotency-Key",Json.id()));
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+        agenda.awaitRefreshes();
+        return Json.read(response.body()).path("results").get(0);
+    }
+    private static tools.jackson.databind.node.ObjectNode creation(String id,String title,java.time.Instant start) {
+        return Json.object().put("type","event.create").put("calendarEventId",id).put("title",title).put("startsAt",start.toString()).put("endsAt",start.plus(HOUR).toString())
+            .put("timeZone","America/Sao_Paulo").putNull("location");
+    }
+    private static JsonNode retry(String id) {return Json.object().put("type","event.retry").put("calendarEventId",id);}
+    private JsonNode event(String token,String id) throws Exception {
+        var found=snapshotAll(token,"calendarEvent").stream().filter(e->e.path("calendarEventId").asString().equals(id)).toList();
+        assertThat(found).hasSize(1);return found.getFirst();
+    }
+    private void assertSync(String token,String id,String origin,String status) throws Exception {
+        var event=event(token,id);
+        assertThat(event.path("origin").asString()+":"+event.path("syncStatus").asString(null)).isEqualTo(origin+":"+status);
+    }
+    private static java.time.Instant later(int daysAhead) {return java.time.Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS).plus(days(daysAhead));}
+
+    @Test void anEventWaitsForTheAccessAndThenGoesToThePrimaryCalendarOnceWithTheIdOfTheDevice() throws Exception {
+        var account=register("event-access");String token=account.path("accessToken").asString(),user=account.path("accountId").asString();
+        String email="evento-"+Json.id()+"@example.test",id=Json.id();
+        connect(token,email);
+        // Read-only connection: accepted, born failed, and Google is never asked.
+        var receipt=push(token,creation(id,"  Dentista ",later(3)).put("location","Rua das Flores, 10"));
+        assertThat(receipt.at("/receipt/status").asString()).isEqualTo("accepted");
+        assertThat(receipt.path("projections")).singleElement().satisfies(e->{
+            assertThat(e.path("kind").asString()).isEqualTo("calendarEvent");
+            assertThat(e.at("/value/title").asString()).isEqualTo("Dentista");
+            assertThat(e.at("/value/syncStatus").asString()).isEqualTo("failed");
+        });
+        assertThat(GOOGLE.creations.stream().filter(c->c.path("calendar").asString().equals(email))).isEmpty();
+        // Trying again without the access changes nothing.
+        String cursor=pullCursor(token);
+        assertThat(push(token,retry(id)).path("projections")).isEmpty();
+        assertThat(pulled(token,cursor,"calendarEvent")).isEmpty();
+
+        // The write scope is asked on top of the read-only one, for the connected account; a normal connection never asks it.
+        String url=call("POST","agenda/google/connect",token,"{\"access\":\"write\"}",200).path("authorizationUrl").asString();
+        assertThat(SimulatedGoogle.query(url)).containsEntry("scope",READONLY+" "+SimulatedGoogle.WRITE).containsEntry("include_granted_scopes","true").containsEntry("login_hint",email);
+        assertThat(SimulatedGoogle.query(call("POST","agenda/google/connect",token,"{}",200).path("authorizationUrl").asString())).containsEntry("scope",READONLY).doesNotContainKeys("include_granted_scopes","login_hint");
+        String before=stored(user).get(0).path("id").asString();
+        assertThat(giveAccess(token,email,WRITING)).isEqualTo(204);
+        assertThat(stored(user)).hasSize(1);assertThat(stored(user).get(0).path("id").asString()).isEqualTo(before);
+        assertThat(agendaEntities(token,true).getFirst().path("scopes").toString()).contains(SimulatedGoogle.WRITE);
+        // It goes by itself, with the id in hexadecimal, and comes back as the same event.
+        assertSync(token,id,"google",null);
+        var sent=GOOGLE.creations.stream().filter(c->c.path("calendar").asString().equals(email)).toList();
+        assertThat(sent).singleElement().satisfies(c->{
+            assertThat(c.at("/event/id").asString()).isEqualTo(id.replace("-",""));
+            assertThat(c.at("/event/summary").asString()).isEqualTo("Dentista");
+            assertThat(c.at("/event/location").asString()).isEqualTo("Rua das Flores, 10");
+            assertThat(c.at("/event/start/timeZone").asString()).isEqualTo("America/Sao_Paulo");
+        });
+        assertThat(titles(snapshotAll(token,"calendarEvent"))).containsExactly("Dentista");
+
+        // With the access the next event is pending in the push and created after it; a full load does not duplicate them.
+        String second=Json.id();var operation=Json.object().put("operationId",Json.id()).put("deviceId","01996300-0000-7000-8000-000000000002").put("clientSequence",sequence.incrementAndGet()).put("occurredAt","2026-12-16T12:00:00Z");
+        operation.set("dependsOn",Json.array());operation.set("command",creation(second,"Reunião",later(4)));
+        assertThat(pushed(token,operation).at("/projections/0/value/syncStatus").asString()).isEqualTo("pending");
+        assertThat(pushed(token,operation).path("replayed").asBoolean()).isTrue();
+        assertThat(push(token,creation(second,"Outra",later(5))).at("/receipt/error/code").asString()).isEqualTo("id_content_conflict");
+        GOOGLE.expire(email);agenda.refresh(user);
+        assertThat(titles(snapshotAll(token,"calendarEvent"))).containsExactlyInAnyOrder("Dentista","Reunião");
+        assertThat(GOOGLE.creations.stream().filter(c->c.path("calendar").asString().equals(email))).hasSize(2);
+        // From here it is an event of Google like any other: cancelled there, struck here.
+        GOOGLE.cancel(email,second.replace("-",""));agenda.refresh(user);
+        assertThat(event(token,second).path("status").asString()).isEqualTo("cancelled");
+        // XP is not given by an event.
+        assertThat(snapshotAll(token,"xpGrant")).isEmpty();
+    }
+
+    @Test void withGoogleOutTheEventStaysPendingThroughAFullLoadAndALostAnswerNeverDuplicatesIt() throws Exception {
+        var account=register("event-outage");String token=account.path("accessToken").asString(),user=account.path("accountId").asString();
+        String email="fora-"+Json.id()+"@example.test",id=Json.id(),lost=Json.id(),quota=Json.id();
+        GOOGLE.put(email,timed("keep","Fica",later(1),later(1).plus(HOUR)));
+        connect(token,email);assertThat(giveAccess(token,email,WRITING)).isEqualTo(204);
+        try {
+            GOOGLE.creationUnavailable=true;
+            push(token,creation(id,"Dentista",later(3)));
+            assertSync(token,id,"local","pending");
+            assertThat(agendaEntities(token,true).getFirst().path("status").asString()).isEqualTo("error");
+            // Spec/12 §8.6: the full load after a 410 removes what Google lost, never what it does not have yet.
+            GOOGLE.expire(email);GOOGLE.forget(email,"keep");agenda.refresh(user);
+            assertThat(titles(snapshotAll(token,"calendarEvent"))).containsExactly("Dentista");
+            assertSync(token,id,"local","pending");
+        } finally {GOOGLE.creationUnavailable=false;}
+        agenda.refresh(user);
+        assertSync(token,id,"google",null);
+        assertThat(agendaEntities(token,true).getFirst().path("status").asString()).isEqualTo("active");
+
+        // Created at Google with the answer lost: the reading of the same cycle recognizes it by the id.
+        try {GOOGLE.creationAnswerLost=true;push(token,creation(lost,"Reunião",later(4)));}
+        finally {GOOGLE.creationAnswerLost=false;}
+        assertSync(token,lost,"google",null);
+        // The same with the row still pending: Google answers 409 and it counts as created.
+        sql("update calendar_events set origin='local',sync_status='pending' where user_id='"+user+"' and id='"+lost+"'");
+        agenda.refresh(user);
+        assertSync(token,lost,"google",null);
+        assertThat(titles(snapshotAll(token,"calendarEvent"))).containsExactlyInAnyOrder("Dentista","Reunião");
+
+        // A quota refusal is an outage; any other refusal fails and the person tries again, from two devices.
+        try {
+            GOOGLE.creationRefusal="403 rateLimitExceeded";push(token,creation(quota,"Aula",later(5)));
+            assertSync(token,quota,"local","pending");
+            GOOGLE.creationRefusal="400 invalid";agenda.refresh(user);
+            assertSync(token,quota,"local","failed");
+        } finally {GOOGLE.creationRefusal=null;}
+        agenda.refresh(user);assertSync(token,quota,"local","failed");
+        assertThat(push(token,retry(quota)).at("/projections/0/value/syncStatus").asString()).isEqualTo("pending");
+        var other=push(login(account).path("accessToken").asString(),retry(quota));
+        assertThat(other.at("/receipt/status").asString()).isEqualTo("accepted");assertThat(other.path("projections")).isEmpty();
+        assertSync(token,quota,"google",null);
+    }
+
+    @Test void refusingToWriteKeepsTheConnectionAndAWriteAccessGoneFailsTheEventUntilItIsGivenAgain() throws Exception {
+        var account=register("event-refused");String token=account.path("accessToken").asString(),user=account.path("accountId").asString();
+        String email="recusa-"+Json.id()+"@example.test",id=Json.id();
+        connect(token,email);
+        var kept=stored(user);String cursor=pullCursor(token);int revoked=GOOGLE.revoked.size();
+        // Only reading was granted: nothing changes, and nothing is revoked (it would take the whole grant).
+        assertThat(giveAccess(token,email,List.of(READONLY))).isEqualTo(400);
+        assertThat(giveAccess(token,email,List.of("openid"))).isEqualTo(400);
+        assertThat(GOOGLE.revoked).hasSize(revoked);
+        // Another Google account never takes the place of the connected one through this consent.
+        assertThat(giveAccess(token,"outra-"+email,WRITING)).isEqualTo(400);
+        assertThat(GOOGLE.revoked).hasSize(revoked+1);
+        assertThat(stored(user)).isEqualTo(kept);assertThat(pullChanges(token,cursor)).isEmpty();
+        agenda.refresh(user);
+        assertThat(agendaEntities(token,true).getFirst().path("status").asString()).isEqualTo("active");
+
+        assertThat(giveAccess(token,email,WRITING)).isEqualTo(204);
+        // The person took the write access back at Google: the event fails and the device learns the scope is gone.
+        GOOGLE.refreshScopes.put(GOOGLE.latestRefresh.get(email),List.of(READONLY));
+        push(token,creation(id,"Dentista",later(3)));
+        assertSync(token,id,"local","failed");
+        var connection=agendaEntities(token,true).getFirst();
+        assertThat(connection.path("scopes").toString()).doesNotContain(SimulatedGoogle.WRITE);
+        assertThat(connection.path("status").asString()).isEqualTo("active");
+        assertThat(giveAccess(token,email,WRITING)).isEqualTo(204);
+        assertSync(token,id,"google",null);
+
+        // The whole grant revoked: what was waiting fails instead of waiting in silence.
+        String waiting=Json.id();
+        try {GOOGLE.creationUnavailable=true;push(token,creation(waiting,"Reunião",later(4)));} finally {GOOGLE.creationUnavailable=false;}
+        GOOGLE.refreshEmails.remove(GOOGLE.latestRefresh.get(email));agenda.refresh(user);
+        assertThat(agendaEntities(token,true).getFirst().path("status").asString()).isEqualTo("disconnected");
+        assertSync(token,waiting,"local","failed");
+        String late=Json.id();push(token,creation(late,"Aula",later(5)));
+        assertSync(token,late,"local","failed");
+        assertThat(giveAccess(token,email,WRITING)).isEqualTo(204);
+        assertSync(token,waiting,"google",null);assertSync(token,late,"google",null);
+    }
+
+    @Test void anEventThatNeverReachedGoogleLeavesSixtyDaysAfterItsEndEvenWithoutAConnection() throws Exception {
+        var account=register("event-retention");String token=account.path("accessToken").asString(),user=account.path("accountId").asString();
+        String email="prazo-"+Json.id()+"@example.test",id=Json.id(),row=" where user_id='"+user+"' and id='"+id+"'";
+        connect(token,email);push(token,creation(id,"Dentista",later(3)));
+        call("DELETE","agenda/google",token,null,204);
+        sql("update calendar_events set starts_at=now()-interval '59 days 1 hour',ends_at=now()-interval '59 days'"+row);
+        agenda.refresh(user);assertThat(eventRows(row)).isEqualTo(1);
+        sql("update calendar_events set starts_at=now()-interval '60 days 2 hours',ends_at=now()-interval '60 days 1 hour'"+row);
+        agenda.refresh(user);assertThat(eventRows(row)).isZero();
+    }
+    private static int eventRows(String where) throws SQLException {
+        try(var connection=DriverManager.getConnection(POSTGRES.getJdbcUrl(),POSTGRES.getUsername(),POSTGRES.getPassword());var statement=connection.createStatement();
+            var rows=statement.executeQuery("select count(*) from calendar_events"+where)) {rows.next();return rows.getInt(1);}
+    }
+    @Test void disconnectingKeepsThePendingEventAndItMayGoToTheNextConnection() throws Exception {
+        var account=register("event-disconnect");String token=account.path("accessToken").asString();
+        String email="saida-"+Json.id()+"@example.test",next="nova-"+Json.id()+"@example.test",id=Json.id();
+        GOOGLE.put(email,timed("g1","Do Google",later(1),later(1).plus(HOUR)));
+        // Without a connection there is nowhere to write.
+        assertThat(push(token,creation(Json.id(),"Dentista",later(3))).at("/receipt/error/code").asString()).isEqualTo("resource_inaccessible");
+        connect(token,email);assertThat(giveAccess(token,email,WRITING)).isEqualTo(204);
+        String cursor=pullCursor(token);
+        try {GOOGLE.creationUnavailable=true;push(token,creation(id,"Dentista",later(3)));} finally {GOOGLE.creationUnavailable=false;}
+        call("DELETE","agenda/google",token,null,204);
+        // REQ-AGD-014: the events of Google go; the one only the Ritmo has stays, failed, on both paths to a device.
+        assertThat(titles(snapshotAll(token,"calendarEvent"))).containsExactly("Dentista");
+        assertSync(token,id,"local","failed");
+        assertThat(pulled(token,cursor,"calendarEvent").getLast().path("deletedAt").isNull()||titles(pulled(token,cursor,"calendarEvent")).contains("Dentista")).isTrue();
+        assertThat(push(token,retry(id)).path("projections")).isEmpty();
+        assertThat(giveAccess(token,next,WRITING)).isEqualTo(204);
+        assertSync(token,id,"local","failed");
+        push(token,retry(id));
+        assertSync(token,id,"google",null);
+        assertThat(event(token,id).path("calendarId").asString()).isEqualTo(primary(snapshotCalendars(token)));
+        assertThat(GOOGLE.creations.getLast().path("calendar").asString()).isEqualTo(next);
+    }
+
+    @Test void anotherAccountNeitherSeesNorSendsTheEventAndInvalidOnesAreRefused() throws Exception {
+        var owner=register("event-owner");var stranger=register("event-stranger");
+        String token=owner.path("accessToken").asString(),other=stranger.path("accessToken").asString();
+        String email="dona-"+Json.id()+"@example.test",id=Json.id();
+        connect(token,email);connect(other,"alheia-"+email);
+        push(token,creation(id,"Consulta particular",later(3)));
+        assertThat(giveAccess(other,"alheia-"+email,WRITING)).isEqualTo(204);
+        assertSync(token,id,"local","failed");
+        assertThat(push(other,retry(id)).at("/receipt/error/code").asString()).isEqualTo("resource_inaccessible");
+        assertThat(snapshotAll(other,"calendarEvent")).isEmpty();
+        assertThat(send("GET","sync/pull?cursor="+pullCursor(other),other,null,Map.of("X-Ritmo-Agenda","1","X-Ritmo-Achievement-Rewards","1")).body()).doesNotContain("Consulta particular");
+        // The state of a write consent is bound to its session like any other.
+        String url=call("POST","agenda/google/connect",token,"{\"access\":\"write\"}",200).path("authorizationUrl").asString();
+        var link=callback(GOOGLE.consent(url,email,WRITING),SimulatedGoogle.query(url).get("state"));
+        call("POST","agenda/google/complete",other,Json.object().put("code",link.get("code")).put("state",link.get("state")).toString(),400);
+        call("POST","agenda/google/connect",token,"{\"access\":\"all\"}",400);
+
+        var start=later(3);
+        assertThat(push(other,creation(Json.id(),"   ",start)).at("/receipt/error/code").asString()).isEqualTo("validation_failed");
+        assertThat(push(other,creation(Json.id(),"Aula",start).put("endsAt",start.toString())).at("/receipt/error/code").asString()).isEqualTo("validation_failed");
+        assertThat(push(other,creation(Json.id(),"Aula",start).put("timeZone","Marte/Olympus")).at("/receipt/error/code").asString()).isEqualTo("validation_failed");
+    }
 }

@@ -22,7 +22,8 @@ Os provedores falam essencialmente dois protocolos: o Messages da Anthropic e a 
 5. **Modelos (Q162).** Lista pelo `GET /models` do provedor, filtrada por suporte a tool calling; modelo que falha no teste de tools é recusado.
 6. **Contrato normalizado (Q163).** `tool_calls`, erros tipados e uso/latência. O LLM só propõe; Bean Validation no backend e Zod no app; um reparo de JSON; timeout de 8 s.
 7. **Privacidade (Q164).** O consentimento mostra o provedor efetivo e é refeito ao trocar. A política lista todos os provedores possíveis. OpenRouter com `data_collection: "deny"` por padrão. DeepSeek com aviso explícito de processamento na China.
-8. **Testes (Q165).** Contrato com fixtures por protocolo, sem rede no CI; teste de segurança sobre o contrato normalizado; teste ao vivo opcional por provedor, com chave do cofre.
+8. **Provedor reserva (21/12/2026).** Pedido de Pedro. `ModelRouter` é uma `AssistantModelPort` sobre os provedores configurados, em ordem: numa queda do primeiro, o segundo responde ao mesmo pedido com o tempo que sobrou. O resto do assistente não sabe que há dois. Regras em spec/05 REQ-IA-023.
+9. **Testes (Q165).** Contrato com fixtures por protocolo, sem rede no CI; teste de segurança sobre o contrato normalizado; teste ao vivo opcional por provedor, com chave do cofre.
 
 ## Alternativas consideradas
 

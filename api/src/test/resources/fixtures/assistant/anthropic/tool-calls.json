@@ -1,0 +1,41 @@
+{
+ "id": "msg_01Fixture",
+ "type": "message",
+ "role": "assistant",
+ "model": "claude-opus-5-5",
+ "content": [
+  {
+   "type": "thinking",
+   "thinking": "",
+   "signature": "Eq0BCkYIBxgCKkDfixture"
+  },
+  {
+   "type": "tool_use",
+   "id": "toolu_01Fixture1",
+   "name": "create_task",
+   "input": {
+    "title": "Comprar pão",
+    "dueDate": "2026-12-21",
+    "dueTime": "15:00"
+   }
+  },
+  {
+   "type": "tool_use",
+   "id": "toolu_01Fixture2",
+   "name": "log_habit",
+   "input": {
+    "habitId": "01996300-0000-7000-8000-0000000000a2",
+    "habitType": "quantitative",
+    "amount": "2.000"
+   }
+  }
+ ],
+ "stop_reason": "tool_use",
+ "stop_sequence": null,
+ "usage": {
+  "input_tokens": 1834,
+  "output_tokens": 142,
+  "cache_creation_input_tokens": 0,
+  "cache_read_input_tokens": 0
+ }
+}

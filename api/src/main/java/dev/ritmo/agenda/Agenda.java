@@ -5,6 +5,7 @@ import dev.ritmo.shared.Database.TenantTransactions;
 import dev.ritmo.shared.BusinessFailure;
 import dev.ritmo.shared.Entity;
 import dev.ritmo.shared.HttpFailure;
+import dev.ritmo.shared.SecretCipher;
 import dev.ritmo.shared.Sql;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
@@ -40,21 +41,21 @@ import tools.jackson.databind.JsonNode;
 
 /**
  * Agenda (spec/12): one Google account per Ritmo account (REQ-AGD-001, 005a), its calendars and the person's selection
- * (REQ-AGD-006/007) and the event cache of the selected calendars (REQ-AGD-003, 017). Google is read outside any
- * database transaction; every query filters by user_id and runs in a tenant transaction, under RLS.
+ * (REQ-AGD-006/007), the event cache of the selected calendars (REQ-AGD-003, 017) and the events created in the Ritmo,
+ * waiting for Google (REQ-AGD-002a, 014). Google is read and written outside any database transaction; every query filters by user_id and runs in a tenant transaction, under RLS.
  */
 @Service
 public class Agenda implements DisposableBean {
     private static final Logger LOG=LoggerFactory.getLogger(Agenda.class);
     private final Sql db;private final TenantTransactions transactions;private final Identity identity;private final GoogleCalendar google;
-    private final ApplicationEventPublisher events;private final Clock clock;private final TokenCipher cipher;private final OAuthState states;
+    private final ApplicationEventPublisher events;private final Clock clock;private final SecretCipher cipher;private final OAuthState states;
     /** REQ-AGD-004a: the public HTTPS address of the notifications route; empty (the default) keeps channels off. */
     private final String webhook;
     Agenda(@Qualifier("domainSql") Sql db,TenantTransactions transactions,Identity identity,GoogleCalendar google,ApplicationEventPublisher events,Clock clock,
         @Value("${ritmo.calendar.token-key:}") String tokenKey,@Value("${ritmo.signing-key}") String signingKey,
         @Value("${ritmo.agenda.webhook-url:}") String webhook) {
         this.db=db;this.transactions=transactions;this.identity=identity;this.google=google;this.events=events;this.clock=clock;
-        this.cipher=new TokenCipher(tokenKey);this.states=new OAuthState(Base64.getDecoder().decode(signingKey),clock);
+        this.cipher=new SecretCipher("calendar_token",tokenKey);this.states=new OAuthState(Base64.getDecoder().decode(signingKey),clock);
         // Google posts only to HTTPS with a valid certificate; any other address would fail every channel.
         this.webhook=webhook.strip();
         if(!this.webhook.isEmpty()&&!this.webhook.startsWith("https://")) throw new IllegalStateException("ritmo.agenda.webhook-url must be an https address");
@@ -106,13 +107,71 @@ public class Agenda implements DisposableBean {
         db.rows("select "+CALENDAR+" from calendars where user_id=?::uuid and deleted_at is null",user).forEach(v->all.add(new Entity("calendar",v)));
         return all;
     }
-    public static boolean handles(String command) {return command.equals("calendar.select");}
+    /** The event one revision changed: what an event.create or an event.retry publishes. */
+    public List<Entity> events(String user,String revision) {
+        return db.rows("select "+EVENT+" from calendar_events where user_id=?::uuid and revision=?::bigint",user,revision).stream().map(v->new Entity("calendarEvent",v)).toList();
+    }
+    public static boolean handles(String command) {return command.equals("calendar.select")||command.equals("event.create")||command.equals("event.retry");}
+    public void execute(String user,JsonNode operation,String revision) {
+        var command=operation.path("command");
+        switch(command.path("type").asString()) {
+            case "event.create" -> create(user,command,revision);
+            case "event.retry" -> retry(user,command,revision);
+            default -> select(user,command,revision);
+        }
+    }
+    /** The primary calendar of the live connection, and whether an event sent there now can reach Google. */
+    private Optional<JsonNode> primary(String user) {
+        return db.rows("""
+            select jsonb_build_object('id',c.id,'writable',a.status<>'disconnected' and ?::text=any(a.scopes)) from calendar_accounts a
+            join calendars c on c.user_id=a.user_id and c.account_id=a.id
+            where a.user_id=?::uuid and c.user_id=?::uuid and a.deleted_at is null and c.deleted_at is null and c.is_primary order by c.id limit 1
+            """,HttpGoogleCalendar.WRITE_SCOPE,user,user).stream().findFirst();
+    }
+    /**
+     * REQ-AGD-002a/014 (Q194): the event is recorded as pending in the push and created at Google by the worker, never
+     * here. Without the write scope it is born failed, so the device offers to give access at once. The id Google gets is
+     * the event's UUID in hexadecimal (inside the base32hex alphabet it takes), so sending it twice creates one event.
+     */
+    private void create(String user,JsonNode command,String revision) {
+        String id=command.path("calendarEventId").asString();
+        if(!db.rows("select to_jsonb(id) from calendar_events where user_id=?::uuid and id=?::uuid",user,id).isEmpty()) throw new BusinessFailure("id_content_conflict");
+        var target=primary(user).orElseThrow(()->new BusinessFailure("resource_inaccessible"));
+        String title=command.path("title").asString().replace("\0","").strip(),location=command.path("location").asString("").replace("\0","").strip();
+        Instant starts=Instant.parse(command.path("startsAt").asString()),ends=Instant.parse(command.path("endsAt").asString());
+        try {java.time.ZoneId.of(command.path("timeZone").asString());} catch(java.time.DateTimeException e) {throw new BusinessFailure("validation_failed");}
+        if(title.isEmpty()||!ends.isAfter(starts)) throw new BusinessFailure("validation_failed");
+        boolean writable=target.path("writable").asBoolean();
+        db.execute("""
+            insert into calendar_events(user_id,id,calendar_id,external_id,title,location,starts_at,ends_at,is_all_day,timezone,status,origin,sync_status,revision)
+            values(?::uuid,?::uuid,?::uuid,?,?,?,?::timestamptz,?::timestamptz,false,?,'confirmed','local',?,?::bigint)
+            """,user,id,target.path("id").asString(),id.replace("-","").toLowerCase(java.util.Locale.ROOT),title,location.isEmpty()?null:location,starts.toString(),ends.toString(),
+            command.path("timeZone").asString(),writable?"pending":"failed",revision);
+        if(writable) refreshAfterCommit(user);
+    }
+    /**
+     * REQ-AGD-014a: sends a failed event again, to the primary calendar of the connection there is now. Accepted without
+     * effect when it is not failed any more (two devices) or when it still could not be sent.
+     */
+    private void retry(String user,JsonNode command,String revision) {
+        String id=command.path("calendarEventId").asString();
+        var rows=db.rows("select jsonb_build_object('failed',deleted_at is null and sync_status is not distinct from 'failed') from calendar_events where user_id=?::uuid and id=?::uuid for update",user,id);
+        if(rows.isEmpty()) throw new BusinessFailure("resource_inaccessible");
+        var target=primary(user);
+        if(!rows.getFirst().path("failed").asBoolean()||target.isEmpty()||!target.get().path("writable").asBoolean()) return;
+        db.execute("update calendar_events set sync_status='pending',calendar_id=?::uuid,revision=?::bigint where user_id=?::uuid and id=?::uuid",target.get().path("id").asString(),revision,user,id);
+        refreshAfterCommit(user);
+    }
+    private void refreshAfterCommit(String user) {
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override public void afterCommit() {requestRefresh(user);}
+        });
+    }
     /**
      * REQ-AGD-006 (Q143): select or unselect a calendar, LWW by acceptance order. A calendar removed meanwhile keeps
      * its removal (deletion wins) and the intent is accepted without effect; a calendar of no connection of this account is refused.
      */
-    public void execute(String user,JsonNode operation,String revision) {
-        var command=operation.path("command");
+    private void select(String user,JsonNode command,String revision) {
         var rows=db.rows("select jsonb_build_object('deleted',deleted_at is not null) from calendars where user_id=?::uuid and id=?::uuid for update",user,command.path("calendarId").asString());
         if(rows.isEmpty()) throw new BusinessFailure("resource_inaccessible");
         if(rows.getFirst().path("deleted").asBoolean()) return;
@@ -120,19 +179,24 @@ public class Agenda implements DisposableBean {
             Boolean.toString(command.path("selected").asBoolean()),revision,user,command.path("calendarId").asString());
         // A newly selected calendar brings its events now rather than at the next 15-minute cycle. Unselected ones keep
         // theirs, hidden by the app, and resume incrementally if selected again.
-        if(command.path("selected").asBoolean()) TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override public void afterCommit() {requestRefresh(user);}
-        });
+        if(command.path("selected").asBoolean()) refreshAfterCommit(user);
     }
     private void requireAvailable() {
         if(!google.configured()||!cipher.available()) throw new HttpFailure(503,"temporarily_unavailable");
     }
-    /** REQ-AGD-001a: the Google consent address for this session; the state binds the answer to it. */
-    public String connect(String user,String session) {
+    /**
+     * REQ-AGD-001a: the Google consent address for this session; the state binds the answer to it. {@code write}: the
+     * incremental consent of the first event (REQ-AGD-002a), for the connected Google account.
+     */
+    public String connect(String user,String session,boolean write) {
         requireAvailable();
         if(!identity.sessionActive(user,session)) throw new HttpFailure(401,"session_invalid");
-        String state=states.issue(user,session);
-        return google.authorizationUrl(state,OAuthState.challenge(states.verifier(states.open(state).nonce())));
+        String state=states.issue(user,session,write);
+        String email=write?connection(user).map(account->account.path("email").asString()).orElse(null):null;
+        return google.authorizationUrl(state,OAuthState.challenge(states.verifier(states.open(state).nonce())),write,email);
+    }
+    private Optional<JsonNode> connection(String user) {
+        return transactions.run(user,()->db.rows("select jsonb_build_object('email',external_account_id,'status',status) from calendar_accounts where user_id=?::uuid and deleted_at is null",user).stream().findFirst());
     }
     /** The callback only forwards a well-signed, unexpired state to the app; binding to the session is checked on completion. */
     public void checkCallback(String state) {states.open(state);}
@@ -145,17 +209,29 @@ public class Agenda implements DisposableBean {
         var claims=states.open(state);
         if(!claims.user().equals(user)||!claims.session().equals(session)) throw new HttpFailure(400,"invalid_request");
         if(!identity.sessionActive(user,session)) throw new HttpFailure(401,"session_invalid");
+        // REQ-AGD-002a: refusing to write must not break the connection there is. Revoking any token of the grant would revoke
+        // all of it, and storing the new one would change nothing the person gave.
+        var before=claims.write()?connection(user):Optional.<JsonNode>empty();
         GoogleCalendar.Tokens tokens;List<GoogleCalendar.CalendarEntry> calendars;
         try {
             tokens=google.exchange(code,states.verifier(claims.nonce()));
             // REQ-AGD-002: without read access to the calendar the connection is useless; it is undone at Google.
-            if(!tokens.scopes().contains(HttpGoogleCalendar.SCOPE)) {revokeQuietly(tokens.refreshToken());throw new HttpFailure(400,"invalid_request");}
+            if(!tokens.scopes().contains(HttpGoogleCalendar.SCOPE)) {
+                if(before.isEmpty()) revokeQuietly(tokens.refreshToken());
+                throw new HttpFailure(400,"invalid_request");
+            }
             calendars=google.calendars(tokens.accessToken());
         } catch(GoogleCalendar.Failure failure) {throw failure.rejected?new HttpFailure(400,"invalid_request"):new HttpFailure(503,"temporarily_unavailable");}
         // The id of the primary calendar is the e-mail of the Google account (the "e-mail exibido" of Q181).
         String email=calendars.stream().filter(GoogleCalendar.CalendarEntry::primary).map(GoogleCalendar.CalendarEntry::id).findFirst()
             .orElseThrow(()->new HttpFailure(503,"temporarily_unavailable"));
         if(email.length()>254) throw new HttpFailure(503,"temporarily_unavailable");
+        boolean writable=tokens.scopes().contains(HttpGoogleCalendar.WRITE_SCOPE);
+        if(before.isPresent()) {
+            // The event goes to the connected account: giving access never replaces it by another one.
+            if(!before.get().path("email").asString().equals(email)) {revokeQuietly(tokens.refreshToken());throw new HttpFailure(400,"invalid_request");}
+            if(!writable&&!before.get().path("status").asString().equals("disconnected")) throw new HttpFailure(400,"invalid_request");
+        }
         var replaced=new ArrayList<Release>();var stale=new ArrayList<Watch>();
         transactions.run(user,()->{
             lock(user);
@@ -190,6 +266,8 @@ public class Agenda implements DisposableBean {
                 });
             }
             reconcile(user,accountId,calendars);
+            // Issue 04: the events that waited for this access go by themselves.
+            if(writable) apply(user,syncStatus(user,accountId,"failed","pending"));
             return null;
         });
         stale.forEach(channel->stopQuietly(tokens.accessToken(),channel));
@@ -297,12 +375,31 @@ public class Agenda implements DisposableBean {
         apply(user,steps);
         change(user,revision->List.of(remove(user,accountId,revision)));
     }
-    /** A calendar leaves with its events: those devices received are removed through the feed, the others silently. */
+    /** The events created here in one state move to the other, each published. */
+    private List<Function<String,Entity>> syncStatus(String user,String accountId,String from,String to) {
+        var steps=new ArrayList<Function<String,Entity>>();
+        db.rows("""
+            select to_jsonb(e.id) from calendar_events e join calendars c on c.user_id=e.user_id and c.id=e.calendar_id
+            where e.user_id=?::uuid and c.user_id=?::uuid and c.account_id=?::uuid and c.deleted_at is null and e.deleted_at is null and e.sync_status=? order by e.starts_at,e.id
+            """,user,user,accountId,from).forEach(id->steps.add(revision->mark(user,id.asString(),to,revision)));
+        return steps;
+    }
+    private Entity mark(String user,String id,String status,String revision) {
+        db.execute("update calendar_events set sync_status=?,revision=?::bigint where user_id=?::uuid and id=?::uuid and origin='local'",status,revision,user,id);
+        return eventProjection(user,id);
+    }
+    /**
+     * A calendar leaves with its events: those devices received are removed through the feed, the others silently. An event
+     * created here that Google never took is the person's only copy: it stays, failed, and may go to the next connection (§8.6).
+     */
     private List<Function<String,Entity>> calendarRemoval(String user,String calendarId) {
         db.execute("delete from calendar_events where user_id=?::uuid and calendar_id=?::uuid and revision is null",user,calendarId);
         var steps=new ArrayList<Function<String,Entity>>();
-        db.rows("select to_jsonb(id) from calendar_events where user_id=?::uuid and calendar_id=?::uuid and deleted_at is null",user,calendarId)
-            .forEach(id->steps.add(revision->removeEvent(user,id.asString(),revision)));
+        db.rows("select jsonb_build_object('id',id,'sync',sync_status) from calendar_events where user_id=?::uuid and calendar_id=?::uuid and deleted_at is null",user,calendarId).forEach(row->{
+            String id=row.path("id").asString(),sync=row.path("sync").asString(null);
+            if(sync==null) steps.add(revision->removeEvent(user,id,revision));
+            else if(sync.equals("pending")) steps.add(revision->mark(user,id,"failed",revision));
+        });
         steps.add(revision->removeCalendar(user,calendarId,revision));
         return steps;
     }
@@ -330,7 +427,7 @@ public class Agenda implements DisposableBean {
             .stream().findFirst();
     }
     private Optional<String> token(String user,JsonNode account) {
-        try {return Optional.of(cipher.open(user,HexFormat.of().parseHex(account.path("token").asString())).token());}
+        try {return Optional.of(cipher.open(user,HexFormat.of().parseHex(account.path("token").asString())).secret());}
         catch(IllegalStateException e) {LOG.warn("calendar token of a removed connection could not be opened: {}",e.getMessage());return Optional.empty();}
     }
     private Entity remove(String user,String id,String revision) {
@@ -480,6 +577,7 @@ public class Agenda implements DisposableBean {
     /** One refresh per account at a time in this process; the token check covers any other. */
     private final ConcurrentHashMap<String,java.util.concurrent.locks.ReentrantLock> refreshing=new ConcurrentHashMap<>();
     private void synchronize(String user) {
+        transactions.run(user,()->{expire(user);return null;});
         if(!google.configured()||!cipher.available()) return;
         var account=transactions.run(user,()->db.rows("""
             select jsonb_build_object('id',id,'token',encode(refresh_token_ciphertext,'hex')) from calendar_accounts
@@ -487,13 +585,13 @@ public class Agenda implements DisposableBean {
             """,user).stream().findFirst());
         if(account.isEmpty()) return;
         String accountId=account.get().path("id").asString(),sealed=account.get().path("token").asString();
-        TokenCipher.Opened opened;
+        SecretCipher.Opened opened;
         try {opened=cipher.open(user,HexFormat.of().parseHex(sealed));}
         catch(IllegalStateException e) {LOG.warn("calendar token could not be opened: {}",e.getMessage());status(user,accountId,"error");return;}
-        if(opened.stale()) reseal(user,accountId,sealed,opened.token());
+        if(opened.stale()) sealed=reseal(user,accountId,sealed,opened.secret());
         String access;List<GoogleCalendar.CalendarEntry> calendars;
         // REQ-AGD-005: every cycle renews the access token. A revoked grant disconnects; anything else is retried.
-        try {access=google.accessToken(opened.token());}
+        try {access=google.accessToken(opened.secret());}
         catch(GoogleCalendar.Failure failure) {
             LOG.warn("agenda access renewal failed: {}",failure.getMessage());
             status(user,accountId,failure.rejected?"disconnected":"error");
@@ -508,11 +606,12 @@ public class Agenda implements DisposableBean {
             return true;
         });
         if(!alive) return;
+        // Before the events are read, so an event just created comes back in the same cycle as one already known.
+        boolean failed=!createPending(user,accountId,sealed,access);
         var selected=transactions.run(user,()->db.rows("""
             select jsonb_build_object('id',id,'external',external_id,'token',sync_token) from calendars
             where user_id=?::uuid and account_id=?::uuid and deleted_at is null and is_selected order by id
             """,user,accountId));
-        boolean failed=false;
         for(var calendar:selected) {
             String calendarId=calendar.path("id").asString(),token=calendar.path("token").asString(null);
             GoogleCalendar.EventPage page;
@@ -536,6 +635,53 @@ public class Agenda implements DisposableBean {
         status(user,accountId,failed?"error":"active");
     }
     /**
+     * REQ-AGD-014 (Q194): sends to Google the events created in the Ritmo. False when Google could not be reached: they stay
+     * pending and go in a later cycle. Without the write scope, or refused, they fail and the person decides.
+     */
+    private boolean createPending(String user,String accountId,String sealed,String access) {
+        var pending=transactions.run(user,()->db.rows("""
+            select jsonb_build_object('id',e.id,'external',e.external_id,'calendar',c.external_id,'title',e.title,'location',e.location,'zone',e.timezone,
+             'starts',to_char(e.starts_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"'),'ends',to_char(e.ends_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"'))
+            from calendar_events e join calendars c on c.user_id=e.user_id and c.id=e.calendar_id
+            where e.user_id=?::uuid and c.user_id=?::uuid and c.account_id=?::uuid and c.deleted_at is null and e.deleted_at is null and e.sync_status='pending' order by e.starts_at,e.id
+            """,user,user,accountId));
+        boolean reached=true;
+        for(var event:pending) {
+            String id=event.path("id").asString();
+            GoogleCalendar.Creation creation;
+            try {
+                creation=google.create(access,event.path("calendar").asString(),new GoogleCalendar.NewEvent(event.path("external").asString(),event.path("title").asString(),
+                    event.path("location").asString(null),Instant.parse(event.path("starts").asString()),Instant.parse(event.path("ends").asString()),event.path("zone").asString(null)));
+            } catch(GoogleCalendar.Failure failure) {LOG.warn("agenda event not created yet: {}",failure.getMessage());reached=false;continue;}
+            boolean granted=transactions.run(user,()->{
+                lock(user);
+                if(creation==GoogleCalendar.Creation.NO_ACCESS) {withoutAccess(user,accountId,sealed);return false;}
+                // Only what is still waiting: a disconnection meanwhile already told the person it failed.
+                if(db.rows("select to_jsonb(id) from calendar_events where user_id=?::uuid and id=?::uuid and deleted_at is null and sync_status='pending'",user,id).isEmpty()) return true;
+                change(user,revision->{
+                    if(creation==GoogleCalendar.Creation.REFUSED) return List.of(mark(user,id,"failed",revision));
+                    db.execute("update calendar_events set origin='google',sync_status=null,revision=?::bigint where user_id=?::uuid and id=?::uuid",revision,user,id);
+                    return List.of(eventProjection(user,id));
+                });
+                return true;
+            });
+            if(!granted) break;
+        }
+        return reached;
+    }
+    /**
+     * Google says the grant cannot write: the stored scopes follow it, so devices offer to give access. Nothing changes when
+     * the grant was replaced while this cycle ran, since the answer was about the old one.
+     */
+    private void withoutAccess(String user,String accountId,String sealed) {
+        if(db.rows("select to_jsonb(id) from calendar_accounts where user_id=?::uuid and id=?::uuid and deleted_at is null and refresh_token_ciphertext=decode(?,'hex') for update",user,accountId,sealed).isEmpty()) return;
+        change(user,revision->{
+            db.execute("update calendar_accounts set scopes=array_remove(scopes,?),revision=?::bigint,updated_at=now() where user_id=?::uuid and id=?::uuid",HttpGoogleCalendar.WRITE_SCOPE,revision,user,accountId);
+            return List.of(projection(user,accountId));
+        });
+        apply(user,syncStatus(user,accountId,"pending","failed"));
+    }
+    /**
      * REQ-AGD-005 (never silent): the state of the connection reaches devices through the feed. {@code disconnected}: Google
      * revoked the access; the person reconnects. {@code error}: Google could not be read; the next cycle tries again.
      */
@@ -548,6 +694,8 @@ public class Agenda implements DisposableBean {
                 db.execute("update calendar_accounts set status=?,revision=?::bigint,updated_at=now() where user_id=?::uuid and id=?::uuid",status,revision,user,accountId);
                 return List.of(projection(user,accountId));
             });
+            // Without access nothing sends them: they fail now instead of waiting in silence (REQ-AGD-014a).
+            if(status.equals("disconnected")) apply(user,syncStatus(user,accountId,"pending","failed"));
             return null;
         });
     }
@@ -555,13 +703,14 @@ public class Agenda implements DisposableBean {
         return !db.rows("select to_jsonb(id) from calendar_accounts where user_id=?::uuid and id=?::uuid and deleted_at is null",user,accountId).isEmpty();
     }
     /** REQ-AGD-001b (Q142): a token sealed by an older key is resealed with the current one on its next use. */
-    private void reseal(String user,String accountId,String sealed,String token) {
+    private String reseal(String user,String accountId,String sealed,String token) {
         String fresh=HexFormat.of().formatHex(cipher.seal(user,token));
         transactions.run(user,()->{
             db.execute("update calendar_accounts set refresh_token_ciphertext=decode(?,'hex'),updated_at=now() where user_id=?::uuid and id=?::uuid and deleted_at is null and refresh_token_ciphertext=decode(?,'hex')",
                 fresh,user,accountId,sealed);
             return null;
         });
+        return fresh;
     }
     private static boolean inWindow(GoogleCalendar.EventEntry event,Instant until,Instant since) {
         Instant end=event.endsAt()!=null?event.endsAt():event.startsAt().plus(HOUR);
@@ -575,12 +724,13 @@ public class Agenda implements DisposableBean {
     /**
      * Spec/12 §8: instances, never rules (1); a cancelled event stays, struck, and a moved one is not duplicated (2, 3);
      * a full load removes what Google no longer has (6). An event that entered the feed publishes every change; one
-     * outside the window stays on the server until {@link #advance} brings it in.
+     * outside the window stays on the server until {@link #advance} brings it in. An event created here that Google does
+     * have (the answer to its creation was lost) is recognized by its id; one it does not have yet is never removed (§8.6).
      */
     private void applyEvents(String user,String calendarId,GoogleCalendar.EventPage page) {
         Instant now=clock.instant(),until=now.plus(AHEAD),since=now.minus(BEHIND);
         var known=new java.util.HashMap<String,JsonNode>();
-        db.rows("select jsonb_build_object('id',id,'external',external_id,'published',revision is not null,'content',"+CONTENT+") from calendar_events where user_id=?::uuid and calendar_id=?::uuid and deleted_at is null",
+        db.rows("select jsonb_build_object('id',id,'external',external_id,'published',revision is not null,'local',origin='local','content',"+CONTENT+") from calendar_events where user_id=?::uuid and calendar_id=?::uuid and deleted_at is null",
             user,calendarId).forEach(row->known.put(row.path("external").asString(),row));
         var steps=new ArrayList<Function<String,Entity>>();
         var seen=new java.util.HashSet<String>();
@@ -595,7 +745,7 @@ public class Agenda implements DisposableBean {
                 // §8.2: a move reaches us as a cancellation here and the same event in another calendar.
                 if(liveElsewhere(user,calendarId,event.id())) {removal(user,row,steps);continue;}
                 write(steps,row.path("published").asBoolean(),revision->{
-                    db.execute("update calendar_events set status='cancelled',cancelled_at=now(),revision=coalesce(?::bigint,revision) where user_id=?::uuid and id=?::uuid",revision,user,id);
+                    db.execute("update calendar_events set status='cancelled',cancelled_at=now(),origin='google',sync_status=null,revision=coalesce(?::bigint,revision) where user_id=?::uuid and id=?::uuid",revision,user,id);
                     return id;
                 },user);
                 continue;
@@ -614,12 +764,12 @@ public class Agenda implements DisposableBean {
                         event.recurringEventId(),revision);
                     return id;
                 },user);
-            } else if(!row.path("content").equals(content(event))) {
+            } else if(row.path("local").asBoolean()||!row.path("content").equals(content(event))) {
                 String id=row.path("id").asString();
                 write(steps,visible||row.path("published").asBoolean(),revision->{
                     db.execute("""
                         update calendar_events set title=?,description=?,location=?,starts_at=?::timestamptz,ends_at=?::timestamptz,is_all_day=?::boolean,timezone=?,
-                        status=?,cancelled_at=null,recurring_event_id=?,revision=coalesce(?::bigint,revision) where user_id=?::uuid and id=?::uuid
+                        status=?,cancelled_at=null,origin='google',sync_status=null,recurring_event_id=?,revision=coalesce(?::bigint,revision) where user_id=?::uuid and id=?::uuid
                         """,event.title(),event.description(),event.location(),event.startsAt().toString(),event.endsAt()==null?null:event.endsAt().toString(),
                         Boolean.toString(event.allDay()),event.timeZone(),event.tentative()?"tentative":"confirmed",event.recurringEventId(),revision,user,id);
                     return id;
@@ -631,7 +781,7 @@ public class Agenda implements DisposableBean {
                 where user_id=?::uuid and external_id=? and calendar_id<>?::uuid and deleted_at is null and status='cancelled'
                 """,user,event.id(),calendarId).forEach(twin->removal(user,twin,steps));
         }
-        if(page.full()) known.forEach((external,row)->{if(!seen.contains(external)) removal(user,row,steps);});
+        if(page.full()) known.forEach((external,row)->{if(!seen.contains(external)&&!row.path("local").asBoolean()) removal(user,row,steps);});
         apply(user,steps);
     }
     private boolean liveElsewhere(String user,String calendarId,String external) {
@@ -648,16 +798,20 @@ public class Agenda implements DisposableBean {
         if(row.path("published").asBoolean()) steps.add(revision->removeEvent(user,id,revision));
         else db.execute("delete from calendar_events where user_id=?::uuid and id=?::uuid",user,id);
     }
+    /** The retention of the cache, also without a connection: a disconnection leaves the events Google never took (REQ-AGD-014). */
+    private void expire(String user) {
+        Instant now=clock.instant();
+        db.execute("""
+            delete from calendar_events where user_id=?::uuid and ((deleted_at is not null and deleted_at<?::timestamptz)
+             or (deleted_at is null and sync_status is distinct from 'pending' and coalesce(ends_at,starts_at+interval '1 hour')<?::timestamptz))
+            """,user,now.minus(KEEP_REMOVED).toString(),now.minus(KEEP_ENDED).toString());
+    }
     /**
      * REQ-AGD-017a: the window moves with time. Events that came within 90 days ahead enter the feed; the cache drops
      * events ended 60 days ago and removals older than the feed retention.
      */
     private void advance(String user) {
-        Instant now=clock.instant();
-        db.execute("""
-            delete from calendar_events where user_id=?::uuid and ((deleted_at is not null and deleted_at<?::timestamptz)
-             or (deleted_at is null and coalesce(ends_at,starts_at+interval '1 hour')<?::timestamptz))
-            """,user,now.minus(KEEP_REMOVED).toString(),now.minus(KEEP_ENDED).toString());
+        expire(user);Instant now=clock.instant();
         var steps=new ArrayList<Function<String,Entity>>();
         db.rows("""
             select to_jsonb(id) from calendar_events where user_id=?::uuid and deleted_at is null and revision is null

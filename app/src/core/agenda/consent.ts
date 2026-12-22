@@ -12,10 +12,12 @@ export function consentFromReturn(url:string):ConsentResult {
   return code&&state?{kind:'code',code,state}:{kind:'failed'};
 }
 
+/** `write`: the incremental consent that lets the Ritmo create events (REQ-AGD-002a); otherwise the read-only connection. */
+export type ConnectionAccess='read'|'write';
 export type ConnectionOutcome='connected'|'denied'|'cancelled';
 /** Connect: ask the server for the consent address, open it, and complete with the same session. */
-export async function connectGoogle(transport:{start():Promise<string>;complete(code:string,state:string):Promise<void>},browser:ConsentBrowser):Promise<ConnectionOutcome> {
-  const result=await browser(await transport.start());
+export async function connectGoogle(transport:{start(access?:ConnectionAccess):Promise<string>;complete(code:string,state:string):Promise<void>},browser:ConsentBrowser,access:ConnectionAccess='read'):Promise<ConnectionOutcome> {
+  const result=await browser(await transport.start(access));
   if(result.kind==='failed') throw new Error('agenda_consent_failed');
   if(result.kind!=='code') return result.kind;
   await transport.complete(result.code,result.state);

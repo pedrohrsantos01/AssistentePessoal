@@ -241,6 +241,12 @@ class AccountPrivacyTests {
         }
         return found;
     }
+    private static void ownKey(String user) throws SQLException {
+        sql("""
+            insert into ai_provider_credentials(user_id,provider,model,key_ciphertext,key_last4,created_at,updated_at)
+            values(?::uuid,'openrouter','openai/gpt-5-mini',decode(repeat('0a',60),'hex'),'9xYz',now(),now())
+            """,user);
+    }
     private void drain() {
         for(int run=0;run<200;run++) if(purge.run().status().equals("complete")) return;
         throw new AssertionError("purge did not drain");
@@ -357,16 +363,32 @@ class AccountPrivacyTests {
             insert into identity_web_contexts(context_id,installation_id,attempt_id,expected_account_id,state,ticket_issued_at,reservation_expires_at,close_expires_at)
             values(?::uuid,?::uuid,?::uuid,?::uuid,'reserved',now(),now()+interval '600 seconds',now()+interval '2184 hours')
             """,Json.id(),installation,Json.id(),a.id());
+        // The assistant's audit trail, quota and idempotency record (issue assistente/02), holding the account's words.
+        String conversation=Json.id();
+        sql("""
+            insert into assistant_actions(user_id,id,conversation_id,proposal_index,input_mode,transcript,tool_name,tool_args,status,provider,model,
+             tokens_in,tokens_out,latency_ms,created_at,updated_at)
+            values(?::uuid,?::uuid,?::uuid,0,'text',?,'create_task',jsonb_build_object('title',?),'proposed','anthropic','assistant-v1:claude-opus-5-5',10,5,300,now(),now())
+            """,a.id(),conversation,conversation,"Criar "+seedA.label(),seedA.label());
+        sql("insert into ai_usage_quota(user_id,period_day_key,requests_count,tokens_total,updated_at) values(?::uuid,current_date,1,15,now())",a.id());
+        sql("insert into ai_interpret_requests(user_id,id,payload_hash,response,created_at) values(?::uuid,?::uuid,sha256(convert_to(?,'UTF8')),jsonb_build_object('title',?),now())",
+            a.id(),conversation,random(),seedA.label());
+        sql("update users set ai_consent_at=now(),ai_consent_provider='anthropic',ai_consent_fallback='openai' where id=?::uuid",a.id());
+        // The person's own AI key (issue assistente/05).
+        ownKey(a.id());ownKey(b.id());
         var before=rowsOf(a.id());
         // The fixture reaches every module: otherwise an empty table would pass for a purged one.
         assertThat(before.entrySet().stream().filter(e->e.getValue()>0).map(Map.Entry::getKey).toList()).contains(
             "habits","habit_day_states","habit_binary_facts","habit_rules","habit_contributions","xp_events","xp_award_decisions","xp_transitions",
             "xp_daily_budgets","tasks","task_series","tags","task_tags","calendar_accounts","calendars","calendar_events","sync_account_state",
             "sync_operation_receipts","sync_batches","sync_changes","sync_deleted_ids","sync_snapshots","sync_snapshot_items",
-            "identity_sessions","identity_refresh_tokens","identity_password_resets");
+            "identity_sessions","identity_refresh_tokens","identity_password_resets","assistant_actions","ai_usage_quota","ai_interpret_requests","ai_provider_credentials");
         var otherBefore=rowsOf(b.id());
 
         deleted(a);
+        // REQ-CTA-011: the own AI key goes with the confirmation, before any purge.
+        assertThat(count("select count(*) from ai_provider_credentials where user_id=?::uuid",a.id())).isZero();
+        assertThat(count("select count(*) from ai_provider_credentials where user_id=?::uuid",b.id())).isOne();
         drain();
 
         var after=rowsOf(a.id());
@@ -379,7 +401,8 @@ class AccountPrivacyTests {
         assertThat(count("select count(*) from identity_web_installations where installation_id=?::uuid",installation)).isZero();
         // Nothing anywhere still holds the account's e-mail, name, titles or Google account.
         for(String value:List.of(a.email(),a.name(),seedA.label(),googleA)) assertThat(mentions(value)).as(value).isEmpty();
-        var tombstone=row("select jsonb_build_object('email',email,'name',display_name,'tz',timezone,'onboarded',onboarded_at,'purged',purged_at is not null) from users where id=?::uuid",a.id());
+        var tombstone=row("select jsonb_build_object('email',email,'name',display_name,'tz',timezone,'onboarded',onboarded_at,'purged',purged_at is not null,'consent',ai_consent_at is not null or ai_consent_provider is not null or ai_consent_fallback is not null) from users where id=?::uuid",a.id());
+        assertThat(tombstone.path("consent").asBoolean()).isFalse();
         assertThat(tombstone.path("email").asString()).startsWith("deleted:");
         assertThat(tombstone.path("name").asString()).isEqualTo("Conta excluída");
         assertThat(tombstone.path("purged").asBoolean()).isTrue();

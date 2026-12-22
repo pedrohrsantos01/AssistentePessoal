@@ -23,6 +23,9 @@ class WebSyncController {
             var command=operation.path("command");
             String type=command.path("type").asString();
             if(type.equals("habit.addContribution")||type.equals("habit.revertContribution")||type.equals("habit.proposeRule")||type.equals("habit.recordNegative")||type.equals("habit.correctType")||
+                // spec/13 §24: the web session does not expose the assistant in this slice.
+                type.equals("event.create")||type.equals("event.retry")||type.equals("assistantAction.report")||
+                type.equals("habit.mark")&&command.path("source").asString("").startsWith("assistant_")||
                 type.equals("habit.create")&&Sync.expandedHabitShape("habit",command)||
                 type.equals("habit.patchMetadata")&&command.path("patch").has("archivedAt"))
                 throw new HttpFailure(400,"invalid_request");
@@ -59,7 +62,7 @@ class WebSyncController {
         }
         for(var entity:entities) if(entity.path("value") instanceof ObjectNode value) {
             switch(entity.path("kind").asString()) {
-                case "profile" -> {value.remove("streaksEnabled");value.remove("streakReminderTime");value.remove("briefingLayout");value.remove("briefingTime");}
+                case "profile" -> {value.remove("streaksEnabled");value.remove("streakReminderTime");value.remove("briefingLayout");value.remove("briefingTime");value.remove("aiConsentAt");value.remove("aiConsentProvider");}
                 case "task" -> value.remove("completionDayKey");
                 case "habit" -> value.remove("reminderTimes");
                 default -> { }

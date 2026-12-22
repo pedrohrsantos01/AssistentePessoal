@@ -216,6 +216,8 @@ public class WebSessions {
         profile.remove("streakReminderTime");
         profile.remove("briefingLayout");
         profile.remove("briefingTime");
+        profile.remove("aiConsentAt");
+        profile.remove("aiConsentProvider");
         response.set("profile",profile);return response;
     }
     JsonNode inspect(String id,String secret,String epoch,String tab) {

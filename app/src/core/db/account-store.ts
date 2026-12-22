@@ -22,6 +22,7 @@ import {projectTags,type ProjectedTag} from '../../features/tasks/domain/tags.ts
 import type {ProjectedSeries,ProjectedTask} from '../../features/tasks/domain/project.ts';
 import { entityKey } from '../sync/protocol.ts';
 import {calendarChoices,type CalendarChoice} from '../../features/agenda/domain/calendars.ts';
+import {withLocalEvents} from '../../features/agenda/domain/local-events.ts';
 import type { CalendarAccount, CalendarEvent, Command, Entity, Operation, PushResult, Receipt, Pull } from '../sync/protocol.ts';
 
 const TITLE_ORDER=new Intl.Collator('pt-BR');
@@ -69,6 +70,8 @@ export type AccountPresentation = Omit<ReturnType<typeof project>, 'habits'> & {
 const NO_HIDDEN_TASKS:ReadonlySet<string>=new Set();
 /** G267/Q347: an operation confirmed longer ago than this becomes a minimal record (id + hash). */
 export const CONFIRMED_RETENTION_MS=90*24*60*60*1000;
+/** The scope Google gives to create events in the person's own calendars (REQ-AGD-002a). */
+const EVENT_SCOPE='https://www.googleapis.com/auth/calendar.events.owned';
 /** Compaction never touches more than this many operations in one transaction. */
 export const COMPACTION_BATCH=500;
 type OperationStatus='pending'|'in_flight'|'retry_wait'|'deferred'|'acknowledged'|'rejected'|'blocked_local';
@@ -195,6 +198,12 @@ export class AccountStore {
     const account=this.liveCalendarAccount();
     return account?{email:account.email,status:account.status}:null;
   }
+  /** REQ-AGD-002a: whether the live connection can create events; without it an event waits for the person's permission. */
+  calendarWritable():boolean {
+    this.guard();
+    const account=this.liveCalendarAccount();
+    return account!==null&&account.status!=='disconnected'&&account.scopes.includes(EVENT_SCOPE);
+  }
   private liveCalendarAccount():CalendarAccount|null {
     for(const row of this.db.all<Payload>(sql`select payload from canonical_entities where account_id=${this.accountId} and kind='calendarAccount'`)) {
       const entity=JSON.parse(row.payload) as Entity;
@@ -202,12 +211,58 @@ export class AccountStore {
     }
     return null;
   }
-  /** REQ-AGD-017a (Q143): the read-only event cache, without removals; the Agenda filters it by calendar and window. */
+  /** REQ-AGD-017a (Q143): the event cache, without removals, and the events created here that wait for the server (Q194). */
   calendarEvents():CalendarEvent[] {
     this.guard();
-    return this.db.all<Payload>(sql`select payload from canonical_entities where account_id=${this.accountId} and kind='calendarEvent'
-      and json_extract(payload,'$.value.deletedAt') is null`)
-      .flatMap(row=>{const entity=JSON.parse(row.payload) as Entity;return entity.kind==='calendarEvent'?[entity.value]:[];});
+    const intents=this.db.all<{envelope:string;status:OperationStatus;error:string|null}>(sql`select envelope,status,error from sync_mutations where account_id=${this.accountId}
+      and status!='acknowledged' and json_extract(envelope,'$.command.type') in ('event.create','event.retry') and json_extract(error,'$.resolution') is null order by client_sequence`)
+      .map(row=>({operation:JSON.parse(row.envelope) as Operation,
+        refused:row.status==='rejected'||row.status==='blocked_local'&&(JSON.parse(row.error??'{}') as Partial<RecoveryError>).code!=='retry_exhausted'}));
+    return withLocalEvents(this.db.all<Payload>(intents.length?sql`select payload from canonical_entities where account_id=${this.accountId} and kind='calendarEvent'`
+      :sql`select payload from canonical_entities where account_id=${this.accountId} and kind='calendarEvent' and json_extract(payload,'$.value.deletedAt') is null`)
+      .flatMap(row=>{const entity=JSON.parse(row.payload) as Entity;return entity.kind==='calendarEvent'?[entity.value]:[];}),intents);
+  }
+  /**
+   * G279 (issue 04): an event has no inverse on the server, so its creation waits in the queue until `until`. The row is
+   * durable: the event is not lost if the app closes, and it is shown at once.
+   */
+  enqueueHeld(command:Extract<Command,{type:'event.create'}>,operationId:string,occurredAt:string,until:number):Operation {
+    this.guard(true);
+    return this.transaction(tx=>{
+      const operation=this.enqueue(command,operationId,occurredAt);
+      tx.run(sql`update sync_mutations set next_attempt_at=${new Date(until).toISOString()} where account_id=${this.accountId} and operation_id=${operationId}`);
+      return operation;
+    });
+  }
+  private heldEvent(db:LocalDatabase,calendarEventId:string) {
+    return db.get<{operation_id:string}>(sql`select operation_id from sync_mutations where account_id=${this.accountId} and status='pending' and attempts=0
+      and next_attempt_at is not null and json_extract(envelope,'$.command.type')='event.create' and json_extract(envelope,'$.command.calendarEventId')=${calendarEventId}`)?.operation_id??null;
+  }
+  /** Keeps a creation still on this device until another instant; false when it already left. */
+  holdEvent(calendarEventId:string,until:number):boolean {
+    this.guard(true);
+    return this.transaction(tx=>{
+      const id=this.heldEvent(tx,calendarEventId);
+      if(id) tx.run(sql`update sync_mutations set next_attempt_at=${new Date(until).toISOString()} where account_id=${this.accountId} and operation_id=${id}`);
+      return id!==null;
+    },held=>held);
+  }
+  /** "Desfazer": the creation leaves the queue as if it had never been made; false when it was already sent. */
+  cancelHeldEvent(calendarEventId:string):boolean {
+    this.guard(true);
+    return this.transaction(tx=>{
+      const id=this.heldEvent(tx,calendarEventId);
+      if(!id) return false;
+      tx.run(sql`delete from sync_mutations where account_id=${this.accountId} and operation_id=${id}`);
+      this.rebuild(tx);return true;
+    },cancelled=>cancelled);
+  }
+  /** When the next held creation may go, for the app to ask for a synchronization then; null without one waiting. */
+  nextHeldEvent(now:number):number|null {
+    this.guard();
+    const next=this.db.get<{at:string|null}>(sql`select min(next_attempt_at) as at from sync_mutations where account_id=${this.accountId} and status='pending' and attempts=0
+      and next_attempt_at>${new Date(now).toISOString()} and json_extract(envelope,'$.command.type')='event.create'`)?.at;
+    return next?Date.parse(next):null;
   }
   /** REQ-AGD-006 (Q143, Q337): the calendars of the live connection with this device's pending selections. */
   calendarChoices():CalendarChoice[] {
@@ -218,6 +273,29 @@ export class AccountStore {
       and json_extract(envelope,'$.command.type')='calendar.select' and status in ('pending','in_flight','retry_wait','deferred') order by client_sequence`)
       .map(row=>(JSON.parse(row.payload) as Operation).command);
     return calendarChoices(calendars,this.liveCalendarAccount()?.calendarAccountId??null,pending);
+  }
+  /** REQ-IA-013 / Q185: the instant of a revocation of the AI consent not yet confirmed by the server; null when there is none. */
+  aiConsentRevocation():string|null {
+    this.guard();
+    return this.db.get<{revoked_at:string}>(sql`select revoked_at from assistant_consent_revocation where account_id=${this.accountId}`)?.revoked_at??null;
+  }
+  /** Revoking offline is valid on this device at once (spec/06 §8); `null` forgets it once the server answered. */
+  setAiConsentRevocation(revokedAt:string|null) {
+    this.guard(true);
+    this.transaction(tx=>{
+      if(revokedAt===null) tx.run(sql`delete from assistant_consent_revocation where account_id=${this.accountId}`);
+      else tx.run(sql`insert into assistant_consent_revocation(account_id,revoked_at) values(${this.accountId},${revokedAt})
+        on conflict(account_id) do update set revoked_at=${revokedAt}`);
+    });
+  }
+  /** REQ-IA-009 / Q187: whether this account already read, here, that the voice goes to Google without a model on the device. */
+  voiceOnlineNotice():boolean {
+    this.guard();
+    return this.db.get(sql`select 1 from voice_online_notice where account_id=${this.accountId}`)!==undefined;
+  }
+  rememberVoiceOnlineNotice(at:string) {
+    this.guard(true);
+    this.transaction(tx=>{tx.run(sql`insert into voice_online_notice(account_id,accepted_at) values(${this.accountId},${at}) on conflict do nothing`);});
   }
   profile() {
     this.guard();

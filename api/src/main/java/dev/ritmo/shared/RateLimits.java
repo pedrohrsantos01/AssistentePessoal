@@ -61,6 +61,8 @@ public final class RateLimits {
     public void checkAccountDeletion(String userId) {consume(new Key("account-deletion",userId),policy.accountDeletion());}
     /** REQ-CTA-012: the export reads the whole account, so it has its own per-account quota. */
     public void checkAccountExport(String userId) {consume(new Key("account-export",userId),policy.accountExport());}
+    /** REQ-IA-015 (Q161): abuse limit of /ai/interpret per account (about 30 per minute), with or without the daily quota. */
+    public void checkAssistant(String userId) {consume(new Key("assistant",userId),policy.assistant());}
     // One lock also makes capacity reservation and safe eviction atomic under concurrent arrivals.
     private synchronized void consume(Key key,RateLimitProperties.Limit limit) {
         long now=time.currentTimeNanos();

@@ -20,7 +20,7 @@ import {GlobalStreak,StreakProtectionNotice,StreakSettings} from '../gamificatio
 import {AgendaSettings} from '../agenda/settings-section.tsx';
 import {AgendaScreen} from '../agenda/agenda-screen.tsx';
 import {agendaCardProvider} from '../agenda/briefing-card.tsx';
-import {agendaReconnectProvider} from '../agenda/connection-notice.tsx';
+import {agendaFailuresProvider,agendaReconnectProvider} from '../agenda/connection-notice.tsx';
 import {useNavigation,type Surface} from './navigation.ts';
 import type {Journey,JourneyState,HabitDraft} from './journey.ts';
 import checkIcon from '../../../assets/icons/check.png';
@@ -46,6 +46,8 @@ import {TagsScreen} from '../tasks/tags.tsx';
 import {ParentCompletionDialog,taskToggle} from '../tasks/subtasks.tsx';
 import {SessionNotice,OpeningFailure} from './session-state.tsx';
 import {AccountDataSettings,AccountDeletedNotice,DeleteAccountScreen} from './account-data.tsx';
+import {AssistantFab,AssistantSettings,AssistantSheet} from '../assistant/assistant-sheet.tsx';
+import {OwnKeyRow,OwnKeyScreen} from '../assistant/own-key-screen.tsx';
 function AccountForm({journey,kind,reauth=false}:{journey:Journey;kind:'login'|'register';reauth?:boolean}) {
  const state=useSyncExternalStore(journey.subscribe,journey.state),nav=useNavigation(),t=useTheme();
  const [name,setName]=useState(''),[email,setEmail]=useState(''),[password,setPassword]=useState(''),[show,setShow]=useState(false);
@@ -233,12 +235,13 @@ function Dashboard({state,journey,surface}:{state:JourneyState;journey:Journey;s
    <BriefingSettings time={briefingTimeOf(local.profile)} writable={state.writable} onTimeChange={value=>{setNoticeAt('briefing');return journey.setBriefingTime(value);}}
     openCards={()=>{journey.clearError();nav.go('briefingCards');}} notice={noticeAt==='briefing'?deniedNotice:null}/><StreakSettings enabled={local.profile.streaksEnabled??true} writable={state.writable} remaining={local.streaks.monthlyRemaining} achievements={local.achievements} reminderTime={local.profile.streakReminderTime??null}
     onChange={value=>journey.setStreaksEnabled(value)} onReminderChange={value=>{setNoticeAt('streak');return journey.setStreakReminderTime(value);}}
-    notice={noticeAt==='streak'?deniedNotice:null}/><AgendaSettings state={state} actions={{connect:()=>{void journey.connectGoogle();},disconnect:()=>{void journey.disconnectGoogle();},dismiss:()=>journey.dismissAgendaNotice(),select:(calendarId,selected)=>{journey.selectCalendar(calendarId,selected);}}}/><View style={{gap:t.space.small}}><Type size="caption" mono medium header tone="secondary" style={{letterSpacing:t.metrics.sectionLetter,marginHorizontal:t.space.micro}}>{pt.app}</Type><Card decorated={false} style={{paddingHorizontal:t.space.inputInset,paddingVertical:t.space.tiny,gap:t.space.none}}><View style={{paddingVertical:t.space.small,minHeight:t.metrics.preferenceRow,gap:t.space.small}}><View style={{gap:t.space.tiny}}><Type>{pt.sync}</Type><Type size="caption" mono tone="secondary">{state.remote}</Type></View><Button dialogKey="settings-sync" compact secondary label={pt.syncDetails} onPress={()=>nav.go('sync')}/></View>{state.remote!==pt.synced&&<Touch accessibilityRole="button" accessibilityLabel={pt.retry} disabled={!state.canRetry} accessibilityState={{disabled:!state.canRetry}} onPress={()=>{void journey.retry();}} style={{minHeight:t.metrics.preferenceRow,paddingVertical:t.space.small,justifyContent:'center',borderTopWidth:t.metrics.border,borderTopColor:t.border.decorative}}><Type style={{color:state.canRetry?t.text.link:t.text.secondary}}>{pt.retry}</Type></Touch>}<Touch accessibilityRole="button" accessibilityLabel={pt.privacy} dialogKey="settings-privacy" onPress={()=>nav.setPrivacy(true)} style={{minHeight:t.metrics.preferenceRow,paddingVertical:t.space.small,flexDirection:'row',alignItems:'center',borderTopWidth:t.metrics.border,borderTopColor:t.border.decorative,gap:t.space.medium}}><Type style={{flex:1}}>{pt.privacy}</Type><Type tone="secondary">{pt.symbols.chevron}</Type></Touch></Card></View><AccountDataSettings state={state} journey={journey} openDeletion={()=>{journey.clearError();journey.clearDeletionProblem();nav.go('deleteAccount');}}/><Button dialogKey="settings-logout" label={pt.logout} secondary onPress={()=>nav.setLogout(true)}/></>:
+    notice={noticeAt==='streak'?deniedNotice:null}/><AgendaSettings state={state} actions={{connect:()=>{void journey.connectGoogle();},disconnect:()=>{void journey.disconnectGoogle();},dismiss:()=>journey.dismissAgendaNotice(),select:(calendarId,selected)=>{journey.selectCalendar(calendarId,selected);}}}/><AssistantSettings assistant={journey.assistant} state={state}><OwnKeyRow assistant={journey.assistant} open={()=>{journey.clearError();nav.go('assistantKey');}}/></AssistantSettings><View style={{gap:t.space.small}}><Type size="caption" mono medium header tone="secondary" style={{letterSpacing:t.metrics.sectionLetter,marginHorizontal:t.space.micro}}>{pt.app}</Type><Card decorated={false} style={{paddingHorizontal:t.space.inputInset,paddingVertical:t.space.tiny,gap:t.space.none}}><View style={{paddingVertical:t.space.small,minHeight:t.metrics.preferenceRow,gap:t.space.small}}><View style={{gap:t.space.tiny}}><Type>{pt.sync}</Type><Type size="caption" mono tone="secondary">{state.remote}</Type></View><Button dialogKey="settings-sync" compact secondary label={pt.syncDetails} onPress={()=>nav.go('sync')}/></View>{state.remote!==pt.synced&&<Touch accessibilityRole="button" accessibilityLabel={pt.retry} disabled={!state.canRetry} accessibilityState={{disabled:!state.canRetry}} onPress={()=>{void journey.retry();}} style={{minHeight:t.metrics.preferenceRow,paddingVertical:t.space.small,justifyContent:'center',borderTopWidth:t.metrics.border,borderTopColor:t.border.decorative}}><Type style={{color:state.canRetry?t.text.link:t.text.secondary}}>{pt.retry}</Type></Touch>}<Touch accessibilityRole="button" accessibilityLabel={pt.privacy} dialogKey="settings-privacy" onPress={()=>nav.setPrivacy(true)} style={{minHeight:t.metrics.preferenceRow,paddingVertical:t.space.small,flexDirection:'row',alignItems:'center',borderTopWidth:t.metrics.border,borderTopColor:t.border.decorative,gap:t.space.medium}}><Type style={{flex:1}}>{pt.privacy}</Type><Type tone="secondary">{pt.symbols.chevron}</Type></Touch></Card></View><AccountDataSettings state={state} journey={journey} openDeletion={()=>{journey.clearError();journey.clearDeletionProblem();nav.go('deleteAccount');}}/><Button dialogKey="settings-logout" label={pt.logout} secondary onPress={()=>nav.setLogout(true)}/></>:
   <><View testID={performanceTest?'ritmo.perf.briefing':undefined} style={{paddingTop:t.space.micro,paddingHorizontal:t.space.tiny,gap:t.space.compact}}><Type size="caption" mono tone="secondary" style={{letterSpacing:t.metrics.stepLetter}}>{date}</Type><Type size="title" semibold header style={{lineHeight:t.typeSize.title*t.line.briefing}}>{greeting}</Type><LevelSummary totalXp={local.totalXp} status={<>{local.profile.streaksEnabled!==false&&<GlobalStreak count={local.streaks.global}/>}<SyncPill compact state={state}/></>}/>{local.pendingCount>0&&<Type size="caption" mono tone="secondary">{pt.xpProvisional}</Type>}</View>
    {local.profile.streaksEnabled!==false&&local.streaks.recent&&<StreakProtectionNotice {...local.streaks.recent}/>}
    <RelapseUndo state={state} journey={journey}/>
    <BriefingCards providers={[timezoneCard,welcomeBackCard,agendaCardProvider(()=>{journey.clearError();nav.go('agenda');}),
-    agendaReconnectProvider({reconnect:()=>{void journey.connectGoogle();},dismiss:()=>journey.dismissAgendaNotice()}),provider,tasksProvider,dayClosingProvider,dayOffProvider]}
+    agendaReconnectProvider({reconnect:()=>{void journey.connectGoogle();},dismiss:()=>journey.dismissAgendaNotice()}),
+    agendaFailuresProvider({giveAccess:()=>{void journey.giveEventAccess();},retry:eventId=>{journey.retryEvent(eventId);},dismiss:()=>journey.dismissAgendaNotice()}),provider,tasksProvider,dayClosingProvider,dayOffProvider]}
     layout={briefingLayoutOf(local.profile)} context={{state,create,toggle:(id,done)=>journey.toggle(id,done),
     timezone:{update:()=>journey.updateTimezone(),keep:()=>journey.keepTimezone(),dismiss:()=>journey.dismissTimezoneNotice()}}}/>
   </>}
@@ -279,7 +282,7 @@ export function JourneyView({journey}:{journey:Journey}) {
  useEffect(()=>{const subscription=BackHandler.addEventListener('hardwareBackPress',()=>{
   if(reset.view){journey.passwordRecovery.close();return true;}
   // taskEdit owns its back (confirmation of unsaved changes, issue 04).
-  if(['register','login','create','reauth','edit','sync','time','tasksDone','tags','habitDetail','deleteAccount','briefingCards'].includes(surface)) {journey.clearError();nav.go(state.key?(surface==='edit'||surface==='habitDetail'?'habits':surface==='create'?nav.formFrom:surface==='time'||surface==='deleteAccount'||surface==='briefingCards'?'settings':surface==='tasksDone'||surface==='tags'?'tasks':'briefing'):'welcome');return true;}return false;
+  if(['register','login','create','reauth','edit','sync','time','tasksDone','tags','habitDetail','deleteAccount','briefingCards','assistantKey'].includes(surface)) {journey.clearError();nav.go(state.key?(surface==='edit'||surface==='habitDetail'?'habits':surface==='create'?nav.formFrom:surface==='time'||surface==='deleteAccount'||surface==='briefingCards'||surface==='assistantKey'?'settings':surface==='tasksDone'||surface==='tags'?'tasks':'briefing'):'welcome');return true;}return false;
  });return ()=>subscription.remove();},[surface,state.key,journey,nav.go,reset.view]);
  let content;
  if(state.gate==='database') content=<OpeningFailure key={state.recovery!.scope} journey={journey} state={state}/>;
@@ -312,11 +315,13 @@ export function JourneyView({journey}:{journey:Journey}) {
   notice={<SessionNotice state={state} journey={journey}/>} back={()=>{journey.clearError();nav.go('tasks');}}/>;
  else if(state.local&&surface==='deleteAccount') content=<DeleteAccountScreen key={state.key} journey={journey} state={state} notice={<SessionNotice state={state} journey={journey}/>}
   back={()=>{journey.clearError();journey.clearDeletionProblem();nav.go('settings');}}/>;
+ else if(state.local&&surface==='assistantKey') content=<OwnKeyScreen key={state.key} assistant={journey.assistant} online={state.online} back={()=>nav.go('settings')}
+  footer={<Footer surface="settings" go={nav.go}/>} notice={<SessionNotice state={state} journey={journey}/>}/>;
  else if(state.local&&surface==='briefingCards') content=<BriefingLayoutScreen key={state.key} layout={briefingLayoutOf(state.local.profile)} writable={state.writable}
   error={state.error} save={layout=>journey.setBriefingLayout(layout)} back={()=>{journey.clearError();nav.go('settings');}}
   footer={<Footer surface="settings" go={nav.go}/>} notice={<SessionNotice state={state} journey={journey}/>}/>;
  else if(state.local&&surface==='agenda') content=<AgendaScreen key={state.key} state={state} footer={<Footer surface="agenda" go={nav.go}/>} notice={<SessionNotice state={state} journey={journey}/>}
-  actions={{connect:()=>{void journey.connectGoogle();},dismiss:()=>journey.dismissAgendaNotice(),openSettings:()=>{journey.clearError();nav.go('settings');}}}/>;
+  actions={{connect:()=>{void journey.connectGoogle();},giveAccess:()=>{void journey.giveEventAccess();},retry:eventId=>{journey.retryEvent(eventId);},dismiss:()=>journey.dismissAgendaNotice(),openSettings:()=>{journey.clearError();nav.go('settings');}}}/>;
  else if(state.local) content=<Dashboard key={state.key} state={state} journey={journey} surface={surface}/>;
  else content=<Loading message={pt.loading}/>;
  const sheetsAllowed=!reset.view&&nav.key===state.key&&nav.gate===state.gate&&(state.gate==='entry'||state.gate==='account');
@@ -325,7 +330,11 @@ export function JourneyView({journey}:{journey:Journey}) {
  const registration=sheetsAllowed&&surface==='briefing'&&!nav.privacy&&!nav.logout&&!permissionAllowed?
   state.local?.habits.find(habit=>habit.habitId===nav.quantityHabitId):undefined;
  const backgroundHidden=sheetsAllowed&&(nav.privacy||nav.logout||syncAllowed||permissionAllowed||Boolean(registration?.quantitative));
- return <DialogFocusScope identity={journey} scope={focusScope}><View style={{flex:1}} accessibilityElementsHidden={backgroundHidden} importantForAccessibility={backgroundHidden?'no-hide-descendants':'auto'}>{content}{!backgroundHidden&&state.celebration&&<CelebrationBanner key={state.celebration.id} message={state.celebration.message} dismissLabel={state.celebration.dismissLabel} dismiss={journey.dismissCelebration}/>}</View>
+ // Spec/05: the assistant button on the Briefing and the tabs of use; only for an open account past onboarding.
+ const assistantScreen=journey.assistant.available&&sheetsAllowed&&state.gate==='account'&&state.local?.step==='complete'&&
+  (surface==='briefing'||surface==='habits'||surface==='tasks'||surface==='agenda')?surface:null;
+ return <DialogFocusScope identity={journey} scope={focusScope}><View style={{flex:1}} accessibilityElementsHidden={backgroundHidden} importantForAccessibility={backgroundHidden?'no-hide-descendants':'auto'}>{content}{assistantScreen&&<AssistantFab assistant={journey.assistant} online={state.online} screen={assistantScreen}/>}{!backgroundHidden&&state.celebration&&<CelebrationBanner key={state.celebration.id} message={state.celebration.message} dismissLabel={state.celebration.dismissLabel} dismiss={journey.dismissCelebration}/>}</View>
+  {sheetsAllowed&&state.gate==='account'&&<AssistantSheet assistant={journey.assistant} voice={journey.voice} state={state}/>}
   {sheetsAllowed&&<Sheets journey={journey}/>}{sheetsAllowed&&state.local&&!permissionAllowed&&<ParentCompletionDialog journey={journey} state={state}/>}
   {syncAllowed&&<SyncPanel key={state.key} journey={journey} state={state}/ >}{permissionAllowed&&<NotificationPermissionSheet journey={journey}/>}
   {registration?.quantitative&&<HabitContributionSheet key={state.key+':'+registration.habitId}

@@ -29,7 +29,7 @@ export function eventWhen(entry:AgendaEntry,timezone:string):string {
   const range=pt.agendaTimeRange(clockTime(entry.start,timezone),clockTime(entry.end,timezone));
   return entry.estimatedEnd?`${range} (${pt.agendaEstimatedEnd})`:range;
 }
-export function eventStatus(entry:AgendaEntry):string {return entry.cancelled?pt.agendaCancelled:entry.tentative?pt.agendaTentative:'';}
+export function eventStatus(entry:AgendaEntry):string {return entry.sync?entry.sync==='pending'?pt.agendaPending:pt.agendaFailed:entry.cancelled?pt.agendaCancelled:entry.tentative?pt.agendaTentative:'';}
 /** Google descriptions may carry simple HTML; the detail shows its text. */
 export function plainText(text:string):string {
   return text.replace(/<br\s*\/?>/gi,'\n').replace(/<\/(p|div|li)>/gi,'\n').replace(/<[^>]*>/g,'')

@@ -5,6 +5,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Locale;
 import java.util.Base64;
+import java.util.Set;
 import java.security.SecureRandom;
 import java.text.Normalizer;
 import org.springframework.stereotype.Service;
@@ -158,7 +159,9 @@ public class Identity {
             'plan',plan,'onboardedAt',case when onboarded_at is null then null else to_char(onboarded_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') end,
             'analyticsConsentAt',case when analytics_consent_at is null then null else to_char(analytics_consent_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') end,
             'revision',revision::text,'streaksEnabled',streaks_enabled,'streakReminderTime',left(streak_reminder_time::text,5),
-            'briefingLayout',briefing_layout,'briefingTime',left(briefing_time::text,5)) from users where id=?::uuid and deleted_at is null
+            'briefingLayout',briefing_layout,'briefingTime',left(briefing_time::text,5),
+            'aiConsentAt',case when ai_consent_at is null then null else to_char(ai_consent_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') end,
+            'aiConsentProvider',ai_consent_provider) from users where id=?::uuid and deleted_at is null
             """,user);
     }
     public void lockAccount(String user) {
@@ -183,6 +186,30 @@ public class Identity {
             // Q146: the whole list is one LWW field; JSON null (automatic order) becomes SQL NULL.
             Boolean.toString(patch.has("briefingLayout")),patch.path("briefingLayout").isArray()?patch.path("briefingLayout").toString():null,
             Boolean.toString(patch.has("briefingTime")),patch.path("briefingTime").asString(null),revision,user);
+    }
+    /** REQ-IA-013 (Q184): the AI consent as recorded, {aiConsentAt, aiConsentProvider}; both null without consent. */
+    public JsonNode aiConsent(String user) {
+        var profile=profile(domain,user);
+        var consent=Json.object();
+        consent.set("aiConsentAt",profile.path("aiConsentAt"));consent.set("aiConsentProvider",profile.path("aiConsentProvider"));
+        return consent;
+    }
+    /** Q184 / REQ-IA-023: every provider the recorded consent covers, the main one and the fallback; empty without consent. */
+    public Set<String> aiConsentProviders(String user) {
+        var row=domain.one("select jsonb_build_array(ai_consent_provider,ai_consent_fallback) from users where id=?::uuid and deleted_at is null",user);
+        var providers=new java.util.HashSet<String>();
+        row.forEach(id->{if(id.isString()) providers.add(id.asString());});
+        return providers;
+    }
+    /**
+     * Q185: records the consent with the server's clock, the effective provider and its fallback (or null), or clears them
+     * (provider null), under the revision the feed allocated. The caller publishes the profile.
+     */
+    public void setAiConsent(String user,String provider,String fallback,String revision) {
+        domain.execute("""
+            update users set ai_consent_at=case when ?::text is null then null else now() end,ai_consent_provider=?::text,ai_consent_fallback=?::text,
+            updated_at=now(),revision=?::bigint where id=?::uuid and deleted_at is null
+            """,provider,provider,fallback,revision,user);
     }
     /** REQ-AGD-001a: an online flow bound to a session is refused once the session is revoked or expired. */
     public boolean sessionActive(String user,String session) {

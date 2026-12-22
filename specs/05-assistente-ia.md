@@ -40,6 +40,8 @@ Provedor é **configuração**, nunca código espalhado: `protocol`, `baseUrl`, 
 
 **REQ-IA-001b — Validação estrita da saída.** Toda saída de LLM destinada ao banco passa por Bean Validation no backend **e** por validação de schema com Zod no app React Native antes de executar (Q153, Q163). Duas camadas, porque a saída de modelo é entrada não confiável.
 
+No app, essa validação usa os validadores AJV gerados do contrato por `pnpm contracts:generate` (`AiProposal`, `AiClarify`), no lugar do Zod; cada proposta é validada sozinha, e a inválida é descartada como falha visível (20/12/2026).
+
 **REQ-IA-001c — Contrato normalizado (Q163).** Os adapters traduzem a resposta do provedor para um único contrato interno: lista de `tool_calls`, erros tipados (ex.: indisponível, timeout, quota do provedor, chave inválida, JSON inválido, modelo sem suporte a tools) e uso/latência (`tokens_in`, `tokens_out`, `latency_ms`). Nada específico de provedor atravessa a porta.
 
 **REQ-IA-002** — O LLM **nunca escreve no banco**. Ele apenas **propõe** chamadas de tool. Quem executa é o app, contra o SQLite local, pelo mesmo repositório que a UI usa. Isso garante que IA e UI nunca divirjam em regra de negócio.
@@ -56,8 +58,10 @@ Provedor é **configuração**, nunca código espalhado: `protocol`, `baseUrl`, 
 | `log_habit` | `habit_id`, `day_key?`, `amount?` | não |
 | `create_habit` | `title`, `type`, `schedule`, `reminder_times?` | **sim** |
 | `query_data` | `intent`, `range`, `date?` (só leitura) | não |
-| `create_event` | `title`, `starts_at`, `ends_at?`, `location?` | **sim, sempre** |
+| `create_event` | `title`, `date`, `start_time`, `end_time?`, `location?` | **sim, sempre** |
 | `delete_entity` | `entity_type`, `entity_id` | **sim** |
+
+**Contrato executável (20/12/2026, spec/13 §24).** Os argumentos usam camelCase (`taskId`, `habitId`, `dueDate`) e espelham os comandos de sync das telas (G278). O prazo de `create_task` e `update_task` é `dueDate` com `dueTime` opcional, no fuso do perfil, como no formulário; o app converte para `dueDate` ou `dueAt`. `log_habit` leva o `habitType` do hábito e, conforme o tipo, `amount` ou `status` (`resisted`/`relapse`). `create_task` não leva etiquetas, porque o contexto de REQ-IA-012 não as envia. `create_event` (issue 04, 21/12/2026) leva `date`, `startTime` e `endTime` locais, no fuso do aparelho (Q144), e o app converte para instantes. `endTime` igual ou menor que `startTime` cai no dia seguinte; sem `endTime`, o evento dura 1 hora. Frase sem hora vira `clarify` (`ambiguous`), nunca uma hora inventada. Depois da confirmação o evento fica 10 s no aparelho e "Desfazer" o cancela sem enviar (G279). Sem conta Google conectada nada é gravado, e o app oferece criar uma tarefa com prazo no início do evento.
 
 **REQ-IA-002c — `query_data` (Q154).** Só leitura, respondida **localmente** pelo app a partir do SQLite, com texto montado por template de `src/i18n/pt-BR.ts`; o modelo não redige a resposta.
 
@@ -83,6 +87,8 @@ Provedor é **configuração**, nunca código espalhado: `protocol`, `baseUrl`, 
 
 **REQ-IA-006 — Fora de escopo é dito, não inventado.** Pedido sobre módulo inexistente ("registra 50 reais de almoço") responde que finanças ainda não existe e oferece criar uma tarefa. Nunca simula sucesso.
 
+**Forma da pergunta (G277, spec/13 §24).** REQ-IA-005 e REQ-IA-006 usam a saída `clarify`: motivo (`ambiguous`, `out_of_scope` ou `unsupported`), texto curto e até 5 candidatos `{label, proposal?}`, resolvidos no app por botões, sem nova chamada à IA. A resposta pode trazer propostas e `clarify` juntos (§10, item 6a).
+
 ## 3. Entrada por voz
 
 **REQ-IA-007** — Gravação enquanto o botão está pressionado, com feedback visual de nível de áudio e limite de 30 segundos.
@@ -94,6 +100,18 @@ Provedor é **configuração**, nunca código espalhado: `protocol`, `baseUrl`, 
 **REQ-IA-010** — Falha de STT (silêncio, ruído, permissão negada, reconhecimento indisponível) cai para entrada de texto sem perder o contexto. Nunca erro sem saída.
 
 **REQ-IA-011** — Voz é otimizada para **pt-BR**, com números falados ("dois litros") convertidos corretamente.
+
+**Como a voz funciona no app (issue 06, 21/12/2026).**
+
+- **Biblioteca:** `expo-speech-recognition` 58.2.0, atrás da interface `SpeechRecognizer` (`app/src/core/voice/`). Só Android. O app não grava arquivo de áudio e não registra em log o que foi dito.
+- **Botão:** segurar fala, soltar termina. Com leitor de tela, teclado ou outro acionamento sem toque, o mesmo botão começa e para. Um toque rápido não grava e explica como usar.
+- **Texto:** o que está sendo ouvido aparece enquanto a pessoa fala e entra no campo ao terminar, depois do que já estava escrito, até o limite de 2.000 caracteres. Só "Enviar" manda o pedido. Se o reconhecimento falhar no meio ou não mandar o resultado final em 3 s, vale o último texto parcial.
+- **Origem do pedido:** `inputMode` é `voice` se o texto veio da voz, mesmo editado. Apagar tudo e digitar de novo faz dele um pedido escrito.
+- **Microfone:** a permissão é pedida no primeiro toque em falar. Esse toque não grava; depois da resposta, a pessoa segura de novo. Negada em definitivo, o app oferece os ajustes do aparelho.
+- **No aparelho ou online:** com o modelo pt-BR instalado, nada sai do aparelho. Sem ele, o app usa só os serviços de voz do Google declarados no manifesto e, antes do primeiro uso em cada conta e aparelho, avisa que a voz vai para o Google (spec/00 §13.5). Se o aparelho diz ter o modelo mas o recusa, o próximo toque segue o caminho online, com o mesmo aviso.
+- **Sem internet:** a voz só funciona com o modelo instalado, e então também preenche a tarefa simples de §6. Sem o modelo, o app avisa e o texto segue disponível.
+- **Interrupções:** sair do app para a gravação e mantém no campo o que já foi ouvido. Fechar a folha, sair da conta ou trocar de conta para a gravação e descarta a fala.
+- **Sem consentimento de IA** (REQ-IA-013), o modo só de tarefa manual não tem voz.
 
 ## 4. Contexto enviado ao modelo
 
@@ -118,7 +136,7 @@ Mitigações obrigatórias:
 | Falha | Comportamento |
 |---|---|
 | Sem internet | FAB indica modo offline; entrada por texto cria tarefa simples sem IA (heurística local de título) |
-| API de LLM fora do ar | Mensagem clara + fallback para formulário |
+| API de LLM fora do ar | Provedor reserva, se houver (REQ-IA-023); senão, mensagem clara + fallback para formulário |
 | Timeout > 8 s | Cancela, avisa e oferece entrada manual (Q163) |
 | Modelo retorna JSON inválido | Uma tentativa de reparo; na segunda falha, fallback manual (Q163) |
 | Tool desconhecida no retorno | Descarta, registra em `assistant_actions` com `status=rejected`, log de telemetria |
@@ -136,8 +154,18 @@ Mitigações obrigatórias:
 - Sem chave própria, vale o provedor padrão do servidor.
 - A política de treino passa a ser a da conta do próprio usuário no provedor; a tela BYOK avisa isso explicitamente (Q171).
 - Excluir a conta apaga a chave (spec/01 REQ-CTA-011).
+- Aplicado na issue 05 (21/12/2026), com rotas próprias e online (spec/13 §24). O endereço é sempre o do provedor escolhido; a pessoa não informa URL. Se o servidor não consegue abrir a chave gravada, o assistente fica indisponível para aquela conta até ela remover ou trocar a chave, sem usar a chave do servidor.
+- Se o modelo recusa o esforço de raciocínio ou o esquema estrito do preset, o servidor repete o pedido uma vez, com o mesmo modelo e sem essas opções, dentro dos mesmos 8 s.
 
-**REQ-IA-020 — Lista de modelos (Q162).** A lista vem do `GET /models` do provedor escolhido, filtrada por suporte a tool calling. Ao salvar, o backend executa um teste de tools; modelo que falha é recusado com mensagem clara.
+**REQ-IA-023 — Provedor reserva (pedido de Pedro, 21/12/2026).** O servidor pode ter um segundo provedor, configurado por ambiente (`RITMO_AI_FALLBACK_*`; padrão OpenAI, desligado sem chave). Ele responde ao mesmo pedido quando o principal está fora: indisponível, sem crédito, com chave recusada ou com modelo inexistente.
+- O tempo total continua em 8 s (Q163): o reserva usa o que sobrou, e com menos de 1 s não é chamado.
+- O provedor que falhou descansa 30 s. Nesse tempo o reserva atende primeiro, com o tempo inteiro. Assim, uma queda que só aparece como demora custa um pedido, não todos.
+- Recusa do modelo e resposta inválida **não** vão para o reserva: são respostas, não queda.
+- O consentimento mostra e registra os dois (REQ-IA-013). Entrar uma empresa nova pede o consentimento de novo; tirar o reserva ou inverter os dois não pede.
+- Com chave própria não há reserva: vale a regra do §6, sem troca silenciosa.
+- `assistant_actions` registra o provedor e o modelo que de fato responderam. O pedido conta uma vez na cota.
+
+**REQ-IA-020 — Lista de modelos (Q162).** A lista vem do `GET /models` do provedor escolhido, filtrada por suporte a tool calling. Ao salvar, o backend executa um teste de tools; modelo que falha é recusado com mensagem clara. Hoje só a OpenRouter informa quais modelos aceitam tools; nos outros a lista vem inteira, e o teste ao salvar é que decide. O teste usa uma tool de mentira, sem dado da pessoa, e por isso não depende do consentimento. A lista da OpenRouter é pública: nela, uma chave errada só aparece ao salvar.
 
 **REQ-IA-021 — Privacidade por provedor (Q164).** A política de privacidade lista todos os provedores possíveis com país de processamento (spec/07 §5). OpenRouter é chamado com `data_collection: "deny"` por padrão. DeepSeek exige aviso explícito, na escolha e no consentimento, de que o processamento ocorre na China.
 
@@ -164,7 +192,7 @@ Mitigações obrigatórias:
 6a. Multi-intenção em que uma das ações é de módulo inexistente → executa as válidas, avisa sobre a inválida, nunca simula sucesso (REQ-IA-006)
 7. Usuário fala enquanto o app está em segundo plano → gravação exige app em primeiro plano no v1
 8. Transcrição erra o valor ("200" vira "2000") → como o campo é editável antes da execução, o usuário corrige; é por isso que REQ-IA-008 é inegociável
-9. Resposta duplicada por retry de rede → `assistant_actions.id` é gerado no cliente e usado como `Idempotency-Key` no endpoint
+9. Resposta duplicada por retry de rede → o id do pedido é gerado no cliente e usado como `Idempotency-Key` no endpoint. Cada proposta recebe em `assistant_actions.id` o id do pedido com os dois últimos dígitos hexadecimais trocados pelo índice da proposta, e o id continua sendo UUID v7 (Rodada 28, spec/13 §24)
 10. Usuário troca de provedor em Ajustes → próximo toque no FAB pede novo consentimento com o provedor novo (REQ-IA-013)
 11. Modelo escolhido no BYOK deixa de suportar tools → erro tipado, mensagem apontando Ajustes; sem troca silenciosa de modelo
 

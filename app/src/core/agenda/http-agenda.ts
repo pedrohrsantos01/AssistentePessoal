@@ -3,9 +3,10 @@ import type {Compatibility} from '../sync/compatibility.ts';
 import {SyncHttpError} from '../sync/synchronize.ts';
 import * as validate from '../sync/generated/validate.cjs';
 import {apiErrorCode} from '../identity/account-deleted.ts';
+import type {ConnectionAccess} from './consent.ts';
 
 /** REQ-AGD-001a (Q140): online endpoints of the Google connection. Tokens of Google never reach this client. */
-export type AgendaTransport={start():Promise<string>;complete(code:string,state:string):Promise<void>;disconnect():Promise<void>};
+export type AgendaTransport={start(access?:ConnectionAccess):Promise<string>;complete(code:string,state:string):Promise<void>;disconnect():Promise<void>};
 
 export class HttpAgenda implements AgendaTransport {
   constructor(private origin:string,private token:(force:boolean)=>Promise<string>,private compatibility?:Compatibility) {}
@@ -32,8 +33,8 @@ export class HttpAgenda implements AgendaTransport {
     this.compatibility?.accept();
     return result;
   }
-  async start() {
-    const result=await this.request('/connect','POST',{});
+  async start(access:ConnectionAccess='read') {
+    const result=await this.request('/connect','POST',access==='write'?{access}:{});
     if(!validate.CalendarConnectionStart(result)) throw new Error('invalid_response');
     return (result as {authorizationUrl:string}).authorizationUrl;
   }

@@ -1,0 +1,41 @@
+{
+ "id": "chatcmpl-Fixture",
+ "object": "chat.completion",
+ "created": 1766242800,
+ "model": "gpt-5-mini",
+ "choices": [
+  {
+   "index": 0,
+   "message": {
+    "role": "assistant",
+    "content": null,
+    "refusal": null,
+    "tool_calls": [
+     {
+      "id": "call_Fixture1",
+      "type": "function",
+      "function": {
+       "name": "create_task",
+       "arguments": "{\"title\": \"Comprar pão\", \"dueDate\": \"2026-12-21\", \"dueTime\": \"15:00\"}"
+      }
+     },
+     {
+      "id": "call_Fixture2",
+      "type": "function",
+      "function": {
+       "name": "log_habit",
+       "arguments": "{\"habitId\": \"01996300-0000-7000-8000-0000000000a2\", \"habitType\": \"quantitative\", \"amount\": \"2.000\"}"
+      }
+     }
+    ]
+   },
+   "finish_reason": "tool_calls",
+   "logprobs": null
+  }
+ ],
+ "usage": {
+  "prompt_tokens": 1400,
+  "completion_tokens": 60,
+  "total_tokens": 1460
+ }
+}

@@ -5,7 +5,7 @@ import base from '../app.json' with {type:'json'};
 import eas from '../eas.json' with {type:'json'};
 import pkg from '../package.json' with {type:'json'};
 import {devClientEnv} from '../scripts/dev-client-env.mjs';
-import {inexactAlarmBlockedPermissions,productBlockedPermissions,resolveAppConfig} from '../app.config.ts';
+import {inexactAlarmBlockedPermissions,productBlockedPermissions,resolveAppConfig,speechServicePackages} from '../app.config.ts';
 
 const origin='https://ritmo.phsdev.com';
 const config=()=>({...base.expo}) as ExpoConfig;
@@ -20,6 +20,17 @@ test('product resolves dev.ritmo.app 0.2.0 with blocked permissions and no HTTP 
  assert.equal(resolved.name,'Ritmo');
  assert.deepEqual(resolved.android?.blockedPermissions,[...inexactAlarmBlockedPermissions,...productBlockedPermissions]);
  assert.deepEqual(harnessPlugin(resolved),['./harness/with-http-harness.cjs',{enabled:false}]);
+});
+
+test('every variant with the assistant carries the speech plugin with the two Google services only (REQ-IA-009)',()=>{
+ for(const env of [{EXPO_PUBLIC_RITMO_API_ORIGIN:origin},{EXPO_PUBLIC_RITMO_API_ORIGIN:origin,RITMO_APP_VARIANT:'preview'},{EXPO_PUBLIC_RITMO_API_ORIGIN:origin,RITMO_APP_VARIANT:'development'},{EXPO_PUBLIC_RITMO_JOURNEY_TEST:'1'}]) {
+  const resolved=resolve(env);
+  assert.deepEqual(resolved.plugins?.filter(plugin=>Array.isArray(plugin)&&plugin[0]==='expo-speech-recognition'),
+   [['expo-speech-recognition',{androidSpeechServicePackages:['com.google.android.googlequicksearchbox','com.google.android.tts']}]]);
+  assert.equal(resolved.android?.blockedPermissions?.includes('android.permission.RECORD_AUDIO'),false);
+ }
+ assert.equal(speechServicePackages.length,2);
+ assert.match(pkg.dependencies['expo-speech-recognition'],/^\d+\.\d+\.\d+$/);
 });
 
 for(const [label,value] of [['missing',undefined],['http','http://ritmo.phsdev.com'],['path','https://ritmo.phsdev.com/api'],['trailing slash','https://ritmo.phsdev.com/'],['query','https://ritmo.phsdev.com?x=1'],['credentials','https://user@ritmo.phsdev.com'],['not a URL','ritmo.phsdev.com']] as const)

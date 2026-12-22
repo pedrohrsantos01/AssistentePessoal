@@ -11,6 +11,9 @@ dependencies {
     // CVE scan 18/12/2026: Boot 4.1.4 still manages Jackson 3.1.9; cve.now matches 3.1.10 against
     // CVE-2026-142546/-150521 advisories, 3.3.1 is the fixed release of the current 3.x line.
     implementation platform('tools.jackson:jackson-bom:3.3.1')
+    // CVE scan 21/12/2026: Boot 4.1.4 manages Jackson 2 (used by the Anthropic/OpenAI SDKs) at 2.21.9;
+    // 2.21.10 fixes CVE-2026-142547, CVE-2026-142546 and CVE-2026-150521.
+    implementation platform('com.fasterxml.jackson:jackson-bom:2.21.10')
     implementation platform('org.springframework.modulith:spring-modulith-bom:2.1.1')
     implementation 'org.springframework.boot:spring-boot-starter-webmvc'
     implementation 'org.springframework.boot:spring-boot-starter-jdbc'
@@ -26,6 +29,9 @@ dependencies {
     implementation 'com.ibm.icu:icu4j:78.1'
     implementation 'io.github.erdtman:java-json-canonicalization:1.1'
     implementation 'com.networknt:json-schema-validator:3.0.6'
+    // ADR-023 (Q158): official SDKs behind AssistantModelPort, one per protocol (anthropic-messages, openai-compatible).
+    implementation 'com.anthropic:anthropic-java:3.25.0'
+    implementation 'com.openai:openai-java:5.10.0'
     runtimeOnly 'org.postgresql:postgresql'
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
     testImplementation 'com.icegreen:greenmail:2.1.14'

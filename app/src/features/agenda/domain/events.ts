@@ -21,6 +21,8 @@ export type AgendaEntry={
   /** REQ-AGD-011: the time zone of origin, only when it differs from the device's. */
   originZone:string|null;
   tentative:boolean;cancelled:boolean;
+  /** REQ-AGD-014/014a: created here and not at Google yet, or not taken by it; null for an event of Google. */
+  sync:'pending'|'failed'|null;
 };
 export type AgendaDay={dayKey:string;bands:AgendaEntry[];timed:AgendaEntry[]};
 
@@ -38,16 +40,18 @@ export function shiftDay(dayKey:string,days:number):string {
 
 /**
  * The events of the selected calendars that the Agenda shows. A cancelled event stays, struck, for 24 hours after it was
- * cancelled (spec/12 §8.3), then leaves. A removed event, or one of an unselected calendar, is not shown.
+ * cancelled (spec/12 §8.3), then leaves. A removed event, or one of an unselected calendar, is not shown. One created here
+ * is shown until Google has it, whatever the selection: it would otherwise wait or fail in silence (REQ-AGD-014).
  */
 export function agendaEntries(events:readonly CalendarEvent[],calendars:readonly CalendarChoice[],now:number,timezone:string):AgendaEntry[] {
   const selected=new Map(calendars.filter(calendar=>calendar.isSelected).map(calendar=>[calendar.calendarId,calendar]));
+  const primary=calendars.find(calendar=>calendar.isPrimary);
   return events.flatMap((event):AgendaEntry[]=>{
-    const calendar=selected.get(event.calendarId);
+    const local=event.origin==='local',calendar=selected.get(event.calendarId)??(local?primary??{name:'',isPrimary:true,color:null}:undefined);
     if(!calendar||event.deletedAt!==null) return [];
     if(event.status==='cancelled'&&(event.cancelledAt===null||now-Date.parse(event.cancelledAt)>=DAY)) return [];
     const common={eventId:event.calendarEventId,calendarName:calendar.name,primaryCalendar:calendar.isPrimary,color:calendar.color,title:event.title,description:event.description,
-      location:event.location,tentative:event.status==='tentative',cancelled:event.status==='cancelled'};
+      location:event.location,tentative:event.status==='tentative',cancelled:event.status==='cancelled',sync:local?event.syncStatus:null};
     if(event.allDay) {
       if(event.startDate===null||event.endDate===null) return [];
       return [{...common,allDay:true,start:Date.parse(`${event.startDate}T00:00:00Z`),end:Date.parse(`${event.endDate}T00:00:00Z`),estimatedEnd:false,
@@ -59,6 +63,9 @@ export function agendaEntries(events:readonly CalendarEvent[],calendars:readonly
       startDate:null,endDate:null,originZone:event.timeZone!==null&&event.timeZone!==timezone?event.timeZone:null}];
   });
 }
+
+/** The events Google did not take and that are still to come: what the person may resend (REQ-AGD-014a). */
+export const failedEntries=(entries:readonly AgendaEntry[],now:number)=>entries.filter(entry=>entry.sync==='failed'&&entry.end>now).sort((a,b)=>a.start-b.start||a.eventId.localeCompare(b.eventId));
 
 const byTitle=(a:AgendaEntry,b:AgendaEntry)=>(a.title??'').localeCompare(b.title??'','pt-BR')||a.eventId.localeCompare(b.eventId);
 /** All-day events and those of a day or more are bands on top of each day they cross (REQ-AGD-010, §8.8). */

@@ -1,5 +1,6 @@
 import {HttpAgenda,type AgendaTransport} from '../agenda/http-agenda.ts';
 import {HttpAccount} from '../account/http-account.ts';
+import {HttpAssistant,type AssistantTransport} from '../assistant/http-assistant.ts';
 import {refusalOutcome} from './account-deleted.ts';
 import {LocalRecoveryRequired,type DatabaseRecovery} from '../db/local-migrations.ts';
 import {Compatibility} from '../sync/compatibility.ts';
@@ -174,6 +175,24 @@ export class Session {
     },this.compatibility);
     const watched=<T>(request:()=>Promise<T>)=>this.watched(account,request);
     return {start:()=>watched(()=>http.start()),complete:(code,state)=>watched(()=>http.complete(code,state)),disconnect:()=>watched(()=>http.disconnect())};
+  }
+  /** REQ-IA-001/013: the assistant travels online with this session's credentials; a deleted account is observed as anywhere else. */
+  assistant(origin:string):AssistantTransport {
+    this.assertVault();this.compatibility.assertRequestAllowed();
+    const {session_generation:generation,selected_account_id:account}=this.control.state();
+    const http=new HttpAssistant(origin,async force=>{
+      this.assertGeneration(generation);
+      const token=await this.accessToken(force);
+      this.assertGeneration(generation);return token;
+    },this.compatibility);
+    const watched=<T>(request:()=>Promise<T>)=>this.watched(account,async()=>{
+      try {return await request();}
+      catch(error) {if(failureKind(error)==='update_required') this.compatibility.requireUpdate();throw error;}
+    });
+    return {status:()=>watched(()=>http.status()),consent:change=>watched(()=>http.consent(change)),
+      interpret:(requestId,request)=>watched(()=>http.interpret(requestId,request)),
+      ownKey:{state:()=>watched(()=>http.ownKey.state()),models:request=>watched(()=>http.ownKey.models(request)),
+        save:request=>watched(()=>http.ownKey.save(request)),remove:()=>watched(()=>http.ownKey.remove())}};
   }
   private accountApi(origin:string) {
     this.assertVault();this.compatibility.assertRequestAllowed();

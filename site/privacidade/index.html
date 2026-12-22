@@ -10,7 +10,7 @@
 <main>
 <header class="brand"><span class="mark" aria-hidden="true">R</span><span class="brand-name">Ritmo</span></header>
 <h1>Política de privacidade</h1>
-<p class="meta">Versão de 19/12/2026. Vale para o app Ritmo para Android distribuído no teste interno da Google Play.</p>
+<p class="meta">Versão de 21/12/2026. Vale para o app Ritmo para Android distribuído no teste interno da Google Play.</p>
 
 <p class="notice"><strong>Ambiente de teste.</strong> Esta versão roda em um servidor de teste. Use somente dados fictícios: os dados podem ser apagados a qualquer momento, sem aviso, e não há garantia de que serão preservados.</p>
 
@@ -28,16 +28,35 @@
 <tr><td>Hábitos, metas, marcações e quantidades registradas</td><td>Mostrar e sincronizar seus hábitos e seu histórico entre o aparelho e o servidor.</td></tr>
 <tr><td>Tarefas, subtarefas, etiquetas, notas, prazos e recorrências</td><td>Organizar suas tarefas e sincronizar seu conteúdo e suas conclusões entre o aparelho e o servidor.</td></tr>
 <tr><td>XP, ofensivas, níveis e conquistas</td><td>Calcular e mostrar seu progresso a partir dos registros de hábitos e tarefas.</td></tr>
+<tr><td>Agenda do Google, se você conectar: e-mail da conta Google, nomes dos calendários e título, descrição, local e horário dos eventos</td><td>Mostrar seus compromissos no app e no Briefing. Se você pedir ao assistente para criar um evento e der essa permissão, gravar o evento na sua agenda.</td></tr>
+<tr><td>Pedidos ao assistente, se você aceitar usar IA: o texto do pedido, a tela aberta, a data e o fuso, os nomes dos seus hábitos ativos e os nomes e prazos de até 20 tarefas</td><td>Entender o que você pediu e propor as ações.</td></tr>
+<tr><td>Chave de um provedor de IA, se você usar a sua</td><td>Fazer os pedidos do assistente na sua conta nesse provedor. A chave fica cifrada e o app só mostra os últimos 4 caracteres.</td></tr>
 <tr><td>Preferências de lembretes</td><td>Sincronizar suas preferências e agendar avisos no Android. A permissão de notificação é gerenciada no aparelho.</td></tr>
 <tr><td>Identificadores técnicos da sessão e do aparelho</td><td>Manter você conectado e permitir encerrar a sessão com segurança.</td></tr>
 <tr><td>Endereço IP</td><td>Limitar tentativas abusivas (por exemplo, de login). O servidor do Ritmo usa o IP apenas em memória para essa contagem e não o grava no banco de dados.</td></tr>
 </tbody>
 </table>
 <p>O Android agenda os lembretes no próprio aparelho. O título de um hábito ou de uma tarefa pode aparecer na notificação, inclusive na tela bloqueada, conforme as configurações do Android.</p>
-<p>O Ritmo não coleta localização, contatos, fotos, áudio, dados de saúde ou financeiros. Esta versão não usa inteligência artificial, não tem anúncios e não envia dados de uso (analytics) nem relatórios de erro para ferramentas próprias.</p>
+<p>O Ritmo não coleta localização, contatos, fotos, dados de saúde ou financeiros. Também não grava nem guarda áudio. Esta versão não tem anúncios e não envia dados de uso (analytics) nem relatórios de erro para ferramentas próprias.</p>
+
+<h2>Assistente com inteligência artificial</h2>
+<p>O assistente é opcional e só funciona depois que você aceita. Antes disso, o app mostra qual empresa vai processar seus pedidos e em que país. Se houver uma empresa reserva, usada quando a primeira está fora do ar, ela aparece na mesma tela. Se entrar uma empresa nova, o app pergunta de novo.</p>
+<ul>
+<li><strong>O que vai para a IA:</strong> só o que está na tabela acima. Notas de tarefas, histórico, seu nome, seu e-mail e sua Agenda do Google não vão. O que você mesmo escrever no pedido vai junto, então evite incluir senhas ou dados sensíveis.</li>
+<li><strong>Quem decide:</strong> a IA apenas propõe. O app confere cada proposta e pede sua confirmação para excluir algo, criar hábitos ou eventos e fazer várias mudanças de uma vez.</li>
+<li><strong>Voz:</strong> a fala vira texto no seu aparelho quando ele tem o modelo de português instalado. Sem esse modelo, quem faz isso é o reconhecimento de voz do Google, pela internet, e o app avisa antes. O servidor do Ritmo recebe só o texto, nunca o áudio.</li>
+<li><strong>Treinamento:</strong> o Ritmo não usa seus dados para treinar modelos. Pelos termos das APIs da Anthropic e da OpenAI, o conteúdo enviado não é usado para treinamento por padrão. Pelo OpenRouter, o Ritmo só aceita empresas que declaram não coletar os dados. O DeepSeek não dá essa garantia de forma clara para a API.</li>
+<li><strong>Sua própria chave:</strong> se você cadastrar uma chave, os pedidos seguem as regras da sua conta nesse provedor, inclusive sobre treinamento.</li>
+</ul>
+<p>Você pode desligar o assistente quando quiser em Ajustes.</p>
+
+<h2>Agenda do Google</h2>
+<p>A conexão é opcional. O Ritmo começa só com permissão de leitura e pede a de criar eventos apenas quando você confirma o primeiro evento pelo assistente. A autorização do Google fica cifrada no servidor e nunca vai para o aparelho.</p>
+<p>O uso das informações recebidas das APIs do Google segue a <a href="https://developers.google.com/terms/api-services-user-data-policy">Política de Dados do Usuário dos Serviços de API do Google</a>, incluindo os requisitos de Uso Limitado. Esses dados servem só para mostrar e criar seus compromissos. Não são vendidos, não são usados em anúncios, não vão para os provedores de IA e não treinam modelos.</p>
+<p>Ao desconectar em Ajustes, o Ritmo apaga os eventos e calendários que vieram do Google e cancela a autorização. Um evento que você criou no Ritmo e ainda não chegou ao Google continua guardado, para você tentar de novo.</p>
 
 <h2>Base legal</h2>
-<p>Tratamos seus dados com base no seu consentimento ao criar a conta (Lei 13.709/2018, LGPD, art. 7º, I). A conta e a sincronização dos seus dados entre o aparelho e o servidor existem para executar o serviço que você pediu (art. 7º, V). A limitação de tentativas abusivas e a segurança da conta se apoiam no legítimo interesse (art. 7º, IX). Se um dia o Ritmo passar a enviar relatórios de erro (falhas do app), isso também se apoiará no legítimo interesse, e esta política será atualizada antes.</p>
+<p>Tratamos seus dados com base no seu consentimento ao criar a conta (Lei 13.709/2018, LGPD, art. 7º, I). A conta e a sincronização dos seus dados entre o aparelho e o servidor existem para executar o serviço que você pediu (art. 7º, V). O assistente com IA e a conexão com a Agenda do Google dependem do seu consentimento específico, que você pode retirar em Ajustes. A limitação de tentativas abusivas e a segurança da conta se apoiam no legítimo interesse (art. 7º, IX). Se um dia o Ritmo passar a enviar relatórios de erro (falhas do app), isso também se apoiará no legítimo interesse, e esta política será atualizada antes.</p>
 
 <h2>Onde os dados ficam</h2>
 <ul>
@@ -53,15 +72,23 @@
 <tr><td>Hostinger</td><td>Servidor virtual (VPS) onde roda a API e o banco de dados</td><td>Brasil (data center em Campinas, SP)</td></tr>
 <tr><td>Cloudflare</td><td>DNS, proxy e proteção da conexão; armazenamento das cópias de segurança (R2)</td><td>Estados Unidos e rede global</td></tr>
 <tr><td>Resend</td><td>Envio do e-mail de recuperação de senha</td><td>Estados Unidos</td></tr>
-<tr><td>Google</td><td>Distribuição do app pela Google Play e relatórios de falhas do Android (Android vitals)</td><td>Estados Unidos e rede global</td></tr>
+<tr><td>Google</td><td>Distribuição do app pela Google Play e relatórios de falhas do Android (Android vitals); Agenda do Google, se você conectar; reconhecimento de voz pela internet, quando o aparelho não tem o modelo de português</td><td>Estados Unidos e rede global</td></tr>
+<tr><td>Anthropic</td><td>Assistente com IA, se você aceitar</td><td>Estados Unidos</td></tr>
+<tr><td>OpenAI</td><td>Assistente com IA, se você aceitar</td><td>Estados Unidos</td></tr>
+<tr><td>OpenRouter e as empresas de IA para as quais ele encaminha</td><td>Assistente com IA, se você aceitar</td><td>Estados Unidos e outros países, conforme a empresa</td></tr>
+<tr><td>DeepSeek</td><td>Assistente com IA, se você aceitar</td><td>China</td></tr>
 </tbody>
 </table>
-<p><strong>Transferência internacional:</strong> Cloudflare, Resend e Google podem tratar dados fora do Brasil. Essas empresas adotam salvaguardas contratuais próprias de proteção de dados.</p>
+<p>As empresas de IA não são usadas todas ao mesmo tempo. A tela de consentimento e Ajustes mostram quais valem para você.</p>
+<p><strong>Transferência internacional:</strong> Cloudflare, Resend, Google e as empresas de IA podem tratar dados fora do Brasil, cada uma segundo os próprios termos de proteção de dados. As empresas de IA podem guardar os pedidos por um período limitado, por segurança e para impedir abusos.</p>
 <p>Os relatórios de falhas do Android vitals são coletados pelo Google conforme as configurações do seu aparelho e a política de privacidade do Google; o Ritmo apenas os consulta no Play Console.</p>
 
 <h2>Por quanto tempo guardamos</h2>
 <ul>
 <li>Os dados da conta ficam guardados enquanto a conta existir ou até o ambiente de teste ser recriado.</li>
+<li>O texto dos pedidos ao assistente e as ações propostas são apagados depois de 90 dias. Ficam só dados sem esse conteúdo, como horário, resultado, tempo de resposta e uso.</li>
+<li>Eventos da Agenda saem do servidor 60 dias depois de terminarem. Os que vieram do Google saem antes, se você desconectar.</li>
+<li>Sua chave de IA é apagada quando você a remove ou exclui a conta.</li>
 <li>Cópias de segurança diárias do ambiente de teste são mantidas por 7 dias e depois apagadas.</li>
 <li>Links de recuperação de senha valem por uma hora e só podem ser usados uma vez.</li>
 <li>Quando o teste interno terminar ou o ambiente for recriado, o banco de teste é apagado por inteiro.</li>
