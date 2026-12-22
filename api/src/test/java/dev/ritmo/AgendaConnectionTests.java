@@ -827,6 +827,7 @@ class AgendaConnectionTests {
             .put("timeZone","America/Sao_Paulo").putNull("location");
     }
     private static JsonNode retry(String id) {return Json.object().put("type","event.retry").put("calendarEventId",id);}
+    private static JsonNode discard(String id) {return Json.object().put("type","event.discard").put("calendarEventId",id);}
     private JsonNode event(String token,String id) throws Exception {
         var found=snapshotAll(token,"calendarEvent").stream().filter(e->e.path("calendarEventId").asString().equals(id)).toList();
         assertThat(found).hasSize(1);return found.getFirst();
@@ -972,6 +973,37 @@ class AgendaConnectionTests {
         assertSync(token,waiting,"google",null);assertSync(token,late,"google",null);
     }
 
+    @Test void aFailedEventIsDiscardedOnEveryDeviceAndOneThatMayBeAtGoogleIsNot() throws Exception {
+        var account=register("event-discard");String token=account.path("accessToken").asString(),user=account.path("accountId").asString();
+        String email="descarte-"+Json.id()+"@example.test",id=Json.id(),kept=Json.id(),sent=Json.id();
+        connect(token,email);
+        for(String event:List.of(id,kept)) push(token,creation(event,"Dentista",later(3)));
+        assertSync(token,id,"local","failed");
+        String cursor=pullCursor(token);
+        var removed=push(token,discard(id)).path("projections");
+        assertThat(removed.toString()).contains(id).contains("\"deletedAt\":\"");
+        // Other devices receive the removal, without the content; the server keeps none of it.
+        var pulled=pulled(token,cursor,"calendarEvent");
+        assertThat(pulled).hasSize(1);assertThat(pulled.getFirst().path("deletedAt").isString()).isTrue();assertThat(pulled.getFirst().path("title").isNull()).isTrue();
+        assertThat(eventRows(" where user_id='"+user+"' and id='"+id+"' and (title is not null or location is not null)")).isZero();
+        // Asking again, or trying to send it, changes nothing; the access given later does not bring it back.
+        assertThat(push(token,discard(id)).at("/receipt/status").asString()).isEqualTo("accepted");
+        assertThat(push(token,retry(id)).at("/receipt/status").asString()).isEqualTo("accepted");
+        int before=GOOGLE.creations.size();
+        assertThat(giveAccess(token,email,WRITING)).isEqualTo(204);
+        assertSync(token,kept,"google",null);assertThat(GOOGLE.creations).hasSize(before+1);
+        // Neither one already at Google nor one still waiting to go is touched.
+        push(token,discard(kept));assertSync(token,kept,"google",null);
+        try {
+            GOOGLE.creationUnavailable=true;push(token,creation(sent,"Exame",later(4)));
+            push(token,discard(sent));assertSync(token,sent,"local","pending");
+        } finally {GOOGLE.creationUnavailable=false;}
+        // Without a connection a failed event can still be given up.
+        call("DELETE","agenda/google",token,null,204);
+        assertSync(token,sent,"local","failed");
+        push(token,discard(sent));assertThat(snapshotAll(token,"calendarEvent")).isEmpty();
+        assertThat(push(token,discard(Json.id())).at("/receipt/error/code").asString()).isEqualTo("resource_inaccessible");
+    }
     @Test void anEventThatNeverReachedGoogleLeavesSixtyDaysAfterItsEndEvenWithoutAConnection() throws Exception {
         var account=register("event-retention");String token=account.path("accessToken").asString(),user=account.path("accountId").asString();
         String email="prazo-"+Json.id()+"@example.test",id=Json.id(),row=" where user_id='"+user+"' and id='"+id+"'";
@@ -1018,6 +1050,8 @@ class AgendaConnectionTests {
         assertThat(giveAccess(other,"alheia-"+email,WRITING)).isEqualTo(204);
         assertSync(token,id,"local","failed");
         assertThat(push(other,retry(id)).at("/receipt/error/code").asString()).isEqualTo("resource_inaccessible");
+        assertThat(push(other,discard(id)).at("/receipt/error/code").asString()).isEqualTo("resource_inaccessible");
+        assertSync(token,id,"local","failed");
         assertThat(snapshotAll(other,"calendarEvent")).isEmpty();
         assertThat(send("GET","sync/pull?cursor="+pullCursor(other),other,null,Map.of("X-Ritmo-Agenda","1","X-Ritmo-Achievement-Rewards","1")).body()).doesNotContain("Consulta particular");
         // The state of a write consent is bound to its session like any other.

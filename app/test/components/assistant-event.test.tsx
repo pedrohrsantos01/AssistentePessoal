@@ -126,6 +126,23 @@ test('with the permission each failed event has "Tentar de novo"',async()=>{
  } finally {f.close();}
 });
 
+test('"Descartar" asks first, then the event leaves the notice (REQ-AGD-014b)',async()=>{
+ const {f,events}=await start([failed(81,'Dentista'),failed(82,'Exame')]);
+ try {
+  await fireEvent.press(screen.getByRole('tab',{name:pt.agenda}));
+  const discard=screen.getByRole('button',{name:pt.agendaDiscardEventLabel('Dentista')});
+  expect(StyleSheet.flatten(discard.props.style).minHeight).toBeGreaterThanOrEqual(touch);
+  await fireEvent.press(discard);
+  expect(screen.getByText(pt.agendaDiscardBody)).toBeOnTheScreen();
+  await fireEvent.press(screen.getByRole('button',{name:pt.agendaKeepEvent}));await flush();
+  expect(events()).toEqual([]);expect(screen.getByText(pt.agendaFailedTitle(2))).toBeOnTheScreen();
+  await fireEvent.press(screen.getByRole('button',{name:pt.agendaDiscardEventLabel('Dentista')}));
+  await fireEvent.press(screen.getByRole('button',{name:pt.agendaDiscardEvent}));await flush();
+  expect(events()).toEqual(['event.discard']);expect(screen.getByText(pt.agendaFailedTitle(1))).toBeOnTheScreen();
+  expect(screen.queryByRole('button',{name:pt.agendaDiscardEventLabel('Dentista')})).toBeNull();
+ } finally {f.close();}
+});
+
 test('an unsent event survives the disconnection only in the Agenda tab, asking to connect first',async()=>{
  const {f}=await start([failed(81,'Dentista')]);
  try {

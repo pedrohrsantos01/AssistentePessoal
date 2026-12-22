@@ -59,6 +59,11 @@ test('the queue completes the confirmed copy: a creation waits or failed, a retr
  const retry=operation({type:'event.retry',calendarEventId:id(1)}),failed=event(1,{origin:'local',syncStatus:'failed'});
  assert.deepEqual(seen([failed],[{operation:retry,refused:false}]),[[id(1),'pending']]);
  assert.deepEqual(seen([failed],[{operation:retry,refused:true}]),[[id(1),'failed']]);
+ // REQ-AGD-014b: given up, it leaves at once; one another device sent meanwhile stays.
+ const discard=operation({type:'event.discard',calendarEventId:id(1)});
+ assert.deepEqual(seen([failed],[{operation:discard,refused:false}]),[]);
+ assert.deepEqual(seen([failed],[{operation:discard,refused:true}]),[[id(1),'failed']]);
+ assert.deepEqual(seen([event(1)],[{operation:discard,refused:false}]),[[id(1),null]]);
 });
 
 test('an event created here is shown whatever the calendars, marked; a failed one in the past is no longer offered',()=>{
@@ -215,6 +220,19 @@ test('"Dar acesso" sends the ones that failed again; "Tentar de novo" sends one,
   assert.deepEqual(retries(),[id(81)]);assert.deepEqual(s.journey.state().agenda?.failed.map(item=>item.eventId),[id(82)]);
   outcome='connected';assert.equal(await s.journey.giveEventAccess(),true);
   assert.deepEqual(retries(),[id(81),id(82)]);assert.equal(s.journey.state().agenda?.failed.length,0);
+ } finally {s.close();}
+});
+
+test('"Descartar" gives up a failed event offline, once, and leaves the others (REQ-AGD-014b)',async()=>{
+ const s=setup();
+ try {
+  await s.ready([READ]);
+  s.pull(...[1,2].map((n):Entity=>({kind:'calendarEvent',value:event(80+n,{origin:'local',syncStatus:'failed',revision:'31'})})),{kind:'calendarEvent',value:event(83,{revision:'31'})});await settle();
+  const sent=()=>s.store().operationStates().map(item=>item.operation.command).filter(command=>command.type==='event.discard').map(command=>command.calendarEventId);
+  s.journey.discardEvent(id(81));s.journey.discardEvent(id(81));s.journey.discardEvent(id(83));s.journey.discardEvent(id(99));
+  assert.deepEqual(sent(),[id(81)]);
+  assert.deepEqual(s.journey.state().agenda?.failed.map(item=>item.eventId),[id(82)]);
+  assert.deepEqual(s.shown(),[['Evento 82','failed'],['Evento 83',null]]);
  } finally {s.close();}
 });
 

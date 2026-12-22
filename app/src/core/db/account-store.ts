@@ -215,7 +215,7 @@ export class AccountStore {
   calendarEvents():CalendarEvent[] {
     this.guard();
     const intents=this.db.all<{envelope:string;status:OperationStatus;error:string|null}>(sql`select envelope,status,error from sync_mutations where account_id=${this.accountId}
-      and status!='acknowledged' and json_extract(envelope,'$.command.type') in ('event.create','event.retry') and json_extract(error,'$.resolution') is null order by client_sequence`)
+      and status!='acknowledged' and json_extract(envelope,'$.command.type') in ('event.create','event.retry','event.discard') and json_extract(error,'$.resolution') is null order by client_sequence`)
       .map(row=>({operation:JSON.parse(row.envelope) as Operation,
         refused:row.status==='rejected'||row.status==='blocked_local'&&(JSON.parse(row.error??'{}') as Partial<RecoveryError>).code!=='retry_exhausted'}));
     return withLocalEvents(this.db.all<Payload>(intents.length?sql`select payload from canonical_entities where account_id=${this.accountId} and kind='calendarEvent'`

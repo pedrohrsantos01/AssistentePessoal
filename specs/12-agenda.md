@@ -117,7 +117,8 @@ Aplicado na issue 04 do assistente (21/12/2026):
 - O trabalhador da Agenda cria os pendentes no começo de cada atualização da conta. Repetir a criação devolve 409 do Google e conta como criado. Rede, 401, 429, cota e 5xx mantêm `pending` até o próximo ciclo; os outros erros 4xx marcam `failed`.
 - O app pede mais uma sincronização 5 segundos depois de ver um evento `pending` já aceito pelo servidor, para tirar a marca sem esperar o próximo ciclo.
 - Os que falharam e ainda não terminaram ficam num aviso no topo da aba Agenda e no Briefing. Sem o escopo, um "Dar acesso" manda todos; com ele, cada um tem "Tentar de novo" (`event.retry`). Sem conta conectada, o aviso fica só na aba Agenda e pede para conectar.
-- Ainda não há como descartar pelo app um evento que falhou.
+
+**REQ-AGD-014b — Descartar um evento que falhou (pedido de Pedro, 22/12/2026).** Cada evento `failed` do aviso tem "Descartar", com ou sem conta conectada e também offline. O app pede confirmação, porque aquela é a única cópia. O comando é `event.discard`: remove a linha, sem o conteúdo, e os outros aparelhos recebem a remoção. Só vale para `failed`; se outro aparelho já mandou o evento de novo, nada muda, e o Ritmo nunca apaga um evento no Google. Uma criação que o servidor recusou existe só no aparelho e é descartada ali mesmo.
 
 ## 6. Relação com Tarefas
 

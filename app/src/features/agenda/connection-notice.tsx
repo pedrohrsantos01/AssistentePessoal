@@ -1,7 +1,8 @@
+import {useState} from 'react';
 import {View} from 'react-native';
 import {pt} from '../../i18n/pt-BR.ts';
 import {useTheme} from '../../theme/theme.tsx';
-import {Button,Card,Type} from '../../ui/primitives.tsx';
+import {Button,Card,Sheet,Type} from '../../ui/primitives.tsx';
 import type {BriefingCardProvider} from '../briefing/providers.tsx';
 import type {AgendaNotice,JourneyState} from '../journey/journey.ts';
 import {eventWhen} from './format.ts';
@@ -37,13 +38,15 @@ export function AgendaHealth({agenda,reconnect,dismiss}:{agenda:Agenda;reconnect
  </View>;
 }
 
-export type FailureActions={giveAccess:()=>void;retry:(eventId:string)=>void;dismiss:()=>void};
+export type FailureActions={giveAccess:()=>void;retry:(eventId:string)=>void;discard:(eventId:string)=>void;dismiss:()=>void};
 /**
  * REQ-AGD-014a: the events Google did not take, never in silence. Without the permission, one "Dar acesso" sends them all;
- * with it, each one is tried again. Without a live connection, the connection comes first.
+ * with it, each one is tried again. Without a live connection, the connection comes first. Any of them can be given up, after
+ * a confirmation, because it is the only copy (REQ-AGD-014b).
  */
-export function AgendaFailures({agenda,giveAccess,retry,dismiss}:{agenda:Agenda}&FailureActions) {
- const t=useTheme(),{failed,connection,writable,timezone}=agenda,live=connection!==null&&connection.status!=='disconnected';
+export function AgendaFailures({agenda,giveAccess,retry,discard,dismiss}:{agenda:Agenda}&FailureActions) {
+ const t=useTheme(),[asked,setAsked]=useState<string|null>(null),{failed,connection,writable,timezone}=agenda,live=connection!==null&&connection.status!=='disconnected';
+ const leaving=failed.find(entry=>entry.eventId===asked);
  return <View style={{gap:t.space.small}}>
   <View accessibilityLiveRegion="polite" style={{gap:t.space.tiny}}>
    <Type size="tile" header semibold>{pt.agendaFailedTitle(failed.length)}</Type>
@@ -51,8 +54,16 @@ export function AgendaFailures({agenda,giveAccess,retry,dismiss}:{agenda:Agenda}
   </View>
   {failed.map(entry=>{const title=entry.title??pt.agendaUntitled;return <View key={entry.eventId} style={{gap:t.space.tiny}}>
    <Type>{title}</Type><Type size="caption" tone="secondary">{eventWhen(entry,timezone)}</Type>
-   {live&&writable&&<Button compact secondary label={pt.agendaRetryEventLabel(title)} displayLabel={pt.agendaRetryEvent} onPress={()=>retry(entry.eventId)} style={{alignSelf:'flex-start'}}/>}
+   <View style={{flexDirection:'row',flexWrap:'wrap',gap:t.space.small}}>
+    {live&&writable&&<Button compact secondary label={pt.agendaRetryEventLabel(title)} displayLabel={pt.agendaRetryEvent} onPress={()=>retry(entry.eventId)}/>}
+    <Button compact secondary label={pt.agendaDiscardEventLabel(title)} displayLabel={pt.agendaDiscardEvent} onPress={()=>setAsked(entry.eventId)}/>
+   </View>
   </View>;})}
+  {leaving&&<Sheet label={pt.agendaDiscardTitle} onClose={()=>setAsked(null)}>
+   <Type semibold>{leaving.title??pt.agendaUntitled}</Type><Type tone="secondary">{pt.agendaDiscardBody}</Type>
+   <Button label={pt.agendaDiscardEvent} onPress={()=>{setAsked(null);discard(leaving.eventId);}}/>
+   <Button secondary label={pt.agendaKeepEvent} onPress={()=>setAsked(null)}/>
+  </Sheet>}
   {live&&agenda.notice&&<AgendaNoticeLine notice={agenda.notice} dismiss={dismiss}/>}
   {live&&!writable&&<Button compact label={pt.agendaGiveAccessLabel} displayLabel={pt.agendaGiveAccess} busy={agenda.busy} disabled={agenda.busy} onPress={giveAccess} style={{alignSelf:'flex-start'}}/>}
  </View>;

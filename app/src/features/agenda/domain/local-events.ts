@@ -22,7 +22,7 @@ export const endClock=(endsAt:string,timezone:string)=>clockIn(Date.parse(endsAt
 export type EventIntent={operation:Operation;refused:boolean};
 /**
  * The events of the local copy with what this device still has in the queue. A creation not confirmed yet is an event of
- * local origin, waiting; refused, it failed. Trying again shows a failed event as waiting at once. A confirmed row always
+ * local origin, waiting; refused, it failed. Trying again shows a failed event as waiting at once; giving it up hides it. A confirmed row always
  * replaces the queue, even a removal.
  */
 export function withLocalEvents(canonical:readonly CalendarEvent[],intents:readonly EventIntent[]):CalendarEvent[] {
@@ -31,8 +31,10 @@ export function withLocalEvents(canonical:readonly CalendarEvent[],intents:reado
     if(command.type==='event.create'&&!events.has(command.calendarEventId)) events.set(command.calendarEventId,{calendarEventId:command.calendarEventId,calendarId:'',
       title:command.title,description:null,location:command.location,allDay:false,startsAt:command.startsAt,endsAt:command.endsAt,startDate:null,endDate:null,
       timeZone:command.timeZone,status:'confirmed',cancelledAt:null,origin:'local',syncStatus:refused?'failed':'pending',deletedAt:null,revision:'0'});
-    const known=command.type==='event.retry'&&!refused?events.get(command.calendarEventId):undefined;
-    if(known?.syncStatus==='failed') events.set(known.calendarEventId,{...known,syncStatus:'pending'});
+    const known=(command.type==='event.retry'||command.type==='event.discard')&&!refused?events.get(command.calendarEventId):undefined;
+    if(known?.syncStatus!=='failed') continue;
+    if(command.type==='event.discard') events.delete(known.calendarEventId);
+    else events.set(known.calendarEventId,{...known,syncStatus:'pending'});
   }
   return [...events.values()].filter(event=>event.deletedAt===null);
 }

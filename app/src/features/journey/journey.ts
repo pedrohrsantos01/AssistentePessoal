@@ -1194,13 +1194,25 @@ export class Journey {
  retryEvent(calendarEventId:string) {
   return this.local(store=>{
    const at=new Date(this.clock.now()).toISOString();
-   const refused=store.recovery().find(({operation:{command},resolution})=>!resolution&&command.type==='event.create'&&command.calendarEventId===calendarEventId);
+   const refused=this.refusedEvent(store,calendarEventId);
    if(refused) {store.correct([{operationId:refused.operation.operationId,replacementId:this.nextId()}]);return;}
    const event=store.calendarEvents().find(item=>item.calendarEventId===calendarEventId);
    if(!event) throw new Error('event_unavailable');
    // Another device may have sent it already; asking twice from here changes nothing either.
    if(event.syncStatus==='failed') store.enqueue({type:'event.retry',calendarEventId},this.nextId(),at);
   });
+ }
+ /** REQ-AGD-014b: "Descartar". A creation the server refused exists only here; one Google did not take leaves every device. */
+ discardEvent(calendarEventId:string) {
+  return this.local(store=>{
+   const refused=this.refusedEvent(store,calendarEventId);
+   if(refused) {store.discard([refused.operation.operationId]);return;}
+   const event=store.calendarEvents().find(item=>item.calendarEventId===calendarEventId);
+   if(event?.syncStatus==='failed') store.enqueue({type:'event.discard',calendarEventId},this.nextId(),new Date(this.clock.now()).toISOString());
+  });
+ }
+ private refusedEvent(store:AccountStore,calendarEventId:string) {
+  return store.recovery().find(({operation:{command},resolution})=>!resolution&&command.type==='event.create'&&command.calendarEventId===calendarEventId);
  }
  /** REQ-IA-004a (G275): the outcome of a proposal goes through the normal sync queue, so it also works offline. */
  reportAssistantAction(report:Omit<AssistantActionReport,'type'>) {

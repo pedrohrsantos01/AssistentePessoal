@@ -241,7 +241,7 @@ function Dashboard({state,journey,surface}:{state:JourneyState;journey:Journey;s
    <RelapseUndo state={state} journey={journey}/>
    <BriefingCards providers={[timezoneCard,welcomeBackCard,agendaCardProvider(()=>{journey.clearError();nav.go('agenda');}),
     agendaReconnectProvider({reconnect:()=>{void journey.connectGoogle();},dismiss:()=>journey.dismissAgendaNotice()}),
-    agendaFailuresProvider({giveAccess:()=>{void journey.giveEventAccess();},retry:eventId=>{journey.retryEvent(eventId);},dismiss:()=>journey.dismissAgendaNotice()}),provider,tasksProvider,dayClosingProvider,dayOffProvider]}
+    agendaFailuresProvider({giveAccess:()=>{void journey.giveEventAccess();},retry:eventId=>{journey.retryEvent(eventId);},discard:eventId=>{journey.discardEvent(eventId);},dismiss:()=>journey.dismissAgendaNotice()}),provider,tasksProvider,dayClosingProvider,dayOffProvider]}
     layout={briefingLayoutOf(local.profile)} context={{state,create,toggle:(id,done)=>journey.toggle(id,done),
     timezone:{update:()=>journey.updateTimezone(),keep:()=>journey.keepTimezone(),dismiss:()=>journey.dismissTimezoneNotice()}}}/>
   </>}
@@ -321,7 +321,7 @@ export function JourneyView({journey}:{journey:Journey}) {
   error={state.error} save={layout=>journey.setBriefingLayout(layout)} back={()=>{journey.clearError();nav.go('settings');}}
   footer={<Footer surface="settings" go={nav.go}/>} notice={<SessionNotice state={state} journey={journey}/>}/>;
  else if(state.local&&surface==='agenda') content=<AgendaScreen key={state.key} state={state} footer={<Footer surface="agenda" go={nav.go}/>} notice={<SessionNotice state={state} journey={journey}/>}
-  actions={{connect:()=>{void journey.connectGoogle();},giveAccess:()=>{void journey.giveEventAccess();},retry:eventId=>{journey.retryEvent(eventId);},dismiss:()=>journey.dismissAgendaNotice(),openSettings:()=>{journey.clearError();nav.go('settings');}}}/>;
+  actions={{connect:()=>{void journey.connectGoogle();},giveAccess:()=>{void journey.giveEventAccess();},retry:eventId=>{journey.retryEvent(eventId);},discard:eventId=>{journey.discardEvent(eventId);},dismiss:()=>journey.dismissAgendaNotice(),openSettings:()=>{journey.clearError();nav.go('settings');}}}/>;
  else if(state.local) content=<Dashboard key={state.key} state={state} journey={journey} surface={surface}/>;
  else content=<Loading message={pt.loading}/>;
  const sheetsAllowed=!reset.view&&nav.key===state.key&&nav.gate===state.gate&&(state.gate==='entry'||state.gate==='account');

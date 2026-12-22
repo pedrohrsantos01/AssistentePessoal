@@ -538,7 +538,7 @@ Todas as rotas são autenticadas pelo bearer nativo e levam os cabeçalhos de pr
 | `create_habit` | `AiCreateHabitArgs`: `title`, `habitType`, agenda (`daily`, `weekdays`, `interval`, `times_per_week`; quantitativo e negativo só diários), `unit` e `targetAmount` no quantitativo, `reminderTimes?` (até 3) | `habit.create` |
 | `query_data` | `AiQueryDataArgs`: `intent`, `range`, `date` só com `range = date` | nenhum: resposta local por template (REQ-IA-002c) |
 | `delete_entity` | `AiDeleteEntityArgs`: `entityType` (`task`/`habit`) e um `entityId` | `task.delete` ou `habit.delete`. Nunca lista, filtro ou "tudo" (spec/05 §10, item 4) |
-| `create_event` | `AiCreateEventArgs`: `title`, `date`, `startTime`, `endTime?`, `location?`, no fuso do aparelho | `event.create`, retido 10 s na fila. Nova tentativa pela Agenda: `event.retry` (spec/06 §8.1) |
+| `create_event` | `AiCreateEventArgs`: `title`, `date`, `startTime`, `endTime?`, `location?`, no fuso do aparelho | `event.create`, retido 10 s na fila. Nova tentativa pela Agenda: `event.retry`; desistência: `event.discard` (spec/06 §8.1) |
 
 Em tarefa recorrente, o assistente só age na ocorrência aberta. Mudança na série só pela tela (G278).
 

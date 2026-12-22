@@ -125,6 +125,8 @@ S['EventCreateCommand'] = obj({'type':{'const':'event.create'},'calendarEventId'
     'timeZone':text(64),'location':nullable(text(1000))})
 # REQ-AGD-014a: send again an event whose syncStatus is failed. Without effect on any other.
 S['EventRetryCommand'] = obj({'type':{'const':'event.retry'},'calendarEventId':ref('Id')})
+# REQ-AGD-014b: gives up an event whose syncStatus is failed; it leaves every device. Without effect on any other.
+S['EventDiscardCommand'] = obj({'type':{'const':'event.discard'},'calendarEventId':ref('Id')})
 # REQ-IA-004a / G275 (Q355): the outcome on the device of a proposal the server recorded during /ai/interpret.
 # entityType/entityId: what the execution created or changed; error: a short code, never user content;
 # tapToSavedMs: FAB tap to local save (6 s p75 target), operational data only.
@@ -133,7 +135,7 @@ S['AssistantActionReportCommand'] = obj({'type':{'const':'assistantAction.report
     'entityId':nullable(ref('Id')),'error':nullable({**text(64),'pattern':'^[a-z][a-z0-9_]*$'}),'tapToSavedMs':nullable(integer(0,3600000))})
 S['AssistantActionReportCommand'].update({'if':{'properties':{'entityType':{'type':'null'}}},
     'then':{'properties':{'entityId':{'type':'null'}}},'else':{'properties':{'entityId':ref('Id')}}})
-S['Command'] = {'oneOf':[ref(x) for x in ('OnboardingCommand','PatchProfileCommand','CreateHabitCommand','PatchHabitCommand','MarkCommand','UnmarkCommand','DeleteHabitCommand','AddHabitContributionCommand','RevertHabitContributionCommand','ProposeHabitRuleCommand','RecordNegativeHabitCommand','CorrectHabitTypeCommand','CalendarSelectCommand','EventCreateCommand','EventRetryCommand','AssistantActionReportCommand')+TASK_COMMANDS]}
+S['Command'] = {'oneOf':[ref(x) for x in ('OnboardingCommand','PatchProfileCommand','CreateHabitCommand','PatchHabitCommand','MarkCommand','UnmarkCommand','DeleteHabitCommand','AddHabitContributionCommand','RevertHabitContributionCommand','ProposeHabitRuleCommand','RecordNegativeHabitCommand','CorrectHabitTypeCommand','CalendarSelectCommand','EventCreateCommand','EventRetryCommand','EventDiscardCommand','AssistantActionReportCommand')+TASK_COMMANDS]}
 S['Operation'] = obj({'operationId':ref('Id'),'deviceId':ref('Id'),'clientSequence':integer(1,9007199254740991),'occurredAt':ref('Instant'),'dependsOn':arr(ref('Id'),4096,unique=True),'supersedesOperationId':nullable(ref('Id')),'command':ref('Command')},('supersedesOperationId',))
 # spec/00 §12.2 / Q184: the AI consent and the provider it was given to, set and cleared together by PUT /me/consents.
 # Optional (additive): profiles of earlier builds and servers omit them; absence means no consent.
@@ -741,9 +743,10 @@ EVENT_CREATE={'type':'event.create','calendarEventId':ID(78),'title':'Dentista',
 example('event-create','Operation',{**OP,'command':EVENT_CREATE})
 example('event-create-with-location','Operation',{**OP,'command':{**EVENT_CREATE,'location':'Rua das Flores, 10'}})
 example('event-retry','Operation',{**OP,'command':{'type':'event.retry','calendarEventId':ID(78)}})
+example('event-discard','Operation',{**OP,'command':{'type':'event.discard','calendarEventId':ID(78)}})
 for name,command in [('without-end',{k:v for k,v in EVENT_CREATE.items() if k!='endsAt'}),('empty-title',{**EVENT_CREATE,'title':''}),('title-501',{**EVENT_CREATE,'title':'a'*501}),
         ('with-calendar',{**EVENT_CREATE,'calendarId':ID(71)}),('with-local-time',{**EVENT_CREATE,'startsAt':'2026-10-01T10:00'}),('with-guests',{**EVENT_CREATE,'attendees':['person@example.test']}),
-        ('retry-with-content',{'type':'event.retry','calendarEventId':ID(78),'title':'Outro'})]:
+        ('retry-with-content',{'type':'event.retry','calendarEventId':ID(78),'title':'Outro'}),('discard-without-event',{'type':'event.discard'})]:
     example('reject-event-'+name,'Operation',{**OP,'command':command},False)
 example('reject-calendar-bad-color','Calendar',{**CALENDAR,'color':'red'},False)
 EVENT={'calendarEventId':ID(73),'calendarId':ID(71),'title':'Daily','description':None,'location':'Sala 2','allDay':False,

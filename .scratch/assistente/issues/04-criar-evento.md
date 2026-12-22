@@ -48,5 +48,5 @@ Pendente:
 
 - Aceite com o Google real: Pedro acrescenta o escopo no console (`api/ops/google-agenda.md` §4) e segue os passos 7 a 9 do §7.
 - Prova visível no Android (emulador não aberto nesta tarefa).
-- Descartar pelo app um evento que falhou: não há comando para isso.
+- Descartar pelo app um evento que falhou: feito na [issue 09](09-descartar-evento.md).
 - O modelo recebe a data local no fuso do perfil, e o evento é lido no fuso do aparelho. Em viagem, "amanhã" perto da meia-noite pode cair em outro dia; a confirmação sempre mostra data e hora.

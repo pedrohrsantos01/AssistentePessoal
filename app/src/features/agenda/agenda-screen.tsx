@@ -42,7 +42,7 @@ export function AgendaScreen({state,footer,notice,actions}:{state:JourneyState;f
   <Type size="title" semibold header style={{paddingTop:t.space.micro,paddingHorizontal:t.space.tiny}}>{pt.agenda}</Type>
   {/* REQ-AGD-005: the cache stays readable; the state of the connection is said above it. */}
   {agenda?.connection&&agenda.connection.status!=='active'&&<Card decorated={false}><AgendaHealth agenda={agenda} reconnect={actions.connect} dismiss={actions.dismiss}/></Card>}
-  {agenda&&agenda.failed.length>0?<Card decorated={false}><AgendaFailures agenda={agenda} giveAccess={actions.giveAccess} retry={actions.retry} dismiss={actions.dismiss}/></Card>:
+  {agenda&&agenda.failed.length>0?<Card decorated={false}><AgendaFailures agenda={agenda} giveAccess={actions.giveAccess} retry={actions.retry} discard={actions.discard} dismiss={actions.dismiss}/></Card>:
    agenda?.connection&&(agenda.notice==='access'||agenda.notice==='accessRefused')&&<Card decorated={false}><AgendaNoticeLine notice={agenda.notice} dismiss={actions.dismiss}/></Card>}
   {body}
   {open&&agenda&&<EventSheet entry={open} timezone={agenda.timezone} close={()=>setOpen(null)}/>}

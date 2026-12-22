@@ -4823,6 +4823,22 @@
         ],
         "additionalProperties": false
       },
+      "EventDiscardCommand": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "const": "event.discard"
+          },
+          "calendarEventId": {
+            "$ref": "#/components/schemas/Id"
+          }
+        },
+        "required": [
+          "type",
+          "calendarEventId"
+        ],
+        "additionalProperties": false
+      },
       "AssistantActionReportCommand": {
         "type": "object",
         "properties": {
@@ -4972,6 +4988,9 @@
           },
           {
             "$ref": "#/components/schemas/EventRetryCommand"
+          },
+          {
+            "$ref": "#/components/schemas/EventDiscardCommand"
           },
           {
             "$ref": "#/components/schemas/AssistantActionReportCommand"

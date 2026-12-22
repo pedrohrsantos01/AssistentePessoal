@@ -174,4 +174,6 @@ Sem `pip`, `validation-result.json` continua sem regeneração. Os 365 exemplos 
 
 Aditivo: a tool `create_event` (`AiCreateEventArgs`, sempre com `requiresConfirmation: true`), os comandos `event.create` e `event.retry`, `calendarEvent` em `assistantAction.report` e o corpo opcional `access` (`read` | `write`) em `POST /agenda/google/connect` (`CalendarConnectionRequest`). O corpo vazio continua valendo como leitura, então o app anterior não muda. Fim depois do início, fuso válido e o par de data e hora real não cabem em JSON Schema e são conferidos pelo servidor e pelo app.
 
+Em 22/12/2026 entrou o comando `event.discard` (REQ-AGD-014b), só com `calendarEventId`. Também é aditivo: o servidor novo precisa estar no ar antes do app que o envia.
+
 `validation-result.json` continua sem regeneração. Os 391 exemplos foram verificados com Ajv 2020 e `ajv-formats` do app, contra os esquemas completos, sem divergência.

@@ -6633,6 +6633,22 @@
     }
   },
   {
+    "name": "event-discard",
+    "schema": "Operation",
+    "valid": true,
+    "value": {
+      "operationId": "01996300-0000-7000-8000-000000000010",
+      "deviceId": "01996300-0000-7000-8000-000000000002",
+      "clientSequence": 3,
+      "occurredAt": "2026-09-25T13:00:00Z",
+      "dependsOn": [],
+      "command": {
+        "type": "event.discard",
+        "calendarEventId": "01996300-0000-7000-8000-000000000078"
+      }
+    }
+  },
+  {
     "name": "reject-event-without-end",
     "schema": "Operation",
     "valid": false,
@@ -6775,6 +6791,21 @@
         "type": "event.retry",
         "calendarEventId": "01996300-0000-7000-8000-000000000078",
         "title": "Outro"
+      }
+    }
+  },
+  {
+    "name": "reject-event-discard-without-event",
+    "schema": "Operation",
+    "valid": false,
+    "value": {
+      "operationId": "01996300-0000-7000-8000-000000000010",
+      "deviceId": "01996300-0000-7000-8000-000000000002",
+      "clientSequence": 3,
+      "occurredAt": "2026-09-25T13:00:00Z",
+      "dependsOn": [],
+      "command": {
+        "type": "event.discard"
       }
     }
   },
