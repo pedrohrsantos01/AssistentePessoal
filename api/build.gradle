@@ -14,6 +14,9 @@ dependencies {
     // CVE scan 21/12/2026: Boot 4.1.4 manages Jackson 2 (used by the Anthropic/OpenAI SDKs) at 2.21.9;
     // 2.21.10 fixes CVE-2026-142547, CVE-2026-142546 and CVE-2026-150521.
     implementation platform('com.fasterxml.jackson:jackson-bom:2.21.10')
+    // CVE scan 23/12/2026: anthropic-java-core brings opentelemetry-api 1.62.0; 1.69.1 fixes CVE-2026-118259
+    // (1.67.0/1.68.0 have GHSA-RHHP-9W3F-775X). The BOM keeps api, common and context on the same version.
+    implementation platform('io.opentelemetry:opentelemetry-bom:1.69.1')
     implementation platform('org.springframework.modulith:spring-modulith-bom:2.1.1')
     implementation 'org.springframework.boot:spring-boot-starter-webmvc'
     implementation 'org.springframework.boot:spring-boot-starter-jdbc'
