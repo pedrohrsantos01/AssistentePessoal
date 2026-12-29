@@ -549,3 +549,19 @@ Briefing (spec/08):
 - G284 (= Q364). Dia sem evento, tarefa ou hábito devido não gera notificação matinal.
 
 Entrega: LGPD primeiro (branch `feat/lgpd-exclusao-exportacao`); telemetria, Briefing e Assistente em fatias seguintes.
+
+## Rodada 29 — telas novas da Fase 1, respondida por Pedro em 29/12/2026 (todas = recomendação)
+
+Origem: diferenças entre o desenho novo e os specs, e cortes sugeridos pela revisão independente. Valem para as telas novas; o app muda quando cada tela for aprovada no Paper e implementada.
+
+- G285 (= Q365). "Importante" liga e desliga no lugar das quatro prioridades.
+- G286 (= Q366). O "Andamento" sai da tela da tarefa, junto com a opção "Cancelada" que ficava nele.
+- G287 (= Q367). A tarefa salva sozinha ao fechar.
+- G288 (= Q368). Excluir tarefa simples não pede confirmação e dá 6 segundos para desfazer.
+- G289 (= Q369). A tarefa é editada na própria folha, sem tela separada.
+- G290 (= Q370). Hoje mostra até 3 compromissos, ou 2 e "Mais N".
+- G291 (= Q371). O topo de Hoje mostra só a data, sem o nome.
+- G292 (= Q372). Nível e conquistas ficam em Você.
+- G293 (= Q373). Tarefas antigas: prioridade baixa ou média aparece sem marca, "Em andamento" aparece como aberta, "Cancelada" continua em Concluídas. Nada muda no banco, e o assistente passa a usar só "Importante".
+
+Mantido: a conta escrita no nome da tarefa.

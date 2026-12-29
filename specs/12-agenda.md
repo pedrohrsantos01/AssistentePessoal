@@ -83,7 +83,7 @@ Aplicado na issue 05 da Agenda (16/12/2026):
 
 ## 4. Exibição
 
-**REQ-AGD-008 — Card no Briefing.** Mostra os eventos de hoje ainda não encerrados, no máximo 4, com horário, título e local quando houver. Se o próximo evento começa em menos de 1 hora, ele aparece em destaque com contagem regressiva. Q338 (16/12/2026): os eventos de dia inteiro aparecem numa linha compacta no topo ("Dia inteiro: Feriado, Aniversário da Ana") e não contam no limite de 4.
+**REQ-AGD-008 — Card no Briefing.** Mostra os eventos de hoje ainda não encerrados, no máximo 4, com horário, título e local quando houver. Se o próximo evento começa em menos de 1 hora, ele aparece em destaque com contagem regressiva. Q338 (16/12/2026): os eventos de dia inteiro aparecem numa linha compacta no topo ("Dia inteiro: Feriado, Aniversário da Ana") e não contam no limite de 4. Q370 (29/12/2026): na tela nova o limite passa a 3 eventos; com mais de 3, aparecem 2 e "Mais N", que abre a Agenda.
 
 Aplicado na issue 04 da Agenda (16/12/2026): o card entra no Briefing com prioridade alta (100) quando há evento hoje no fuso do aparelho e some quando não há conexão, calendário selecionado ou evento. Mostra até 4 eventos com horário ainda não encerrados, incluindo o que está em andamento. O próximo a começar em até 1 hora ganha destaque com "Começa em N minutos". A linha "Dia inteiro" também lista os eventos de 24 horas ou mais que atravessam hoje. Cancelados não entram. O Briefing é redesenhado quando um evento entra na hora anterior, começa ou termina, e na meia-noite do aparelho. Só durante a contagem ele é redesenhado minuto a minuto, sem polling fora disso. "Ver agenda" abre a aba.
 
