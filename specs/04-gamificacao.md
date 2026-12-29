@@ -149,6 +149,8 @@ Em 28/11/2026 Pedro confirmou que a conquista de 100 hábitos registrados conta 
 
 Pedro confirmou em 27/11/2026 que a avaliação retroativa usa os registros que ainda são válidos e que subtarefas ficam fora dos totais de 100 e 500 tarefas. Uma tarefa principal ainda concluída, com dia lógico desconhecido, entra nos totais de conclusão. Dias distintos e ofensivas exigem datas comprovadas. O dia perfeito considera os hábitos devidos na data avaliada dentro do histórico disponível. Marcos de hábitos binários diários usam também o histórico de ofensivas já encerradas, com o dia do cumprimento que cruzou o marco. Marcos semanais serão avaliados quando os hábitos `times_per_week` tiverem registros sincronizáveis.
 
+Q372 (29/12/2026): na tela nova, nível e conquistas abrem pela aba Você, e não por Ajustes.
+
 Em Ajustes, a seção Gamificação mostra o estado pendente ou o XP confirmado de cada conquista alcançada. No app, a previsão é registrada junto à intenção local, sem acrescentar XP. Uma confirmação para a mesma conquista atualiza o estado sem reproduzir o banner.
 
 ## 6. Guardrails de bem-estar — obrigatórios
