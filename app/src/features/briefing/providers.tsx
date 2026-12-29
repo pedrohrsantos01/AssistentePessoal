@@ -1,3 +1,4 @@
+import {reportError} from '../../core/telemetry/error-reports.ts';
 import {Component,useEffect,useState,type ReactNode} from 'react';
 import type {JourneyState} from '../journey/journey.ts';
 import type {BriefingLayout} from '../../core/sync/protocol.ts';
@@ -13,6 +14,7 @@ export type BriefingCardProvider={id:string;module:'habits'|'tasks'|'gamificatio
  load?:(context:BriefingContext)=>Promise<BriefingContext>;render:(data:BriefingContext)=>ReactNode};
 class CardBoundary extends Component<{children:ReactNode},{failed:boolean}> {
  state={failed:false};static getDerivedStateFromError() {return {failed:true};}
+ componentDidCatch(error:unknown) {reportError(error,'briefing');}
  render() {return this.state.failed?<Banner message={pt.genericError} error/>:this.props.children;}
 }
 function CardContent({provider,context}:{provider:BriefingCardProvider;context:BriefingContext}) {

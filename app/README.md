@@ -60,6 +60,8 @@ A variante libera HTTP somente para `127.0.0.1` e porta reversa reservada `18766
 
 O produto normal é `dev.ritmo.app`, exige `EXPO_PUBLIC_RITMO_API_ORIGIN` com origem HTTPS no build e mantém HTTP bloqueado. As flags `EXPO_PUBLIC_RITMO_HTTP_HARNESS=1` e `EXPO_PUBLIC_RITMO_TECHNICAL_HARNESS=1` conservam os pacotes/entradas técnicos; nunca usar a variante de teste para contas reais. Configuração de domínio/provedor e aceite no iPhone seguem pendentes.
 
+`EXPO_PUBLIC_RITMO_SENTRY_DSN` é opcional e liga os relatórios de erro; vazia, o app não envia nada. O formato aceito, o que sai do aparelho e o que ainda falta estão em [relatórios de erro](../api/ops/relatorios-de-erro.md).
+
 [Resultado, evidências e limites do recorte 01](../docs/analises/2026-10-09-interface-primeira-jornada.md).
 
 ## Sessão e recuperação pela interface — recorte 03

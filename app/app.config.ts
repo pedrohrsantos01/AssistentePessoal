@@ -1,4 +1,5 @@
 import type {ConfigContext,ExpoConfig} from 'expo/config';
+import {errorReportsDsn} from './src/core/telemetry/filter.ts';
 type Env=Readonly<Record<string,string|undefined>>;
 type AndroidIntentFilter=NonNullable<NonNullable<ExpoConfig['android']>['intentFilters']>[number];
 // Permissions that Expo/RN dependencies merge in but the published product never needs (Q173).
@@ -42,6 +43,7 @@ export function resolveAppConfig(config:ExpoConfig,env:Env):ExpoConfig {
  // Development is the product served by Metro through a development client: same origin rules, own package, debug tooling kept.
  const release=!harness,preview=variant==='preview',development=variant==='development';
  const origin=release?productOrigin(env.EXPO_PUBLIC_RITMO_API_ORIGIN):undefined;
+ errorReportsDsn(env.EXPO_PUBLIC_RITMO_SENTRY_DSN); // Q166: a wrong address stops the build instead of failing silently on the device.
  const projectId=env.RITMO_EAS_PROJECT_ID;
  const androidPackage=notificationSpike?'dev.ritmo.notificationspike':notificationJourney?'dev.ritmo.notificationsjourney':http?'dev.ritmo.httpharness':technical?'dev.ritmo.foundationharness':readOnly?'dev.ritmo.readonlytest':journey?'dev.ritmo.journeytest':preview?'dev.ritmo.preview':development?'dev.ritmo.development':'dev.ritmo.app';
  return {...config,...(readOnly?{version:updated?'0.1.1':'0.1.0'}:{}),name:notificationSpike?'Ritmo — spike de notificação':notificationJourney?'Ritmo — ensaio de notificações':readOnly?'Ritmo — ensaio de leitura':http?'Ritmo HTTP harness':technical?'Ritmo — harness técnico':development?'Ritmo — desenvolvimento':'Ritmo',slug:'ritmo',scheme:'ritmo',userInterfaceStyle:'automatic',

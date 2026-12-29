@@ -23,6 +23,7 @@
     "@expo-google-fonts/jetbrains-mono": "0.4.1",
     "@expo-google-fonts/space-grotesk": "0.4.1",
     "@noble/hashes": "2.4.0",
+    "@sentry/react-native": "8.28.1",
     "ajv": "8.18.0",
     "ajv-formats": "3.0.1",
     "drizzle-orm": "0.45.3",

@@ -5,6 +5,7 @@ import {pt} from '../../i18n/pt-BR.ts';
 import {useTheme} from '../../theme/theme.tsx';
 import {Banner,Button,Card,Link,Type} from '../../ui/primitives.tsx';
 import type {TaskGroupKey,TaskPresentation,TaskRow as TaskRowView} from './domain/present.ts';
+import {reportError} from '../../core/telemetry/error-reports.ts';
 import type {SearchHit} from './domain/search-index.ts';
 import {OverdueBatch} from './batch.tsx';
 import {ReorderableRow} from './reorder.tsx';
@@ -22,6 +23,7 @@ export type TaskScreenProps={tasks:TaskPresentation|null;writable:boolean;status
 /** A render failure stays inside the task surface with a retry instead of a blank screen. */
 export class TaskBoundary extends Component<{children:ReactNode},{failed:boolean}> {
  state={failed:false};static getDerivedStateFromError() {return {failed:true};}
+ componentDidCatch(error:unknown) {reportError(error,'tasks');}
  render() {return this.state.failed?<View><Banner message={pt.genericError} error/><Button secondary label={pt.retry} onPress={()=>this.setState({failed:false})}/></View>:this.props.children;}
 }
 

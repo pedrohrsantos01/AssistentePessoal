@@ -44,6 +44,15 @@ Valem só para o AAB que incluir as issues 04, 05 e 06 do assistente. Trocam as 
 | Exclusão no app | Sim, em Ajustes, além da URL | REQ-CTA-011 |
 | Permissões | Entra `RECORD_AUDIO`; conferir no manifesto do AAB | issue assistente/06 |
 
+#### Mudanças para a versão com relatórios de erro (rascunho de 29/12/2026)
+
+Valem só para o AAB gerado com `EXPO_PUBLIC_RITMO_SENTRY_DSN`:
+
+| Item | Resposta proposta | Fonte |
+|---|---|---|
+| Registros de falhas | Coletado, opcional (desliga em Ajustes), finalidade Análise. A confirmar no Console | `app/src/core/telemetry/` |
+| Compartilhamento | Não: o Sentry trata os dados em nome do app, na União Europeia. A confirmar no Console | Q166 |
+
 ### 1.3 Práticas de segurança
 
 - Criptografia em trânsito: sim (HTTPS obrigatório).

@@ -18,14 +18,14 @@ import org.springframework.stereotype.Component;
 @ConditionalOnProperty(name="ritmo.account-purge.enabled",havingValue="true",matchIfMissing=true)
 class AccountPurgeJob {
     private static final Logger LOG=LoggerFactory.getLogger(AccountPurgeJob.class);
-    private final AccountPurge purge;private final long budgetNanos;private final boolean quarantined;
+    private final AccountPurge purge;private final dev.ritmo.shared.ErrorReports reports;private final long budgetNanos;private final boolean quarantined;
     private final AtomicBoolean running=new AtomicBoolean();
-    AccountPurgeJob(AccountPurge purge,@Value("${ritmo.account-purge.budget-ms:300000}") long budget,
+    AccountPurgeJob(AccountPurge purge,dev.ritmo.shared.ErrorReports reports,@Value("${ritmo.account-purge.budget-ms:300000}") long budget,
         @Value("${ritmo.account-purge.poll-ms:86400000}") long poll,@Value("${ritmo.account-purge.initial-delay-ms:60000}") long initialDelay,
         @Value("${ritmo.operations.quarantined:false}") boolean quarantined) {
         if(budget<1000||budget>3600000||poll<1000||poll>86400000||initialDelay<100||initialDelay>86400000)
             throw new IllegalArgumentException("Invalid account purge bounds");
-        this.purge=purge;this.budgetNanos=budget*1000000;this.quarantined=quarantined;
+        this.purge=purge;this.reports=reports;this.budgetNanos=budget*1000000;this.quarantined=quarantined;
     }
     @Scheduled(scheduler="retentionTaskScheduler",fixedDelayString="${ritmo.account-purge.poll-ms:86400000}",
         initialDelayString="${ritmo.account-purge.initial-delay-ms:60000}")
@@ -41,7 +41,7 @@ class AccountPurgeJob {
             }
             if(failed>0) status="failed";
             LOG.info("Account purge status={} purged={} failed={} sessionsRemoved={} overdue={}",status,purged,failed,sessions,purge.overdue());
-        } catch(RuntimeException failure) {LOG.warn("Account purge status=error type={}",failure.getClass().getSimpleName());}
+        } catch(RuntimeException failure) {LOG.warn("Account purge status=error type={}",failure.getClass().getSimpleName());reports.capture(failure,"job.account-purge");}
         finally {running.set(false);}
     }
 }

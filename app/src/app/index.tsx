@@ -2,6 +2,7 @@ import {performanceMark} from '../core/diagnostics/performance.ts';
 import {detailedPerformanceTest} from '../core/diagnostics/performance.ts';
 import {installPerformanceClock,type ThreadClock} from '../core/diagnostics/toggle-profile.ts';
 import {consumePasswordResetIntent,subscribePasswordResetIntent} from '../core/identity/password-reset-intent.ts';
+import {reportError} from '../core/telemetry/error-reports.ts';
 import {useEffect,useState} from 'react';
 import {AppState,NativeModules} from 'react-native';
 import {useFonts} from 'expo-font';
@@ -28,7 +29,7 @@ export default function App() {
   void opening.then(runtime=>{
    if(cancelled) {runtime.close();return;}
    owner=new Journey(runtime,nativeId);performanceMark('runtime.ready');setJourney(owner);
-  }).catch(()=>{if(!cancelled) setFailed(true);});
+  }).catch((error:unknown)=>{reportError(error,'opening');if(!cancelled) setFailed(true);});
   return ()=>{cancelled=true;owner?.dispose();};
  },[attempt]);
  useEffect(()=>{if(!journey)return;const receive=()=>{const intent=consumePasswordResetIntent();if(intent)journey.passwordRecovery.open(intent);};const unsubscribe=subscribePasswordResetIntent(receive);receive();return unsubscribe;},[journey]);
