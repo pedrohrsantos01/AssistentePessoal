@@ -107,16 +107,17 @@ public class Agenda implements DisposableBean {
         db.rows("select "+CALENDAR+" from calendars where user_id=?::uuid and deleted_at is null",user).forEach(v->all.add(new Entity("calendar",v)));
         return all;
     }
-    /** The event one revision changed: what an event.create or an event.retry publishes. */
+    /** The event one revision changed: what an event.create, an event.retry or an event.discard publishes. */
     public List<Entity> events(String user,String revision) {
         return db.rows("select "+EVENT+" from calendar_events where user_id=?::uuid and revision=?::bigint",user,revision).stream().map(v->new Entity("calendarEvent",v)).toList();
     }
-    public static boolean handles(String command) {return command.equals("calendar.select")||command.equals("event.create")||command.equals("event.retry");}
+    public static boolean handles(String command) {return command.equals("calendar.select")||command.equals("event.create")||command.equals("event.retry")||command.equals("event.discard");}
     public void execute(String user,JsonNode operation,String revision) {
         var command=operation.path("command");
         switch(command.path("type").asString()) {
             case "event.create" -> create(user,command,revision);
             case "event.retry" -> retry(user,command,revision);
+            case "event.discard" -> discard(user,command,revision);
             default -> select(user,command,revision);
         }
     }
@@ -155,12 +156,24 @@ public class Agenda implements DisposableBean {
      */
     private void retry(String user,JsonNode command,String revision) {
         String id=command.path("calendarEventId").asString();
-        var rows=db.rows("select jsonb_build_object('failed',deleted_at is null and sync_status is not distinct from 'failed') from calendar_events where user_id=?::uuid and id=?::uuid for update",user,id);
-        if(rows.isEmpty()) throw new BusinessFailure("resource_inaccessible");
+        boolean failed=lockFailed(user,id);
         var target=primary(user);
-        if(!rows.getFirst().path("failed").asBoolean()||target.isEmpty()||!target.get().path("writable").asBoolean()) return;
+        if(!failed||target.isEmpty()||!target.get().path("writable").asBoolean()) return;
         db.execute("update calendar_events set sync_status='pending',calendar_id=?::uuid,revision=?::bigint where user_id=?::uuid and id=?::uuid",target.get().path("id").asString(),revision,user,id);
         refreshAfterCommit(user);
+    }
+    /**
+     * REQ-AGD-014b: gives up a failed event, with or without a connection. Accepted without effect when it is not failed any
+     * more: another device sent it again, and what may be at Google is never removed from here.
+     */
+    private void discard(String user,JsonNode command,String revision) {
+        String id=command.path("calendarEventId").asString();
+        if(lockFailed(user,id)) removeEvent(user,id,revision);
+    }
+    /** Locks the event and says whether it is failed; one that does not exist in this account is inaccessible. */
+    private boolean lockFailed(String user,String id) {
+        return db.rows("select to_jsonb(deleted_at is null and sync_status is not distinct from 'failed') from calendar_events where user_id=?::uuid and id=?::uuid for update",user,id)
+            .stream().findFirst().orElseThrow(()->new BusinessFailure("resource_inaccessible")).asBoolean();
     }
     private void refreshAfterCommit(String user) {
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {

@@ -57,6 +57,8 @@ export type Command = CreateHabit | TaskCommand
   | {type:'event.create';calendarEventId:string;title:string;startsAt:string;endsAt:string;timeZone:string;location:string|null}
   /** REQ-AGD-014a: sends again an event Google did not take. */
   | {type:'event.retry';calendarEventId:string}
+  /** REQ-AGD-014b: gives up an event Google did not take. */
+  | {type:'event.discard';calendarEventId:string}
   | {type:'profile.patch';patch:ProfilePatch}
   /** REQ-IA-004a (G275): the outcome of one assistant proposal on this device; never pulled back (Q155). */
   | AssistantActionReport;
