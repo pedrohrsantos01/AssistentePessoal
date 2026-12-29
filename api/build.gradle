@@ -35,6 +35,8 @@ dependencies {
     // ADR-023 (Q158): official SDKs behind AssistantModelPort, one per protocol (anthropic-messages, openai-compatible).
     implementation 'com.anthropic:anthropic-java:3.25.0'
     implementation 'com.openai:openai-java:5.10.0'
+    // Q166/Q356: only the core client, with no Spring integration: it would read requests, bodies and logs by itself.
+    implementation 'io.sentry:sentry:8.69.1'
     runtimeOnly 'org.postgresql:postgresql'
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
     testImplementation 'com.icegreen:greenmail:2.1.14'

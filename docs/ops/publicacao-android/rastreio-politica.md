@@ -51,6 +51,20 @@ Status: **proposta para aprovação de Pedro**. Revisão de 06/12/2026 para o pr
 | Uso Limitado do Google | [política de dados das APIs do Google](https://developers.google.com/terms/api-services-user-data-policy) |
 | Chave própria cifrada, só os últimos 4 | REQ-IA-019; issue assistente/05 |
 
+### Rascunho de 29/12/2026: relatórios de erro (aguarda aprovação de Pedro)
+
+Texto para entrar em `site/privacidade/index.html` junto com a primeira versão que ligar o Sentry. A página ainda não mudou.
+
+> **Relatórios de erro.** Quando o app falha, ele envia um relatório para nos ajudar a corrigir o problema. O relatório diz qual foi o erro, em que parte do código aconteceu, as últimas telas abertas, a versão do app e a do sistema. Ele não leva seu nome, seu e-mail nem o que você escreveu. Quem recebe é o Sentry, que guarda os dados na União Europeia. Os relatórios vêm ligados, e você pode desligar em Ajustes, em "Relatórios de erro".
+
+| Afirmação | Fonte |
+|---|---|
+| O que vai e o que não vai no relatório | `app/src/core/telemetry/filter.ts`; `ErrorReports.java`; `error-reports.test.ts`; `ErrorReportsTests` |
+| União Europeia | Q166; `errorReportsDsn` recusa outra região |
+| Ligado por padrão, desliga em Ajustes | Q166, Q354; legítimo interesse, Q229 |
+
+A frase da política que diz não haver relatórios de erro precisa sair na mesma publicação.
+
 ## Decisões aplicadas e pontos ainda abertos
 
 Rodada 15 de `lacunas.md` (G146–G149 = Q226–Q229), respondida por Pedro em 16/11/2026:

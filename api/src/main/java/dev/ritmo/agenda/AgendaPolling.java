@@ -17,9 +17,9 @@ import org.springframework.stereotype.Component;
 class AgendaPolling {
     private static final Logger LOG=LoggerFactory.getLogger(AgendaPolling.class);
     private static final int PAGE=200;
-    private final AccountInventory inventory;private final Agenda agenda;private final boolean quarantined;
-    AgendaPolling(AccountInventory inventory,Agenda agenda,@Value("${ritmo.operations.quarantined:false}") boolean quarantined) {
-        this.inventory=inventory;this.agenda=agenda;this.quarantined=quarantined;
+    private final AccountInventory inventory;private final Agenda agenda;private final dev.ritmo.shared.ErrorReports reports;private final boolean quarantined;
+    AgendaPolling(AccountInventory inventory,Agenda agenda,dev.ritmo.shared.ErrorReports reports,@Value("${ritmo.operations.quarantined:false}") boolean quarantined) {
+        this.inventory=inventory;this.agenda=agenda;this.reports=reports;this.quarantined=quarantined;
     }
     @Scheduled(fixedDelayString="${ritmo.agenda.poll-ms:900000}",initialDelayString="${ritmo.agenda.poll-ms:900000}")
     void tick() {
@@ -32,6 +32,6 @@ class AgendaPolling {
                 if(page.size()<PAGE) return;
                 after=page.getLast();
             }
-        } catch(RuntimeException failure) {LOG.warn("agenda polling inventory failed type={}",failure.getClass().getSimpleName());}
+        } catch(RuntimeException failure) {LOG.warn("agenda polling inventory failed type={}",failure.getClass().getSimpleName());reports.capture(failure,"job.agenda-polling");}
     }
 }

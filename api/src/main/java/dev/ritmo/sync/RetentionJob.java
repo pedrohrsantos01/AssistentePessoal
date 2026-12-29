@@ -14,15 +14,15 @@ import org.springframework.stereotype.Component;
 @ConditionalOnProperty(name="ritmo.sync-retention.enabled",havingValue="true",matchIfMissing=true)
 class RetentionJob {
     private static final Logger LOG=LoggerFactory.getLogger(RetentionJob.class);
-    private final AccountInventory inventory;private final SyncRetention retention;private final AssistantRetention assistant;
+    private final AccountInventory inventory;private final SyncRetention retention;private final AssistantRetention assistant;private final dev.ritmo.shared.ErrorReports reports;
     private final int accounts;private final long budgetNanos;private final boolean quarantined;
     private final AtomicBoolean running=new AtomicBoolean();private String after;
-    RetentionJob(AccountInventory inventory,SyncRetention retention,AssistantRetention assistant,@Value("${ritmo.sync-retention.accounts:20}") int accounts,
+    RetentionJob(AccountInventory inventory,SyncRetention retention,AssistantRetention assistant,dev.ritmo.shared.ErrorReports reports,@Value("${ritmo.sync-retention.accounts:20}") int accounts,
         @Value("${ritmo.sync-retention.budget-ms:20000}") long budget,@Value("${ritmo.sync-retention.poll-ms:60000}") long poll,
         @Value("${ritmo.operations.quarantined:false}") boolean quarantined) {
         if(accounts<1||accounts>1000||budget<100||budget>60000||poll<100||poll>3600000)
             throw new IllegalArgumentException("Invalid retention executor bounds");
-        this.inventory=inventory;this.retention=retention;this.assistant=assistant;this.accounts=accounts;this.budgetNanos=budget*1000000;this.quarantined=quarantined;
+        this.inventory=inventory;this.retention=retention;this.assistant=assistant;this.reports=reports;this.accounts=accounts;this.budgetNanos=budget*1000000;this.quarantined=quarantined;
     }
     @Scheduled(scheduler="retentionTaskScheduler",fixedDelayString="${ritmo.sync-retention.poll-ms:60000}",
         initialDelayString="${ritmo.sync-retention.poll-ms:60000}")
@@ -38,16 +38,16 @@ class RetentionJob {
                     if(status.equals("pending")||status.equals("complete")) LOG.info(
                         "Sync retention status={} envelopes={} items={} snapshots={}",status,
                         result.path("removedEnvelopes").asInt(),result.path("removedItems").asInt(),result.path("removedSnapshots").asInt());
-                } catch(RuntimeException failure) { LOG.warn("Sync retention failed type={}",failure.getClass().getSimpleName()); }
+                } catch(RuntimeException failure) { LOG.warn("Sync retention failed type={}",failure.getClass().getSimpleName());reports.capture(failure,"job.sync-retention"); }
                 // G280: the assistant's texts and arguments older than 90 days, one bounded batch per account and pass.
                 try {
                     int expired=assistant.expire(user);
                     if(expired>0) LOG.info("Assistant retention expired={}",expired);
-                } catch(RuntimeException failure) { LOG.warn("Assistant retention failed type={}",failure.getClass().getSimpleName()); }
+                } catch(RuntimeException failure) { LOG.warn("Assistant retention failed type={}",failure.getClass().getSimpleName());reports.capture(failure,"job.assistant-retention"); }
                 after=user;processed++;
             }
             if(processed==page.size()&&page.size()<accounts) after=null;
-        } catch(RuntimeException failure) { LOG.warn("Sync retention inventory failed type={}",failure.getClass().getSimpleName()); }
+        } catch(RuntimeException failure) { LOG.warn("Sync retention inventory failed type={}",failure.getClass().getSimpleName());reports.capture(failure,"job.sync-retention"); }
         finally { running.set(false); }
     }
 }

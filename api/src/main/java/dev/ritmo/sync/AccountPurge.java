@@ -31,12 +31,12 @@ public class AccountPurge {
     public record Result(String status,int purged,int failed,int sessionsRemoved) {}
     private final AccountDeletion accounts;private final TenantTransactions transactions;private final Sql db;
     private final Gamification xp;private final Habits habits;private final Tasks tasks;private final Agenda agenda;private final Assistant assistant;
-    private final int batch;private final boolean quarantined;
-    AccountPurge(AccountDeletion accounts,TenantTransactions transactions,@Qualifier("domainSql") Sql db,Gamification xp,Habits habits,Tasks tasks,Agenda agenda,Assistant assistant,
+    private final int batch;private final boolean quarantined;private final dev.ritmo.shared.ErrorReports reports;
+    AccountPurge(AccountDeletion accounts,TenantTransactions transactions,@Qualifier("domainSql") Sql db,Gamification xp,Habits habits,Tasks tasks,Agenda agenda,Assistant assistant,dev.ritmo.shared.ErrorReports reports,
         @Value("${ritmo.account-purge.accounts:10}") int batch,@Value("${ritmo.operations.quarantined:false}") boolean quarantined) {
         if(batch<1||batch>100) throw new IllegalArgumentException("Invalid account purge batch");
         this.accounts=accounts;this.transactions=transactions;this.db=db;this.xp=xp;this.habits=habits;this.tasks=tasks;this.agenda=agenda;this.assistant=assistant;
-        this.batch=batch;this.quarantined=quarantined;
+        this.reports=reports;this.batch=batch;this.quarantined=quarantined;
     }
     /** One bounded batch: at most {@code accounts} deleted accounts, then the expired sessions of purged ones. */
     public Result run() {
@@ -45,7 +45,7 @@ public class AccountPurge {
         int purged=0,failed=0;
         for(String user:pending) {
             try {purge(user);purged++;}
-            catch(RuntimeException failure) {failed++;LOG.warn("Account purge failed type={}",failure.getClass().getSimpleName());}
+            catch(RuntimeException failure) {failed++;LOG.warn("Account purge failed type={}",failure.getClass().getSimpleName());reports.capture(failure,"job.account-purge");}
         }
         int sessions=accounts.sweepExpiredSessions(batch*20);
         String status=failed>0?"failed":pending.size()==batch?"pending":"complete";

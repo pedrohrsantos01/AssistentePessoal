@@ -338,6 +338,9 @@ export const pt={
  notificationPermissionStates:{unknown:'Consultando permissão…',undetermined:'Permissão ainda não solicitada',denied:'Desativadas',granted:'Ativadas',unavailable:'Indisponíveis neste aparelho'},
  // REQ-CTA-011/012 (Q349–Q353): export and delete the account, in Ajustes.
  yourDataSection:'SEUS DADOS',
+ privacySection:'PRIVACIDADE',errorReports:'Relatórios de erro',errorReportsHelp:'Avisa quando algo quebra, sem o que você escreve.',
+ errorReportsReadFailure:'Não deu para ler sua escolha. Nenhum relatório é enviado até lá.',
+ errorReportsWriteFailure:'Não deu para salvar sua escolha. Nenhum relatório é enviado agora, mas isso pode voltar quando o app abrir de novo.',
  exportData:'Exportar meus dados',exportingData:'Preparando seus dados…',
  exportDataHelp:'Gera um arquivo com tudo o que você guardou no Ritmo. Precisa de internet.',
  exportFirst:'Exportar meus dados antes',

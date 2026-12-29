@@ -88,6 +88,7 @@ A [telemetria privada do primário](../api/ops/primary-telemetry.md) concretiza 
 - Dashboard semanal de custo de IA (REQ-IA-016)
 - Nenhum evento carrega título de tarefa, de hábito ou conteúdo de transcrição
 - **Primeiro teste interno sem Sentry e sem PostHog (Q93).** Os dois entram na fatia de acabamento (10.9). Até lá, crashes são acompanhados pelo Android vitals do Play Console
+- **Aplicado em 29/12/2026 (Sentry, primeira parte):** erros de JavaScript no app e falhas inesperadas da API, montados a partir de uma lista do que pode sair; opção em Ajustes por instalação (Q354); sem endereço configurado, nada é enviado. **Falta:** falhas nativas do Android (o relatório nativo não passa pelo filtro), sessões sem falha, *source maps* e o ensaio com o Sentry de verdade. Como ligar e o que é enviado: [relatórios de erro](../api/ops/relatorios-de-erro.md)
 
 ## 4. Segurança
 
