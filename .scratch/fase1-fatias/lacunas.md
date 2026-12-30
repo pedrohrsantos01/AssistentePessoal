@@ -563,5 +563,6 @@ Origem: diferenças entre o desenho novo e os specs, e cortes sugeridos pela rev
 - G291 (= Q371). O topo de Hoje mostra só a data, sem o nome.
 - G292 (= Q372). Nível e conquistas ficam em Você.
 - G293 (= Q373). Tarefas antigas: prioridade baixa ou média aparece sem marca, "Em andamento" aparece como aberta, "Cancelada" continua em Concluídas. Nada muda no banco, e o assistente passa a usar só "Importante".
+- G294 (= Q374, aprovada em 30/12/2026). Entrada, primeiro dia, folga, aparelho novo, conta excluída e link vencido mostram o prédio aberto em cômodos, com letreiro e gato, no lugar da fachada fechada.
 
 Mantido: a conta escrita no nome da tarefa.
