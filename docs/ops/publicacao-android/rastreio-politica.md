@@ -51,7 +51,7 @@ Status: **proposta para aprovação de Pedro**. Revisão de 06/12/2026 para o pr
 | Uso Limitado do Google | [política de dados das APIs do Google](https://developers.google.com/terms/api-services-user-data-policy) |
 | Chave própria cifrada, só os últimos 4 | REQ-IA-019; issue assistente/05 |
 
-### Rascunho de 29/12/2026: relatórios de erro (aguarda aprovação de Pedro)
+### Relatórios de erro: texto aprovado por Pedro em 30/12/2026
 
 Texto para entrar em `site/privacidade/index.html` junto com a primeira versão que ligar o Sentry. A página ainda não mudou.
 
