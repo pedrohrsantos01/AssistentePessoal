@@ -808,6 +808,42 @@ GATINHO.forEach((l,y)=>[...l].forEach((c,x)=>c==="x"&&R(X+42+x,T-10+y,1,1,C.tx))
 // letreiro
 const fs=Math.min(25,98/(Math.max(4,nome.length)*.43)),lw=Math.max(44,nome.length*fs*.43+12)|0,x=(W-lw)/2|0,ah=21,y=T-14-ah,c=F[0];for(const p of[x+7,x+lw-9]){R(p,y+ah,2,11,C.dm)}R(x-3,y-3,lw+6,ah+6,c,.24);R(x,y,lw,ah,c);R(x+1,y+1,lw-2,ah-2,C.bg);
 return`<svg class="fach" viewBox="0 0 ${W} ${H}" shape-rendering="crispEdges" role="img" aria-label="Prédio à noite com o letreiro ${h(nome)}">${s}<text x="${W/2}" y="${(y+ah/2+fs*.3).toFixed(1)}" text-anchor="middle" font-family="'Jersey 15',monospace" font-size="${fs.toFixed(1)}" fill="${mx(c,C.tx,.45)}">${h(nome)}</text></svg>`}
+// Prédio visto por dentro: letreiro no telhado, gato, cômodos e portaria. Entra no lugar da fachada fechada.
+// q: lista de cômodos, de baixo para cima e da esquerda para a direita (a portaria ocupa o primeiro lugar).
+// cada item: "ler" (tema aceso), {com:"ler",on:0} (apagado), {com:"ler",on:2} (acende depois) ou 0 (vazio).
+const GATODORME=["............zzz","..............z",".x..x.....zz.z.",".xxxx.......zzz",".xxxxxxxxx.....",".xxxxxxxxxxx...","xxxxxxxxxxxxx.."];
+const semSvg=s=>s.slice(s.indexOf(">")+1,s.lastIndexOf("</svg>"));
+// cômodo vazio: só parede, piso e fio de luz; o primeiro da fila traz escada e tinta
+const vazioQ=()=>{const C=CO(),t=tinta(),l=mx(C.bg,C.dm,.42);t.r(0,0,56,28,mx(C.bg,C.dm,.1));for(let u=0;u<56;u+=8)t.r(u,0,1,26,mx(C.bg,C.dm,.04));t.r(0,26,56,2,mx(C.bg,C.dm,.3));t.r(28,0,1,5,l);t.r(27,5,3,2,l);return t.html()};
+const portaria=on=>{const C=CO(),F=C.f,t=tinta(),k=(z,m=.4)=>on?z:mx(C.bg,C.dm,m),p=on?mx(C.bg,F[1],.3):mx(C.bg,C.dm,.13),l=k(mx(C.bg,C.tx,.6),.34),e=mx(C.bg,C.tx,.14);
+t.r(0,0,56,28,p);for(let v=3;v<20;v+=4)t.r(0,v,56,1,mx(p,C.bg,.16));t.r(0,20,56,6,mx(p,C.bg,.35));t.r(0,26,56,2,k(mx(C.bg,F[1],.75),.36));
+if(on){t.r(25,0,6,1,C.tx);for(let v=0;v<4;v++)t.r(23-v*2,1+v,10+v*4,1,mx(p,C.tx,.22-v*.045))}
+// porta de vidro
+t.r(3,5,20,21,l);for(const u of[4,14]){t.r(u,6,8,20,k(F[1],.2));t.r(u+1,8,2,8,k(mx(F[1],"#FFFFFF",.55),.28))}t.r(11,15,1,4,e);t.r(14,15,1,4,e);t.r(2,3,22,2,k(F[0],.4));
+// caixas de correio, balcão e planta
+for(let v=0;v<2;v++)for(let u=0;u<4;u++){t.r(29+u*5,6+v*5,4,4,l);t.r(30+u*5,7+v*5,2,1,e)}t.r(38,8,1,1,k(F[0]));
+t.r(29,18,17,8,k(mx(C.bg,F[4%F.length],.6),.3));t.r(28,17,19,1,l);t.r(33,14,4,3,k(F[2%F.length]));
+t.r(50,22,4,4,k(F[0]));for(const[u,v]of[[49,17],[51,15],[53,17],[50,19],[52,19]])t.r(u,v,2,3,k("#4FCB7B",.5));return t.html()};
+function predio(nome,q,o={}){const C=CO(),F=FX(),W=130,X=6,A=31,n=Math.ceil((q.length+1)/2),TO=o.teto||40,ch=TO+n*A+1,H=ch+9,r=semente("fachada");let s="",aceso=0;const R=(x,y,w,a,c,op)=>{if(w>0&&a>0)s+=`<path fill="${c}"${op?` opacity="${op}"`:""} d="M${x} ${y}h${w}v${a}h${-w}z"/>`};
+for(let y=0;y<ch;y+=4)R(0,y,W,4,mx(C.bg,F[3%F.length],(y/ch)**1.4*.42));for(let i=0;i<22;i++)R(r()*W|0,r()*(TO-4)|0,1,1,C.dm);
+// paredes, lajes e telhado
+const pa=mx(C.bg,F[3%F.length],.5),lj=mx(C.bg,C.tx,.3);R(X,TO,118,ch-TO,pa);R(X-3,TO-3,124,4,C.tx);R(X-3,TO+1,124,1,mx(C.bg,F[3%F.length],.16));
+R(X+4,TO-9,9,6,mx(C.bg,F[4%F.length],.6));R(X+4,TO-9,9,1,F[4%F.length]);R(X+111,TO-12,1,9,C.tx);R(X+108,TO-10,7,1,C.tx);R(X+109,TO-8,5,1,C.tx);
+for(let i=0;i<n*2;i++){const an=i/2|0,x=X+2+(i%2)*58,y=ch-(an+1)*A+2,z=i?q[i-1]:null,it=typeof z==="string"?{com:z,on:1}:z,g=(d,c="",e="")=>`<g${c?` class="${c}"`:""}${e?` style="${e}"`:""} transform="translate(${x} ${y})">${d}</g>`,qd=on=>semSvg(quarto({id:"p"+i,t:it.t||"",com:it.com,marco:0},i,56,on,false));
+if(!i){const on=o.porta!==0;aceso+=on;s+=g(portaria(on))}else if(!it)s+=g(vazioQ());else if(it.on===2)s+=g(qd(false))+g(qd(true),"jl",`animation-delay:${it.dl||1600}ms`);else s+=g(qd(!!it.on));if(it&&it.on)aceso++;if(it&&it.vg)s+=g(semSvg(vago(56)));
+if(i%2===0)R(X,y+28,118,1,lj)}
+// rua
+R(0,ch,W,2,mx(C.bg,C.tx,.42));R(0,ch+2,W,H-ch-2,mx(C.bg,C.dm,.25));for(let i=0;i<9;i++)R(4+i*15,ch+5,8,1,C.dm);
+const gt=o.dorme?GATODORME:GATINHO;gt.forEach((l,y)=>[...l].forEach((c,x)=>c!=="."&&R(60+x,TO-3-gt.length+y,1,1,c==="z"?C.dm:C.tx)));
+// letreiro
+const fs=Math.min(25,98/(Math.max(4,nome.length)*.43)),lw=Math.max(44,nome.length*fs*.43+12)|0,x=(W-lw)/2|0,ah=21,y=TO-14-ah,c=F[0];for(const p of[x+7,x+lw-9])R(p,y+ah,2,11,C.dm);R(x-3,y-3,lw+6,ah+6,c,.24);R(x,y,lw,ah,c);R(x+1,y+1,lw-2,ah-2,C.bg);
+return`<svg class="fach" viewBox="0 0 ${W} ${H}" shape-rendering="crispEdges" role="img" aria-label="Prédio visto por dentro, com o letreiro ${h(nome)}. ${aceso===1?"Só a portaria acesa":`${aceso} cômodos acesos`}">${s}<text x="${W/2}" y="${(y+ah/2+fs*.3).toFixed(1)}" text-anchor="middle" font-family="'Jersey 15',monospace" font-size="${fs.toFixed(1)}" fill="${mx(c,C.tx,.45)}">${h(nome)}</text></svg>`}
+// as cenas de cada tela
+const PREDIOS={capa:()=>predio(E.nome,E.txt>1.2?["cozinha","musica",{com:"ler",on:2}]:["cozinha","musica",{com:"ler",on:2},"plantas",{com:"cama",on:0}]),
+primeiro:()=>predio(E.nome,[{com:"letreiro",vg:1,on:0},0,0].slice(0,E.txt>1.2?1:3)),
+folga:()=>{const l=H.slice(0,3).map(z=>({t:z.t,com:com(z),on:0}));while(l.length<3)l.push(0);return predio(E.nome,l.slice(0,E.txt>1.2?1:3),{dorme:1})},
+copia:()=>{const k=Math.floor(E.cop/2),l=["cozinha","musica","ler","plantas","cama"].slice(0,E.txt>1.2?3:5);return predio(E.nome,l.map((c,i)=>({com:c,on:i<k?1:0})))},
+fim:()=>predio(E.nome,[0,0,0],{porta:0})};
 const tema=(c,i)=>{const f=[...c[E.modo==="escuro"?2:1].f],K=c[E.modo==="escuro"?2:1],t=tinta(),F=[...f,...f,...f];t.r(0,0,40,24,K.bg);t.r(28,3,6,6,F[1]);[[2,10],[11,16],[20,7],[29,12]].forEach(([x,a],j)=>{t.r(x,24-a,8,a,mx(K.bg,F[3],.45));for(let y=26-a;y<23;y+=4)for(const u of[1,4])t.r(x+u,y,2,2,(y+u+j)%3?F[j%3]:mx(K.bg,F[3],.7))});return`<button data-cor="${i}" aria-pressed="${E.cor===i}">${svgp(40,24,"",t.html())}<span>${c[0]}</span></button>`};
 const VERB=[[/^(medit|respir)/,"med"],[/^(li|ler|leitura)( |$)/,"ler"],[/^(corri|correr|corrida)/,"correr"],[/^(resisti|fiquei sem redes)/,"redes"]];
 function entende(s){const um=p=>{const q=smp(p),ag=H.find(x=>x.meta&&/agua/.test(smp(x.t))),l=/(\d+(?:[.,]\d+)?|meio|um|dois) ?(l|litros?)( |$)/.exec(q);let m;
@@ -1258,8 +1294,8 @@ IC.hand=IC["sun-horizon"];
 const avisoH=()=>{for(const k of E.avs){const a=AVS[k]();if(a)return faixaA(k,...a)}return""};
 const xpT=x=>({3:12,2:8})[x.pr]||5,xpHj=()=>H.filter(ok).length*10+T.filter(x=>ok(x)&&!x.em).reduce((s,x)=>s+xpT(x),0),segG=()=>T.some(ok)||H.some(x=>ok(x)||x.reca)?1:0,diasG=()=>E.novaC?segG():22+segG();
 const linhaS=()=>`<div class="lnh"><p class="sb">${falta2()}</p>${E.sw.seq&&diasG()>1?`<button class="tx" data-z="nivel">${diasG()} dias seguidos</button>`:""}${E.net?"":ib("sinc","cloud-slash","Sem internet. Ver o que falta enviar")}</div>`;
-const vazioH=()=>`<div class="lv"><h2>Quinta, 2 de outubro</h2>${avisoH()}<div class="cheia" style="margin-top:12px">${fachada(E.nome,CO(),FX(),{ac:0,alt:104,teto:48,leve:1})}</div><p class="fr">O prédio está esperando a primeira luz.</p><div class="pe"><button class="bt ap" data-z="prim">Criar um hábito</button><button class="tx" data-z="primt">Anotar uma tarefa</button>${E.google?"":`<button class="tx" data-aba="agenda">Ver minha agenda aqui</button>`}</div></div>`;
-HOJE.fliper=()=>{const a=todos(),ag=proxE(),di=diaE(),fg=()=>`<div class="cheia" style="margin-top:12px">${fachada(E.nome,CO(),FX(),{ac:0,alt:104,teto:48,leve:1})}</div><p class="fr">Hoje é folga. Nada para marcar.</p>`;
+const vazioH=()=>`<div class="lv"><h2>Quinta, 2 de outubro</h2>${avisoH()}<div class="cheia" style="margin-top:12px">${PREDIOS.primeiro()}</div><p class="fr">O prédio está vazio. Seu primeiro hábito ganha este cômodo.</p><div class="pe"><button class="bt ap" data-z="prim">Criar um hábito</button><button class="tx" data-z="primt">Anotar uma tarefa</button>${E.google?"":`<button class="tx" data-aba="agenda">Ver minha agenda aqui</button>`}</div></div>`;
+HOJE.fliper=()=>{const a=todos(),ag=proxE(),di=diaE(),fg=()=>`<div class="cheia" style="margin-top:12px">${PREDIOS.folga()}</div><p class="fr">Hoje é folga. Nada para marcar.</p>`;
 if(!a.length&&!H.length&&!E.vis.size&&!E.add)return vazioH();
 const folga=!a.length&&!E.vis.size,seg=a.find(z=>z.id===E.segura),x=seg||foco(),viva=z=>z!==x&&(!ok(z)||E.vis.has(z.id)),fe=a.filter(z=>ok(z)&&!E.vis.has(z.id)),mais=a.filter(z=>!ok(z)).length>1;
 const corpo=(l,f,aba,m)=>{const c=E.vis.size&&l.length<=CABE+E.vis.size?l.length:CABE,r=l.length-c;return`<ul class="ls">${l.slice(0,c).map(f).join("")}</ul>${r>0?`<button class="tx es2 mg" data-aba="${aba}">Mais ${r} ${m}</button>`:""}`},ta=doDia(0).filter(viva).sort((p,q)=>(p.d<0?0:1)-(q.d<0?0:1)||ordem(p,q)),ha=H.filter(z=>devido(z)&&viva(z)),n=ag.length>3?2:3;
@@ -1318,10 +1354,10 @@ TELAS.voce=()=>{const k=E.aj;if(AJ2[k])return`<div class="lv sp"><div class="tp"
 const n=nv(xpTot()),x=xpTot(),f=Math.min(9,Math.floor((x-cur(n))/(cur(n+1)-cur(n))*10));
 return`<div class="lv"><h2>${h(nomeC().split(" ")[0])}</h2><button class="nvl" data-z="aj:niv"><span><b>Nível ${n}</b><small>${E.sw.seq&&diasG()>1?`${diasG()} dias seguidos`:E.novaC?"Começando hoje":`${milh(x)} XP`}</small></span>${ic("caret-right")}<span class="brx" aria-hidden="true">${Array.from({length:10},(_,i)=>`<i class="${i<f?"on":""}"></i>`).join("")}</span></button><div class="aj">${Object.entries(AJ).map(([q,a])=>linA("aj:"+q,a[0],a[1]())).join("")}</div></div>`};
 // --- telas inteiras: só quando não dá para seguir
-const cheiaT=(t,s,b)=>`<div class="cheia">${fachada(E.nome,CO(),FX(),{ac:0,alt:E.txt>1.2?104:128,teto:52,leve:1})}</div><h2 class="fim2">${t}</h2><p class="sb">${s}</p><div class="pe">${b}</div>`;
+const cheiaT=(t,s,b)=>`<div class="cheia">${PREDIOS.fim()}</div><h2 class="fim2">${t}</h2><p class="sb">${s}</p><div class="pe">${b}</div>`;
 Object.assign(ENT,{
-capa:()=>`<div class="cheia">${fachada(E.nome,CO(),FX(),{alt:E.txt>1.2?118:146,leve:1})}</div><p class="fr">Fale o que fez. O app registra e acende uma janela.</p><p class="dem" aria-hidden="true">${ic("microphone")}<span><i>“li 20 páginas”</i></span>${jan(true)}</p><div class="pe"><button class="bt ap" data-z="ent:cria">Criar conta</button><button class="tx" data-z="ent:entra">Já tenho conta</button></div>`,
-copia:()=>`<div class="cheia">${fachada(E.nome,CO(),FX(),{ac:Math.round(E.cop*2.4),alt:E.txt>1.2?118:146,leve:1})}</div><h2 class="fim2">Trazendo suas coisas</h2><p class="sb" role="status">${E.cop<10?`${E.cop*42} de 420 itens`:"Pronto"}</p><div class="brx" aria-hidden="true">${Array.from({length:10},(_,i)=>`<i class="${i<E.cop?"on":""}"></i>`).join("")}</div><p class="aju pf">Pode fechar o app. Ele continua de onde parou.</p>`,
+capa:()=>`<div class="cheia">${PREDIOS.capa()}</div><p class="fr">Fale o que fez. O app registra e acende o cômodo.</p><p class="dem" aria-hidden="true">${ic("microphone")}<span><i>“li 20 páginas”</i></span></p><div class="pe"><button class="bt ap" data-z="ent:cria">Criar conta</button><button class="tx" data-z="ent:entra">Já tenho conta</button></div>`,
+copia:()=>`<div class="cheia">${PREDIOS.copia()}</div><h2 class="fim2">Trazendo suas coisas</h2><p class="sb" role="status">${E.cop<10?`${E.cop*42} de 420 itens`:"Pronto"}</p><div class="brx" aria-hidden="true">${Array.from({length:10},(_,i)=>`<i class="${i<E.cop?"on":""}"></i>`).join("")}</div><p class="aju pf">Pode fechar o app. Ele continua de onde parou.</p>`,
 nova:()=>`<div class="tp"></div><h2>Criar outra senha</h2>${pass()}${E.erro.senha?"":medidor()}<p class="aju pf">Você sai dos outros aparelhos quando salvar.</p><div class="pe"><button class="bt ap" data-z="nsenha">Salvar senha</button></div>`,
 venceu:()=>cheiaT("Este link não vale mais","Ele dura 1 hora e funciona uma vez só. Peça outro.",`<button class="bt ap" data-z="ent:senha">Pedir outro link</button>`),
 fora:()=>cheiaT("Sua conta foi excluída","Os dados deste aparelho foram apagados. O resto some do servidor em até um dia.",`<button class="tx" data-z="ent:capa">Voltar ao início</button>`)});
